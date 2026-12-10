@@ -43,7 +43,8 @@ export function normalizeManualQuestions(rawQuestions) {
       questionNumber: Number.isFinite(raw.questionNumber) ? raw.questionNumber : i + 1,
       content,
       options: Array.isArray(raw.options) ? raw.options : null,
-      questionType: raw.questionType || null,
+      // questions 表 CHECK 约束只允许 choice/fill/answer/judge，解答题归一为 answer
+      questionType: raw.questionType === 'solution' ? 'answer' : (raw.questionType || null),
       subject: raw.subject || null,
       studentAnswer: raw.studentAnswer ?? null,
       answer: raw.answer ?? null,
