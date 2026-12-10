@@ -324,7 +324,7 @@ JSON.stringify({ via: 'worksheet_answer_bank', unit: bankHit.unit, questionNo: b
 bankJudgementSource]
 ).catch(() => { /* 审计写失败不阻塞主流程 */})
 console.log(`[${TAG}] 题目 ${String(id).slice(0, 8)} 命中练习册答案库（unit="${bankHit.unit}" 题号${bankHit.questionNo}），跳过 AI 引擎`)
-const judged = judgeAnswer(q.student_answer || '', bankAnswer, q.question_type || 'answer')
+const judged = judgeAnswer(q.student_answer || '', bankAnswer, q.question_type || 'answer', q.options)
 return {
 outcome: 'answered-bank',
 answer: bankAnswer,
@@ -488,7 +488,7 @@ return { outcome: 'construction', hasFigure: true}
   )
 
   // 用新答案重判对错并走结算（错题本/掌握度同步）。
-  const { isCorrect } = judgeAnswer(q.student_answer, finalAnswer, q.question_type)
+  const { isCorrect } = judgeAnswer(q.student_answer, finalAnswer, q.question_type, q.options)
   if (q.student_id) {
     // 结算失败不能吞掉「答案已写库」这个主结果：答案已经算出来并落库了，
     // 错题本/掌握度同步失败只告警，仍把新答案返回给老师（否则老师会以为白跑了）。

@@ -1024,3 +1024,18 @@ test('math equivalence: distinct variables must not collapse to one test value',
   assert.deepEqual(judgeAnswer('x²-y²', '(x+y)(x-y)', 'fill'), { isCorrect: true, unrecognized: false })
   assert.deepEqual(judgeAnswer('a+b', 'b+a', 'fill'), { isCorrect: true, unrecognized: false })
 })
+
+// ── 选词填空字母↔选项文字（2026-12-10，陆晨曦 6AU6 长城题）──────────────────
+// 学生写选项文字 name、参考答案是字母 A，options=[name,build,...]，曾判错。
+test('choice letter vs option text judges via options mapping', () => {
+  const opts = ['name', 'build', 'protect', 'seen', 'time', 'carry']
+  assert.deepEqual(judgeAnswer('name', 'A', 'choice', opts), { isCorrect: true, unrecognized: false })
+  assert.deepEqual(judgeAnswer('A', 'name', 'choice', opts), { isCorrect: true, unrecognized: false })
+  assert.deepEqual(judgeAnswer('build', 'A', 'choice', opts), { isCorrect: false, unrecognized: false })
+  assert.deepEqual(judgeAnswer('name', 'B', 'choice', opts), { isCorrect: false, unrecognized: false })
+  // 无选项表时不猜映射，维持旧口径
+  assert.deepEqual(judgeAnswer('name', 'A', 'choice'), { isCorrect: false, unrecognized: false })
+  // 选项带字母前缀的存法同样认
+  assert.deepEqual(judgeAnswer('to take', 'C', 'choice', ['A. take', 'B. taking', 'C. to take', 'D. took']),
+    { isCorrect: true, unrecognized: false })
+})

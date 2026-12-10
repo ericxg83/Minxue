@@ -6918,7 +6918,7 @@ ${FIGURE_OPTION_OCR_RULES}
 
         const hasAnswer = q.student_answer && q.student_answer !== 'null' && q.student_answer !== '未作答'
         if (hasAnswer) {
-          const judgment = judgeAnswer(q.student_answer, q.answer, q.question_type)
+          const judgment = judgeAnswer(q.student_answer, q.answer, q.question_type, q.options)
           q.is_correct = judgment.isCorrect
           if (q.is_correct === false) wrongCount++
           // 答案库给的参考答案也可能是"证明略""答案不唯一"这类无从核对的值，

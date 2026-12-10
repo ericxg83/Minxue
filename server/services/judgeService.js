@@ -1521,7 +1521,7 @@ export function sanitizeReferenceAnswer(value) {
  * Compare student answer against reference answer with tolerance.
  * Returns { isCorrect: boolean, unrecognized: boolean }
  */
-export function judgeAnswer(studentAnswer, referenceAnswer, questionType) {
+export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options) {
   const rawAnswer = String(studentAnswer || '').trim()
   const hasAnswer = rawAnswer !== '' && rawAnswer !== '未作答'
 
@@ -1573,6 +1573,24 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType) {
     const referenceLetters = extractChoiceLetters(referenceAnswer)
     if (studentLetters && referenceLetters) {
       return { isCorrect: studentLetters === referenceLetters, unrecognized: false }
+    }
+    // 选词填空类：学生写选项**文字**（name）、参考答案是**字母**（A），或反之。
+    // 有选项表时按字母↔选项文字映射再比（2026-12-10 陆晨曦 6AU6 长城题：
+    // options=[name,build,...]，学生 name、参考 A 被判错）。
+    const letterTextMatch = (letter, text) => {
+      if (!letter || letter.length !== 1 || !options) return false
+      let opts = options
+      if (typeof opts === 'string') { try { opts = JSON.parse(opts) } catch { return false } }
+      if (!Array.isArray(opts)) return false
+      const idx = letter.charCodeAt(0) - 65
+      if (idx < 0 || idx >= opts.length) return false
+      const optText = String(opts[idx] ?? '').trim()
+        .replace(/^[A-Fa-f][.、:：)\s]+/, '').trim().toLowerCase()
+      return optText !== '' && optText === String(text || '').trim().toLowerCase()
+    }
+    if (letterTextMatch(referenceLetters, studentAnswer) ||
+        letterTextMatch(studentLetters, referenceAnswer)) {
+      return { isCorrect: true, unrecognized: false }
     }
     const cleanChoice = (s) => String(s || '').trim().toUpperCase().replace(/^[（(]|[)）]$/g, '')
     return { isCorrect: cleanChoice(studentAnswer) === cleanChoice(referenceAnswer), unrecognized: false }
