@@ -116,6 +116,7 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS } from './services/recomputeAnswerCore.js'
 import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
+import { recordManualPaper } from './services/manualRecordService.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
 import { normalizeOptions, formatOptionsForPrompt } from './utils/optionText.js'
 import { computeTaskStats } from './utils/taskStats.js'
@@ -1114,6 +1115,20 @@ app.post('/api/tasks/:taskId/reassign', async (req, res) => {
     res.json({ success: true, ...result })
   } catch (error) {
     console.error('任务改归属失败:', error)
+    res.status(error.statusCode || 500).json({ error: error.message })
+  }
+})
+
+// 老师手批卷录入：已红笔批改的卷子按手批结论落库（错题入册 + manual_review 判定），
+// 不走 AI 批改。同学生同卷名重复录入会被服务层拒绝（409）。
+app.post('/api/tasks/manual-record', async (req, res) => {
+  try {
+    const { studentId, name, subject, questions } = req.body || {}
+    const result = await recordManualPaper({ studentId, name, subject, questions })
+    console.log(`[ManualRecord] ${result.studentName}《${result.name}》已录入：共 ${result.totalQuestions} 题，对 ${result.correctCount} / 错 ${result.wrongCount}`)
+    res.json({ success: true, ...result })
+  } catch (error) {
+    console.error('手批卷录入失败:', error)
     res.status(error.statusCode || 500).json({ error: error.message })
   }
 })
