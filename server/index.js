@@ -4165,6 +4165,73 @@ app.post('/api/judgements/latest', async (req, res) => {
   }
 })
 
+// 批量查询每道题的全部判定流水（按题分组、时间升序）
+// 用途：重建逐次对错时间线（如「跨月重复错」判定），/latest 只能拿到最新一条不够用。
+// 返回 history 为 { [questionId]: [ {id, question_id, student_id, source, is_correct, created_at, ...} ] }，
+// 入参里没有判定记录的题不会出现在 history 里（调用方按缺失处理）。
+app.post('/api/judgements/history', async (req, res) => {
+  try {
+    const { studentId, questionIds } = req.body
+    if (!studentId || !questionIds || !Array.isArray(questionIds) || questionIds.length === 0) {
+      return res.json({ success: true, judgements: [], history: {} })
+    }
+
+    const placeholders = questionIds.map((_, i) => `$${i + 2}`).join(',')
+    const { rows } = await query(
+      `SELECT * FROM ${TABLES.JUDGEMENTS}
+       WHERE student_id = $1 AND question_id IN (${placeholders})
+       ORDER BY question_id, created_at ASC`,
+      [studentId, ...questionIds]
+    )
+
+    const history = {}
+    for (const row of rows) {
+      if (!history[row.question_id]) history[row.question_id] = []
+      history[row.question_id].push(row)
+    }
+
+    res.json({ success: true, judgements: rows, history })
+  } catch (error) {
+    console.error('获取判定流水失败:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
+// 判定记录覆盖率：该学生待消化错题里有多少题在 judgements 里至少有一条记录。
+// 一次聚合查完（LEFT JOIN 去重计数），不逐题查。
+app.get('/api/judgements/coverage', async (req, res) => {
+  try {
+    const { studentId } = req.query
+    if (!studentId) {
+      return res.status(400).json({ error: '缺少 studentId' })
+    }
+
+    const { rows } = await query(
+      `SELECT
+         COUNT(*)::int AS total_pending,
+         COUNT(j.question_id)::int AS with_judgements
+       FROM ${TABLES.WRONG_QUESTIONS} wq
+       LEFT JOIN (SELECT DISTINCT question_id, student_id FROM ${TABLES.JUDGEMENTS}) j
+         ON j.question_id = wq.question_id AND j.student_id = wq.student_id
+       WHERE wq.student_id = $1 AND wq.status = 'pending'`,
+      [studentId]
+    )
+
+    const totalPending = rows[0]?.total_pending ?? 0
+    const withJudgements = rows[0]?.with_judgements ?? 0
+    res.json({
+      success: true,
+      studentId,
+      totalPending,
+      withJudgements,
+      withoutJudgements: totalPending - withJudgements
+    })
+  } catch (error) {
+    console.error('获取判定覆盖率失败:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
 // Wrong Questions
 app.post('/api/wrong-questions', async (req, res) => {
   try {
