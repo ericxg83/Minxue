@@ -116,7 +116,7 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
 import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
-import { recordManualPaper } from './services/manualRecordService.js'
+import { recordManualPaper, flipManualVerdict } from './services/manualRecordService.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
 import { normalizeOptions, formatOptionsForPrompt } from './utils/optionText.js'
 import { computeTaskStats } from './utils/taskStats.js'
@@ -1129,6 +1129,18 @@ app.post('/api/tasks/manual-record', async (req, res) => {
     res.json({ success: true, ...result })
   } catch (error) {
     console.error('手批卷录入失败:', error)
+    res.status(error.statusCode || 500).json({ error: error.message })
+  }
+})
+
+// 手批录入改判：老师复核后翻转某题结论（错题入册/移除 + 追加 manual_review 判定）。
+app.post('/api/tasks/manual-record/flip', async (req, res) => {
+  try {
+    const { questionId, isCorrect } = req.body || {}
+    const result = await flipManualVerdict({ questionId, isCorrect })
+    res.json({ success: true, ...result })
+  } catch (error) {
+    console.error('手批改判失败:', error)
     res.status(error.statusCode || 500).json({ error: error.message })
   }
 })

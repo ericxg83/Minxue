@@ -167,3 +167,55 @@ export async function recordManualPaper({ studentId, name, subject, questions: r
     mastery,
   }
 }
+
+/**
+ * 翻转一道已录入题目的手批结论（老师复核后改判）。
+ * 同步三处：questions.is_correct/review_status、wrong_questions 入册或移除、
+ * judgements 追加一条 manual_review（最新判定为准，旧记录保留审计）。
+ */
+export async function flipManualVerdict({ questionId, isCorrect }, deps = {}) {
+  const query = deps.query || defaultQuery
+  const transaction = deps.transaction || defaultTransaction
+  if (!questionId) throw httpError(400, '缺少 questionId')
+  if (typeof isCorrect !== 'boolean') throw httpError(400, '缺少布尔型 isCorrect')
+
+  const { rows } = await query(
+    `SELECT id, student_id, subject, is_correct FROM ${TABLES.QUESTIONS} WHERE id = $1`,
+    [questionId]
+  )
+  if (rows.length === 0) throw httpError(404, '题目不存在')
+  const q = rows[0]
+  if (q.is_correct === isCorrect) {
+    return { questionId, isCorrect, changed: false }
+  }
+
+  await transaction(async (client) => {
+    const run = (text, params) => client.query(text, params)
+    await run(
+      `UPDATE ${TABLES.QUESTIONS} SET is_correct = $2, review_status = $3, updated_at = NOW() WHERE id = $1`,
+      [questionId, isCorrect, isCorrect ? 'correct' : 'wrong']
+    )
+    if (!isCorrect) {
+      await run(
+        `INSERT INTO ${TABLES.WRONG_QUESTIONS}
+         (student_id, question_id, subject, status, lifecycle_status, error_count, practice_count, created_at)
+         VALUES ($1, $2, $3, 'pending', 'new', 1, 0, NOW())
+         ON CONFLICT DO NOTHING`,
+        [q.student_id, questionId, q.subject]
+      )
+      await run(buildWrongQuestionSnapshotSql(), [[questionId], q.student_id])
+    } else {
+      await run(
+        `DELETE FROM ${TABLES.WRONG_QUESTIONS} WHERE student_id = $1 AND question_id = $2`,
+        [q.student_id, questionId]
+      )
+    }
+    await run(
+      `INSERT INTO ${TABLES.JUDGEMENTS} (question_id, student_id, source, is_correct, metadata)
+       VALUES ($1, $2, 'manual_review', $3, $4)`,
+      [String(questionId), String(q.student_id), isCorrect,
+       JSON.stringify({ manual_record_flip: true, prior_value: q.is_correct })]
+    )
+  })
+  return { questionId, isCorrect, changed: true }
+}
