@@ -115,6 +115,7 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 // RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS } from './services/recomputeAnswerCore.js'
 import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
+import { reassignTaskStudent } from './services/taskReassignService.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
 import { normalizeOptions, formatOptionsForPrompt } from './utils/optionText.js'
 import { computeTaskStats } from './utils/taskStats.js'
@@ -1099,6 +1100,21 @@ app.put('/api/tasks/:taskId', async (req, res) => {
   } catch (error) {
     console.error('更新任务失败:', error)
     res.status(500).json({ error: error.message })
+  }
+})
+
+// 任务改归属：上传时选错学生，整份作业（题目/错题/判定/掌握度）挪到正确学生名下。
+// 批改在途（pending/processing）时服务层拒绝（409），等批改结束后再挪。
+app.post('/api/tasks/:taskId/reassign', async (req, res) => {
+  try {
+    const { taskId } = req.params
+    const { studentId } = req.body || {}
+    const result = await reassignTaskStudent({ taskId, newStudentId: studentId })
+    console.log(`[Reassign] task=${String(taskId).slice(0, 8)} ${result.originalName || ''} 已挪到 ${result.toStudentName}（题 ${result.questions} / 错题 ${result.wrongQuestions} / 判定 ${result.judgements} / 掌握度行 ${result.masteryRows}）`)
+    res.json({ success: true, ...result })
+  } catch (error) {
+    console.error('任务改归属失败:', error)
+    res.status(error.statusCode || 500).json({ error: error.message })
   }
 })
 
