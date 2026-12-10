@@ -143,18 +143,19 @@ assert.equal(
 }
 
 // ── ④ 重解析路由本体 ─────────────────────────────────────────────────────────
+// 2026-12-10：求解核心抽到 services/recomputeAnswerCore.js（端点与自动补扫共用），
+// 路由体只剩 DEADLINE 与 outcome 映射。断言范围 = 路由体 + 核心全文（剥注释），
+// 通道链常量块从核心文件取。
+const coreSrc = read('services/recomputeAnswerCore.js')
 const body = routeBody(indexSrc, "app.post('/api/questions/:id/recompute-answer'")
+  + '\n' + stripComments(coreSrc)
 
-// 2026-10-15：通道链 / 超时预算 / 禁用模型名单从 recompute-answer 端点内提取为模块级
-// 共享常量（「解析补全」/ensure-analysis 与本接口必须同链同预算，防配置分叉）。
-// 链组成类断言改在「模块级常量块 + 路由体」的合并范围上做；路由体独有的断言
-// （DEADLINE / strictPrimary / 写库语义等）仍只看路由体。
-const moduleBlockStart = indexSrc.indexOf('const RECOMPUTE_ENGINE_TIMEOUT_MS')
+const moduleBlockStart = coreSrc.indexOf('export const RECOMPUTE_ENGINE_TIMEOUT_MS')
 assert.ok(moduleBlockStart >= 0, '未找到模块级共享通道链常量（RECOMPUTE_ENGINE_TIMEOUT_MS）')
-const blockedAt = indexSrc.indexOf('const RECOMPUTE_BLOCKED_MODELS', moduleBlockStart)
+const blockedAt = coreSrc.indexOf('export const RECOMPUTE_BLOCKED_MODELS', moduleBlockStart)
 assert.ok(blockedAt >= 0, '未找到模块级 RECOMPUTE_BLOCKED_MODELS')
 const moduleBlock = stripComments(
-  indexSrc.slice(moduleBlockStart, indexSrc.indexOf('\n', blockedAt) + 1)
+  coreSrc.slice(moduleBlockStart, coreSrc.indexOf('\n', blockedAt) + 1)
 )
 const scope = moduleBlock + '\n' + body
 
@@ -166,7 +167,7 @@ assert.ok(
   /maxRetries:\s*0/.test(body),
   '重解析必须关闭整轮递归重试（HTTP 层 429 退避保留），否则超时预算被重试吃光'
 )
-assert.ok(/timeoutMs:\s*ch\.timeoutMs/.test(body), '每级必须用自己那级的超时预算，不能共用一个常量')
+assert.ok(/timeoutMs:\s*channelTimeoutMs/.test(body), '每级超时必须取 min(本级预算, 链剩余总预算)，不能共用一个常量或无封顶串行')
 {
   // 不硬编码数值，改为断言**不变量**（改预算时不用改测试，但破坏了预算关系会当场红）：
   //   ① 两级串行最坏必须小于接口总兜底；
@@ -211,9 +212,9 @@ assert.ok(
   /empty-input/.test(body),
   '题干为空必须单独识别（那不是引擎忙，重算多少次都没答案），别让老师反复点'
 )
-// 超时后不得再写库
+// 超时后不得再写库（核心抽取后经 shouldAbort 回调注入，语义不变）
 assert.ok(
-  /if\s*\(finished\)\s*\{[\s\S]{0,200}?放弃写库/.test(body),
+  /shouldAbort\(\)[\s\S]{0,200}?outcome: 'aborted'/.test(body),
   '写库前必须拦截已超时的请求：兜底 timer 中断不了在途引擎调用，会导致「老师看到失败、库里却写了答案」'
 )
 // 参考答案换了，旧风险标注必须清掉/换新
@@ -306,8 +307,12 @@ assert.ok(
   }
 }
 {
-  // 重解析路由：带图题只跑一级强通道 + 传 imageUrl + 独立视觉预算
-  assert.ok(/hasFigure[\s\S]{0,200}RECOMPUTE_CHAIN\.slice\(0,\s*1\)/.test(body), '带图题重解析必须只跑一级通道')
+  // 重解析路由：带图题走 planRecomputeChain 选出的视觉通道 + 传 imageUrl + 独立视觉预算
+  // 2026-12-10 Bailian 月度额度耗尽事故后改口径：不再只跑第一级（主通道额度耗尽时
+  // 带图题整段瘫痪），改走链内全部视觉通道、配额耗尽的供应商跳过、总预算封顶。
+  assert.ok(/planRecomputeChain\(hasFigure\)/.test(body), '带图题重解析必须经 planRecomputeChain 选链（视觉过滤 + 配额跳过）')
+  assert.ok(/'deepseek-v4-pro'/.test(scope), '重解析链尾必须有免费强模型 deepseek-v4-pro 兜底（主通道额度耗尽时不至于无路可走）')
+  assert.ok(/RECOMPUTE_CHAIN_BUDGET_MS/.test(body), '整条链串行总时长必须封顶，不得撞穿端点 DEADLINE')
   assert.ok(/imageUrl:\s*q\.geometry_image_url/.test(body), '带图题重解析必须把配图 URL 交给求解链路')
   assert.ok(/visionVendorChain:/.test(body), '带图题重解析必须显式点名视觉通道链（单级、不降级）')
   // 不变量：视觉单级预算 < 总兜底（否则带图题必然撞穿 DEADLINE）

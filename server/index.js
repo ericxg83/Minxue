@@ -113,7 +113,7 @@ import { sweepFigureRecrop, sweepFigureInherit, scheduleFigureRecropSweep } from
 import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/figureRelocateSweep.js'
 // 单题重算共享核心（2026-12-10）：/recompute-answer 端点与自动补扫共用；
 // RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
-import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS } from './services/recomputeAnswerCore.js'
+import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
 import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
 import { recordManualPaper } from './services/manualRecordService.js'
@@ -3039,7 +3039,9 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
       }))
     }
     const hasFigure = !!(q.geometry_image_url && String(q.geometry_image_url).trim())
-    const solveChain = hasFigure ? RECOMPUTE_CHAIN.slice(0, 1) : RECOMPUTE_CHAIN
+    // 与 recompute-answer 同口径选链：带图只留视觉通道、配额耗尽的供应商跳过
+    // （2026-12-10 Bailian 月度额度耗尽事故，见 recomputeAnswerCore 通道链注释）。
+    const solveChain = planRecomputeChain(hasFigure)
     if (hasFigure && isConstructionQuestion(q)) {
       return done(() => res.status(400).json({
         error: 'ai-declined',
@@ -3055,19 +3057,24 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
     let result = null
     let solvedAnswer = ''
     let rejectReason = null
+    const chainStartedAt = Date.now()
     for (const ch of solveChain) {
       if (finished) break // 已经超时了，别再烧额度
+      const remainingMs = RECOMPUTE_CHAIN_BUDGET_MS - (Date.now() - chainStartedAt)
+      if (remainingMs < 20_000) break
+      const channelTimeoutMs = Math.min(
+        hasFigure ? RECOMPUTE_VISION_TIMEOUT_MS : ch.timeoutMs, remainingMs)
       const r = await generateAnswerForQuestion(fullContent, 0, hasFigure ? {
         // 带图：视觉单级、不降级（同 recompute-answer）
         imageUrl: q.geometry_image_url,
         visionVendorChain: [{ vendor: ch.vendor, model: ch.model }],
-        timeoutMs: RECOMPUTE_VISION_TIMEOUT_MS,
+        timeoutMs: channelTimeoutMs,
         maxRetries: 0
       } : {
         vendorOverride: ch.vendor,
         modelOverride: ch.model,
         strictPrimary: true,
-        timeoutMs: ch.timeoutMs,
+        timeoutMs: channelTimeoutMs,
         maxRetries: 0
       })
       result = r

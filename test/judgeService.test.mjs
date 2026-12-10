@@ -996,3 +996,31 @@ test('multi-value reference joined by 或: wrong/missing branches never pass', (
     judgeAnswer('x=±3 y=±7\nx=3 y=7 3-7=-4 √\nx=-3 y=-7 -3-(-7)=4 ×\nx=3 y=-7 3-(-7)=10 ×\nx=-3 y=7 -3-7=-10 √', '21或-21', 'answer'),
     { isCorrect: false, unrecognized: false })
 })
+
+// ── 因式分解因子换序（2026-12-10，负责人截图）──────────────────────────────
+// 题：因式分解 y²-x²y=__。学生 (y-x²)y、参考 y(y-x²)，乘法交换律下等价却判错。
+// 根因：prepareMathExpr 漏补「字母(」隐式乘号，y(y-x**2) 被 JS 当函数调用求不出值。
+// 同批修复：isMathEquivalent 代入测试原先所有变量共用同一值，x-y 与 0、x/y 与 1
+// 会被误判等价；改为每轮各变量错位取互不相同的值。
+test('factor order swap: letter-paren implicit multiplication judges equivalent', () => {
+  // 负责人截图原题（双向都要对）
+  assert.deepEqual(judgeAnswer('(y-x²)y', 'y(y-x²)', 'fill'), { isCorrect: true, unrecognized: false })
+  assert.deepEqual(judgeAnswer('y(y-x²)', '(y-x²)y', 'fill'), { isCorrect: true, unrecognized: false })
+  // 同型：单字母因子贴括号
+  assert.deepEqual(judgeAnswer('a(b+c)', '(b+c)a', 'fill'), { isCorrect: true, unrecognized: false })
+  assert.deepEqual(judgeAnswer('x(x+1)', 'x²+x', 'fill'), { isCorrect: true, unrecognized: false })
+  assert.deepEqual(judgeAnswer('3a(b-c)', '3(b-c)a', 'fill'), { isCorrect: true, unrecognized: false })
+  // 符号写反不得放行
+  assert.deepEqual(judgeAnswer('y(y-x²)', 'y(y+x²)', 'fill'), { isCorrect: false, unrecognized: false })
+  assert.deepEqual(judgeAnswer('a(b+c)', 'a(b-c)', 'fill'), { isCorrect: false, unrecognized: false })
+})
+
+test('math equivalence: distinct variables must not collapse to one test value', () => {
+  // 旧实现所有变量同值代入 ⇒ 以下真错答案曾被判等价
+  assert.deepEqual(judgeAnswer('x-y', '0', 'fill'), { isCorrect: false, unrecognized: false })
+  assert.deepEqual(judgeAnswer('x/y', '1', 'fill'), { isCorrect: false, unrecognized: false })
+  assert.deepEqual(judgeAnswer('a-b', '0', 'fill'), { isCorrect: false, unrecognized: false })
+  // 真恒等式不受影响
+  assert.deepEqual(judgeAnswer('x²-y²', '(x+y)(x-y)', 'fill'), { isCorrect: true, unrecognized: false })
+  assert.deepEqual(judgeAnswer('a+b', 'b+a', 'fill'), { isCorrect: true, unrecognized: false })
+})

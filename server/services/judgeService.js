@@ -1046,6 +1046,45 @@ function expandLatexCommands(input, depth = 0) {
 }
 
 /**
+ * 单字母变量贴左括号的隐式乘号：`y(y-x²)` → `y*(y-x²)`、`a(b+c)` → `a*(b+c)`。
+ *
+ * 2026-12-10 负责人截图：因式分解 y²-x²y，学生写 `(y-x²)y`、参考 `y(y-x²)`，
+ * 乘法交换律下完全等价却判错。根因是 prepareMathExpr 只补了 `2(`、`)x`、`) (`，
+ * 唯独漏了「字母(」——`y(y-x**2)` 被 JS 当函数调用，代入变量后抛 TypeError，
+ * 数学等价分支恒 false。`x(x+1)` vs `x²+x`、`a(b+c)` vs `(b+c)a` 同样全挂。
+ *
+ * 判据收窄，防误伤函数/坐标形态：
+ *   · 字母前不得是字母（sin(/cos(/tan(/log( 的末字母前都有字母，不动）；
+ *   · f/g 是函数名惯例（f(x-1)），不作变量乘法处理；
+ *   · 括号内须含运算符（+ - * / 或已转换的 **），且不含逗号——
+ *     `f(2)`、`A(1,2)`、`P(x,y)` 这类函数值/坐标形态不碰。
+ */
+function insertLetterParenMultiplication(s) {
+  let out = ''
+  for (let i = 0; i < s.length; i++) {
+    out += s[i]
+    if (!/[a-zA-Z]/.test(s[i])) continue
+    if (/[a-zA-Z]/.test(s[i - 1] ?? '')) continue
+    if ('fFgG'.includes(s[i])) continue
+    let j = i + 1
+    while (j < s.length && /\s/.test(s[j])) j++
+    if (s[j] !== '(') continue
+    let depth = 0
+    let k = j
+    for (; k < s.length; k++) {
+      if (s[k] === '(') depth++
+      else if (s[k] === ')' && --depth === 0) break
+    }
+    if (k >= s.length) continue
+    const inner = s.slice(j + 1, k)
+    if (inner.includes(',') || inner.includes('，')) continue
+    if (!/[+\-*/]/.test(inner)) continue
+    out += '*'
+  }
+  return out
+}
+
+/**
  * 把数学表达式改写成可被 JS eval 的形式（去等式左边、^→**、√→**0.5、补隐式乘号）。
  */
 function prepareMathExpr(input) {
@@ -1113,6 +1152,8 @@ function prepareMathExpr(input) {
   // 计数缺陷修复后暴露，必须补上才能真正求值。
   s = s.replace(/\)([a-zA-Z])/g, ')*$1')
   s = s.replace(/\)(\d)/g, ')*$1')
+  // 单字母变量贴左括号：y(y-x²) / a(b+c) / x(x+1)（判据见 insertLetterParenMultiplication）
+  s = insertLetterParenMultiplication(s)
   // ── 一元符号 + 幂运算必须加括号（2026-09-16）──
   // JS 语法规定一元运算符不能直接做幂运算的左操作数：
   //   `-x**2`、`-((15))**0.5/4` 都是 SyntaxError
@@ -1244,11 +1285,19 @@ function isMathEquivalent(expr1, expr2) {
     // Test with diverse values; all must match
     // 注意：若所有测试点都因表达式非法而跳过（continue），说明两边根本不是可评估的
     // 数学表达式，此时应判"不等"而非"相等"，否则会把含中文/乱字符的答案误判为对。
-    const testVals = [0, 1, 2, -1, 0.5, 3, -2, 5, 0.25, 10]
+    // ⚠️ 每个变量必须代入**互不相同**的值（2026-12-10 修复）。
+    // 原实现一轮里所有变量共用同一个 v，于是 `x-y` 与 `0`、`x/y` 与 `1`、
+    // `a-b` 与 `0` 在每个测试点都"恒等"⇒ 真错答案被数学等价分支放行。
+    // 现在按变量序号从值表里错位取值（每轮整体轮转），同一轮内各变量取值两两不同；
+    // 恒等式（交换律/分配律展开等）在任意取值下仍成立，不受影响。
+    const testVals = [2, 3, 5, -1, 0.5, 7, -2, 0.25, 11, -3]
+    const varList = [...varSet]
     let evaluatedCount = 0
-    for (const v of testVals) {
+    for (let round = 0; round < testVals.length; round++) {
       let s1 = e1; let s2 = e2
-      for (const vn of varSet) {
+      for (let vi = 0; vi < varList.length; vi++) {
+        const vn = varList[vi]
+        const v = testVals[(round + vi * 3) % testVals.length]
         const re = new RegExp(`(?<![a-z])(${vn})(?![a-z])`, 'g')
         s1 = s1.replace(re, `(${v})`)
         s2 = s2.replace(re, `(${v})`)

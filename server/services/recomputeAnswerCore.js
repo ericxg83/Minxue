@@ -36,6 +36,7 @@ import { hasFigureReference } from '../utils/questionCompleteness.js'
 import { isFigurePreflightSkipEnabled } from '../utils/figureRequirementGuard.js'
 import { isConstructionQuestion } from '../utils/constructionQuestionGuard.js'
 import { formatOptionsForPrompt } from '../utils/optionText.js'
+import { snapshot as quotaSnapshot } from './quotaSentinel.js'
 
 // ── 重解析 / 解析补全 共享通道链（2026-10-15 从 recompute-answer 提取为模块级）──────
 // 「AI 重解析」（/recompute-answer）与「解析补全」（/ensure-analysis）是同一件事的两个入口，
@@ -55,27 +56,63 @@ import { formatOptionsForPrompt } from '../utils/optionText.js'
 //      实测 68 次调用零 429、质量与 kimi-k3 并列 71%。
 //   ② SenseNova:kimi-k3 —— 免费、JSON 健康率 100%、对不可判题诚实返回「待人工补充」，
 //      但慢（22–74s）且易 429 ⇒ 退为备份，只在主链没给出答案时才用。
-// 两级各自走 strictPrimary（只打自己那一个通道、不降级），上一级没答案才让位下一级 ——
-// 这与「降级到弱模型」是两回事：链内两个通道都是实测合格的强模型。
-// ⚠️ 超时预算：纯文字两级 120s + 55s = 175s；带图题视觉单级 150s；两者均须留在
-//    各端点的 DEADLINE_MS=210s 总兜底内（不变量：单级/两级串行 < 总兜底）。
+// 各级各自走 strictPrimary（只打自己那一个通道、不降级），上一级没答案才让位下一级 ——
+// 这与「降级到弱模型」是两回事：链内通道都是实测合格的强模型。
+// ⚠️ 超时预算：整条链串行总时长封顶 RECOMPUTE_CHAIN_BUDGET_MS=190s（每级实际超时
+//    取 min(本级预算, 剩余总预算)），须留在各端点的 DEADLINE_MS=210s 总兜底内。
 // 提成 env 便于换通道/回滚，不必改代码。
 // 2026-12-10：通道链与核心一并迁入本模块（原在 index.js 模块级），端点改回引。
+//
+// ── 第三级 + 配额跳过（2026-12-10 负责人截图）──────────────────────────────
+// Bailian Token Plan 月度额度耗尽（重置要等 12-21 00:00），主通道整段不可用，
+// 只剩 kimi-k3 一级、这次又没给出答案 ⇒ 老师点重算直接失败、无路可走。
+// 修法（不花钱）：
+//   ① 链尾加 SenseNova:deepseek-v4-pro —— 免费，12 道复杂数学题基准 12/12
+//      （config/ai.js ANSWER_ENGINE 注释），是实测最强的文本求解模型；
+//      它不支持图片输入（400），故标 vision:false，带图题不走它。
+//   ② 带图题改走链内全部视觉通道（Bailian → kimi-k3，同 ANSWER_SOLVE_VISION
+//      链口径），不再只跑第一级——主通道额度耗尽时带图题不至于整段瘫痪。
+//   ③ 配额哨兵已记录 quota-exhausted 的供应商直接跳过（planRecomputeChain），
+//      不再每题先撞一次注定失败的调用；哨兵 6h TTL 过期后会自动再探一次。
 export const RECOMPUTE_ENGINE_TIMEOUT_MS = 120_000       // 主通道单次超时（难题实测 p90≈122s，45s 会当场掐死多数难题）
 export const RECOMPUTE_SLOW_ENGINE_TIMEOUT_MS = 55_000   // 备用通道（kimi-k3 出答案 22–74s，给太短等于没备用）
+export const RECOMPUTE_THIRD_ENGINE_TIMEOUT_MS = 90_000  // 第三级 deepseek-v4-pro（推理模型，给足思考时间）
 export const RECOMPUTE_VISION_TIMEOUT_MS = Number(process.env.ANSWER_ENGINE_RECOMPUTE_VISION_TIMEOUT_MS) || 150_000
+export const RECOMPUTE_CHAIN_BUDGET_MS = 190_000         // 整条链串行总预算（< 端点 DEADLINE 210s）
 export const RECOMPUTE_CHAIN = [
   {
     vendor: process.env.ANSWER_ENGINE_RECOMPUTE_VENDOR || 'Bailian',
     model: process.env.ANSWER_ENGINE_RECOMPUTE_MODEL || 'qwen3.8-flash',
-    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_TIMEOUT_MS) || RECOMPUTE_ENGINE_TIMEOUT_MS
+    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_TIMEOUT_MS) || RECOMPUTE_ENGINE_TIMEOUT_MS,
+    vision: true
   },
   {
     vendor: process.env.ANSWER_ENGINE_RECOMPUTE_FALLBACK_VENDOR || 'SenseNova',
     model: process.env.ANSWER_ENGINE_RECOMPUTE_FALLBACK_MODEL || 'kimi-k3',
-    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_FALLBACK_TIMEOUT_MS) || RECOMPUTE_SLOW_ENGINE_TIMEOUT_MS
+    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_FALLBACK_TIMEOUT_MS) || RECOMPUTE_SLOW_ENGINE_TIMEOUT_MS,
+    vision: true
+  },
+  {
+    vendor: process.env.ANSWER_ENGINE_RECOMPUTE_THIRD_VENDOR || 'SenseNova',
+    model: process.env.ANSWER_ENGINE_RECOMPUTE_THIRD_MODEL || 'deepseek-v4-pro',
+    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_THIRD_TIMEOUT_MS) || RECOMPUTE_THIRD_ENGINE_TIMEOUT_MS,
+    vision: false
   }
 ]
+
+/**
+ * 本次实际要跑的通道：带图题只留视觉通道；配额已耗尽的供应商整段跳过。
+ * 全部通道都被跳过时返回空数组，调用方按 engine-unavailable 收口。
+ */
+export function planRecomputeChain(hasFigure) {
+  const exhausted = new Set(
+    (quotaSnapshot().degraded || [])
+      .filter(e => e.kind === 'quota-exhausted')
+      .map(e => String(e.supplier || '').toLowerCase())
+  )
+  return RECOMPUTE_CHAIN.filter(ch =>
+    (!hasFigure || ch.vision) && !exhausted.has(String(ch.vendor).toLowerCase()))
+}
 // 硬闸：deepseek-flash **禁止**出现在重解析/解析补全通道链里（铁律 40）。
 // 配错了当场炸出来，绝不静默放行 —— 静默的后果是老师拿到 33% 正确率的答案，
 // 还拿它当标准答案去判学生。日志同步报错，方便在服务端一眼看到是谁配错的。
@@ -317,10 +354,11 @@ return { outcome: 'figure-missing', hasFigure: false}
 
 // ── 带配图题：走视觉读图求解（2026-09-24）──────────────────────────────
 // 本接口原先是纯文字链路，带图题必然回「待人工补充」。现在把 geometry_image_url
-// 交给多模态强模型看图求解。视觉更慢，且同步接口对带图题**只跑付费强通道一级**
-// （不串行等备用、不触发多路投票），用独立超时预算，避免撞穿 DEADLINE。
+// 交给多模态强模型看图求解。2026-12-10 起带图题走链内全部视觉通道
+// （Bailian → kimi-k3），配额耗尽的供应商由 planRecomputeChain 跳过，
+// 整条链总时长封顶 RECOMPUTE_CHAIN_BUDGET_MS，避免撞穿 DEADLINE。
 const hasFigure =!!(q.geometry_image_url && String(q.geometry_image_url).trim())
-const solveChain = hasFigure? RECOMPUTE_CHAIN.slice(0, 1): RECOMPUTE_CHAIN
+const solveChain = planRecomputeChain(hasFigure)
 
 // ── 作图题预判闸（2026-09-25）：答案是一张画在图上的图形、AI 给不出可核对文字参考 ──
 // 带配图且为题干明写「保留作图痕迹/不写作法/尺规作图」的作图题 → 跳过视觉、转人工。
@@ -331,14 +369,21 @@ console.log(`[${TAG}] 题目 ${String(id).slice(0, 8)} 为作图题，跳过视�
 return { outcome: 'construction', hasFigure: true}
 }
 
+  const chainStartedAt = Date.now()
   for (const ch of solveChain) {
     if (shouldAbort && shouldAbort()) break // 已经超时了，别再烧额度（也别让老师等更久）
+    // 整条链总预算封顶：本级实际超时取 min(本级预算, 剩余总预算)，
+    // 剩余不足 20s 就不再开新一级（开了也算不完，只会撞穿端点 DEADLINE）。
+    const remainingMs = RECOMPUTE_CHAIN_BUDGET_MS - (Date.now() - chainStartedAt)
+    if (remainingMs < 20_000) break
+    const channelTimeoutMs = Math.min(
+      hasFigure ? RECOMPUTE_VISION_TIMEOUT_MS : ch.timeoutMs, remainingMs)
     usedChannel = `${ch.vendor}:${ch.model}`
     const r = await generateAnswerForQuestion(fullContent, 0, hasFigure ? {
       // 带图：把配图 URL 交给 generateAnswerForQuestion 内部下载并走视觉链（单级、不降级）
       imageUrl: q.geometry_image_url,
       visionVendorChain: [{ vendor: ch.vendor, model: ch.model }],
-      timeoutMs: RECOMPUTE_VISION_TIMEOUT_MS,
+      timeoutMs: channelTimeoutMs,
       maxRetries: 0,
       // ⚠️ 引擎内部「配图下载失败 → 回退纯文字」时，文字分支读的就是下面三个字段。
       //    不传 ⇒ 回退丢掉「严格单通道」纪律，改跑默认引擎全链（kimi-k3 → glm-5.2 →
@@ -354,7 +399,7 @@ return { outcome: 'construction', hasFigure: true}
       vendorOverride: ch.vendor,
       modelOverride: ch.model,
       strictPrimary: true,
-      timeoutMs: ch.timeoutMs,
+      timeoutMs: channelTimeoutMs,
       // 不做整轮递归重跑（HTTP 层的 429 退避仍保留），否则超时预算被重试吃光。
       maxRetries: 0
     })
@@ -496,4 +541,4 @@ return { outcome: 'construction', hasFigure: true}
   }
 }
 
-export default { recomputeQuestionAnswer, lookupWorksheetAnswerForRecompute, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS }
+export default { recomputeQuestionAnswer, lookupWorksheetAnswerForRecompute, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain }
