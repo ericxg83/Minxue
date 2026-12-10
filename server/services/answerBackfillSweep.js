@@ -1,0 +1,200 @@
+/**
+ * 「参考答案自动补扫」（2026-12-10）—— 治「任务已完成、个别题永久卡在 AI 未判定」。
+ *
+ * 事故形态：批改 Step 7 的 generateMissingAnswers 为无参考答案的题逐题生成，
+ * 单题失败（限流 / 超时 / 通道降级，如 2026-12-09 晚百炼通道降级）只记
+ * answer_exception 就随任务一起结束；pendingTaskRecovery 只恢复整任务失败，
+ * 不恢复「已完成任务里未判定的题」⇒ 这些题永远停在「参考答案为空 / AI 未判定」，
+ * 只能等老师在复核页逐题点「重新解析」——而点一次就能算出来，缺的只是自动重试。
+ *
+ * 本清扫周期性捞出这类题，逐题走 recomputeAnswerCore#recomputeQuestionAnswer
+ * （与手动「重新解析」**同一实现**：答案库直查 → 预判闸 → 严格通道链 → 写库 →
+ * finalizeRejudgeResult 结算 → judgements 审计），补扫成功后的题目状态与手动
+ * 点击完全一致；审计来源标记 origin='auto_backfill'（judgements.source=
+ * auto_backfill / auto_backfill_bank、metadata.backfill=true），与人工点击可区分。
+ *
+ * 安全边界（不挤占正常批改、不烧配额）：
+ *   · 全局配额熔断与 pendingTaskRecovery 共用同一判据（checkVisionQuotaExhausted），
+ *     熔断时整轮跳过；
+ *   · 串行处理（并发 1）：结算本身是逐题事务，且严格通道链是付费/限流敏感资源，
+ *     不与批改高峰抢额度；单轮上限默认 10 题 + 单轮时间预算 6 分钟；
+ *   · 每题跨轮最多尝试 MAX_BACKFILL_ATTEMPTS=3 次、轮间冷却 BACKFILL_COOLDOWN_MS，
+ *     计数落 question_backfill_attempts 表（DB 为准，服务重启后接着算，
+ *     不靠内存——RECOMPUTE_JOBS 那种进程内表重启即清，不适合做重试预算）；
+ *   · 终态题（作图 / AI 明确 decline / 缺图）由核心的预判闸在烧引擎前拦下，
+ *     尝试计数照样递增，3 次后自动出池，留给老师人工处理，不会无限重试。
+ *   · 缺图题（reason=缺图闸文案且仍无配图）在 SQL 层先排除：等配图补裁/重定位
+ *     清扫把图补上后（geometry_image_url 非空）才重新入池，不占名额空转。
+ */
+import { query, TABLES } from '../config/neon.js'
+import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
+import { checkVisionQuotaExhausted } from '../pendingTaskRecovery.js'
+import { MISSING_FIGURE_SKIP_REASON } from '../utils/figureRequirementGuard.js'
+
+/** 每题跨扫描周期的最大自动尝试次数（用尽后出池，留人工） */
+export const MAX_BACKFILL_ATTEMPTS = 3
+/** 同一题两次自动尝试之间的最小间隔（与扫描间隔同量级，给限流/降级留恢复窗口） */
+export const BACKFILL_COOLDOWN_MS = 10 * 60 * 1000
+/** 单轮处理上限默认值（可被 env ANSWER_BACKFILL_SWEEP_LIMIT 覆盖） */
+export const BACKFILL_ROUND_LIMIT = 10
+/** 单轮时间预算：到点不再开启新题（在途的跑完），防一轮拖过整个扫描间隔 */
+export const BACKFILL_ROUND_BUDGET_MS = 6 * 60 * 1000
+/** 候选池一次捞取量（JS 侧再按尝试预算/冷却/单轮上限精选，策略只有一处） */
+const POOL_LIMIT = 50
+
+/**
+ * 候选池 SQL：只管 DB 侧硬条件（任务已完成 / 未判定 / 无可用答案 / 未删除 /
+ * 缺图未补先行排除）；尝试预算、冷却、单轮上限由 selectBackfillBatch 在 JS 侧
+ * 统一裁决 —— 策略只写一处，SQL 不复制一份（防漂移，与 AUTO_RETRY_ILIKE 同理）。
+ * 「无可用答案」= answer 为空、或占位串「待人工补充」、或 answer_exception=true
+ * （与 worker 批改链路对占位答案的口径一致；主观题占位「此为主观题…」是终态，不捞）。
+ */
+export const CANDIDATE_SQL = `
+  SELECT q.id, q.updated_at, a.attempts, a.last_attempt_at
+    FROM ${TABLES.QUESTIONS} q
+    JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+    LEFT JOIN question_backfill_attempts a ON a.question_id = q.id
+   WHERE q.deleted_at IS NULL
+     AND t.deleted_at IS NULL
+     AND t.status = 'done'
+     AND q.is_correct IS NULL
+     AND (
+       q.answer IS NULL OR btrim(q.answer) = '' OR q.answer = '待人工补充'
+       OR q.answer_exception = TRUE
+     )
+     AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $1::text AND q.geometry_image_url IS NULL)
+   ORDER BY q.updated_at ASC
+   LIMIT $2`
+
+/**
+ * 纯函数：从候选池里选出本轮要处理的题（尝试预算 + 冷却 + 单轮上限）。
+ * @param {Array<{id:string, attempts?:number, last_attempt_at?:string|Date}>} rows
+ * @param {{limit?:number, now?:number, maxAttempts?:number, cooldownMs?:number}} [opts]
+ */
+export const selectBackfillBatch = (rows, {
+  limit = BACKFILL_ROUND_LIMIT,
+  now = Date.now(),
+  maxAttempts = MAX_BACKFILL_ATTEMPTS,
+  cooldownMs = BACKFILL_COOLDOWN_MS
+} = {}) => {
+  const list = Array.isArray(rows) ? rows : []
+  return list.filter(r => {
+    if ((Number(r?.attempts) || 0) >= maxAttempts) return false
+    if (r?.last_attempt_at) {
+      const last = new Date(r.last_attempt_at).getTime()
+      if (Number.isFinite(last) && now - last < cooldownMs) return false
+    }
+    return true
+  }).slice(0, Math.max(0, limit))
+}
+
+// 尝试计数表：补扫专用记账（新增表，不动任何既有表结构）。
+// 惰性建表（IF NOT EXISTS 幂等），进程内只跑一次；失败清缓存下轮重试。
+let _tableReady = null
+const ensureAttemptsTable = () => {
+  if (!_tableReady) {
+    _tableReady = query(
+      `CREATE TABLE IF NOT EXISTS question_backfill_attempts (
+         question_id UUID PRIMARY KEY,
+         attempts INTEGER NOT NULL DEFAULT 0,
+         last_attempt_at TIMESTAMP WITH TIME ZONE,
+         last_outcome TEXT,
+         updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+       )`
+    ).then(() => true).catch(e => { _tableReady = null; throw e })
+  }
+  return _tableReady
+}
+
+const recordAttempt = async (questionId, outcome) => {
+  try {
+    await query(
+      `INSERT INTO question_backfill_attempts (question_id, attempts, last_attempt_at, last_outcome, updated_at)
+       VALUES ($1, 1, NOW(), $2, NOW())
+       ON CONFLICT (question_id) DO UPDATE
+         SET attempts = question_backfill_attempts.attempts + 1,
+             last_attempt_at = NOW(),
+             last_outcome = $2,
+             updated_at = NOW()`,
+      [questionId, String(outcome || '').slice(0, 120)]
+    )
+  } catch (e) {
+    // 记账失败不阻断补扫本身（下一轮可能重复尝试同一题，核心写库有 already-has-answer 闸兜底）
+    console.error(`[答案补扫] 尝试记账失败 q=${String(questionId).slice(0, 8)}:`, e.message)
+  }
+}
+
+let _running = false
+/**
+ * 跑一轮自动补扫。
+ * @param {{limit?:number, logTag?:string}} [opts]
+ * @returns {Promise<{scanned:number, attempted:number, answered:number, outcomes:object, skippedRun?:boolean, quotaBlocked?:boolean}>}
+ */
+export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag = 'answer_backfill_sweep' } = {}) => {
+  if (_running) return { scanned: 0, attempted: 0, answered: 0, outcomes: {}, skippedRun: true }
+  _running = true
+  const startedAt = Date.now()
+  try {
+    // 全局配额熔断：与 pendingTaskRecovery 同一判据，熔断时整轮跳过（不烧额度）。
+    if (await checkVisionQuotaExhausted()) {
+      console.warn(`  🚫 [${logTag}] 全局熔断：视觉模型配额耗尽，本轮跳过`)
+      return { scanned: 0, attempted: 0, answered: 0, outcomes: {}, quotaBlocked: true }
+    }
+    await ensureAttemptsTable()
+    const { rows } = await query(CANDIDATE_SQL, [MISSING_FIGURE_SKIP_REASON, POOL_LIMIT])
+    const batch = selectBackfillBatch(rows, { limit })
+    let answered = 0
+    let attempted = 0
+    const outcomes = {}
+    // 串行逐题：并发 1。每题走与手动重解析同一核心；单题最坏 ~175s（两级链），
+    // 故设单轮时间预算，到点收工，剩余留下轮（冷却从其 last_attempt_at 起算，未试的不受影响）。
+    for (const row of batch) {
+      if (attempted > 0 && Date.now() - startedAt > BACKFILL_ROUND_BUDGET_MS) {
+        console.log(`  ⏱ [${logTag}] 单轮时间预算已到，剩余 ${batch.length - attempted} 题留待下轮`)
+        break
+      }
+      attempted++
+      let outcome
+      try {
+        const r = await recomputeQuestionAnswer(row.id, { origin: 'auto_backfill' })
+        outcome = r.outcome
+        if (outcome === 'answered' || outcome === 'answered-bank') answered++
+      } catch (e) {
+        outcome = 'error'
+        console.error(`  ❌ [${logTag}] 补扫单题异常 q=${String(row.id).slice(0, 8)}:`, e.message)
+      }
+      outcomes[outcome] = (outcomes[outcome] || 0) + 1
+      await recordAttempt(row.id, outcome)
+    }
+    if (attempted > 0 || rows.length > 0) {
+      console.log(`  🔁 [${logTag}] 答案自动补扫：候选池 ${rows.length}，本轮处理 ${attempted}，补出答案 ${answered}，结果分布 ${JSON.stringify(outcomes)}`)
+    }
+    return { scanned: rows.length, attempted, answered, outcomes }
+  } finally {
+    _running = false
+  }
+}
+
+/**
+ * 排程：启动后 3 分钟首扫，之后每 N 分钟一轮（默认 10，env 可调，钳制 5–60）。
+ * 开关 ANSWER_BACKFILL_SWEEP_ENABLED=false/0/off 可关停。
+ * 单轮上限 env ANSWER_BACKFILL_SWEEP_LIMIT（默认 10，钳制 1–20）。
+ */
+export function scheduleAnswerBackfillSweep() {
+  if (/^(0|false|off)$/i.test(String(process.env.ANSWER_BACKFILL_SWEEP_ENABLED || ''))) {
+    console.log('🔁 参考答案自动补扫：已通过 ANSWER_BACKFILL_SWEEP_ENABLED 关闭')
+    return
+  }
+  const minutes = Math.min(60, Math.max(5, Number(process.env.ANSWER_BACKFILL_SWEEP_INTERVAL_MINUTES) || 10))
+  const limit = Math.min(20, Math.max(1, Number(process.env.ANSWER_BACKFILL_SWEEP_LIMIT) || BACKFILL_ROUND_LIMIT))
+  ensureAttemptsTable().catch(e => console.error('[答案补扫] 记账表初始化失败（首轮会重试）:', e.message))
+  const run = async (trigger) => {
+    try { await sweepAnswerBackfill({ limit, logTag: `answer_backfill_sweep:${trigger}` }) }
+    catch (e) { console.error(`[答案补扫] (${trigger}) 异常:`, e.message) }
+  }
+  setTimeout(() => run('startup'), 180_000).unref?.()
+  setInterval(() => run('interval'), minutes * 60_000).unref?.()
+  console.log(`🔁 参考答案自动补扫：已排程（启动后 3min 首扫，之后每 ${minutes}min，上限 ${limit} 题/轮，每题最多 ${MAX_BACKFILL_ATTEMPTS} 次）`)
+}
+
+export default { sweepAnswerBackfill, scheduleAnswerBackfillSweep, selectBackfillBatch, CANDIDATE_SQL, MAX_BACKFILL_ATTEMPTS, BACKFILL_COOLDOWN_MS }

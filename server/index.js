@@ -114,6 +114,7 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 // 单题重算共享核心（2026-12-10）：/recompute-answer 端点与自动补扫共用；
 // RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS } from './services/recomputeAnswerCore.js'
+import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
 import { normalizeOptions, formatOptionsForPrompt } from './utils/optionText.js'
 import { computeTaskStats } from './utils/taskStats.js'
@@ -5416,6 +5417,15 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleFigureRelocateSweep()
     } catch (err) {
       console.error('配图视觉重定位定时器启动失败:', err.message)
+    }
+
+    // 参考答案自动补扫（2026-12-10）：批改时单题生成失败（限流/降级）会留下
+    // 「任务已完成但题无答案、未判定」的残题，恢复管线只捞整任务、不捞残题。
+    // 周期逐题走与手动「重新解析」同一核心补算，老师不必再逐题点。
+    try {
+      scheduleAnswerBackfillSweep()
+    } catch (err) {
+      console.error('参考答案自动补扫定时器启动失败:', err.message)
     }
 
     console.log(`并发数: ${process.env.CONCURRENCY || 2}`)
