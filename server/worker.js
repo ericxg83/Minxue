@@ -7304,26 +7304,29 @@ ${FIGURE_OPTION_OCR_RULES}
   }
 
   // 7. 记录 judgement
+  // 审计须覆盖本页全部题（与 gradingFinalizer 口径一致）：此前有
+  // `q.answer && q.student_answer && q.student_answer !== 'null'` 的闸，导致
+  // 空答（未作答）题与批改时参考答案为空的题只进错题本、不留判定记录，
+  // judgements 覆盖不全（逐次对错时间线重建时这些题整段缺失）。createJudgement
+  // 本身允许 isCorrect/confidence 为 null，不需要这道闸。
   for (const q of questionsWithStudentId) {
-    if (q.answer && q.student_answer && q.student_answer !== 'null') {
-      try {
-        await createJudgement({
-          questionId: q.id,
-          studentId,
-          source: 'ai_ocr',
-          // L1-a（2026-09-23）：与 questions.confidence 同口径 —— blank 写 1.0。
-          // 审计记录若继续写 null，重批/复核回看时会把空题误读成"AI 没跑完"。
-          confidence: q.answer_source === 'blank' ? 1.0 : (q.is_correct !== null ? 0.95 : null),
-          isCorrect: q.is_correct,
-          content: q.content,
-          answer: q.answer,
-          studentAnswer: q.student_answer,
-          analysis: q.analysis,
-          metadata: { worksheet_id: worksheetId, source: 'workbook_pipeline' }
-        })
-      } catch (e) {
-        // 非阻塞
-      }
+    try {
+      await createJudgement({
+        questionId: q.id,
+        studentId,
+        source: 'ai_ocr',
+        // L1-a（2026-09-23）：与 questions.confidence 同口径 —— blank 写 1.0。
+        // 审计记录若继续写 null，重批/复核回看时会把空题误读成"AI 没跑完"。
+        confidence: q.answer_source === 'blank' ? 1.0 : (q.is_correct !== null ? 0.95 : null),
+        isCorrect: q.is_correct,
+        content: q.content,
+        answer: q.answer,
+        studentAnswer: q.student_answer,
+        analysis: q.analysis,
+        metadata: { worksheet_id: worksheetId, source: 'workbook_pipeline' }
+      })
+    } catch (e) {
+      // 非阻塞
     }
   }
 
