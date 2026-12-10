@@ -2876,7 +2876,7 @@ const resolveCopiedAnswerViaTextOnly = async (q, original = {}) => {
  * OCR may confuse student's selected answer with the reference answer,
  * so reference answers should always come from AI calculation based on question content.
  */
-const generateMissingAnswers = async (questions, imageBuffer = null, taskId = null) => {
+const generateMissingAnswers = async (questions, imageBuffer = null, taskId = null, { _retryPass = false } = {}) => {
   if (!questions || questions.length === 0) return { updated: 0, total: 0, exceptions: 0, cacheHits: 0, cacheMisses: 0 }
 
   const needAnswer = questions.filter(_q => true)
@@ -2906,6 +2906,11 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
   let exceptionCount = 0
   let cacheHitCount = 0
   let cacheMissCount = 0
+  // 「引擎瞬时失败」收集（2026-12-10）：限流/超时/通道降级时引擎空手而归的题，
+  // 与确定性拒收（算术验算不过 / 叙述残句 / 缺图 / 作图闸）严格区分——后者重试
+  // 必然同结果且是刻意转人工，绝不进本列表。本函数全部跑完后对列表整批延迟
+  // 重跑一轮（见函数尾），救回通道恢复后的题；仍失败的留给后台补扫清扫接力。
+  const transientFailed = []
   // 答案来源观测：记录每题的标准答案实际由谁产出，便于核算准确率与成本。
   // 只记模型/供应商名与计数，不记题目正文、不记 API Key。
   const engineUsage = {}
@@ -3393,6 +3398,11 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
           () => markAnswerException(q.id, resolvedAtL1c ? '答案引擎未给出可用答案（定向重解未果）' : validation.reason),
           `异常标记 q=${q.id.substring(0, 8)}`
         )
+        // 引擎两次空手而归（主链路 + L1-c 定向重解都无可用答案）= 瞬时失败特征
+        // （限流/超时/通道降级），收集待函数尾整批延迟重跑；引擎已给出答案却被
+        // 质量闸拒收的（engineCameBackEmpty=false，或 L1-c 已采纳又被拒）是
+        // 确定性结论，不收集、不重试。
+        if (engineCameBackEmpty && !resolvedAtL1c) transientFailed.push(q)
         return
       }
 
@@ -3522,6 +3532,9 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
         console.log(`     题目 ${q.id.substring(0, 8)}: AI 无法生成答案（可能需要参考图片）`)
         exceptionCount++
         fireForget(() => markAnswerException(q.id, 'AI无法生成答案'), `异常标记 q=${q.id.substring(0, 8)}`)
+        // result.answer 为空 = 引擎整体空手而归（限流/超时/降级），属瞬时失败，
+        // 收集待函数尾整批延迟重跑一轮。
+        transientFailed.push(q)
       }
     })
 
@@ -3534,6 +3547,32 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
       const cappedSub = Math.min(84, subProgress)
       await updateTaskStatus(taskId, TASK_STATUS.PROCESSING, { progress: cappedSub }).catch(() => {})
     }
+  }
+
+  // ── 任务内延迟重试（2026-12-10）：对「引擎瞬时失败」的题整批重跑一轮 ──────
+  // 通道降级/限流多为分钟级抖动：首轮空手而归的题隔一小段再跑，通道恢复即可
+  // 当场救回，不必等任务结束后靠后台补扫（answerBackfillSweep）接力。只重跑
+  // transientFailed（收集口径见声明处：确定性拒收不进列表），且只跑一轮
+  // （_retryPass 防递归）；重跑走完整管线（缓存/预判闸/验算全保留），
+  // 不是绕过任何一道闸的捷径。开关 ANSWER_GEN_IN_TASK_RETRY_ENABLED=false 可关。
+  // 统计合并：首轮已把这批题计入 exceptions/empty，重跑后用重跑结果替换这批
+  // 题的计数，避免同一题在返回值里既算失败又算成功。
+  if (!_retryPass && transientFailed.length > 0
+      && !/^(0|false|off)$/i.test(String(process.env.ANSWER_GEN_IN_TASK_RETRY_ENABLED || ''))) {
+    const retryDelayMs = Number(process.env.ANSWER_GEN_IN_TASK_RETRY_DELAY_MS) || 20_000
+    console.log(`   [任务内重试] ${transientFailed.length} 道题疑似引擎瞬时失败，${Math.round(retryDelayMs / 1000)}s 后整批重跑一轮`)
+    await new Promise(r => setTimeout(r, retryDelayMs))
+    const retryRes = await generateMissingAnswers(transientFailed, imageBuffer, taskId, { _retryPass: true })
+    updatedCount += retryRes.updated
+    cacheHitCount += retryRes.cacheHits
+    cacheMissCount += retryRes.cacheMisses
+    placeholderCount += retryRes.placeholder || 0
+    exceptionCount = Math.max(0, exceptionCount - transientFailed.length) + retryRes.exceptions
+    emptyCount = Math.max(0, emptyCount - transientFailed.length) + (retryRes.empty || 0)
+    for (const [name, n] of Object.entries(retryRes.engineUsage || {})) {
+      engineUsage[name] = (engineUsage[name] || 0) + n
+    }
+    console.log(`   [任务内重试] 重跑救回 ${retryRes.updated}/${transientFailed.length} 道`)
   }
 
   // 答案来源分布日志：缓存命中的不走模型，未命中的才消耗答案引擎额度。
