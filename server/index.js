@@ -3822,7 +3822,7 @@ app.get('/api/judgements/coverage', async (req, res) => {
          COUNT(j.question_id)::int AS with_judgements
        FROM ${TABLES.WRONG_QUESTIONS} wq
        LEFT JOIN (SELECT DISTINCT question_id, student_id FROM ${TABLES.JUDGEMENTS}) j
-         ON j.question_id = wq.question_id AND j.student_id = wq.student_id
+         ON j.question_id = wq.question_id::text AND j.student_id = wq.student_id::text
        WHERE wq.student_id = $1 AND wq.status = 'pending'`,
       [studentId]
     )
