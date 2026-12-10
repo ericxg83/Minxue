@@ -3790,8 +3790,11 @@ app.post('/api/judgements/history', async (req, res) => {
     }
 
     const placeholders = questionIds.map((_, i) => `$${i + 2}`).join(',')
+    // 只取选题口径需要的四列：原先 SELECT * 把 content/answer/student_answer/analysis
+    // 等大文本整行返回、还平铺+分组双份发送，免费实例上批量拉取时连接被掐断
+    // （2026-12-10 实测 2 道题即 IncompleteRead）。瘦身后返回体积降一个数量级。
     const { rows } = await query(
-      `SELECT * FROM ${TABLES.JUDGEMENTS}
+      `SELECT question_id, is_correct, source, created_at FROM ${TABLES.JUDGEMENTS}
        WHERE student_id = $1 AND question_id IN (${placeholders})
        ORDER BY question_id, created_at ASC`,
       [studentId, ...questionIds]
