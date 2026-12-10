@@ -97,15 +97,15 @@ export async function recordManualPaper({ studentId, name, subject, questions: r
         `INSERT INTO ${TABLES.QUESTIONS}
          (task_id, student_id, question_number, content, options, question_type, subject,
           student_answer, answer, analysis, is_correct, review_status, status,
-          answer_source, ai_tags, manual_tags, tags_source, in_wrong_book)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending','manual_record',$13,$13,'manual',$14)
+          answer_source, ai_tags, manual_tags, tags_source)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending','manual_record',$13,$13,'manual')
          RETURNING id`,
         [taskId, studentId, item.questionNumber, item.content,
          item.options ? JSON.stringify(item.options) : null,
          item.questionType, item.subject || subject || null,
          item.studentAnswer, item.answer, item.analysis,
          item.isCorrect, item.isCorrect ? 'correct' : 'wrong',
-         JSON.stringify(item.tags), !item.isCorrect]
+         JSON.stringify(item.tags)]
       )
       insertedQuestions.push({ ...item, id: rows[0].id })
     }
