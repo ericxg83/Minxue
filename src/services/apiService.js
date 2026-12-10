@@ -208,7 +208,10 @@ export const updateStudent = async (id, updates) => {
       name: updates.name,
       grade: updates.grade,
       avatar: updates.avatar,
-      enrollmentStatus: updates.enrollmentStatus
+      // 服务端 PUT /students/:id 只认驼峰 enrollmentStatus。兼容下划线写法：
+      // 曾有调用方传 enrollment_status，被 JSON.stringify 静默丢掉，接口照样返回
+      // 成功、前端乐观更新也显示成功，但数据库根本没改，刷新即消失（2026-12-10）。
+      enrollmentStatus: updates.enrollmentStatus ?? updates.enrollment_status
     })
   }, 1)
   clearCache('students_cache')

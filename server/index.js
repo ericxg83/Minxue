@@ -1954,7 +1954,10 @@ app.get('/api/students/:id/pending-counts', async (req, res) => {
 app.put('/api/students/:id', async (req, res) => {
     try {
       const { id } = req.params
-      const { name, grade, avatar, enrollmentStatus } = req.body
+      // 兼容下划线别名 enrollment_status：前端曾只传下划线，被静默忽略、
+      // 状态没落库却返回成功（2026-12-10 停课刷新消失）。两种写法都认。
+      const { name, grade, avatar, enrollmentStatus: enrollmentStatusCamel, enrollment_status: enrollmentStatusSnake } = req.body
+      const enrollmentStatus = enrollmentStatusCamel ?? enrollmentStatusSnake
 
       if (enrollmentStatus !== undefined && !['active', 'paused'].includes(enrollmentStatus)) {
         return res.status(400).json({ error: 'enrollmentStatus 只能是 active 或 paused' })
