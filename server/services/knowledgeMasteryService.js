@@ -63,7 +63,7 @@ export async function getStudentMastery(studentId, subject = null) {
   const { rows } = await query(
     `SELECT km.id, km.student_id, km.kp_id, km.mastery,
             km.total_questions, km.correct_questions, km.wrong_questions,
-            km.consecutive_correct, km.last_practiced_at, km.updated_at,
+            km.consecutive_correct, km.last_practiced_at, km.history, km.updated_at,
             kp.name, kp.level, kp.subject, kp.parent_id, kp.sort_order
      FROM ${TABLES.KNOWLEDGE_MASTERY} km
      JOIN ${TABLES.KNOWLEDGE_POINTS} kp ON kp.id = km.kp_id
