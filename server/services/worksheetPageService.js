@@ -3,7 +3,7 @@
  * 系统用该 unit 的答案库重新匹配并批改该页所有题目。
  */
 import { query } from '../config/neon.js'
-import { getResourceAnswersBySection } from './neonService.js'
+import { getResourceAnswersBySection, createJudgement } from './neonService.js'
 import { judgeAnswer } from './judgeService.js'
 import { syncQuestionCompletenessQuietly } from './questionCompletenessSync.js'
 import { searchByAnswerFingerprint } from '../worker.js'
@@ -76,6 +76,21 @@ async function syncWrongQuestions(taskId, studentId, worksheetId, pageNumber, su
         )
       }
       wrongAdded.push(ch.question_number)
+    }
+
+    // [Shadow Mode] 追加写入本次重判的判定记录：本路径此前只同步错题本、
+    // 从不写 judgements，经它重批的页（尤其新入册的错题）在判定流水里整段缺失。
+    // 写入失败只记日志，不阻断错题本同步（createJudgement 本身也不抛异常）。
+    if (ch.id && ch.newIsCorrect !== undefined) {
+      createJudgement({
+        questionId: ch.id,
+        studentId,
+        source: 'ai_ocr',
+        isCorrect: ch.newIsCorrect ?? null,
+        answer: ch.answer ?? null,
+        studentAnswer: ch.student_answer ?? null,
+        metadata: { worksheet_id: worksheetId, task_id: taskId, page_number: pageNumber, source: 'worksheet_page_regrade' }
+      }).catch(e => console.error('[Shadow] judgements写入失败 (worksheet页重批):', e.message))
     }
   }
 

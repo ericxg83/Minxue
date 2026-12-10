@@ -341,6 +341,36 @@ export function describeAutoRetry(task, now = Date.now()) {
   }
 }
 
+/**
+ * 全局配额熔断判断（2026-12-10 从 PendingTaskRecovery.isVisionQuotaExhausted
+ * 提升为模块级导出，判据与 SQL 逐字不变）：最近 5 分钟是否有任务因「视觉模型
+ * 配额耗尽」失败。配额按自然日计，一旦耗尽当天不会恢复，此时任何需要 AI 的
+ * 自动恢复都是徒劳（下载 → 调 AI → 失败 → 下轮再来，形成死循环）。
+ *
+ * 提升的唯一目的：让「现在该不该烧 AI 额度」只有一处判据 —— 任务恢复与
+ * 答案自动补扫（services/answerBackfillSweep.js）共用它，各写一份必然漂移。
+ * 查询失败时保守放行（不熔断），避免 DB 抖动导致恢复完全停止。
+ */
+export async function checkVisionQuotaExhausted() {
+  try {
+    const { rows } = await query(
+      `SELECT 1 FROM ${TABLES.TASKS}
+       WHERE status = 'failed'
+         AND (
+           last_error ILIKE '%配额%用尽%'
+           OR last_error ILIKE '%视觉模型%不可用%'
+           OR last_error ILIKE '%所有视觉模型%失败%'
+         )
+         AND updated_at > NOW() - INTERVAL '5 minutes'
+       LIMIT 1`,
+      []
+    )
+    return rows.length > 0
+  } catch {
+    return false
+  }
+}
+
 class PendingTaskRecovery {
   constructor() {
     this.scanInterval = null
@@ -421,24 +451,7 @@ class PendingTaskRecovery {
    * 命中条件：status=failed AND last_error 包含配额耗尽关键词 AND updated_at > 5 分钟前
    */
   async isVisionQuotaExhausted() {
-    try {
-      const { rows } = await query(
-        `SELECT 1 FROM ${TABLES.TASKS}
-         WHERE status = 'failed'
-           AND (
-             last_error ILIKE '%配额%用尽%'
-             OR last_error ILIKE '%视觉模型%不可用%'
-             OR last_error ILIKE '%所有视觉模型%失败%'
-           )
-           AND updated_at > NOW() - INTERVAL '5 minutes'
-         LIMIT 1`,
-        []
-      )
-      return rows.length > 0
-    } catch {
-      // 查询失败时保守放行（不熔断），避免 DB 抖动导致恢复完全停止
-      return false
-    }
+    return checkVisionQuotaExhausted()
   }
 
   /**

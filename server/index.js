@@ -111,6 +111,10 @@ import { WRONG_GATE_AUTO_SKIP_REASON } from '../src/domain/wrongGateTier.js'
 import { requeueGateSkippedQuestion, sweepGateRequeue, scheduleGateRequeueSweep } from './services/wrongGateRequeue.js'
 import { sweepFigureRecrop, sweepFigureInherit, scheduleFigureRecropSweep } from './services/figureRecropSweep.js'
 import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/figureRelocateSweep.js'
+// 单题重算共享核心（2026-12-10）：/recompute-answer 端点与自动补扫共用；
+// RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
+import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS } from './services/recomputeAnswerCore.js'
+import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
 import { normalizeOptions, formatOptionsForPrompt } from './utils/optionText.js'
 import { computeTaskStats } from './utils/taskStats.js'
@@ -1950,7 +1954,10 @@ app.get('/api/students/:id/pending-counts', async (req, res) => {
 app.put('/api/students/:id', async (req, res) => {
     try {
       const { id } = req.params
-      const { name, grade, avatar, enrollmentStatus } = req.body
+      // 兼容下划线别名 enrollment_status：前端曾只传下划线，被静默忽略、
+      // 状态没落库却返回成功（2026-12-10 停课刷新消失）。两种写法都认。
+      const { name, grade, avatar, enrollmentStatus: enrollmentStatusCamel, enrollment_status: enrollmentStatusSnake } = req.body
+      const enrollmentStatus = enrollmentStatusCamel ?? enrollmentStatusSnake
 
       if (enrollmentStatus !== undefined && !['active', 'paused'].includes(enrollmentStatus)) {
         return res.status(400).json({ error: 'enrollmentStatus 只能是 active 或 paused' })
@@ -2637,145 +2644,14 @@ const pruneRecomputeJobs = () => {
   }
 }
 
-/**
- * 「AI 重解析」的练习册答案库直查（2026-10-10）。
- *
- * 背景：老师点「AI 重解析」时看到的题是**练习册题**，答案本来就在 worksheet_answers 里
- *   ——只是批改阶段的单元锚定把它漏挂了。此时让 AI 从零解一遍，等于用最慢最贵的路
- *   回答一个数据库里已经写好的问题（实测老师对着「AI 计算中 178s…」转圈 3 分钟）。
- *
- * 口径（三条都必须满足，缺一即返回 null 走引擎链）：
- *   ① 本题所属 task 挂了练习册（tasks.worksheet_id 非空）；
- *   ② 只查该 task 批改阶段**实际锚定到**的单元（tasks.result.sectionMatch.pages），
- *      不重新推断单元 —— 重新推断会把「批改时挂错」变成「重解析时也挂错」，
- *      只是把同一个错误换了个入口；
- *   ③ 该单元答案池里存在本题号（题号 + 小问号）的行。
- *
- * 查不到就返回 null，**绝不**因为"想帮上忙"而放宽到别的单元 —— 错挂比空着更危险。
- *
- * @returns {Promise<{answer:string, unit:string, questionNo:number}|null>}
- */
-async function lookupWorksheetAnswerForRecompute(questionId) {
-  const { rows } = await query(
-    `SELECT q.id, q.task_id, q.question_number, q.sub_no, q.question_type,
-            t.worksheet_id, t.result->'sectionMatch'->'pages' AS pages
-       FROM ${TABLES.QUESTIONS} q
-       JOIN tasks t ON t.id = q.task_id
-      WHERE q.id = $1 AND q.deleted_at IS NULL`,
-    [questionId]
-  )
-  if (rows.length === 0) return null
-  const row = rows[0]
-  if (!row.worksheet_id) return null
-  if (row.question_number == null) return null
-  const pages = Array.isArray(row.pages) ? row.pages : []
-  if (pages.length === 0) return null
-
-  // 批改阶段实际用过的单元（去重，保持 sectionMatch 里的顺序）
-  const units = [...new Set(pages.map(p => p && p.matched_unit).filter(Boolean))]
-  if (units.length === 0) return null
-
-  // ── 复刻 worker.js 的「题号上界闸」────────────────────────────────────
-  // sectionMatch 记的是批改当时的锚定结果，可能本身就是错的（那正是本次事故：
-  // 第 1 页被错挂到题号只到 15 的 20.2(4)，而这 4 题因此挂空、老师来点重解析）。
-  // 直查若照着错单元取答案 = 把同一个错挂原样搬到重解析入口，等于没修。
-  // 这里按单元答案池上界过滤：装不下本页最大题号的一律不算候选。
-  const { rows: pageRows } = await query(
-    `SELECT page_number, MAX(question_number)::int AS max_q
-       FROM ${TABLES.QUESTIONS}
-      WHERE task_id = $1 AND deleted_at IS NULL AND question_number IS NOT NULL
-      GROUP BY page_number`,
-    [row.task_id]
-  )
-  const pageMax = pageRows.map(r => r.max_q).filter(n => Number.isFinite(n))
-  if (pageMax.length > 0) {
-    const { rows: spanRows } = await query(
-      `SELECT u.unit_key, MAX(a.question_no)::int AS max_q
-         FROM worksheet_answers a JOIN resource_units u ON u.id = a.unit_id
-        WHERE u.resource_id = $1 AND u.unit_key = ANY($2::text[])
-        GROUP BY u.unit_key`,
-      [row.worksheet_id, units]
-    )
-    const spanMap = new Map(spanRows.map(s => [s.unit_key, s.max_q]))
-    const usable = units.filter(uk => {
-      const up = spanMap.get(uk)
-      if (up == null) return true          // 池信息缺失时不拦（宁可多查一次）
-      return !pageMax.some(mq => mq > up)  // 任一页题号超上界 ⇒ 装不下本页
-    })
-    if (usable.length === 0) return null
-    units.length = 0
-    units.push(...usable)
-  }
-
-  const { rows: ansRows } = await query(
-    `SELECT u.unit_key, a.question_no, a.sub_no, a.answer
-       FROM worksheet_answers a
-       JOIN resource_units u ON u.id = a.unit_id
-      WHERE u.resource_id = $1
-        AND a.question_no = $2
-        AND u.unit_key = ANY($3::text[])
-      ORDER BY array_position($3::text[], u.unit_key)`,
-    [row.worksheet_id, row.question_number, units]
-  )
-  if (ansRows.length === 0) return null
-
-  // 小问号优先精确匹配；本题无小问号时才接受整题行（'' 或 NULL）。
-  const wantSub = row.sub_no == null ? '' : String(row.sub_no)
-  const exact = ansRows.find(r => (r.sub_no == null ? '' : String(r.sub_no)) === wantSub)
-  const picked = exact || (wantSub === '' ? ansRows[0] : null)
-  if (!picked) return null
-  const answer = String(picked.answer || '').trim()
-  if (!answer) return null
-  return { answer, unit: picked.unit_key, questionNo: picked.question_no }
-}
-
-// ── 重解析 / 解析补全 共享通道链（2026-10-15 从 recompute-answer 提取为模块级）──────
-// 「AI 重解析」（/recompute-answer）与「解析补全」（/ensure-analysis）是同一件事的两个入口，
-// 必须走同一组实测合格的强模型通道 —— 同一件事只准一个实现，各写一份将来改配置必然分叉。
-//
-// ⚠️ 绝不能沿用答案引擎全局主模型 SenseNova:deepseek-flash —— 它可判正确率仅 33%，
-//    且 10 道里 2 次返回非 JSON（`_三模型对比-缺答案求解-20260923.md`）。
-//    **deepseek-flash 禁止用于解析答案**：它只适合批改/OCR/探活这类不写库的场景。
-//
-// ── 顺序 = 付费在前、免费在后（2026-09-24 用户拍板反转）────────────────────
-// 原顺序是「免费 kimi-k3 在前」以省额度，但实测 kimi-k3 作为**同步接口的第一级**
-// 频繁撞 429（tpm/rpm 限流），触发 `RETRY_DELAYS_429=[3000,5000]` 退避 ——
-// 老师点一下按钮要白等 8s 才开始算，之后还要再等它 22–74s，体验不可接受。
-// ⚠️ 关键区分：**429 退避在异步批改链路里无所谓（后台跑），在同步交互里是致命的**。
-//   故同步接口把付费快通道提为主链；批改链路（generateMissingAnswers）不受影响。
-//   ① Bailian:qwen3.8-flash —— 付费（Token Plan 套餐内≈0 边际成本）、约 9.5s、
-//      实测 68 次调用零 429、质量与 kimi-k3 并列 71%。
-//   ② SenseNova:kimi-k3 —— 免费、JSON 健康率 100%、对不可判题诚实返回「待人工补充」，
-//      但慢（22–74s）且易 429 ⇒ 退为备份，只在主链没给出答案时才用。
-// 两级各自走 strictPrimary（只打自己那一个通道、不降级），上一级没答案才让位下一级 ——
-// 这与「降级到弱模型」是两回事：链内两个通道都是实测合格的强模型。
-// ⚠️ 超时预算：纯文字两级 120s + 55s = 175s；带图题视觉单级 150s；两者均须留在
-//    各端点的 DEADLINE_MS=210s 总兜底内（不变量：单级/两级串行 < 总兜底）。
-// 提成 env 便于换通道/回滚，不必改代码。
-const RECOMPUTE_ENGINE_TIMEOUT_MS = 120_000       // 主通道单次超时（难题实测 p90≈122s，45s 会当场掐死多数难题）
-const RECOMPUTE_SLOW_ENGINE_TIMEOUT_MS = 55_000   // 备用通道（kimi-k3 出答案 22–74s，给太短等于没备用）
-const RECOMPUTE_VISION_TIMEOUT_MS = Number(process.env.ANSWER_ENGINE_RECOMPUTE_VISION_TIMEOUT_MS) || 150_000
-const RECOMPUTE_CHAIN = [
-  {
-    vendor: process.env.ANSWER_ENGINE_RECOMPUTE_VENDOR || 'Bailian',
-    model: process.env.ANSWER_ENGINE_RECOMPUTE_MODEL || 'qwen3.8-flash',
-    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_TIMEOUT_MS) || RECOMPUTE_ENGINE_TIMEOUT_MS
-  },
-  {
-    vendor: process.env.ANSWER_ENGINE_RECOMPUTE_FALLBACK_VENDOR || 'SenseNova',
-    model: process.env.ANSWER_ENGINE_RECOMPUTE_FALLBACK_MODEL || 'kimi-k3',
-    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_FALLBACK_TIMEOUT_MS) || RECOMPUTE_SLOW_ENGINE_TIMEOUT_MS
-  }
-]
-// 硬闸：deepseek-flash **禁止**出现在重解析/解析补全通道链里（铁律 40）。
-// 配错了当场炸出来，绝不静默放行 —— 静默的后果是老师拿到 33% 正确率的答案，
-// 还拿它当标准答案去判学生。日志同步报错，方便在服务端一眼看到是谁配错的。
-const RECOMPUTE_BLOCKED_MODELS = ['deepseek-flash']
-
 // 教师工作台「AI 重解析」按钮（2026-09-23 临时功能）：
 // 老师在批改页遇到参考答案缺失时手动触发，调答案引擎重算这一题的标准答案并写库。
 // 默认仅在现有 answer 为空时写入，避免无脑覆盖老师已经填好的答案；force=true 时强制覆盖。
 // 写库后用新的 answer 重判对错（judgeAnswer），并触发 finalizeRejudgeResult 走错题本/掌握度。
+// 2026-12-10：核心（读题→答案库直查→预判闸→严格通道链求解→写库→结算→审计）已抽到
+// services/recomputeAnswerCore.js#recomputeQuestionAnswer，与后台自动补扫共用同一实现；
+// 本端点只保留三件事：DEADLINE 兜底、RECOMPUTE_JOBS 登记、outcome → HTTP 映射，
+// 每个 outcome 的状态码与文案与抽取前逐项一致。
 app.post('/api/questions/:id/recompute-answer', async (req, res) => {
   // 应用层总超时（2026-09-23 实测补充）：Neon 连接被中间设备静默断开时，
   // pg 的 query 会在已建连接上无限等待（connectionTimeoutMillis 只管建连，管不到
@@ -2783,24 +2659,9 @@ app.post('/api/questions/:id/recompute-answer', async (req, res) => {
   // 兜一个上限，到点返回明确文案，老师不用对着转圈猜。
   // 2026-09-24 接入带图题视觉求解后上调 180s → 210s：视觉单级 150s + 读题/写库/结算
   // 往返需更多余量（前端 apiService timeout 必须严格大于本值，见 src/services/apiService.js）。
+  // 单次引擎调用超时 / 视觉预算 / 通道链 / 禁用模型名单在 recomputeAnswerCore 模块级
+  // 共享常量（RECOMPUTE_CHAIN 等）里，完整依据注释在彼处。
   const DEADLINE_MS = 210_000
-  // 单次答案引擎 HTTP 调用的超时上限（仅本接口，批改链路不受影响）：
-  // 默认 60s 是为「后台慢慢跑」设计的，对点了按钮在等结果的老师太长。
-  // 严格模式下每一级只打一个通道（1 个模型 × Key 池）：
-  //   · 主通道 120s —— ⚠️ 2026-09-24 实测修正：原设 45s，依据是「qwen3.8-flash 正常档
-  //     9–13s，45s 绰绰有余」，**这个前提是错的**。同一批「带配图 + 答案为空」的题
-  //     实测（`D:/tmp/rerun_plan.json` 等，55 条出答案的样本）：
-  //       单请求(conc=1) 67.2s / 116.7s 才出答案；批量 p50≈70s、p90≈122s。
-  //     只有**简单题**才是 7–13s（同批里两道快速拒绝只用了 6.9s / 7.5s）。
-  //     ⇒ 45s 会把多数难题的正确答案**当场掐死**，然后掉到免费慢通道（还常撞 429），
-  //       等于主备互换白做。故主通道提到 120s，覆盖实测最长成功耗时。
-  //   · 备用通道 55s —— kimi-k3 慢是**固有特性**（拒绝约 25–30s，出答案 22–74s），
-  //     给太短等于没备用。
-  // 两级串行最坏 120s + 55s = 175s，仍在 210s 总兜底内（留 35s 余量给读题/写库/结算）。
-  // ⚠️ 单次引擎调用超时 / 视觉预算 / 通道链 / 禁用模型名单已于 2026-10-15 提取为模块级
-  //    共享常量（RECOMPUTE_CHAIN 等，见端点定义上方）——「解析补全」/ensure-analysis
-  //    与本接口必须走同一组通道，完整依据注释在模块级定义处。
-  const VISION_ENGINE_TIMEOUT_MS = RECOMPUTE_VISION_TIMEOUT_MS
   let finished = false
   const deadlineTimer = setTimeout(() => {
     if (finished) return
@@ -2824,7 +2685,7 @@ app.post('/api/questions/:id/recompute-answer', async (req, res) => {
     const { force = false } = req.body || {}
 
     // 登记本次重算（见 RECOMPUTE_JOBS 注释）：页面被整页重载/关闭后，前端靠这张表
-    // 续上「计算中」或拿到结论。res 'finish' 是**唯一**收口点，不必在 8 个 return
+    // 续上「计算中」或拿到结论。res 'finish' 是**唯一**收口点，不必在每个 return
     // 分支里各写一遍 —— 少写一处就是一个永远停在 running 的假状态。
     pruneRecomputeJobs()
     RECOMPUTE_JOBS.set(id, { status: 'running', startedAt: Date.now() })
@@ -2839,341 +2700,93 @@ app.post('/api/questions/:id/recompute-answer', async (req, res) => {
       })
     })
 
-    // is_correct 一并读出（2026-09-23）：原先在写库后又单独 SELECT 一次拿旧值，
-    // 在 Neon 慢连接下等于多付一次 20s 超时风险。读题时一次拿全。
-    // geometry_image_url 一并读出（2026-09-24）：带配图题现在会走视觉读图求解（见下方
-    // 缺图闸后的 hasFigure 分支），无图题仍走纯文字链。先读出配图才能分流。
-    const { rows } = await query(
-      `SELECT id, task_id, student_id, student_answer, answer, question_type,
-              content, parent_stem, options, answer_source, ai_answer, is_correct,
-              geometry_image_url
-       FROM ${TABLES.QUESTIONS} WHERE id = $1 AND deleted_at IS NULL`,
-      [id]
-    )
-    if (rows.length === 0) return done(() => res.status(404).json({ error: '题目不存在' }))
-    const q = rows[0]
-    const oldIsCorrect = q.is_correct
+    // shouldAbort 把 DEADLINE 注入核心：引擎超时后才返回时核心放弃写库
+    // （outcome='aborted'），与原实现「响应已发出就不再动库」一致。
+    const r = await recomputeQuestionAnswer(id, { force, origin: 'pc', shouldAbort: () => finished })
 
-    // 答案非空且未要求 force：拒绝覆盖老师已填的答案，避免误操作。
-    if (q.answer && q.answer.trim() && !force) {
-      return done(() => res.status(409).json({
-        error: 'already-has-answer',
-        message: '此题已有参考答案，传 force=true 才能覆盖',
-        existing_answer: q.answer
-      }))
-    }
-
-    // 与 worker.js 批改链路逐字同构：parent_stem + content + options
-    // （缺其中任一项都会被引擎判为缺条件 → 答案永久空）。
-    const content = [q.parent_stem, q.content].filter(s => s && String(s).trim()).join('\n')
-    const options = Array.isArray(q.options) ? q.options : []
-    const fullContent = options.length > 0
-      ? `${content}\n选项：${formatOptionsForPrompt(options)}`
-      : content
-
-    // ── 重解析的准确性口径（2026-09-24 定调）：只走实测合格的强模型，拿不到就失败 ──
-    // 参考答案必须准确，**不接受弱模型的答案**：
-    //   弱模型单次采样就是掷骰子（实测同题连出 ±5/±10/±10），而多路投票只是从若干次
-    //   随机采样里挑多数派 —— 那仍是「抖出来的答案」，不是「算出来的答案」，
-    //   写成标准答案比留空更危险（老师会照单全收，还会用它去判学生的对错）。
-    //   ⇒ 链内每一级都走 strictPrimary（只打自己那一个通道，**绝不降级**到
-    //     FALLBACK_MODELS / 备用供应商）；上一级没答案才让位给下一级 ——
-    //     那不是「降级」，链里两个通道都是 9-23 实测合格的强模型（并列 71%）。
-    //
-    // 顺带解决 150s 超时：原实现复用批改口径，降级后 3 路投票被 429 信号量压成串行
-    // （单题 140–230s）必然撞穿兜底。严格模式不降级 ⇒ 不触发投票，等待可控。
-
-    // 硬闸：RECOMPUTE_BLOCKED_MODELS（deepseek-flash，模块级共享）检查 ——
-    // 配错当场炸出来，绝不静默放行（注释见模块级定义处）。
-    for (const ch of RECOMPUTE_CHAIN) {
-      if (RECOMPUTE_BLOCKED_MODELS.includes(ch.model)) {
-        console.error(`[AI 重解析] 通道链配置了禁用模型 ${ch.model}，拒绝执行`)
+    switch (r.outcome) {
+      case 'not-found':
+        return done(() => res.status(404).json({ error: '题目不存在' }))
+      case 'already-has-answer':
+        // 答案非空且未要求 force：拒绝覆盖老师已填的答案，避免误操作。
+        return done(() => res.status(409).json({
+          error: 'already-has-answer',
+          message: '此题已有参考答案，传 force=true 才能覆盖',
+          existing_answer: r.existingAnswer
+        }))
+      case 'blocked-model':
         return done(() => res.status(500).json({
           error: 'blocked-model-config',
-          message: `重解析通道链配置了禁用的模型「${ch.model}」：该模型实测可判正确率仅 33%，禁止用于解析答案`
+          message: `重解析通道链配置了禁用的模型「${r.model}」：该模型实测可判正确率仅 33%，禁止用于解析答案`
         }))
-      }
-    }
-
-    let result = null
-    let finalAnswer = ''
-    let usedChannel = null
-    let rejectReason = null
-    let figureUnusableReason = null
-
-    // ── 练习册答案库直查闸（2026-10-10）──────────────────────────────────
-    // 为什么放在最前面（这是「AI 重解析点了 3 分钟还没完」的直接原因）：
-    //   老师点「AI 重解析」时看到的题是练习册题，答案本来就在 worksheet_answers 里
-    //   ——只是批改阶段的单元锚定把它漏挂了（题号越界的单元抢走，见 worker.js
-    //   unitQuestionSpan 注释）。这时让 AI 从零解一遍题，是**用最慢最贵的路去回答
-    //   一个数据库里已经写好的问题**：主通道 120s + 备用 55s 串行 = 最长 175s，
-    //   实测老师对着转圈等 3 分钟。
-    //   口径：只在【本题所属 task 挂了练习册】时回查，且只查该 task 批改阶段实际
-    //   锚定到的单元（tasks.result.sectionMatch），不重新推断单元 —— 重新推断会
-    //   把「批改时挂错」变成「重解析时也挂错」，只是把同一个错误换个入口。
-    //   查到即返回，不烧额度、不等待；查不到才走原有引擎链。
-    // 2026-11-06：答案库直查提前到「参考答案为空」也生效。
-    // 上面的 already-has-answer 闸已挡掉「答案非空且未 force」(409)，能走到这里的
-    // 只有两种：force 覆盖、或答案为空。两种都该先查库 —— 尤其答案为空时，
-    // 库里明明写着官方答案却让 AI 从零解一遍，是最慢最贵的一条路。
-    // 命中即返回、不烧额度；查不到才走下面的引擎链（后续口径不变）。
-    if (force || !String(q.answer || '').trim()) {
-      try {
-        const bankHit = await lookupWorksheetAnswerForRecompute(id)
-        console.log(`[AI 重解析] 答案库直查 q=${String(id).slice(0, 8)} → ${bankHit ? `命中 unit="${bankHit.unit}" ans="${String(bankHit.answer).slice(0, 20)}"` : '未命中'}`)
-        if (bankHit && bankHit.answer) {
-          const bankAnswer = String(bankHit.answer).trim()
-          if (bankAnswer) {
-            const upd = await query(
-              `UPDATE ${TABLES.QUESTIONS}
-                  SET answer = $1, answer_source = 'worksheet', answer_exception = false,
-                      answer_exception_reason = NULL, confidence = 1.0, updated_at = NOW()
-                WHERE id = $2 AND deleted_at IS NULL RETURNING id`,
-              [bankAnswer, id]
-            )
-            if (upd.rows.length > 0) {
-              await query(
-                `INSERT INTO judgements (question_id, student_id, source, is_correct, content, answer, student_answer, confidence, metadata)
-                 VALUES ($1, $2, 'pc_recompute_bank', NULL, $3, $4, $5, 1.0, $6)`,
-                [id, q.student_id, q.content, bankAnswer, q.student_answer,
-                 JSON.stringify({ via: 'worksheet_answer_bank', unit: bankHit.unit, questionNo: bankHit.questionNo })]
-              ).catch(() => { /* 审计写失败不阻塞主流程 */ })
-              console.log(`[AI 重解析] 题目 ${String(id).slice(0, 8)} 命中练习册答案库（unit="${bankHit.unit}" 题号${bankHit.questionNo}），跳过 AI 引擎`)
-              const judged = judgeAnswer(q.student_answer || '', bankAnswer, q.question_type || 'answer')
-              return done(() => res.json({
-                answer: bankAnswer,
-                is_correct: judged?.isCorrect ?? null,
-                engine: 'worksheet_answer_bank',
-                source: 'worksheet',
-                unit: bankHit.unit
-              }))
-            }
-          }
-        }
-      } catch (e) {
-        // 回查失败绝不阻断：直查只是优化，失败就照常走引擎链。
-        console.warn(`[AI 重解析] 练习册答案库直查失败，降级为引擎求解：${e.message}`)
-      }
-    }
-
-    // ── 缺配图预判闸（2026-09-24，用户要求：缺图就别解析，别浪费 token 和时间）──────
-    // 题干明示引图（如图①②③ / 数轴 / 统计图 / 函数图象）而本题**无配图**时：
-    // 无论纯文字还是视觉链路都无图可读，引擎实测 100% 回「待人工补充」——
-    // 老师白等 37~150s，还烧掉一次额度。拦在调引擎之前，文案直接给可执行动作
-    //（补图 / 手填），比"AI 说不会"更早、更省。（注：有配图时不再走此闸，改走下方视觉求解）
-    if (isFigurePreflightSkipEnabled() && hasFigureReference(q) &&
-        !(q.geometry_image_url && String(q.geometry_image_url).trim())) {
-      console.log(`[AI 重解析] 题目 ${String(q.id).slice(0, 8)} 缺配图，跳过引擎调用（省额度与等待）`)
-      return done(() => res.status(400).json({
-        error: 'figure-missing',
-        message: '这道题的题干要求配图，但系统没有采集到配图，AI 只读文字题干无法作答。请先补上配图（或人工填写答案），补图后可直接重算',
-        reason: MISSING_FIGURE_SKIP_REASON,
-        has_figure: false
-      }))
-    }
-
-    // ── 带配图题：走视觉读图求解（2026-09-24）──────────────────────────────
-    // 本接口原先是纯文字链路，带图题必然回「待人工补充」。现在把 geometry_image_url
-    // 交给多模态强模型看图求解。视觉更慢，且同步接口对带图题**只跑付费强通道一级**
-    // （不串行等备用、不触发多路投票），用独立超时预算，避免撞穿 DEADLINE。
-    const hasFigure = !!(q.geometry_image_url && String(q.geometry_image_url).trim())
-    const solveChain = hasFigure ? RECOMPUTE_CHAIN.slice(0, 1) : RECOMPUTE_CHAIN
-
-    // ── 作图题预判闸（2026-09-25）：答案是一张画在图上的图形、AI 给不出可核对文字参考 ──
-    // 带配图且为题干明写「保留作图痕迹/不写作法/尺规作图」的作图题 → 跳过视觉、转人工。
-    // 证明/作文/解答类不拦（模型能写出可参考的解答文本，且判分链路对主观参考本就自动转人工）。
-    // 复用 ai-declined 错误码：前端已按「终态 / warning」处理，避免误导老师反复重试。
-    if (hasFigure && isConstructionQuestion(q)) {
-      console.log(`[AI 重解析] 题目 ${String(id).slice(0, 8)} 为作图题，跳过视觉求解，转人工`)
-      return done(() => res.status(400).json({
-        error: 'ai-declined',
-        message: '这道题是作图题，答案是画在图中的图形、没有可核对的文字解答，因此不走视觉重算。请人工判定（重复重算不会有结果）',
-        reason: 'construction-manual',
-        has_figure: true
-      }))
-    }
-
-    for (const ch of solveChain) {
-      if (finished) break // 已经超时了，别再烧额度（也别让老师等更久）
-      usedChannel = `${ch.vendor}:${ch.model}`
-      const r = await generateAnswerForQuestion(fullContent, 0, hasFigure ? {
-        // 带图：把配图 URL 交给 generateAnswerForQuestion 内部下载并走视觉链（单级、不降级）
-        imageUrl: q.geometry_image_url,
-        visionVendorChain: [{ vendor: ch.vendor, model: ch.model }],
-        timeoutMs: VISION_ENGINE_TIMEOUT_MS,
-        maxRetries: 0,
-        // ⚠️ 引擎内部「配图下载失败 → 回退纯文字」时，文字分支读的就是下面三个字段。
-        //    不传 ⇒ 回退丢掉「严格单通道」纪律，改跑默认引擎全链（kimi-k3 → glm-5.2 →
-        //    Bailian → Huihuiyun，每级最长 150s），多级串行必然撞穿 210s 总兜底 ——
-        //    2026-10-30 实测 q=32c286f1（数轴配图 433×93 过小被下载闸拒收）老师白等 210s 后 503。
-        //    传上 ⇒ 回退后仍只打本通道一个模型，单级 ≤150s，不变量（单级/两级串行 < 总兜底）成立。
-        vendorOverride: ch.vendor,
-        modelOverride: ch.model,
-        strictPrimary: true,
-        // 题干明示引图的题，图不可用 ⇒ 引擎内快速失败、不再烧文字链（同缺配图预判闸口径）
-        figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q)
-      } : {
-        vendorOverride: ch.vendor,
-        modelOverride: ch.model,
-        strictPrimary: true,
-        timeoutMs: ch.timeoutMs,
-        // 不做整轮递归重跑（HTTP 层的 429 退避仍保留），否则超时预算被重试吃光。
-        maxRetries: 0
-      })
-      result = r
-      // 题干为空是终态：换哪个模型都一样没答案，别再往下试第二级。
-      if (r.source === 'empty-input') break
-      // 题干明示引图但配图不可用（下载失败/分辨率过小）：换哪个模型都同样无图可读，终态。
-      if (r.source === 'figure-unusable') { figureUnusableReason = r.figureError; break }
-      // 与 worker.js 同口径：先尝试从 analysis 抽出标准答案，再用归一化兜底。
-      const rawAnswer = extractAnswerFromAnalysis(r.answer || '', r.analysis || '', options)
-      const normalized = normalizeGeneratedAnswer({ question_type: q.question_type, options }, rawAnswer || '')
-      // ⚠️ 必须过 validateAIAnswer（与批改链路同口径，2026-09-24 实测补上这一闸）：
-      //   kimi-k3 / qwen3.8-flash 对「无图不可判」的题会诚实返回「待人工补充」——
-      //   那是**AI 自述不会**，不是答案。它非空、能轻易穿过 `!answer.trim()` 的检查，
-      //   一旦写库就成了「标准答案」，随后拿它判学生：学生写的 -4 对不上「待人工补充」
-      //   ⇒ 好端端做对的题被判成错。
-      //   「AI 不会」必须体现为「这次没拿到答案」，绝不能当成答案落库。
-      const check = normalized && normalized.trim()
-        ? validateAIAnswer(normalized, r.analysis || '')
-        : { isValid: false, reason: '答案为空' }
-      if (check.isValid) { finalAnswer = normalized; break }
-      rejectReason = check.reason
-      console.warn(`[AI 重解析] ${usedChannel} 产出无效答案（${check.reason}），让位给下一通道`)
-    }
-
-    if (!finalAnswer || !finalAnswer.trim()) {
-      // 题干本身就是空的：这不是引擎忙，重算多少次都不会有答案，
-      // 明确提示老师去补题干，别让他对着按钮反复点。
-      if (result?.source === 'empty-input') {
+      case 'answered-bank':
+        return done(() => res.json({
+          answer: r.answer,
+          is_correct: r.isCorrect,
+          engine: 'worksheet_answer_bank',
+          source: 'worksheet',
+          unit: r.unit
+        }))
+      case 'figure-missing':
+        return done(() => res.status(400).json({
+          error: 'figure-missing',
+          message: '这道题的题干要求配图，但系统没有采集到配图，AI 只读文字题干无法作答。请先补上配图（或人工填写答案），补图后可直接重算',
+          reason: MISSING_FIGURE_SKIP_REASON,
+          has_figure: false
+        }))
+      case 'construction':
+        return done(() => res.status(400).json({
+          error: 'ai-declined',
+          message: '这道题是作图题，答案是画在图中的图形、没有可核对的文字解答，因此不走视觉重算。请人工判定（重复重算不会有结果）',
+          reason: 'construction-manual',
+          has_figure: true
+        }))
+      case 'empty-content':
         return done(() => res.status(400).json({
           error: 'empty-question-content',
           message: '这道题的题干内容为空，AI 无法计算答案，请先补齐题干或人工填写答案'
         }))
-      }
-      // 题干明示引图但配图不可用（引擎内下载失败/分辨率过小的快速失败）：
-      // 与「缺配图预判闸」同口径 —— 无图可读的题重试多少次都一样，给可行动文案，别让老师白等。
-      if (figureUnusableReason) {
+      case 'figure-unusable':
         return done(() => res.status(400).json({
           error: 'figure-unusable',
-          message: `这道题的题干要求看图作答，但配图不可用（${figureUnusableReason}）。请重新补一张清晰的配图（或人工填写答案），补图后可直接重算`,
+          message: `这道题的题干要求看图作答，但配图不可用（${r.figureError}）。请重新补一张清晰的配图（或人工填写答案），补图后可直接重算`,
           reason: 'figure-unusable',
-          has_figure: hasFigure
+          has_figure: r.hasFigure
         }))
-      }
-      // 「AI 自己说不会」（待人工补充 / 主观题无唯一答案 / '-'）——
-      // 这与「引擎忙/不可用」是两回事：它是**终态**，再点多少次、换哪个模型都一样。
-      // 必须说清楚，否则老师会一直重试，而重试只会重复烧额度。
-      if (rejectReason === 'AI标记需要人工补充') {
-        // 带图题现在已走视觉读图求解（2026-09-24）：若仍回「待人工补充」，说明图不清晰、
-        // 条件不足或需人工判读 —— 这是终态，再点多少次都一样，说清楚让老师直接手填。
+      case 'ai-declined':
         return done(() => res.status(400).json({
           error: 'ai-declined',
-          message: hasFigure
+          message: r.hasFigure
             ? '这道题带配图，已走视觉读图求解仍拿不到可信答案（可能图不清晰、条件不足或需人工判读）。这是终态，重复重算不会有结果，请人工填写'
             : 'AI 判断这道题无法给出确定的标准答案（可能缺少配图或条件不足）。这是终态，重复重算不会有结果，请人工填写答案',
-          engine: result?.engine,
-          reason: rejectReason,
-          has_figure: hasFigure
+          engine: r.engine,
+          reason: r.reason,
+          has_figure: r.hasFigure
         }))
-      }
-      // 严格模式下「没答案」只有一个含义：链上这些实测合格的强模型这次都没给出可信答案。
-      // 文案必须说清「不是系统偷懒，是刻意不用不合格的模型顶替」——否则老师会以为系统坏了，
-      // 或者以为换个方式就能拿到一个（但不准的）答案。
-      return done(() => res.status(503).json({
-        error: 'primary-model-unavailable',
-        message: `答案引擎（${RECOMPUTE_CHAIN.map(c => `${c.vendor}:${c.model}`).join(' → ')}）这次都没能给出答案。为保证参考答案准确，系统不会用实测不合格的模型顶替，请稍后再试或人工填写`,
-        engine: result?.engine,
-        source: result?.source,
-        reason: rejectReason
-      }))
+      case 'engine-unavailable':
+        return done(() => res.status(503).json({
+          error: 'primary-model-unavailable',
+          message: `答案引擎（${RECOMPUTE_CHAIN.map(c => `${c.vendor}:${c.model}`).join(' → ')}）这次都没能给出答案。为保证参考答案准确，系统不会用实测不合格的模型顶替，请稍后再试或人工填写`,
+          engine: r.engine,
+          source: r.source,
+          reason: r.reason
+        }))
+      case 'aborted':
+        // 兜底 timer 已先行回 503；与原实现一致，此处直接返回、不再动 res。
+        return
+      case 'answered':
+        return done(() => res.json({
+          success: true,
+          answer: r.answer,
+          analysis: r.analysis,
+          engine: r.engine,
+          // 主模型不可用时为 true：前端据此把绿色「完成」降级成黄色提示，提醒老师核一遍。
+          degraded: r.degraded,
+          is_correct: r.isCorrect
+        }))
+      default:
+        return done(() => res.status(500).json({ error: `未知重算结果: ${r.outcome}` }))
     }
-
-    // ⚠️ 超时后不能再写库（2026-09-24）：兜底 timer 只负责「先给老师回一个 503」，
-    // 它中断不了已经在途的引擎调用。若引擎在 150s 之后才返回，下面的 UPDATE 仍会执行，
-    // 结果是老师看到「重算失败」、库里却悄悄多了一个 AI 答案 —— 老师随后手填或再点一次
-    // 都会和这个没人认领的答案打架。响应已经发出去了，此时直接放弃写库。
-    if (finished) {
-      console.warn(`[AI 重解析] 引擎在超时后才返回，放弃写库 q=${id}`)
-      return
-    }
-
-    // 降级留痕（与批改链路 buildAnswerTrustNotes 同口径）：主模型不可用时答案来自降级
-    // 通道，必须让老师知道该自己核一遍，而不是当成标准答案照单全收。
-    // 标尺用「本次点名的通道」而不是全局主模型：重解析点名的是 kimi-k3 / qwen3.8-flash，
-    // 拿全局主模型（SenseNova:deepseek-flash）当标尺会把一次成功的点名误判成降级。
-    // ⚠️ 2026-10-10：「同档通道」（Bailian:qwen3.8-flash 等，见 config/ai.js
-    //    ANSWER_ENGINE_TRUSTED）不算降级，不出这条标注 —— 重解析第 1 跳正是它。
-    const degraded = isDegradedAnswerEngine(result?.engine, result?.expectedProvider)
-    // 与人工改写参考答案同一口径（见本文件人工改写处的注释）：
-    // 新答案写库后，针对**旧**答案写下的风险标注全部失效，必须清掉或换成新的，
-    // 否则重解析成功了，页面仍永久挂着「⚠ 参考答案不可信」，老师会以为没生效。
-    const riskReason = degraded
-      ? `参考答案由降级通道 ${result.engine} 生成（主模型不可用），建议核对`
-      : null
-
-    // 写库：force 模式直接覆盖，非 force 模式只填空（双保险）。
-    await query(
-      `UPDATE ${TABLES.QUESTIONS}
-       SET answer = $1,
-           analysis = COALESCE(NULLIF($2, ''), analysis),
-           ai_answer = $1,
-           answer_exception = FALSE,
-           answer_exception_reason = NULL,
-           ai_answer_risk_reason = $4,
-           updated_at = NOW()
-       WHERE id = $3`,
-      [finalAnswer, result.analysis || '', id, riskReason]
-    )
-
-    // 用新答案重判对错并走结算（错题本/掌握度同步）。
-    const { isCorrect } = judgeAnswer(q.student_answer, finalAnswer, q.question_type)
-    if (q.student_id) {
-      // 结算失败不能吞掉「答案已写库」这个主结果：答案已经算出来并落库了，
-      // 错题本/掌握度同步失败只告警，仍把新答案返回给老师（否则老师会以为白跑了）。
-      try {
-        await finalizeRejudgeResult({
-          question: { ...q, answer: finalAnswer, analysis: result.analysis || '' },
-          isCorrect,
-          oldIsCorrect,
-          manualOverride: false
-        })
-      } catch (settleErr) {
-        console.error(`[AI 重解析] 结算失败 q=${id}（答案已写库，不影响本次结果）:`, settleErr.message)
-      }
-    } else {
-      await query(
-        `UPDATE ${TABLES.QUESTIONS}
-         SET is_correct = $1,
-             status = CASE
-               WHEN status = 'mastered' THEN status
-               WHEN $1 IS FALSE THEN 'wrong'
-               WHEN status = 'wrong' THEN 'pending'
-               ELSE status END,
-             updated_at = NOW()
-         WHERE id = $2`,
-        [isCorrect, id]
-      )
-    }
-    createJudgement({
-      questionId: id,
-      studentId: q.student_id,
-      source: 'pc_recompute_answer',
-      isCorrect,
-      answer: finalAnswer,
-      studentAnswer: q.student_answer,
-      metadata: { engine: result.engine, source: result.source, questionType: q.question_type }
-    }).catch(e => console.error('[Shadow] judgements写入失败 (pc_recompute_answer):', e.message))
-
-    done(() => res.json({
-      success: true,
-      answer: finalAnswer,
-      analysis: result.analysis || '',
-      engine: result.engine,
-      // 主模型不可用时为 true：前端据此把绿色「完成」降级成黄色提示，提醒老师核一遍。
-      degraded,
-      is_correct: isCorrect
-    }))
   } catch (error) {
     // 数据库不可用与「引擎算不出来」是两回事，分开报，老师才知道该等还是该手填。
     // 2026-09-23 实测：Neon(新加坡) 连接不稳时 query 抛
@@ -4161,6 +3774,73 @@ app.post('/api/judgements/latest', async (req, res) => {
     res.json({ success: true, judgements: rows })
   } catch (error) {
     console.error('获取最新判定记录失败:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
+// 批量查询每道题的全部判定流水（按题分组、时间升序）
+// 用途：重建逐次对错时间线（如「跨月重复错」判定），/latest 只能拿到最新一条不够用。
+// 返回 history 为 { [questionId]: [ {id, question_id, student_id, source, is_correct, created_at, ...} ] }，
+// 入参里没有判定记录的题不会出现在 history 里（调用方按缺失处理）。
+app.post('/api/judgements/history', async (req, res) => {
+  try {
+    const { studentId, questionIds } = req.body
+    if (!studentId || !questionIds || !Array.isArray(questionIds) || questionIds.length === 0) {
+      return res.json({ success: true, judgements: [], history: {} })
+    }
+
+    const placeholders = questionIds.map((_, i) => `$${i + 2}`).join(',')
+    const { rows } = await query(
+      `SELECT * FROM ${TABLES.JUDGEMENTS}
+       WHERE student_id = $1 AND question_id IN (${placeholders})
+       ORDER BY question_id, created_at ASC`,
+      [studentId, ...questionIds]
+    )
+
+    const history = {}
+    for (const row of rows) {
+      if (!history[row.question_id]) history[row.question_id] = []
+      history[row.question_id].push(row)
+    }
+
+    res.json({ success: true, judgements: rows, history })
+  } catch (error) {
+    console.error('获取判定流水失败:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
+// 判定记录覆盖率：该学生待消化错题里有多少题在 judgements 里至少有一条记录。
+// 一次聚合查完（LEFT JOIN 去重计数），不逐题查。
+app.get('/api/judgements/coverage', async (req, res) => {
+  try {
+    const { studentId } = req.query
+    if (!studentId) {
+      return res.status(400).json({ error: '缺少 studentId' })
+    }
+
+    const { rows } = await query(
+      `SELECT
+         COUNT(*)::int AS total_pending,
+         COUNT(j.question_id)::int AS with_judgements
+       FROM ${TABLES.WRONG_QUESTIONS} wq
+       LEFT JOIN (SELECT DISTINCT question_id, student_id FROM ${TABLES.JUDGEMENTS}) j
+         ON j.question_id = wq.question_id::text AND j.student_id = wq.student_id::text
+       WHERE wq.student_id = $1 AND wq.status = 'pending'`,
+      [studentId]
+    )
+
+    const totalPending = rows[0]?.total_pending ?? 0
+    const withJudgements = rows[0]?.with_judgements ?? 0
+    res.json({
+      success: true,
+      studentId,
+      totalPending,
+      withJudgements,
+      withoutJudgements: totalPending - withJudgements
+    })
+  } catch (error) {
+    console.error('获取判定覆盖率失败:', error)
     res.status(500).json({ error: error.message })
   }
 })
@@ -5740,6 +5420,15 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleFigureRelocateSweep()
     } catch (err) {
       console.error('配图视觉重定位定时器启动失败:', err.message)
+    }
+
+    // 参考答案自动补扫（2026-12-10）：批改时单题生成失败（限流/降级）会留下
+    // 「任务已完成但题无答案、未判定」的残题，恢复管线只捞整任务、不捞残题。
+    // 周期逐题走与手动「重新解析」同一核心补算，老师不必再逐题点。
+    try {
+      scheduleAnswerBackfillSweep()
+    } catch (err) {
+      console.error('参考答案自动补扫定时器启动失败:', err.message)
     }
 
     console.log(`并发数: ${process.env.CONCURRENCY || 2}`)

@@ -342,7 +342,7 @@ const setEnrollment = async (student, enrollmentStatus) => {
   const index = students.value.findIndex(item => item.id === student.id)
   if (index >= 0) students.value[index] = { ...students.value[index], enrollment_status: enrollmentStatus }
   try {
-    await updateStudent(student.id, { enrollment_status: enrollmentStatus })
+    await updateStudent(student.id, { enrollmentStatus })
     ElMessage.success(enrollmentStatus === 'paused' ? '已标记停课' : '已恢复在读')
   } catch (error) {
     if (index >= 0) students.value[index] = { ...students.value[index], enrollment_status: previous }
