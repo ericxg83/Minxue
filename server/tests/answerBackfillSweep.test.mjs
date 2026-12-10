@@ -30,7 +30,7 @@ function loadSweepPureParts() {
   const segment = sweepSrc.slice(start, end).replaceAll('export const', 'const')
   const TABLES = { QUESTIONS: 'questions', TASKS: 'tasks' }
   return new Function('TABLES',
-    `${segment}; return { CANDIDATE_SQL, selectBackfillBatch, MAX_BACKFILL_ATTEMPTS, BACKFILL_COOLDOWN_MS, BACKFILL_ROUND_LIMIT }`
+    `${segment}; return { CANDIDATE_SQL, selectBackfillBatch, countsTowardBackfillBudget, MAX_BACKFILL_ATTEMPTS, BACKFILL_COOLDOWN_MS, BACKFILL_ROUND_LIMIT }`
   )(TABLES)
 }
 
@@ -45,6 +45,22 @@ test('CANDIDATE_SQL: 选题硬条件齐全（done/未判定/未删除/例外/占
   assert.ok(CANDIDATE_SQL.includes('LEFT JOIN question_backfill_attempts'), '带尝试记账')
   assert.ok(CANDIDATE_SQL.includes('LIMIT $2'), '池量有上限')
   assert.ok(!CANDIDATE_SQL.includes('此为主观题'), '主观题终态占位不捞')
+  // 预算用尽的题在 SQL 层就排除，否则它们占满候选池 LIMIT 名额、后面的题永远捞不到
+  assert.ok(CANDIDATE_SQL.includes('a.attempts < 3'), '尝试预算用尽的题应在 SQL 层排除')
+})
+
+test('countsTowardBackfillBudget: 基础设施失败不消耗尝试预算', () => {
+  const { countsTowardBackfillBudget } = loadSweepPureParts()
+  // 2026-12-10 Bailian 额度耗尽：6 道题试满 3 次全是 engine-unavailable 被踢出池
+  for (const o of ['engine-unavailable', 'error', 'aborted', 'blocked-model', 'answered', 'answered-bank']) {
+    assert.equal(countsTowardBackfillBudget(o), false, `${o} 不应消耗预算`)
+  }
+  for (const o of ['ai-declined', 'figure-missing', 'construction', 'empty-content', 'figure-unusable']) {
+    assert.equal(countsTowardBackfillBudget(o), true, `${o} 是题目终态，应消耗预算`)
+  }
+  // 存量修复接线：旧口径误扣满的题预算清零重新入池
+  assert.ok(sweepSrc.includes("last_outcome IN ('engine-unavailable', 'error', 'aborted', 'blocked-model')"),
+    '应有存量预算清零修复')
 })
 
 test('selectBackfillBatch: 尝试上限 3 次出池', () => {

@@ -21,6 +21,11 @@
  *   · 每题跨轮最多尝试 MAX_BACKFILL_ATTEMPTS=3 次、轮间冷却 BACKFILL_COOLDOWN_MS，
  *     计数落 question_backfill_attempts 表（DB 为准，服务重启后接着算，
  *     不靠内存——RECOMPUTE_JOBS 那种进程内表重启即清，不适合做重试预算）；
+ *     ⚠️ 只有「题目自身终态」才消耗尝试预算（countsTowardBackfillBudget）：
+ *     引擎不可用/配额耗尽/异常这类基础设施失败不计数（只更新冷却时间）——
+ *     2026-12-10 Bailian 月度额度耗尽期间，陆晨曦 6AU6 的 6 道题被补扫试满
+ *     3 次全因引擎不可用失败、用尽预算出池，额度恢复后也不会再被捞，等于
+ *     把一次供应商故障变成了永久未判定。
  *   · 终态题（作图 / AI 明确 decline / 缺图）由核心的预判闸在烧引擎前拦下，
  *     尝试计数照样递增，3 次后自动出池，留给老师人工处理，不会无限重试。
  *   · 缺图题（reason=缺图闸文案且仍无配图）在 SQL 层先排除：等配图补裁/重定位
@@ -63,8 +68,19 @@ export const CANDIDATE_SQL = `
        OR q.answer_exception = TRUE
      )
      AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $1::text AND q.geometry_image_url IS NULL)
+     AND (a.attempts IS NULL OR a.attempts < ${MAX_BACKFILL_ATTEMPTS})
    ORDER BY q.updated_at ASC
    LIMIT $2`
+
+/**
+ * 哪些 outcome 消耗尝试预算：只有题目自身终态（AI 明确 decline / 缺图 /
+ * 作图 / 题干为空 / 配图不可用）——这类题重试多少次都一样，3 次后出池留人工。
+ * 基础设施失败（engine-unavailable 含配额耗尽、error、aborted、blocked-model）
+ * 不计数：故障恢复后题目必须能重新入池，只受 10 分钟冷却约束防 hammering。
+ */
+export const countsTowardBackfillBudget = (outcome) =>
+  ['ai-declined', 'figure-missing', 'construction', 'empty-content', 'figure-unusable']
+    .includes(String(outcome || ''))
 
 /**
  * 纯函数：从候选池里选出本轮要处理的题（尝试预算 + 冷却 + 单轮上限）。
@@ -101,22 +117,37 @@ const ensureAttemptsTable = () => {
          last_outcome TEXT,
          updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
        )`
-    ).then(() => true).catch(e => { _tableReady = null; throw e })
+    ).then(async () => {
+      // 存量修复（2026-12-10）：旧口径把基础设施失败也计入尝试预算，
+      // 额度耗尽期间试满 3 次的题已被踢出池。把「最后一次是基础设施失败
+      // 且预算已用尽」的题预算清零重新入池。新口径下这类失败不再计数，
+      // 本 UPDATE 重跑是 no-op（attempts 本就是 0 或 last_outcome 已变）。
+      await query(
+        `UPDATE question_backfill_attempts
+            SET attempts = 0, updated_at = NOW()
+          WHERE attempts >= $1
+            AND last_outcome IN ('engine-unavailable', 'error', 'aborted', 'blocked-model')`,
+        [MAX_BACKFILL_ATTEMPTS]
+      )
+      return true
+    }).catch(e => { _tableReady = null; throw e })
   }
   return _tableReady
 }
 
 const recordAttempt = async (questionId, outcome) => {
   try {
+    // 只有题目自身终态消耗预算；基础设施失败只刷新冷却时间（见 countsTowardBackfillBudget）
+    const inc = countsTowardBackfillBudget(outcome) ? 1 : 0
     await query(
       `INSERT INTO question_backfill_attempts (question_id, attempts, last_attempt_at, last_outcome, updated_at)
-       VALUES ($1, 1, NOW(), $2, NOW())
+       VALUES ($1, $3, NOW(), $2, NOW())
        ON CONFLICT (question_id) DO UPDATE
-         SET attempts = question_backfill_attempts.attempts + 1,
+         SET attempts = question_backfill_attempts.attempts + $3,
              last_attempt_at = NOW(),
              last_outcome = $2,
              updated_at = NOW()`,
-      [questionId, String(outcome || '').slice(0, 120)]
+      [questionId, String(outcome || '').slice(0, 120), inc]
     )
   } catch (e) {
     // 记账失败不阻断补扫本身（下一轮可能重复尝试同一题，核心写库有 already-has-answer 闸兜底）
