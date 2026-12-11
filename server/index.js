@@ -769,7 +769,7 @@ app.post('/api/tasks/upload/presign', async (req, res) => {
       // CORS 配不上 ⇒ 浏览器直传必失败。明确告诉前端回退旧路径，
       // 而不是签发一堆注定失败的 policy 让用户白等。
       console.error('[DirectUpload] bucket CORS 配置失败，直传降级:', corsErr.message)
-      return res.status(503).json({ error: '直传暂不可用', code: 'DIRECT_UPLOAD_UNAVAILABLE' })
+      return res.status(503).json({ error: '直传暂不可用', code: 'DIRECT_UPLOAD_UNAVAILABLE', detail: corsErr.code || corsErr.message })
     }
 
     const uploads = check.files.map((f) => {

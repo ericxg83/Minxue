@@ -118,6 +118,7 @@ export const listFiles = async (prefix, maxKeys = 100) => {
 // 砍掉「上海→Oregon→上海」整跳。约束口径见 directUploadService.js 文件头。
 
 let _directCorsEnsured = false
+let _directCorsFailedAt = 0
 
 /**
  * 确保 bucket CORS 允许前端直传。已有规则只合并追加、绝不删除改写；
@@ -126,6 +127,14 @@ let _directCorsEnsured = false
  */
 export const ensureDirectUploadCors = async () => {
   if (_directCorsEnsured) return true
+  // 失败缓存 10 分钟：凭证无 CORS 权限时别让每次上传都白等一轮 bucket 读写，
+  // 快速 503 让前端回退旧路径；10 分钟后重试（用户在阿里云控制台补配后能自愈）。
+  if (Date.now() - _directCorsFailedAt < 10 * 60 * 1000) {
+    const err = new Error('bucket CORS 配置此前失败，冷却中')
+    err.code = 'DIRECT_CORS_COOLDOWN'
+    throw err
+  }
+  try {
   const client = getOSSClient()
   const bucket = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
   let existing = []
@@ -144,6 +153,10 @@ export const ensureDirectUploadCors = async () => {
   }
   _directCorsEnsured = true
   return true
+  } catch (e) {
+    _directCorsFailedAt = Date.now()
+    throw e
+  }
 }
 
 /**
