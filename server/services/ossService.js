@@ -135,6 +135,28 @@ export const ensureDirectUploadCors = async () => {
     throw err
   }
   try {
+  // 先无凭证探活：bucket CORS 若已在阿里云控制台配好，OPTIONS 预检会带回
+  // Access-Control-Allow-Origin。实测（2026-12-12）现有 AccessKey 无
+  // PutBucketCORS 权限（AccessDenied），后端写不了 bucket 配置；
+  // 探活通过即放行，用户控制台补配一次后直传自动生效、无需改代码。
+  const bucketName = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
+  const region = process.env.OSS_REGION
+  try {
+    const probe = await fetch(`https://${bucketName}.${region}.aliyuncs.com/images/cors-probe.jpg`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://minxue.pages.dev',
+        'Access-Control-Request-Method': 'POST',
+      },
+      signal: AbortSignal.timeout(5000),
+    })
+    const acao = probe.headers.get('access-control-allow-origin') || ''
+    if (acao === '*' || acao.includes('minxue.pages.dev')) {
+      _directCorsEnsured = true
+      console.log('[DirectUpload] bucket CORS 探活通过（控制台已配），直传放行')
+      return true
+    }
+  } catch { /* 探活失败继续走合并写入尝试 */ }
   const client = getOSSClient()
   const bucket = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
   let existing = []
