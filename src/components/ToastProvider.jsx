@@ -5,7 +5,9 @@ import { CheckCircle2, XCircle, Loader2 } from 'lucide-react'
 const ToastContext = createContext(null)
 
 // Hard cap so a forgotten dismiss can never leave a loading toast on screen forever.
-const LOADING_MAX_DURATION = 30000
+// 90s：冷启动唤醒（实测约 23s）+ 直传/上传可能超过旧的 30s，
+// 提示中途消失会让用户误判卡死重复点（2026-12-12）。
+const LOADING_MAX_DURATION = 90000
 
 function ToastContainer({ toasts }) {
   return (

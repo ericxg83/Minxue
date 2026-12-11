@@ -8,7 +8,7 @@ import { compressImagesForUpload, describeUploadFailure } from '../utils/imageUt
 import { dataURLtoFile, rotateImageByUrl } from '../utils/imageOptimizer'
 import { clearStudentCaches, invalidateCache } from '../services/apiService'
 import { takePhotoFiles, pickPhotoFiles, isNativeCameraAvailable, describeCameraError } from '../services/nativeCamera'
-import {   resetNetworkHealth   } from '../services/httpCore'
+import { resetNetworkHealth, warmUpInBackground } from '../services/httpCore'
 import { __pendingUploadStore } from '../features/upload/pendingUploadStore'
 
 export function useUploadFlow({ loadTasks, isInitializing }) {
@@ -179,6 +179,7 @@ const [stagingType, setStagingType] = useState(null) // 'homework'；重练卷�
   }
 
   const openStaging = (type) => {
+    warmUpInBackground()
     setStagingType(type)
     setStagingFiles([])
     setShowStaging(true)
@@ -186,6 +187,7 @@ const [stagingType, setStagingType] = useState(null) // 'homework'；重练卷�
 
   // 组卷历史「上传答卷」主入口：已选定这份卷(examId)，上传的所有页直接绑到该 examId 走重练批改。
   const openStagingForRetry = (examId) => {
+    warmUpInBackground()
     retryBoundExamIdRef.current = examId
     setStagingType('retry_bound')
     setStagingFiles([])
@@ -299,6 +301,7 @@ const [stagingType, setStagingType] = useState(null) // 'homework'；重练卷�
 
   // 触发上传（指定拍摄模式）
   const triggerUpload = (capture) => {
+    warmUpInBackground()
     const input = document.getElementById('file-input')
     if (!input) return
     if (capture) {
@@ -440,7 +443,11 @@ const [stagingType, setStagingType] = useState(null) // 'homework'；重练卷�
       addTask(tempTask)
       setUploadingTasks(prev => [...prev, tempTask.id])
 
-      const result = await taskService.uploadRetryAnswer(examId, files)
+      const result = await taskService.uploadRetryAnswer(examId, files, {
+        onStatus: (s) => {
+          if (s === 'waking') Toast.show({ message: '正在唤醒服务器，请稍候…', type: 'loading', duration: 0 })
+        }
+      })
 
       if (result.success && result.tasks && result.tasks.length > 0) {
         const updatedTask = result.tasks[0]
@@ -627,7 +634,16 @@ const [stagingType, setStagingType] = useState(null) // 'homework'；重练卷�
     let wasDedup = false  // 2026-09-02：服务端命中已有 task 时弹"已上传过"提示
 
     try {
-      const options = { taskName }
+      const options = {
+        taskName,
+        onStatus: (s) => {
+          if (s === 'waking') {
+            Toast.show({ message: '正在唤醒服务器，请稍候…', type: 'loading', duration: 0 })
+          } else if (s === 'uploading') {
+            Toast.show({ message: files.length > 1 ? `正在上传 ${files.length} 张图片...` : '正在上传...', type: 'loading', duration: 0 })
+          }
+        }
+      }
       if (isWorkbook) {
         options.worksheetId = worksheetIdEffective
         options.taskType = 'workbook'

@@ -11,7 +11,7 @@ import { AnimatePresence } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStudentStore, useTaskStore, useWrongQuestionStore, useExamStore } from './store'
 import {     apiRequest,     getStudents,     getTasksByStudent,     getGeneratedExamsByStudent,     generatedExamsCacheKey,     getGeneratedExamById,     invalidateCache,     getQuestionsByIds,     deleteTask,     deleteGeneratedExam,     deleteWrongQuestion,     recalculateTaskStats,     peekCache,     writeCache,     fetchWrongQuestionsPage,     getTasksSummary,     markNotificationsRead,     getTaskById     } from './services/apiService'
-import { warmUpConnection, getNetworkHealth } from './services/httpCore'
+import { warmUpConnection, warmUpInBackground, getNetworkHealth } from './services/httpCore'
 import { initNotifications, startNotificationPolling, onNotificationTap } from './services/notificationService'
 import { dedupeWrongQuestions } from './domain/questionIdentity'
 import { useUploadFlow } from './hooks/useUploadFlow'
@@ -287,16 +287,24 @@ export default function App() {
     }
   }, [currentStudent?.id, currentPage])
 
-  // Auto-refresh pending tasks every 30 seconds（页面隐藏时暂停）
+  // F（2026-12-12）：有未完成任务时 5s 轮询（批完最多 5s 就能看到，
+  // 不再干等 30s）；全部完成恢复 30s，不空转打后端。页面隐藏时暂停（usePolling）。
   const tasksRef = useRef(tasks)
   tasksRef.current = tasks
+  const hasPendingTasks = (Array.isArray(tasks) ? tasks : []).some(t => !isTaskCompleted(t))
   usePolling(() => {
     const pendingTasks = (Array.isArray(tasksRef.current) ? tasksRef.current : []).filter(t => !isTaskCompleted(t))
     if (pendingTasks.length > 0) {
       invalidateCache('tasks', currentStudent?.id)
       loadTasks()
     }
-  }, 30000, currentStudent && (currentPage === 'processing' || currentPage === 'tasks'), [currentStudent?.id, currentPage])
+  }, hasPendingTasks ? 5000 : 30000, currentStudent && (currentPage === 'processing' || currentPage === 'tasks'), [currentStudent?.id, currentPage])
+
+  // B（2026-12-12）：选定学生即提前预热后端，趁拍照选图把冷启动等掉，
+  // 真正点上传时不用再等唤醒。60s 内已确认醒着会自动跳过。
+  useEffect(() => {
+    if (currentStudent?.id) warmUpInBackground()
+  }, [currentStudent?.id])
 
 
   // Load wrong questions（错题本计数供首页"待复习"卡片使用，首页也需预热；秒开缓存使其成本极低）

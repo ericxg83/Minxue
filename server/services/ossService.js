@@ -1,4 +1,5 @@
-import { ossClient, generateOSSPath, getCDNUrl } from '../config/oss.js'
+import { ossClient, generateOSSPath, getCDNUrl, getOSSClient } from '../config/oss.js'
+import { buildPostPolicy, mergeDirectUploadCorsRules, DIRECT_UPLOAD_LIMITS } from './directUploadService.js'
 
 export const uploadFile = async (fileBuffer, ext, type, studentId) => {
   const ossPath = generateOSSPath(type, studentId, ext)
@@ -109,5 +110,73 @@ export const listFiles = async (prefix, maxKeys = 100) => {
   } catch (error) {
     console.error('列出文件失败:', error)
     throw error
+  }
+}
+
+// ── 前端直传（2026-12-12）──
+// 后端签发 OSS POST policy，前端把图片直接 POST 到上海 bucket，
+// 砍掉「上海→Oregon→上海」整跳。约束口径见 directUploadService.js 文件头。
+
+let _directCorsEnsured = false
+
+/**
+ * 确保 bucket CORS 允许前端直传。已有规则只合并追加、绝不删除改写；
+ * 成功后进程内缓存，不再重复读写 bucket。失败抛错，由调用方降级回退旧路径
+ * （前端收到 DIRECT_UPLOAD_UNAVAILABLE 自动走经后端上传，用户无感）。
+ */
+export const ensureDirectUploadCors = async () => {
+  if (_directCorsEnsured) return true
+  const client = getOSSClient()
+  const bucket = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
+  let existing = []
+  try {
+    const res = await client.getBucketCORS(bucket)
+    existing = res?.rules || []
+  } catch (e) {
+    // bucket 从未配过 CORS 时 getBucketCORS 返回 NoSuchCORSConfiguration，
+    // 这正是要补的情形；其余错误（凭证/网络）原样上抛降级。
+    if (e?.code !== 'NoSuchCORSConfiguration' && e?.status !== 404) throw e
+  }
+  const { rules, changed } = mergeDirectUploadCorsRules(existing)
+  if (changed) {
+    await client.putBucketCORS(bucket, rules)
+    console.log(`[DirectUpload] bucket CORS 已合并直传规则（现有 ${existing.length} 条 → ${rules.length} 条）`)
+  }
+  _directCorsEnsured = true
+  return true
+}
+
+/**
+ * 为单个 key 签发 POST policy。返回前端表单直传所需的全部字段；
+ * accessKeyId 是公开标识（POST policy 标准形态），secret 不出后端。
+ */
+export const signDirectPostUpload = ({ key, contentType }) => {
+  const client = getOSSClient()
+  const bucket = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
+  const region = process.env.OSS_REGION
+  const expiresAt = new Date(Date.now() + DIRECT_UPLOAD_LIMITS.EXPIRES_SEC * 1000)
+  const { policy, signature } = client.calculatePostSignature(
+    buildPostPolicy({ bucket, key, contentType, expiresAt })
+  )
+  return {
+    host: `https://${bucket}.${region}.aliyuncs.com`,
+    key,
+    policy,
+    signature,
+    accessKeyId: process.env.OSS_ACCESS_KEY_ID,
+    contentType,
+    expiresAt: expiresAt.toISOString(),
+  }
+}
+
+/** HEAD 探测对象元信息（complete 阶段核验直传真的落了 OSS）。不存在返回 null。 */
+export const headObjectMeta = async (key) => {
+  try {
+    const res = await ossClient.head(key)
+    const size = Number(res?.res?.headers?.['content-length'])
+    return { size: Number.isFinite(size) ? size : null, contentType: res?.res?.headers?.['content-type'] || null }
+  } catch (e) {
+    if (e?.code === 'NoSuchKey' || e?.status === 404) return null
+    throw e
   }
 }

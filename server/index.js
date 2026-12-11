@@ -125,7 +125,9 @@ import { buildGradingDetailView } from './utils/gradingDetailView.js'
 import { fixFileIfNeeded } from './services/uploadValidator.js'
 import { recognizeAnswerImage } from './services/answerOCRService.js'
 import { recognizeQuestionImage } from './services/questionOCRService.js'
-import { uploadImage, deleteFile } from './services/ossService.js'
+import { uploadImage, deleteFile, ensureDirectUploadCors, signDirectPostUpload, headObjectMeta } from './services/ossService.js'
+import { generateOSSPath, getCDNUrl } from './config/oss.js'
+import { validateDirectUploadFiles, isDirectUploadKey, summarizeTaskResult, DIRECT_UPLOAD_LIMITS } from './services/directUploadService.js'
 import { getTaskQueue, getGeometryQueue, getQueueStats, taskWorker } from './queue.js'
 import { redisManager } from './redisManager.js'
 import { processTask, generateAnswerForQuestion, extractAnswerFromAnalysis, normalizeGeneratedAnswer, validateAIAnswer } from './worker.js'
@@ -358,34 +360,208 @@ app.post('/api/upload', upload.single('files'), async (req, res) => {
   }
 })
 
+// ── 上传共享逻辑（2026-12-12 直传改造）──
+// 经后端上传（/tasks/upload）与前端直传 OSS（/tasks/upload/presign + /complete）
+// 共用同一套：类型归一、学生解析、内容 hash 去重、建任务入队。
+// 去重语义三条路径完全一致，重复上传不产生重复任务/错题。
+
+const normalizeUploadContext = ({ taskType, generatedExamId, resourceId }) => {
+  // 业务类型枚举：'general' / 'wrong_retry' / 'retry_paper' / 'workbook' / 'exam' / 'homework'
+  // 移动端 useUploadFlow.js 实际上传 exam/homework，原样落库；其他类型归一到 'general'。
+  // 'retry_paper'（历史客户端/周报遗留值）归一到 'wrong_retry'，保持"重练"标签分类一致。
+  let normalizedTaskType = taskType === 'wrong_retry' ? 'wrong_retry'
+    : taskType === 'retry_paper' ? 'wrong_retry'
+    : taskType === 'workbook' ? 'workbook'
+    : taskType === 'exam' ? 'exam'
+    : taskType === 'homework' ? 'homework'
+    : 'general'
+  const normalizedGeneratedExamId = generatedExamId && /^[0-9a-f-]{36}$/i.test(generatedExamId) ? generatedExamId : null
+  // 单点收口：只要携带合法 generatedExamId 即为错题重练批改，强制 task_type='wrong_retry'。
+  if (normalizedGeneratedExamId) normalizedTaskType = 'wrong_retry'
+  const normalizedResourceId = resourceId && /^[0-9a-f-]{36}$/i.test(resourceId) ? resourceId : null
+  return { normalizedTaskType, normalizedGeneratedExamId, normalizedResourceId }
+}
+
+// 错题重练上传：未传 studentId 时，从组卷记录自动关联（二维码只承载 task 定位）
+const resolveUploadStudentId = async (studentId, normalizedGeneratedExamId) => {
+  if (studentId) return studentId
+  if (!normalizedGeneratedExamId) return null
+  const { rows } = await query(
+    `SELECT student_id FROM ${TABLES.GENERATED_EXAMS} WHERE id = $1`,
+    [normalizedGeneratedExamId]
+  )
+  return rows.length > 0 ? rows[0].student_id : null
+}
+
+// 内容 hash：旧路径走 X-Content-Hashes 头（逗号拼），直传走 JSON 数组，统一归一
+const parseContentHashes = (raw) => {
+  const list = Array.isArray(raw) ? raw
+    : typeof raw === 'string' ? raw.split(',')
+    : []
+  return list.map(s => String(s).trim().toLowerCase()).filter(s => /^[0-9a-f]{64}$/.test(s))
+}
+
+/**
+ * 内容 hash 去重查询。返回：
+ *   { kind: 'existing', task } 命中可复用任务（pending/processing/done/reviewed）
+ *   { kind: 'failed', task }   命中失败任务（前端弹「已上传过」而非静默重提）
+ *   { kind: null }             未命中
+ * 查询失败抛错，调用方降级走原流程（去重不阻塞主流程）。
+ */
+const findDedupTask = async (studentId, contentHashes) => {
+  if (!contentHashes.length) return { kind: null }
+  const { rows: existing } = await query(
+    `SELECT id, status, created_at, original_name
+     FROM ${TABLES.TASKS}
+     WHERE student_id = $1
+       AND content_hash = ANY($2::text[])
+       AND deleted_at IS NULL
+       AND status IN ('pending', 'processing', 'done', 'reviewed')
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [studentId, contentHashes]
+  )
+  if (existing.length > 0) return { kind: 'existing', task: existing[0] }
+  const { rows: failedExisting } = await query(
+    `SELECT id, status, last_error, created_at
+     FROM ${TABLES.TASKS}
+     WHERE student_id = $1
+       AND content_hash = ANY($2::text[])
+       AND deleted_at IS NULL
+       AND status = 'failed'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [studentId, contentHashes]
+  )
+  if (failedExisting.length > 0) return { kind: 'failed', task: failedExisting[0] }
+  return { kind: null }
+}
+
+const sendDedupReuse = (res, existingTask) => res.json({
+  success: true,
+  count: 1,
+  failed: 0,
+  dedup: true,
+  reportId: null,
+  tasks: [{
+    ...existingTask,
+    originalName: existingTask.original_name,
+    _dedup: true,
+    _dedupMessage: '已检测到相同内容试卷，直接复用上次批改任务',
+  }],
+  summary: { dedup: true, reusedTaskId: existingTask.id },
+})
+
+const sendDedupFailed = (res, failedTask) => res.status(409).json({
+  error: 'EXISTING_FAILED_TASK',
+  message: '相同内容试卷上次批改失败，请重试上次任务或换张照片',
+  existingTask: {
+    id: failedTask.id,
+    status: failedTask.status,
+    lastError: failedTask.last_error,
+    createdAt: failedTask.created_at,
+  },
+})
+
+// 清理本次上传留下的 OSS 对象（去重合并/建任务失败时防孤儿文件占额度）。
+// 失败必须打日志：静默吞掉会让文件一直挂在存储上，排障无线索（r157 教训）。
+const cleanupUploadedImages = async (images, label) => {
+  for (const img of images) {
+    try { const urlObj = new URL(img.image_url); const ossPath = urlObj.pathname.replace(/^\//, ''); await deleteFile(ossPath) } catch (e) { console.error(`  [${label}] OSS 清理失败:`, e.message) }
+  }
+}
+
+/**
+ * 图片已在 OSS 后建任务并入队（三条上传路径共用）。
+ * 返回 { outcome:'created', task } | { outcome:'dedup', task } | { outcome:'error', message }
+ * error 时已清理本次 OSS 对象，调用方只管格式化响应。
+ */
+const createTaskFromImages = async ({ images, taskNameResolved, resolvedStudentId, normalizedTaskType, normalizedGeneratedExamId, worksheetId, subject, normalizedResourceId, primaryHash }) => {
+  const firstUrl = images[0].image_url
+  try {
+    for (const img of images) {
+      console.log(`  OSS 上传成功: ${img.file_name} → ${img.image_url}`)
+    }
+    const { rows } = await query(
+      `INSERT INTO ${TABLES.TASKS} (student_id, image_url, images, original_name, status, result, task_type, generated_exam_id, worksheet_id, subject, resource_id, content_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      [resolvedStudentId, firstUrl, JSON.stringify(images), taskNameResolved, TASK_STATUS.PROCESSING, JSON.stringify({ progress: 0 }), normalizedTaskType, normalizedGeneratedExamId, worksheetId || null, subject || null, normalizedResourceId, primaryHash]
+    )
+    const savedTask = rows[0]
+    console.log(`  DB 记录已创建: taskId=${savedTask.id} (${images.length} 页)`)
+
+    const jobData = {
+      taskId: savedTask.id,
+      studentId: resolvedStudentId,
+      imageUrl: firstUrl,
+      images,
+      originalName: taskNameResolved,
+      generatedExamId: normalizedGeneratedExamId,
+      taskType: normalizedTaskType,
+      worksheetId: worksheetId || null,
+      // 任务表已有 subject 时同步进 job；worker 仍以练习册资源 subject 为权威。
+      subject: subject || null,
+      resourceId: normalizedResourceId
+    }
+
+    const queue = await getTaskQueue()
+    if (queue) {
+      console.log(`   提交任务到 Redis 队列: taskId=${savedTask.id}`)
+      try {
+        const job = await queue.add('process-task', jobData, {
+          attempts: parseInt(process.env.MAX_RETRIES) || 3,
+          backoff: { type: 'exponential', delay: 5000 }
+        })
+        console.log(`  ? 任务已加入队列: jobId=${job.id}`)
+      } catch (queueError) {
+        // 队列提交失败时清理孤儿任务，避免 pending 任务堆积
+        console.error(`  ? 队列提交失败，清理 DB 记录: taskId=${savedTask.id}`, queueError.message)
+        query(`DELETE FROM ${TABLES.TASKS} WHERE id = $1`, [savedTask.id])
+          .catch(e => console.error(`  ? 清理孤儿任务失败:`, e.message))
+        throw queueError
+      }
+    } else {
+      console.log(`  ??  Redis 队列未连接，跳过队列提交`)
+      // 兜底：直接同步调用 Worker 处理
+      processTask({ data: jobData }).catch(e => console.error('  ? 同步处理失败: ' + e.message))
+    }
+    return { outcome: 'created', task: savedTask }
+  } catch (dbError) {
+    console.error(`? [Upload] 数据库创建任务失败:`, dbError)
+    // UNIQUE 23505 兜底：并发同图上传，前置查询都返回空、INSERT 撞唯一索引。
+    // 此时 DB 已有同 hash 任务，直接复用并清掉这次孤儿 OSS 文件。
+    if (dbError.code === '23505' && primaryHash) {
+      try {
+        const { rows: dup } = await query(
+          `SELECT id, status, original_name, created_at FROM ${TABLES.TASKS}
+           WHERE student_id = $1 AND content_hash = $2 AND deleted_at IS NULL
+           ORDER BY created_at DESC LIMIT 1`,
+          [resolvedStudentId, primaryHash]
+        )
+        if (dup.length > 0) {
+          console.log(`[Upload Dedup] 23505 兜底命中: 新上传被合并到 taskId=${dup[0].id}`)
+          for (const img of images) {
+            try { const urlObj = new URL(img.image_url); const ossPath = urlObj.pathname.replace(/^\//, ''); await deleteFile(ossPath) } catch (e) { console.error('  [Upload Dedup] 孤儿文件清理失败:', e.message) }
+          }
+          return { outcome: 'dedup', task: dup[0] }
+        }
+      } catch (recoveryErr) {
+        console.error('[Upload Dedup] 23505 兜底查询失败:', recoveryErr.message)
+      }
+    }
+    await cleanupUploadedImages(images, 'Upload')
+    return { outcome: 'error', message: '数据库写入失败: ' + dbError.message }
+  }
+}
+
 // Upload images and create tasks (with validation + retry pipeline)
 app.post('/api/tasks/upload', upload.array('files', 20), async (req, res) => {
   try {
     const { studentId, taskType, generatedExamId, worksheetId, subject, resourceId, taskName } = req.body
     console.log(`[Upload] 📥 req.body: studentId=${studentId} taskType=${taskType} worksheetId=${worksheetId} (len=${worksheetId?.length}) subject=${subject} resourceId=${resourceId} generatedExamId=${generatedExamId} taskName=${taskName || '(由文件名生成)'}`)
-    // 业务类型枚举：'general' / 'wrong_retry' / 'retry_paper' / 'workbook' / 'exam' / 'homework'
-    // 移动端 useUploadFlow.js 实际上传 exam/homework，原样落库；其他类型归一到 'general'。
-    // 'retry_paper'（历史客户端/周报遗留值）归一到 'wrong_retry'，保持"重练"标签分类一致。
-    let normalizedTaskType = taskType === 'wrong_retry' ? 'wrong_retry'
-      : taskType === 'retry_paper' ? 'wrong_retry'
-      : taskType === 'workbook' ? 'workbook'
-      : taskType === 'exam' ? 'exam'
-      : taskType === 'homework' ? 'homework'
-      : 'general'
-    const normalizedGeneratedExamId = generatedExamId && /^[0-9a-f-]{36}$/i.test(generatedExamId) ? generatedExamId : null
-    // 单点收口：只要携带合法 generatedExamId 即为错题重练批改，强制 task_type='wrong_retry'。
-    if (normalizedGeneratedExamId) normalizedTaskType = 'wrong_retry'
-    const normalizedResourceId = resourceId && /^[0-9a-f-]{36}$/i.test(resourceId) ? resourceId : null
-
-    // 错题重练上传：未传 studentId 时，从组卷记录自动关联（二维码只承载 task 定位）
-    let resolvedStudentId = studentId
-    if (!resolvedStudentId && normalizedGeneratedExamId) {
-      const { rows } = await query(
-        `SELECT student_id FROM ${TABLES.GENERATED_EXAMS} WHERE id = $1`,
-        [normalizedGeneratedExamId]
-      )
-      if (rows.length > 0) resolvedStudentId = rows[0].student_id
-    }
+    const { normalizedTaskType, normalizedGeneratedExamId, normalizedResourceId } =
+      normalizeUploadContext({ taskType, generatedExamId, resourceId })
+    const resolvedStudentId = await resolveUploadStudentId(studentId, normalizedGeneratedExamId)
     if (!resolvedStudentId) {
       return res.status(400).json({ error: '缺少 studentId' })
     }
@@ -413,65 +589,17 @@ app.post('/api/tasks/upload', upload.array('files', 20), async (req, res) => {
     // 客户端在压缩后对每张图算 SHA-256，多张图用逗号拼成 X-Content-Hashes 头。
     // 命中同一学生已有 task 时直接复用，跳过 OSS / 队列。
     // 没传 header（老版本/算 hash 失败）则跳过本段，走原流程。
-    const rawHashes = req.headers['x-content-hashes']
-    const contentHashes = typeof rawHashes === 'string'
-      ? rawHashes.split(',').map(s => s.trim().toLowerCase()).filter(s => /^[0-9a-f]{64}$/.test(s))
-      : []
+    const contentHashes = parseContentHashes(req.headers['x-content-hashes'])
     if (contentHashes.length > 0) {
       try {
-        const { rows: existing } = await query(
-          `SELECT id, status, created_at, original_name
-           FROM ${TABLES.TASKS}
-           WHERE student_id = $1
-             AND content_hash = ANY($2::text[])
-             AND deleted_at IS NULL
-             AND status IN ('pending', 'processing', 'done', 'reviewed')
-           ORDER BY created_at DESC
-           LIMIT 1`,
-          [resolvedStudentId, contentHashes]
-        )
-        if (existing.length > 0) {
-          const existingTask = existing[0]
-          console.log(`[Upload Dedup] ♻️  命中已有 task: id=${existingTask.id} status=${existingTask.status} studentId=${resolvedStudentId}`)
-          return res.json({
-            success: true,
-            count: 1,
-            failed: 0,
-            dedup: true,
-            reportId: null,
-            tasks: [{
-              ...existingTask,
-              originalName: existingTask.original_name,
-              _dedup: true,
-              _dedupMessage: '已检测到相同内容试卷，直接复用上次批改任务',
-            }],
-            summary: { dedup: true, reusedTaskId: existingTask.id },
-          })
+        const dedup = await findDedupTask(resolvedStudentId, contentHashes)
+        if (dedup.kind === 'existing') {
+          console.log(`[Upload Dedup] ♻️  命中已有 task: id=${dedup.task.id} status=${dedup.task.status} studentId=${resolvedStudentId}`)
+          return sendDedupReuse(res, dedup.task)
         }
-        // 命中但状态是 failed：让前端知道，避免静默重提
-        const { rows: failedExisting } = await query(
-          `SELECT id, status, last_error, created_at
-           FROM ${TABLES.TASKS}
-           WHERE student_id = $1
-             AND content_hash = ANY($2::text[])
-             AND deleted_at IS NULL
-             AND status = 'failed'
-           ORDER BY created_at DESC
-           LIMIT 1`,
-          [resolvedStudentId, contentHashes]
-        )
-        if (failedExisting.length > 0) {
-          console.log(`[Upload Dedup] ⚠️  命中失败 task: id=${failedExisting[0].id} studentId=${resolvedStudentId}`)
-          return res.status(409).json({
-            error: 'EXISTING_FAILED_TASK',
-            message: '相同内容试卷上次批改失败，请重试上次任务或换张照片',
-            existingTask: {
-              id: failedExisting[0].id,
-              status: failedExisting[0].status,
-              lastError: failedExisting[0].last_error,
-              createdAt: failedExisting[0].created_at,
-            },
-          })
+        if (dedup.kind === 'failed') {
+          console.log(`[Upload Dedup] ⚠️  命中失败 task: id=${dedup.task.id} studentId=${resolvedStudentId}`)
+          return sendDedupFailed(res, dedup.task)
         }
       } catch (dedupErr) {
         // 去重查询失败不阻塞主流程：降级到原逻辑，记日志便于排查
@@ -479,7 +607,6 @@ app.post('/api/tasks/upload', upload.array('files', 20), async (req, res) => {
       }
     }
 
-    const queue = await getTaskQueue()
     console.log(`[Upload Pipeline] 收到 ${files.length} 个文件, studentId=${resolvedStudentId}`)
 
     const uploadSummary = await uploadFilesWithRetry(files, resolvedStudentId, {
@@ -526,7 +653,6 @@ app.post('/api/tasks/upload', upload.array('files', 20), async (req, res) => {
         image_url: typeof result.url === 'string' ? result.url : String(result.url),
         file_name: result.filename,
       }))
-      const firstUrl = images[0].image_url
       // 客户端在内页选过名字（练习册/答案库/科目+时间）时优先使用，避免落库成相机文件名
       const clientTaskName = typeof taskName === 'string' && taskName.trim() ? taskName.trim().slice(0, 100) : null
       const taskNameResolved = clientTaskName || (succeeded.length > 1
@@ -538,122 +664,50 @@ app.post('/api/tasks/upload', upload.array('files', 20), async (req, res) => {
       // （之前写在 try 内，TDZ 让 catch 拿不到，会抛 ReferenceError）
       const primaryHash = contentHashes[0] || null
 
-      try {
-        for (const img of images) {
-          console.log(`  OSS 上传成功: ${img.file_name} → ${img.image_url}`)
-        }
-
-        // content_hash 取第一张图（多图任务以首页为主）。空数组 = 老版本/算 hash 失败 → 写 NULL。
-        // 已提到 try 外的上一层声明，catch 块可直接访问
-
-        const { rows } = await query(
-          `INSERT INTO ${TABLES.TASKS} (student_id, image_url, images, original_name, status, result, task_type, generated_exam_id, worksheet_id, subject, resource_id, content_hash)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-          [resolvedStudentId, firstUrl, JSON.stringify(images), taskNameResolved, TASK_STATUS.PROCESSING, JSON.stringify({ progress: 0 }), normalizedTaskType, normalizedGeneratedExamId, worksheetId || null, subject || null, normalizedResourceId, primaryHash]
-        )
-
-        const savedTask = rows[0]
-        console.log(`  DB 记录已创建: taskId=${savedTask.id} (${images.length} 页)`)
-
-        const jobData = {
-          taskId: savedTask.id,
-          studentId: resolvedStudentId,
-          imageUrl: firstUrl,
-          images,
-          originalName: taskNameResolved,
-          generatedExamId: normalizedGeneratedExamId,
-          taskType: normalizedTaskType,
-          worksheetId: worksheetId || null,
-          // 任务表已有 subject 时同步进 job；worker 仍以练习册资源 subject 为权威。
-          subject: subject || null,
-          resourceId: normalizedResourceId
-        }
-
-        if (queue) {
-          console.log(`   提交任务到 Redis 队列: taskId=${savedTask.id}`)
-          try {
-            const job = await queue.add('process-task', jobData, {
-              attempts: parseInt(process.env.MAX_RETRIES) || 3,
-              backoff: { type: 'exponential', delay: 5000 }
-            })
-            console.log(`  ? 任务已加入队列: jobId=${job.id}`)
-          } catch (queueError) {
-            // 队列提交失败时清理孤儿任务，避免 pending 任务堆积
-            console.error(`  ? 队列提交失败，清理 DB 记录: taskId=${savedTask.id}`, queueError.message)
-            query(`DELETE FROM ${TABLES.TASKS} WHERE id = $1`, [savedTask.id])
-              .catch(e => console.error(`  ? 清理孤儿任务失败:`, e.message))
-            throw queueError // 由外层 catch 统一处理
-          }
-        } else {
-          console.log(`  ??  Redis 队列未连接，跳过队列提交`)
-          // 兜底：直接同步调用 Worker 处理
-          processTask({ data: jobData }).catch(e => console.error('  ? 同步处理失败: ' + e.message))
-        }
-
-        tasks.push(savedTask)
-        for (const img of images) {
-          boundingBoxResults.push({
-            filename: img.file_name,
-            taskId: savedTask.id,
-            status: 'queued',
-            note: '等待队列处理后生成边界框',
-          })
-        }
-      } catch (dbError) {
-        console.error(`? [Upload] 数据库创建任务失败:`, dbError)
-        // UNIQUE 23505 兜底：并发同图上传，前置查询都返回空、INSERT 撞唯一索引。
-        // 此时 DB 已有同 hash 任务，直接复用并清掉这次孤儿 OSS 文件。
-        if (dbError.code === '23505' && primaryHash) {
-          try {
-            const { rows: dup } = await query(
-              `SELECT id, status, original_name, created_at FROM ${TABLES.TASKS}
-               WHERE student_id = $1 AND content_hash = $2 AND deleted_at IS NULL
-               ORDER BY created_at DESC LIMIT 1`,
-              [resolvedStudentId, primaryHash]
-            )
-            if (dup.length > 0) {
-              console.log(`[Upload Dedup] 23505 兜底命中: 新上传被合并到 taskId=${dup[0].id}`)
-              for (const img of images) {
-                // ⛔ 失败必须打日志：这里清的是本次上传撞主键后留下的孤儿文件，
-                // 静默吞掉会让文件一直挂在存储上白占额度（免费实例约 1GB，满了会上传失败），
-                // 而且排障时完全看不出「为什么磁盘一直涨」。r157 之前这里是 `catch(e){/* ignore */}`。
-                try { const urlObj = new URL(img.image_url); const ossPath = urlObj.pathname.replace(/^\//, ''); await deleteFile(ossPath) } catch (e) { console.error('  [Upload Dedup] 孤儿文件清理失败:', e.message) }
-              }
-              tasks.push({
-                ...dup[0],
-                originalName: dup[0].original_name,
-                _dedup: true,
-                _dedupMessage: '并发上传已合并',
-              })
-              // 跳过后续报错推送，直接走正常返回
-              return res.json({
-                success: true,
-                count: 1,
-                failed: 0,
-                dedup: true,
-                reportId: null,
-                tasks,
-                summary: { dedup: true, reusedTaskId: dup[0].id },
-              })
-            }
-          } catch (recoveryErr) {
-            console.error('[Upload Dedup] 23505 兜底查询失败:', recoveryErr.message)
-          }
-        }
+      const created = await createTaskFromImages({
+        images, taskNameResolved, resolvedStudentId, normalizedTaskType,
+        normalizedGeneratedExamId, worksheetId, subject, normalizedResourceId, primaryHash,
+      })
+      if (created.outcome === 'dedup') {
+        tasks.push({
+          ...created.task,
+          originalName: created.task.original_name,
+          _dedup: true,
+          _dedupMessage: '并发上传已合并',
+        })
+        return res.json({
+          success: true,
+          count: 1,
+          failed: 0,
+          dedup: true,
+          reportId: null,
+          tasks,
+          summary: { dedup: true, reusedTaskId: created.task.id },
+        })
+      }
+      if (created.outcome === 'error') {
         tasks.push({
           error: true,
           originalName: taskName,
-          message: '数据库写入失败: ' + dbError.message,
+          message: created.message,
           errorType: 'DB_ERROR'
         })
         for (const img of images) {
           boundingBoxResults.push({
             filename: img.file_name,
             status: 'failed',
-            error: dbError.message,
+            error: created.message,
           })
-          // 清理已上传的 OSS 文件（避免生成孤儿文件）
-          try { const urlObj = new URL(img.image_url); const ossPath = urlObj.pathname.replace(/^\//, ''); await deleteFile(ossPath) } catch (e) { console.error('  OSS 清理失败:', e.message) }
+        }
+      } else {
+        tasks.push(created.task)
+        for (const img of images) {
+          boundingBoxResults.push({
+            filename: img.file_name,
+            taskId: created.task.id,
+            status: 'queued',
+            note: '等待队列处理后生成边界框',
+          })
         }
       }
     }
@@ -672,6 +726,146 @@ app.post('/api/tasks/upload', upload.array('files', 20), async (req, res) => {
   } catch (error) {
     console.error('上传处理失败:', error)
     res.status(500).json({ error: error.message })
+  }
+})
+
+// ── 前端直传上海 OSS（2026-12-12）──
+// presign：去重先行（命中直接复用、连图都不用传）→ 签发单 key POST policy
+// complete：核验 key 归属 + HEAD 确认对象已落 OSS → 建任务入队（与旧路径共用）
+// 任一环节失败前端自动回退旧的经后端上传，用户无感。约束见 directUploadService.js。
+app.post('/api/tasks/upload/presign', async (req, res) => {
+  try {
+    const { studentId, taskType, generatedExamId, resourceId, files, contentHashes: rawHashes } = req.body || {}
+    const check = validateDirectUploadFiles(files)
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, code: check.code })
+    }
+    const { normalizedGeneratedExamId } = normalizeUploadContext({ taskType, generatedExamId, resourceId })
+    const resolvedStudentId = await resolveUploadStudentId(studentId, normalizedGeneratedExamId)
+    if (!resolvedStudentId) {
+      return res.status(400).json({ error: '缺少 studentId' })
+    }
+
+    const contentHashes = parseContentHashes(rawHashes)
+    if (contentHashes.length > 0) {
+      try {
+        const dedup = await findDedupTask(resolvedStudentId, contentHashes)
+        if (dedup.kind === 'existing') {
+          console.log(`[DirectUpload Dedup] ♻️  命中已有 task: id=${dedup.task.id} studentId=${resolvedStudentId}`)
+          return sendDedupReuse(res, dedup.task)
+        }
+        if (dedup.kind === 'failed') {
+          console.log(`[DirectUpload Dedup] ⚠️  命中失败 task: id=${dedup.task.id} studentId=${resolvedStudentId}`)
+          return sendDedupFailed(res, dedup.task)
+        }
+      } catch (dedupErr) {
+        console.warn('[DirectUpload Dedup] 查询失败，继续签发:', dedupErr.message)
+      }
+    }
+
+    try {
+      await ensureDirectUploadCors()
+    } catch (corsErr) {
+      // CORS 配不上 ⇒ 浏览器直传必失败。明确告诉前端回退旧路径，
+      // 而不是签发一堆注定失败的 policy 让用户白等。
+      console.error('[DirectUpload] bucket CORS 配置失败，直传降级:', corsErr.message)
+      return res.status(503).json({ error: '直传暂不可用', code: 'DIRECT_UPLOAD_UNAVAILABLE' })
+    }
+
+    const uploads = check.files.map((f) => {
+      const key = generateOSSPath('images', resolvedStudentId, f.ext)
+      return { ...signDirectPostUpload({ key, contentType: f.contentType }), fileName: f.name }
+    })
+    console.log(`[DirectUpload] 签发 ${uploads.length} 张直传 policy, studentId=${resolvedStudentId}`)
+    res.json({ success: true, uploads })
+  } catch (error) {
+    console.error('[DirectUpload] presign 失败:', error)
+    res.status(500).json({ error: error.message, code: 'DIRECT_UPLOAD_UNAVAILABLE' })
+  }
+})
+
+app.post('/api/tasks/upload/complete', async (req, res) => {
+  try {
+    const { studentId, taskType, generatedExamId, worksheetId, subject, resourceId, taskName, files, contentHashes: rawHashes } = req.body || {}
+    if (!Array.isArray(files) || files.length === 0 || files.length > DIRECT_UPLOAD_LIMITS.MAX_FILES) {
+      return res.status(400).json({ error: '文件清单无效', code: 'DIRECT_UPLOAD_INVALID' })
+    }
+    const { normalizedTaskType, normalizedGeneratedExamId, normalizedResourceId } =
+      normalizeUploadContext({ taskType, generatedExamId, resourceId })
+    const resolvedStudentId = await resolveUploadStudentId(studentId, normalizedGeneratedExamId)
+    if (!resolvedStudentId) {
+      return res.status(400).json({ error: '缺少 studentId' })
+    }
+    // key 必须是后端签发形态且学生段一致，防拿任意 OSS 对象冒充本次上传
+    for (const f of files) {
+      if (!isDirectUploadKey(f?.key, resolvedStudentId)) {
+        return res.status(400).json({ error: '文件 key 无效', code: 'DIRECT_UPLOAD_INVALID_KEY' })
+      }
+    }
+    const images = files.map((f, index) => ({
+      page_number: index + 1,
+      image_url: getCDNUrl(f.key),
+      file_name: typeof f.fileName === 'string' && f.fileName ? f.fileName.slice(0, 200) : `page-${index + 1}.jpg`,
+    }))
+
+    const contentHashes = parseContentHashes(rawHashes)
+    if (contentHashes.length > 0) {
+      try {
+        const dedup = await findDedupTask(resolvedStudentId, contentHashes)
+        if (dedup.kind === 'existing') {
+          // 并发同图：本次直传的副本已成孤儿，清理后复用已有任务
+          console.log(`[DirectUpload Dedup] complete 命中已有 task: id=${dedup.task.id}，清理本次副本`)
+          await cleanupUploadedImages(images, 'DirectUpload Dedup')
+          return sendDedupReuse(res, dedup.task)
+        }
+        if (dedup.kind === 'failed') {
+          await cleanupUploadedImages(images, 'DirectUpload Dedup')
+          return sendDedupFailed(res, dedup.task)
+        }
+      } catch (dedupErr) {
+        console.warn('[DirectUpload Dedup] complete 查询失败，继续建任务:', dedupErr.message)
+      }
+    }
+
+    // HEAD 核验：对象真的落了 OSS 且大小合规，才建任务。
+    // 缺失/超限 ⇒ 清理残件并让前端回退旧路径整批重传。
+    const metas = await Promise.all(files.map((f) => headObjectMeta(f.key).catch(() => null)))
+    const incomplete = metas.some((m) => !m || (m.size != null &&
+      (m.size < DIRECT_UPLOAD_LIMITS.MIN_FILE_SIZE || m.size > DIRECT_UPLOAD_LIMITS.MAX_FILE_SIZE)))
+    if (incomplete) {
+      console.error('[DirectUpload] complete 核验失败（对象缺失或大小异常），清理残件')
+      await cleanupUploadedImages(images, 'DirectUpload')
+      return res.status(400).json({ error: '直传文件未完整到达存储', code: 'DIRECT_UPLOAD_INCOMPLETE' })
+    }
+
+    const clientTaskName = typeof taskName === 'string' && taskName.trim() ? taskName.trim().slice(0, 100) : null
+    const taskNameResolved = clientTaskName || (images.length > 1
+      ? `${images[0].file_name} 等${images.length}页`
+      : images[0].file_name)
+    const created = await createTaskFromImages({
+      images, taskNameResolved, resolvedStudentId, normalizedTaskType,
+      normalizedGeneratedExamId, worksheetId, subject, normalizedResourceId,
+      primaryHash: contentHashes[0] || null,
+    })
+    if (created.outcome === 'dedup') {
+      return res.json({
+        success: true, count: 1, failed: 0, dedup: true, reportId: null,
+        tasks: [{ ...created.task, originalName: created.task.original_name, _dedup: true, _dedupMessage: '并发上传已合并' }],
+        summary: { dedup: true, reusedTaskId: created.task.id },
+      })
+    }
+    if (created.outcome === 'error') {
+      return res.status(500).json({ error: created.message, code: 'DIRECT_UPLOAD_COMPLETE_FAILED' })
+    }
+    console.log(`[DirectUpload] 直传建任务成功: taskId=${created.task.id} (${images.length} 页)`)
+    res.json({
+      success: true, count: 1, failed: 0, reportId: null,
+      tasks: [created.task],
+      summary: { direct: true },
+    })
+  } catch (error) {
+    console.error('[DirectUpload] complete 失败:', error)
+    res.status(500).json({ error: error.message, code: 'DIRECT_UPLOAD_COMPLETE_FAILED' })
   }
 })
 
@@ -1056,7 +1250,14 @@ app.get('/api/tasks/student/:studentId', async (req, res) => {
     // （最长 5 分钟；配额类要等到第二天）一直以「识别异常 / 重新上传」示人，老师看到就点，
     // 既白等又和自动重捞撞车。手机上（ProcessingPage/HomeDashboard）与电脑上
     // （GradeCenterWorkbench）都读这一个字段，不在前端各判一套。
-    const tasks = rows.map((row) => ({ ...row, auto_retry: describeAutoRetry(row) }))
+    // F（2026-12-12）：列表 result 只回摘要字段，不再全量回传完整 JSONB
+    // （轮询每 5s 一次，50 条完整 result 是纯浪费；白名单口径见 directUploadService）。
+    // 详情（refinedBoxes 等大字段）走 GET /api/tasks/:taskId。
+    const tasks = rows.map((row) => ({
+      ...row,
+      result: summarizeTaskResult(row.result, row.task_type),
+      auto_retry: describeAutoRetry(row),
+    }))
     res.json({ success: true, tasks })
   } catch (error) {
     console.error('获取学生任务失败:', error)

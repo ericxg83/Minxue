@@ -70,7 +70,11 @@ const noteFailure = () => {
 
 const noteSuccess = () => {
   consecutiveFailures = 0
+  lastServerAwakeAt = Date.now()
 }
+
+// 最近一次确认后端醒着的时刻（任何 API 成功都算）。提前预热据此跳过无谓探测。
+let lastServerAwakeAt = 0
 
 if (typeof window !== 'undefined') {
   window.addEventListener('online', resetNetworkHealth)
@@ -281,20 +285,53 @@ export async function requestBlob(path, options = {}) {
 }
 
 /**
- * 预热探测。重试之前先打一次极轻量的健康检查：
- * 既能把冷启动的实例唤醒，也能验证当前 WebView 连接是否真的可用——
- * 避免"盲重试"在死连接上连撞三次，用户只看到转圈。
+ * 预热探测。先打一次极轻量的健康检查把冷启动的实例唤醒，
+ * 也能验证当前 WebView 连接是否真的可用——避免"盲重试"在死连接上连撞三次。
+ *
+ * B（2026-12-12）：超时 15s→60s。实测 Render 冷启动约 23s，旧的 15s 预热
+ * 必然超时放弃，随后大图上传直接撞在未醒的实例上，用户只看到长时间转圈、
+ * 以为卡死重复点。现在等够冷启动；等超过 slowAfterMs（默认 2.5s）还没好，
+ * 回调 onSlow 让 UI 显示「正在唤醒服务器…」，等待可见、不误判。
+ * 并发调用共享同一次探测（选学生时提前预热 + 上传时预热不重复打）。
  */
-export async function warmUpConnection(timeout = 15_000) {
-  try {
-    await requestJson('/health', { timeout, attempts: 1 })
-    noteSuccess()
-    return true
-  } catch (e) {
-    if (e?.code === 'TIMEOUT') {
-      // 超时说明请求发出去了、实例可能正在冷启动，不算连接失效
+let warmUpInFlight = null
+const warmUpSlowCallbacks = new Set()
+
+export function warmUpConnection(timeout = 60_000, { onSlow, slowAfterMs = 2_500 } = {}) {
+  if (onSlow) warmUpSlowCallbacks.add(onSlow)
+  if (warmUpInFlight) return warmUpInFlight
+
+  const slowTimer = setTimeout(() => {
+    warmUpSlowCallbacks.forEach((fn) => { try { fn() } catch { /* ignore */ } })
+  }, slowAfterMs)
+
+  warmUpInFlight = (async () => {
+    try {
+      await requestJson('/health', { timeout, attempts: 1 })
+      noteSuccess()
       return true
+    } catch (e) {
+      if (e?.code === 'TIMEOUT') {
+        // 等满 60s 还没醒：请求确实发出去了，实例大概率在冷启动尾段，
+        // 不算连接失效，放行后续请求（上传自身有 180s 超时兜底）。
+        return true
+      }
+      return false
+    } finally {
+      clearTimeout(slowTimer)
+      warmUpSlowCallbacks.clear()
+      warmUpInFlight = null
     }
-    return false
-  }
+  })()
+  return warmUpInFlight
+}
+
+/**
+ * 提前预热（不阻塞 UI）：选学生、打开上传暂存区时调用，
+ * 趁用户还在拍照/选图就把实例唤醒，真正点上传时不用等冷启动。
+ * 60s 内已确认后端醒着则跳过，避免空打。
+ */
+export function warmUpInBackground() {
+  if (Date.now() - lastServerAwakeAt < 60_000) return
+  warmUpConnection().catch(() => false)
 }

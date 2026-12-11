@@ -63,114 +63,135 @@ const apiRequest = async (path, options = {}) => {
 }
 
 // 上传前的连接预热：Render 实例休眠时首请求要 30~60s，直接拿几 MB 的图片去撞
-// 冷启动窗口必然失败。先打一次 /health 把实例唤醒，再走真正的上传。
-const warmUpBeforeUpload = () => warmUpConnection().catch(() => false)
+// 冷启动窗口必然失败。先打一次 /health 把实例唤醒（等够 60s，见 httpCore），
+// 等待超过 2.5s 回调 onStatus('waking') 让 UI 显示「正在唤醒服务器…」。
+const warmUpBeforeUpload = (onStatus) =>
+  warmUpConnection(60_000, { onSlow: () => onStatus?.('waking') }).catch(() => false)
+
+// ── 前端直传上海 OSS（2026-12-12，C 进阶版）──
+// 旧链路：图片整包 POST 到 Oregon 后端 → 后端串行逐张转存回上海 OSS。
+// 直传：presign（去重先行）→ 多页并行直传 oss-cn-shanghai → complete 建任务。
+// 任一环节失败自动回退旧路径，用户无感；HEIC 需后端转码，整批走旧路径。
+const isHeicFile = (f) =>
+  /^image\/(heic|heif)$/i.test(f?.type || '') || /\.(heic|heif)$/i.test(f?.name || '')
+
+const postFileToOss = async (upload, file) => {
+  const form = new FormData()
+  form.append('key', upload.key)
+  form.append('policy', upload.policy)
+  form.append('OSSAccessKeyId', upload.accessKeyId)
+  form.append('signature', upload.signature)
+  form.append('Content-Type', upload.contentType)
+  form.append('success_action_status', '200')
+  form.append('file', file) // file 必须是最后一个字段（OSS POST 约定）
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 120_000)
+  try {
+    const resp = await fetch(upload.host, { method: 'POST', body: form, signal: controller.signal })
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '')
+      throw new Error(`直传 OSS 失败: HTTP ${resp.status} ${text.slice(0, 200)}`)
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const uploadViaDirect = async (meta, files, contentHashes) => {
+  const presign = await apiRequest('/tasks/upload/presign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...meta,
+      files: files.map(f => ({ name: f.name, size: f.size, type: f.type || '' })),
+      contentHashes: contentHashes || []
+    })
+  })
+  // 去重命中：presign 直接返回复用结果（与旧路径同形态），图不用传
+  if (presign?.dedup) return presign
+  const uploads = presign?.uploads
+  if (!Array.isArray(uploads) || uploads.length !== files.length) {
+    throw new Error('直传签发结果异常')
+  }
+  // 多页并行直传
+  await Promise.all(uploads.map((upload, i) => postFileToOss(upload, files[i])))
+  return apiRequest('/tasks/upload/complete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...meta,
+      files: uploads.map((upload, i) => ({ key: upload.key, fileName: files[i].name })),
+      contentHashes: contentHashes || []
+    })
+  })
+}
+
+// 旧路径：整包 multipart 经后端中转（直传兜底，逻辑与直传改造前一致）
+const uploadViaBackendMultipart = async (meta, files, contentHashes) => {
+  const formData = new FormData()
+  for (const [k, v] of Object.entries(meta)) {
+    if (v != null && v !== '') formData.append(k, v)
+  }
+  for (const file of files) {
+    formData.append('files', file)
+  }
+  const headers = {}
+  if (contentHashes) headers['X-Content-Hashes'] = contentHashes.join(',')
+  return apiRequest('/tasks/upload', {
+    method: 'POST',
+    body: formData,
+    headers
+  })
+}
+
+/**
+ * 上传统一入口：预热 → 算 hash 去重 → 优先直传，失败回退旧路径。
+ * 409 EXISTING_FAILED_TASK 是去重信号（上次批改失败），必须上抛给 UI，
+ * 不能回退（回退只会再撞一次同样的 409，白等一轮）。
+ */
+const uploadWithFallback = async (meta, files, options = {}) => {
+  const contentHashes = await computeContentHashes(files)
+  await warmUpBeforeUpload(options.onStatus)
+  options.onStatus?.('uploading')
+  if (!files.some(isHeicFile)) {
+    try {
+      return await uploadViaDirect(meta, files, contentHashes)
+    } catch (err) {
+      if (err?.code === 'EXISTING_FAILED_TASK') throw err
+      console.warn('[taskService] 直传失败，回退经后端上传:', err?.code || '', err?.message)
+      options.onStatus?.('uploading')
+    }
+  }
+  return uploadViaBackendMultipart(meta, files, contentHashes)
+}
 
 export const taskService = {
   uploadFiles: async (studentId, files, options = {}) => {
-    console.debug('📤📤📤 [taskService.uploadFiles] === START ===')
-    console.debug('📤 [taskService.uploadFiles] studentId:', studentId)
-    console.debug('📤 [taskService.uploadFiles] fileCount:', files.length)
-    console.debug('📤 [taskService.uploadFiles] files:', files.map(f => ({ name: f.name, size: f.size, type: f.type })))
-    console.debug('📤🔥 [taskService.uploadFiles] options.worksheetId=', options.worksheetId, 'len=', options.worksheetId?.length, 'taskType=', options.taskType, 'subject=', options.subject, 'resourceId=', options.resourceId)
-
-    const formData = new FormData()
-    formData.append('studentId', studentId)
-    if (options.generatedExamId) formData.append('generatedExamId', options.generatedExamId)
-    if (options.taskType) formData.append('taskType', options.taskType)
-    if (options.retryPaperId) formData.append('retryPaperId', options.retryPaperId)
-    if (options.worksheetId) formData.append('worksheetId', options.worksheetId)
-    if (options.resourceId) formData.append('resourceId', options.resourceId)
-    if (options.subject) formData.append('subject', options.subject)
-    if (options.taskName) formData.append('taskName', options.taskName)
-
-    // 诊断：检查 formData 实际内容
-    const formDataEntries = []
-    for (const [k, v] of formData.entries()) {
-      formDataEntries.push(typeof v === 'string' ? `${k}=${v}` : `${k}=<File:${v.name}>`)
-    }
-    console.debug('📤🔥 [taskService.uploadFiles] FormData entries:', formDataEntries)
-
-    // Add file names for multi-page papers
-    if (options.fileNames) {
-      options.fileNames.forEach((name, index) => {
-        formData.append(`fileNames[${index}]`, name)
-      })
-    }
-
-    for (const file of files) {
-      formData.append('files', file)
-    }
-
-    // 内容 hash 去重：算每张图 SHA-256 拼成 X-Content-Hashes 头，
-    // 服务端 student_id+content_hash 命中时直接返回旧 task。
-    // 算失败（老浏览器/无 subtle）则服务端按无 hash 走原逻辑，不影响功能。
-    const contentHashes = await computeContentHashes(files)
-    const headers = {}
-    if (contentHashes) headers['X-Content-Hashes'] = contentHashes.join(',')
-
-    console.debug('📤 [taskService.uploadFiles] FormData constructed, calling apiRequest...')
-
-    // 冷启动预热：先用 /health 唤醒后端实例，避免大图请求撞在冷启动窗口里
-    await warmUpBeforeUpload()
-
-    return apiRequest('/tasks/upload', {
-      method: 'POST',
-      body: formData,
-      headers
-    })
+    console.debug('📤 [taskService.uploadFiles] studentId:', studentId, 'fileCount:', files.length)
+    const meta = { studentId }
+    if (options.generatedExamId) meta.generatedExamId = options.generatedExamId
+    if (options.taskType) meta.taskType = options.taskType
+    if (options.retryPaperId) meta.retryPaperId = options.retryPaperId
+    if (options.worksheetId) meta.worksheetId = options.worksheetId
+    if (options.resourceId) meta.resourceId = options.resourceId
+    if (options.subject) meta.subject = options.subject
+    if (options.taskName) meta.taskName = options.taskName
+    return uploadWithFallback(meta, files, options)
   },
 
   // 错题重练任务入口：老师/学生上传完成后的答卷照片。
   // 通过 generatedExamId 自动关联 student_id / 组卷，无需用户重新选择。
   // taskType='wrong_retry' 使该批改任务进入统一的错题重练批改流程。
-  uploadRetryAnswer: async (generatedExamId, files) => {
-    const formData = new FormData()
-    formData.append('generatedExamId', generatedExamId)
-    formData.append('taskType', 'wrong_retry')
-
-    for (const file of files) {
-      formData.append('files', file)
-    }
-
-    const contentHashes = await computeContentHashes(files)
-    const headers = {}
-    if (contentHashes) headers['X-Content-Hashes'] = contentHashes.join(',')
-
-    await warmUpBeforeUpload()
-
-    return apiRequest('/tasks/upload', {
-      method: 'POST',
-      body: formData,
-      headers
-    })
+  uploadRetryAnswer: async (generatedExamId, files, options = {}) => {
+    return uploadWithFallback({ generatedExamId, taskType: 'wrong_retry' }, files, options)
   },
 
   // 练习册任务入口：学生上传练习册作业照片
   // taskType='workbook' 使该批改任务进入练习册批改流程
   // 会使用 worksheetId 和 subject 匹配标准答案
-  uploadWorkbookAnswer: async (studentId, files, worksheetId, subject) => {
-    const formData = new FormData()
-    formData.append('studentId', studentId)
-    formData.append('taskType', 'workbook')
-    formData.append('worksheetId', worksheetId)
-    formData.append('subject', subject)
-
-    for (const file of files) {
-      formData.append('files', file)
-    }
-
-    const contentHashes = await computeContentHashes(files)
-    const headers = {}
-    if (contentHashes) headers['X-Content-Hashes'] = contentHashes.join(',')
-
-    await warmUpBeforeUpload()
-
-    return apiRequest('/tasks/upload', {
-      method: 'POST',
-      body: formData,
-      headers
-    })
+  uploadWorkbookAnswer: async (studentId, files, worksheetId, subject, options = {}) => {
+    return uploadWithFallback(
+      { studentId, taskType: 'workbook', worksheetId, subject }, files, options)
   },
 
   createTaskByUrl: async (studentId, imageUrl, originalName) => {
