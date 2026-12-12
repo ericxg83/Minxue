@@ -90,6 +90,9 @@ export function buildPostPolicy({ bucket, key, contentType, expiresAt }) {
       ['eq', '$key', key],
       ['content-length-range', DIRECT_UPLOAD_LIMITS.MIN_FILE_SIZE, DIRECT_UPLOAD_LIMITS.MAX_FILE_SIZE],
       ['eq', '$Content-Type', contentType],
+      // 前端表单带 success_action_status=200（成功回 200 而非默认 204），
+      // policy 一并锁死，与阿里云官方表单上传示例一致，避免表单字段与 policy 不符被拒。
+      ['eq', '$success_action_status', '200'],
     ],
   }
 }

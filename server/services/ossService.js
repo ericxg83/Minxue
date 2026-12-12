@@ -127,18 +127,12 @@ let _directCorsFailedAt = 0
  */
 export const ensureDirectUploadCors = async () => {
   if (_directCorsEnsured) return true
-  // 失败缓存 10 分钟：凭证无 CORS 权限时别让每次上传都白等一轮 bucket 读写，
-  // 快速 503 让前端回退旧路径；10 分钟后重试（用户在阿里云控制台补配后能自愈）。
-  if (Date.now() - _directCorsFailedAt < 10 * 60 * 1000) {
-    const err = new Error('bucket CORS 配置此前失败，冷却中')
-    err.code = 'DIRECT_CORS_COOLDOWN'
-    throw err
-  }
   try {
-  // 先无凭证探活：bucket CORS 若已在阿里云控制台配好，OPTIONS 预检会带回
-  // Access-Control-Allow-Origin。实测（2026-12-12）现有 AccessKey 无
-  // PutBucketCORS 权限（AccessDenied），后端写不了 bucket 配置；
-  // 探活通过即放行，用户控制台补配一次后直传自动生效、无需改代码。
+  // 先无凭证探活（在失败冷却之前）：bucket CORS 若已在阿里云控制台配好，
+  // OPTIONS 预检会带回 Access-Control-Allow-Origin。实测（2026-12-12）
+  // 现有 AccessKey 无 PutBucketCORS 权限（AccessDenied），后端写不了
+  // bucket 配置；探活通过即放行。探活只是一次 OPTIONS，放在冷却前
+  // 保证用户控制台改对后下一次上传立刻自愈，不用等冷却过期。
   const bucketName = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
   const region = process.env.OSS_REGION
   try {
@@ -157,6 +151,13 @@ export const ensureDirectUploadCors = async () => {
       return true
     }
   } catch { /* 探活失败继续走合并写入尝试 */ }
+  // 探活没过且刚失败过：冷却期内快速 503 让前端回退旧路径，
+  // 别让每次上传都白等一轮 bucket 读写（凭证无权限时必失败）。
+  if (Date.now() - _directCorsFailedAt < 10 * 60 * 1000) {
+    const err = new Error('bucket CORS 配置此前失败，冷却中')
+    err.code = 'DIRECT_CORS_COOLDOWN'
+    throw err
+  }
   const client = getOSSClient()
   const bucket = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
   let existing = []
@@ -176,7 +177,8 @@ export const ensureDirectUploadCors = async () => {
   _directCorsEnsured = true
   return true
   } catch (e) {
-    _directCorsFailedAt = Date.now()
+    // 冷却快速失败不刷新失败时刻，否则频繁上传会把冷却无限续期
+    if (e?.code !== 'DIRECT_CORS_COOLDOWN') _directCorsFailedAt = Date.now()
     throw e
   }
 }

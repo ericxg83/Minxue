@@ -72,6 +72,7 @@ test('POST policy 只授权单 key + 大小区间 + 类型锁死', () => {
     ['eq', '$key', 'images/s1/20261212/550e8400-e29b-41d4-a716-446655440000.jpg'],
     ['content-length-range', DIRECT_UPLOAD_LIMITS.MIN_FILE_SIZE, DIRECT_UPLOAD_LIMITS.MAX_FILE_SIZE],
     ['eq', '$Content-Type', 'image/jpeg'],
+    ['eq', '$success_action_status', '200'],
   ])
 })
 
@@ -175,4 +176,12 @@ test('F：有未完成任务 5s 轮询、否则 30s；列表接口回摘要', ()
   assert.ok(app.includes('hasPendingTasks ? 5000 : 30000'))
   const index = read('server/index.js')
   assert.ok(index.includes('result: summarizeTaskResult(row.result, row.task_type)'))
+})
+
+test('CORS 探活在失败冷却之前：控制台改对后立刻自愈，冷却不续期', () => {
+  const oss = read('server/services/ossService.js')
+  const probeAt = oss.indexOf("method: 'OPTIONS'")
+  const cooldownAt = oss.indexOf("err.code = 'DIRECT_CORS_COOLDOWN'")
+  assert.ok(probeAt > 0 && cooldownAt > probeAt, '探活必须先于冷却快速失败')
+  assert.ok(oss.includes("e?.code !== 'DIRECT_CORS_COOLDOWN'"), '冷却失败不得刷新失败时刻')
 })
