@@ -93,7 +93,36 @@ export default defineConfig(({ mode: _mode }) => ({
             return 'vue-core'
           }
           
-          if (id.includes('node_modules/element-plus/')) {
+          // CommonJS interop helper 被两端共用：不显式归置时 Rollup
+          // 会把它塞进 react-core，于是只用 dayjs 的工作台也被迫预载 react。
+          if (id.includes('commonjsHelpers')) {
+            return 'vendor-shared'
+          }
+
+          // 两端 UI 库共用的 helper 必须独立成 chunk：
+          // 若留在 antd-mobile chunk 里，Vue 工作台会因 element-plus
+          // 从该 chunk 取 helper 而被迫预载整个 antd-mobile + react-core。
+          // async-validator 两边都用（element-plus 表单 + rc-field-form），
+          // 其余为无框架依赖的纯 helper，放这里两端都不会被对方框架拖累。
+          if (id.includes('node_modules/lodash/') ||
+              id.includes('node_modules/@floating-ui/') ||
+              id.includes('node_modules/async-validator/') ||
+              id.includes('node_modules/tslib/') ||
+              id.includes('node_modules/@babel/runtime/')) {
+            return 'vendor-shared'
+          }
+
+          // 仅 element-plus 使用的依赖随它走（含 @vueuse，它依赖 vue，
+          // 放进 vendor-shared 会让移动端反过来预载 vue-core）。
+          if (id.includes('node_modules/element-plus/') ||
+              id.includes('node_modules/@element-plus/') ||
+              id.includes('node_modules/@vueuse/') ||
+              id.includes('node_modules/lodash-es/') ||
+              id.includes('node_modules/lodash-unified/') ||
+              id.includes('node_modules/@ctrl/tinycolor/') ||
+              id.includes('node_modules/@popperjs/') ||
+              id.includes('node_modules/memoize-one/') ||
+              id.includes('node_modules/normalize-wheel-es/')) {
             return 'element-plus'
           }
           
@@ -139,9 +168,14 @@ export default defineConfig(({ mode: _mode }) => ({
             return 'echarts'
           }
 
-          if (id.includes('node_modules/dayjs/') || 
-              id.includes('node_modules/axios/') || 
-              id.includes('node_modules/zustand/')) {
+          // zustand 只被移动端 store 使用，混进 vendor-utils 会让
+          // 工作台（vendor-utils 里只用 dayjs）连带预载 react-core。
+          if (id.includes('node_modules/zustand/')) {
+            return 'zustand'
+          }
+
+          if (id.includes('node_modules/dayjs/') ||
+              id.includes('node_modules/axios/')) {
             return 'vendor-utils'
           }
           
