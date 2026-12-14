@@ -68,6 +68,14 @@ test('生产未设置口令 fail-closed：数据接口 401，health 与 auth/me 
 
   const me = await fetch(`${prod.base}/api/auth/me`)
   assert.deepEqual(await me.json(), { configured: false, authenticated: false })
+
+  // 自动化脚本通道：设置码作 Bearer 服务令牌，未设置口令时也可用（每日生成不中断）
+  assert.equal((await fetch(`${prod.base}/api/students`, {
+    headers: { Authorization: 'Bearer test-setup-code' },
+  })).status, 200)
+  assert.equal((await fetch(`${prod.base}/api/students`, {
+    headers: { Authorization: 'Bearer wrong-code' },
+  })).status, 401)
 })
 
 test('设置码错误拒绝；正确设置码完成首次设置并发 httpOnly cookie', async () => {

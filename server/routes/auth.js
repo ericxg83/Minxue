@@ -223,13 +223,29 @@ export function createAppAuth({ queryFn, env = process.env, failureDelayMs = 500
     res.json({ ok: true })
   })
 
+  // 自动化脚本通道：设置码同时可作 Bearer 服务令牌（期末复习每日生成等本机任务
+  // 无浏览器登录态）。设置码本身即恢复码、权限等同口令持有者，脚本侧须妥善保管；
+  // 校验走 scrypt 哈希，验证过的令牌指纹缓存在内存，避免每请求重复 scrypt。
+  const serviceTokenCache = new Set()
+  const isServiceToken = (token) => {
+    if (!token) return false
+    const fp = Buffer.from(token).toString('base64')
+    if (serviceTokenCache.has(fp)) return true
+    if (setupCodeVerifier(token)) {
+      serviceTokenCache.add(fp)
+      return true
+    }
+    return false
+  }
+
   /** 罩住全部 /api（挂载点为 /api，req.path 不含 /api 前缀）。 */
   const middleware = async (req, res, next) => {
     if (authDisabled()) return next()
     if (req.path === '/health' || req.path.startsWith('/auth/')) return next()
     try {
-      const row = await getRow()
       const { token, via } = tokenFromReq(req)
+      if (via === 'bearer' && isServiceToken(token)) return next()
+      const row = await getRow()
       if (!row || !verifySessionToken(token, row.session_secret)) {
         return res.status(401).json({
           error: row ? '请先登录' : '系统尚未设置口令，请先完成首次设置',
