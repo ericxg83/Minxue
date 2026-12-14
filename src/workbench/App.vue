@@ -1,4 +1,5 @@
 <template>
+  <LoginGate>
   <div class="app-shell">
     <AppSidebar />
     <div class="app-main">
@@ -15,6 +16,7 @@
       </div>
     </div>
   </div>
+  </LoginGate>
 </template>
 
 <script setup>
@@ -30,6 +32,7 @@ onUnmounted(() => window.removeEventListener("resize", updateViewportNotice))
 import AppHeader from './components/layout/AppHeader.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import QuotaBanner from './components/layout/QuotaBanner.vue'
+import LoginGate from './components/LoginGate.vue'
 </script>
 
 <style>

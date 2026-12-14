@@ -6,6 +6,7 @@ import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 // P15 修复（2026-10-12 R55）：/api/admin/* 鉴权中间件，防止公网无门槛调用 data-cleanup 全表删除
 import { adminAuth } from './middleware/adminAuth.js'
+import { createAppAuth } from './routes/auth.js'
 import {
   pendingTaskRecovery,
   describeAutoRetry,
@@ -281,6 +282,12 @@ app.use(cors({
 }))
 app.use(express.json({ limit: '500mb' }))
 app.use(express.urlencoded({ limit: '500mb', extended: true }))
+
+// 应用内单口令（2026-12-15 负责人拍板）：罩住全部 /api，仅放行 /api/health 与 /api/auth/*。
+// 未设置口令时 fail-closed 全拒；adminAuth 保留在其后作第二道。
+const appAuth = createAppAuth({ queryFn: query })
+app.use('/api/auth', appAuth.router)
+app.use('/api', appAuth.middleware)
 
 // P15 修复（2026-10-12 R55）：/api/admin/* 统一鉴权，防止公网无门槛调用 data-cleanup 全表删除
 // ADMIN_SECRET 已设 → 校验 x-admin-token；未设 → 只允许本地来源（生产公网来源被锁）

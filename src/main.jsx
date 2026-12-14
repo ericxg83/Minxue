@@ -4,6 +4,10 @@ import { HashRouter } from 'react-router-dom'
 import App from './App.jsx'
 import { ToastProvider } from './components/ToastProvider.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import LoginGate from './components/LoginGate.jsx'
+import { installFetchAuth } from './services/authClient'
+
+installFetchAuth()
 import 'katex/dist/katex.min.css'
 import './index.css'
 
@@ -30,7 +34,9 @@ createRoot(document.getElementById('root')).render(
     <ErrorBoundary>
       <ToastProvider>
         <HashRouter>
-          <App />
+          <LoginGate>
+            <App />
+          </LoginGate>
         </HashRouter>
       </ToastProvider>
     </ErrorBoundary>
