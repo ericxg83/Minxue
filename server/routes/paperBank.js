@@ -114,8 +114,12 @@ const normalizeSourceFiles = (list, legacyUrl) => {
 const withSourceFiles = (r) => {
   const meta = r.metadata && typeof r.metadata === 'object' ? r.metadata : {}
   const src = meta.sourceFiles && typeof meta.sourceFiles === 'object' ? meta.sourceFiles : {}
+  // 原始 metadata 不下发（2026-12-15 瘦身）：下面已把前端要用的键逐个提成顶层字段，
+  // 再带一份原始 jsonb 等于同一批审计明细传两遍（13 份卷时占列表约一半体积，
+  // 且随卷数线性涨）；前端唯一消费者 PaperBankWorkbench 不读 paper.metadata。
+  const { metadata: _metadata, ...rest } = r
   return {
-    ...r,
+    ...rest,
     question_files: normalizeSourceFiles(src.questions, r.pdf_url),
     answer_files: normalizeSourceFiles(src.answers, null),
     // 双模型复核后「两处抄本不一致」的待人工核对清单（2026-11-06）
