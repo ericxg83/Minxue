@@ -25,11 +25,8 @@ import StagingModal from './components/StagingModal'
 import NotificationsPanel from './components/NotificationsPanel'
 import LearningReportPanel from './components/LearningReportPanel'
 import ImagePreview from './components/ImagePreview'
-import WrongQuestionDetailModal from './components/WrongQuestionDetailModal'
 import ProcessingPage from './pages/ProcessingPage'
 import HomeDashboard from './components/HomeDashboardV2'
-import WrongBookPage from './pages/WrongBookPage'
-import ExamPage from './pages/ExamPage'
 import WorksheetPicker from './components/WorksheetPicker'
 import ConfirmDialogHost from './components/ConfirmDialog'
 import PullToRefresh from './components/PullToRefresh'
@@ -94,6 +91,12 @@ const PrintPreview = lazyWithRetry(() => import('./pages/PrintPreview'))
 const ExamReview = lazyWithRetry(() => import('./pages/ExamReview'))
 const RetryTask = lazyWithRetry(() => import('./pages/RetryTask'))
 const WeeklyReport = lazyWithRetry(() => import('./pages/WeeklyReport'))
+
+// 错题本/组卷历史/错题详情弹窗不在默认首页：静态导入会把 MathText(KaTeX)
+// 拖进首屏预载（gzip 约 81KB），改为点开对应 tab/弹窗时才加载。
+const WrongBookPage = lazyWithRetry(() => import('./pages/WrongBookPage'))
+const ExamPage = lazyWithRetry(() => import('./pages/ExamPage'))
+const WrongQuestionDetailModal = lazyWithRetry(() => import('./components/WrongQuestionDetailModal'))
 
 // Simple Suspense fallback
 const LazyFallback = () => (
@@ -978,7 +981,8 @@ export default function App() {
             )}
 
             {currentPage === 'wrongbook' && (
-              <WrongBookPage key='page-wrongbook'
+              <Suspense key='page-wrongbook' fallback={<LazyFallback />}>
+              <WrongBookPage
                 studentId={currentStudent?.id}
                 filteredWrongQuestions={filteredWrongQuestions}
                 bankCounts={bankCounts}
@@ -994,17 +998,19 @@ export default function App() {
                 loadingMore={wrongBookLoading}
                 onLoadMore={loadMoreWrongQuestions}
               />
+              </Suspense>
             )}
 
             {/* 错题详情弹窗（轻量查看，编辑请去 PC 后台），结构对齐组卷详情 ExamDetailModal */}
             {wrongBookDetail && (
+              <Suspense key='wrong-detail' fallback={<LazyFallback />}>
               <WrongQuestionDetailModal
-                key='wrong-detail'
                 wrongQuestion={wrongBookDetail}
                 onClose={() => setWrongBookDetail(null)}
                 onRetry={handleRetrySingleWrongQuestion}
                 onViewImage={handleViewImage}
               />
+              </Suspense>
             )}
 
             {/* 全屏图片查看器 — 支持单击放大/双击复位/双指捏合/滚轮缩放 */}
@@ -1024,13 +1030,15 @@ export default function App() {
             )}
 
             {currentPage === 'exam' && (
-              <ExamPage key='page-exam'
+              <Suspense key='page-exam' fallback={<LazyFallback />}>
+              <ExamPage
                 studentExams={studentExams}
                 onReprint={handleReprintExam}
                 onDelete={(exam) => { setDeleteTarget({ type: 'exam', id: exam.id }); setShowDeleteConfirm(true) }}
                 onOpenWrongBook={() => setCurrentPage('wrongbook')}
                 onUploadAnswer={(exam) => openStagingForRetry(exam?.id)}
               />
+              </Suspense>
             )}
 
           </AnimatePresence>
