@@ -192,7 +192,9 @@ export const signDirectPostUpload = ({ key, contentType }) => {
   const bucket = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
   const region = process.env.OSS_REGION
   const expiresAt = new Date(Date.now() + DIRECT_UPLOAD_LIMITS.EXPIRES_SEC * 1000)
-  const { policy, signature } = client.calculatePostSignature(
+  // ali-oss 返回字段是大写 Signature / OSSAccessKeyId（2026-12-14 端到端验证实测：
+  // 按小写 signature 解构拿到 undefined，JSON 里字段直接消失，前端直传必被 OSS 拒签）。
+  const { policy, Signature: signature, OSSAccessKeyId } = client.calculatePostSignature(
     buildPostPolicy({ bucket, key, contentType, expiresAt })
   )
   return {
@@ -200,7 +202,7 @@ export const signDirectPostUpload = ({ key, contentType }) => {
     key,
     policy,
     signature,
-    accessKeyId: process.env.OSS_ACCESS_KEY_ID,
+    accessKeyId: OSSAccessKeyId || process.env.OSS_ACCESS_KEY_ID,
     contentType,
     expiresAt: expiresAt.toISOString(),
   }

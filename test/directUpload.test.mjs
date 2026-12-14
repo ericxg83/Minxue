@@ -178,6 +178,14 @@ test('F：有未完成任务 5s 轮询、否则 30s；列表接口回摘要', ()
   assert.ok(index.includes('result: summarizeTaskResult(row.result, row.task_type)'))
 })
 
+test('签发字段名对齐 ali-oss：大写 Signature 必须映射成前端读的 signature', () => {
+  const oss = read('server/services/ossService.js')
+  assert.ok(oss.includes('Signature: signature'), 'ali-oss calculatePostSignature 返回大写 Signature')
+  assert.ok(!oss.includes('const { policy, signature }'), '小写解构拿到 undefined，直传必被拒签（2026-12-14 实测）')
+  const svc = read('src/services/taskService.js')
+  assert.ok(svc.includes("form.append('signature', upload.signature)"), '前端表单字段与后端返回字段须一致')
+})
+
 test('CORS 探活在失败冷却之前：控制台改对后立刻自愈，冷却不续期', () => {
   const oss = read('server/services/ossService.js')
   const probeAt = oss.indexOf("method: 'OPTIONS'")
