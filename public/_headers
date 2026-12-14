@@ -1,18 +1,23 @@
-# 全站不缓存：本应用频繁更新，必须保证每次部署的最新版立即可见
-# （含 CDN 边缘缓存控制，避免 SW / 旧 bundle 长期驻留导致看不到新版本）
+# 缓存策略：HTML 等入口文件不缓存，保证每次部署的最新版立即可见；
+# /assets/* 文件名带内容 hash，新版 hash 必变，可长期缓存，二次打开不再逐个回源验证。
+# Cloudflare _headers 多条规则命中时会合并同名头，窄规则须先用 ! 摘掉宽规则的值再重设。
 /*
   Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
 
 /assets/*
-  Cache-Control: no-cache, must-revalidate
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
 
 /sw.js
+  ! Cache-Control
   Cache-Control: no-store
 
 /manifest.webmanifest
+  ! Cache-Control
   Cache-Control: no-cache
 
 /registerSW.js
+  ! Cache-Control
   Cache-Control: no-cache
