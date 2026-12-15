@@ -36,7 +36,7 @@
 
 <script setup>
 import { useRoute, useRouter } from 'vue-router'
-import { Collection, DataAnalysis, DocumentChecked, Files, Grid, HomeFilled, MoreFilled, Notebook, Reading, Star, User } from '@element-plus/icons-vue'
+import { Collection, DataAnalysis, DocumentChecked, Files, Grid, HomeFilled, MoreFilled, Reading, Star, User } from '@element-plus/icons-vue'
 import { useNotificationStore } from '../../stores/notificationStore'
 
 const route = useRoute()
@@ -63,7 +63,8 @@ const navGroups = [
   {
     label: '教学资源',
     items: [
-      { label: '练习册管理', path: '/worksheets', icon: Notebook },
+      // 2026-12-15（负责人裁决）：「练习册管理」不用了，侧栏入口隐藏。
+      // 数据与接口不动，/worksheets 路由保留（直达 URL 仍可进，恢复只需加回本行）。
       // 试卷题库（2026-10-10 负责人拍板「新增独立入口」）：纸质卷 → 结构化题目 → 跨卷勾题 → 讲义 PDF。
       // 2026-10-18：「试卷答案库」(/paper) 已随 exam 答案库批改路线下线（resource_answers 沉淀 0 行、无数据可审）；
       // 试卷题库写 resource_questions 与批改答案分家，是幸存的活功能。

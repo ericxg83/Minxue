@@ -12,6 +12,10 @@
  *     连同 ExamWorkbench 一并下线 ⇒ 本锁第二次改写：EXPECTED_ENTRIES 移除 /paper，
  *     路由判据从「path: '/paper' 不得删」改为「/paper 须整体重定向到幸存的试卷题库
  *     /paper-bank」（老书签不裸死，与 r137 handouts 先例同款处理）。
+ *   - 2026-12-15（负责人裁决）：「练习册管理」不用了，侧栏入口隐藏清理；
+ *     数据与接口不动、/worksheets 路由保留可直达（恢复=加回侧栏一行）。
+ *     ⇒ EXPECTED_ENTRIES 移除练习册管理，并新增判据：侧栏不得再出现该入口、
+ *     但路由必须保留（隐藏 ≠ 删除，与 r137 先例同款）。
  *
  * ⛔ 本锁守的是**改版不会让入口消失**，与「收纳还是平级」的层级无关。所以判据是：
  *   ① 8 个入口在侧栏里都存在，且都是**带 icon 的可点一级项**（缺 icon = 渲染成空白/告警）；
@@ -42,7 +46,6 @@ export const EXPECTED_ENTRIES = [
   ['批改中心', '/grade'],
   ['学习诊断', '/weekly-report'],
   ['学生管理', '/students'],
-  ['练习册管理', '/worksheets'],
   ['我的考法库', '/question-bank'],
   ['周末班课件', '/weekend-ppt'],
 ]
@@ -133,6 +136,15 @@ test('⛔ 侧栏入口：全可达、路由不删、无「只声明不渲染」�
     ROUTER.includes("redirect: '/paper-bank'"),
     '/paper 须重定向到幸存的试卷题库 /paper-bank'
   )
+  // 2026-12-15（负责人裁决）：「练习册管理」侧栏入口隐藏，但路由保留可直达/可恢复
+  assert.ok(
+    !SIDEBAR.includes("label: '练习册管理'"),
+    '练习册管理入口已裁决隐藏，不得再出现在侧栏'
+  )
+  assert.ok(
+    ROUTER.includes("path: '/worksheets'"),
+    '/worksheets 路由须保留（隐藏入口 ≠ 删页面，数据与接口不动）'
+  )
   assert.deepEqual(
     failures,
     [],
@@ -166,7 +178,8 @@ test('锁健全性：空源码必须判红（防「永远是空锁」）', () =>
 
 /**
  * 2026-10-18 后的**真实形状**（52d5559 下线 /paper 后）：
- * 「试卷答案库」/paper 移除、「试卷题库」/paper-bank 与「错题管理」/wrongbook 在位，
+ * 「试卷答案库」/paper 移除、「练习册管理」/worksheets 入口隐藏（2026-12-15）、
+ * 「试卷题库」/paper-bank 与「错题管理」/wrongbook 在位，
  * 同一份 navGroups 被格式化成多行。语义与紧凑版逐字相同 ⇒ 本锁必须判**绿**。
  * 2026-10-06 实测：一次纯格式化曾让 3 把侧栏锁同时判红（假红）。
  */
@@ -183,7 +196,7 @@ const PRETTY_SAMPLE = `<template>
   </aside>
 </template>
 <script setup>
-import { Collection, DataAnalysis, DocumentChecked, Files, Grid, HomeFilled, Notebook, Reading, User } from '@element-plus/icons-vue'
+import { Collection, DataAnalysis, DocumentChecked, Files, Grid, HomeFilled, Reading, User } from '@element-plus/icons-vue'
 const navGroups = [
   { label: '', items: [{ label: '工作台', path: '/', icon: HomeFilled }] },
   {
@@ -198,7 +211,6 @@ const navGroups = [
   {
     label: '教学资源',
     items: [
-      { label: '练习册管理', path: '/worksheets', icon: Notebook },
       { label: '试卷题库', path: '/paper-bank', icon: Grid },
       { label: '我的考法库', path: '/question-bank', icon: Collection },
       { label: '周末班课件', path: '/weekend-ppt', icon: Files }
