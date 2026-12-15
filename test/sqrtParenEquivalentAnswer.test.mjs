@@ -30,16 +30,18 @@ const student = [
   '=' + minus + '7' + sqrt + '2y/2',
 ].join('\n')
 
-test('等值写法：参考答案与学生同形态时判对（本次修复后的状态）', () => {
-  // 修复后参考答案 = -7√(2y)/2（与学生答案形态一致）
+test('等值写法：√2y 与 √(2y) 严格不等（2026-12-15 括号全剥修复后）', () => {
+  // 旧断言判对靠的是 normalizeAnswer 把 √(2y) 的括号全剥成 √2y——
+  // 同一机制让 2(x+3) 与 2x+3 判对（假判对通道）。括号只剥单位后，
+  // √2y（=√2·y）与 √(2y) 按严格语义不等，与下方边界锁口径一致。
+  // OCR 丢括号的正确学生判错入册、老师改判回收；不得靠剥括号放水。
   assert.deepEqual(
     judgeAnswer(student, minus + '7' + sqrt + '(2y)/2', 'answer'),
-    { isCorrect: true, unrecognized: false }
+    { isCorrect: false, unrecognized: false }
   )
-  // 只取最终结果那一行也判对
   assert.deepEqual(
     judgeAnswer(minus + '7' + sqrt + '2y/2', minus + '7' + sqrt + '(2y)/2', 'answer'),
-    { isCorrect: true, unrecognized: false }
+    { isCorrect: false, unrecognized: false }
   )
 })
 

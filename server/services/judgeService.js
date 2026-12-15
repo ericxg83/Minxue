@@ -379,6 +379,23 @@ function extractStudentSolutionSet(s, variable = null) {
   if (!str) return []
   const V = variable || 'x|y'
 
+  // ± 合并写法（2026-12-15 补学生侧）：学生写 x=2±√2、参考写两根，是同一解集。
+  // 参考侧已有展开，学生侧缺失时解集通道不触发、落到数字袋子被新闸拦下误判错。
+  // 只认整串恰好一个 ± 且剥掉变量声明后两支都是纯数学式（与参考侧同判据）。
+  {
+    const t = str.replace(/\$/g, '').trim()
+    const idx = t.indexOf('±')
+    if (idx >= 0 && t.indexOf('±', idx + 1) < 0 && !/[,，;；]|或/.test(t)) {
+      const stripVar = (x) => x.replace(/^[a-zA-Z]\s*_?[1-9₁-₉]?\s*=\s*/, '').trim()
+      const plus = stripVar(t.replace(/±/g, '+'))
+      const minus = stripVar(t.replace(/±/g, '-'))
+      if (plus.length <= 24 && minus.length <= 24 &&
+          isPureMathFragment(plus) && isPureMathFragment(minus)) {
+        return [plus.replace(/\s+/g, ''), minus.replace(/\s+/g, '')]
+      }
+    }
+  }
+
   // 值尾部标点必须剥：`x₁=5 x₂=-4.` 若原样收进集合会变成 `-4.`，
   // 与参考的 `-4` 判不上 ⇒ 通道失效、正确学生被判错（2026-10-21 全库对比实测 6c476498）。
   // 值内部的空格要**抹掉而不是截断**：学生/OCR 常写 `x₁ = 1 + √10/2`，
@@ -775,11 +792,21 @@ function normalizeAnswer(str) {
   //    （该分支已用 expandLatexCommands 支持嵌套，同批 5 条误判因此全部判对）。
   //    要动这里请先确认不破坏混合数规则（`2\FRAC{1}{3}` → `2 1/3` → `2+1/3`）。
   s = s.replace(/\\FRAC\{([^}]+)\}\{([^}]+)\}/gi, ' $1/$2 ')
+  // LaTeX \pm 与 ± 同一形态（2026-12-15）：不归一则 $\pm 10$ 与 ±10 判不上
+  s = s.replace(/\\PM/g, '±')
 
   // Remove parentheses around units: "4.8(时)" → "4.8时"
   // (must run BEFORE trailing punctuation strip, otherwise the closing paren is
   //  stripped first and the unit inside is lost, e.g. "4.8(时)" → "4.8(H")
-  s = s.replace(/[（(]([^）)]+)[）)]/g, '$1')
+  // ⛔ 2026-12-15 答案准确性排查：只剥「单位」形态的括号。旧实现剥所有括号，
+  // 2(x+3) 被剥成 2x+3、(a-b)^2 被剥成 a-b^2，与错误答案字面相等判对。
+  // 括号内含数字/运算符/变量的保留原样，交给 isMathEquivalent 按数学语义比。
+  s = s.replace(/[（(]([^）)]+)[）)]/g, (m, inner) => {
+    const t = inner.trim()
+    const isUnit = /^[A-Za-z°%]{1,4}$/.test(t) ||
+      /^(时|小時|小时|分|分钟|秒|米|厘米|毫米|千米|公里|克|千克|公斤|升|毫升|元|角|度|个|人|本|张|件|天|年|月|日)$/.test(t)
+    return isUnit ? inner : m
+  })
 
   // Strip trailing common punctuation。
   // 但不得把纯符号答案吃空：'>' '<' '=' 是"用 > < = 填空"的合法答案，被剥成空串后
@@ -898,8 +925,11 @@ function parseValueWithUnit(s) {
   if (m && UNIT_BASE[m[2]]) {
     return parseFloat(m[1]) * UNIT_BASE[m[2]]
   }
+  // 百分号是数值语义不是装饰：50% = 0.5。旧实现剥掉 % 把 50% 读成 50，
+  // 与参考 50 判对、与 1/2 判错（2026-12-15 排查）。先换算再剥字符。
+  const pct = String(s).replace(/(\d+(?:\.\d+)?)\s*%/g, '($1/100)')
   // 纯表达式（可能含 +-*/() 与分数），剥离非数字/运算符字符
-  let expr = String(s).replace(/[^0-9+\-*/().]/g, '')
+  let expr = pct.replace(/[^0-9+\-*/().]/g, '')
   if (!expr) return null
   expr = expr.replace(/^[+\-*/]+|[+\-*/]+$/g, '')
   if (!expr) return null
@@ -990,6 +1020,14 @@ function blocksNumericFallback(a, b) {
 function isNumericEquivalent(a, b) {
   // 符号表达式 vs 纯数值：数值永远不可能相等（判据见 blocksNumericFallback）
   if (blocksNumericFallback(a, b)) return false
+  // ⛔ 2026-12-15 答案准确性排查：数值通道剥字符会吃掉关系符号与变量，
+  // x>2 与 x<2、x≠2 与 x=2、2x 与 x2、|-3| 与 -3 都曾判对。
+  // 关系符号两侧必须一致；绝对值符号一侧有一侧无不放行；
+  // 两侧都含变量时数值通道无判据力，交给 isMathEquivalent。
+  const rel = (t) => (String(t).match(/[<>=≤≥≠]/g) || []).sort().join('')
+  if (rel(a) !== rel(b)) return false
+  if (String(a).includes('|') !== String(b).includes('|')) return false
+  if (isSymbolicAnswer(a) && isSymbolicAnswer(b)) return false
   const numA = parseValueWithUnit(a)
   const numB = parseValueWithUnit(b)
   if (numA == null || numB == null) return false
@@ -1211,6 +1249,9 @@ function prepareMathExpr(input) {
   // 残留的 $ 会让 new Function 抛 SyntaxError → 数学等价分支恒 false
   // （9351e223/086c3fd6 实测，同 851 行 ×/÷ 的「各补一份」教训）。
   s = s.replace(/\$|\\\(|\\\)|\\\[|\\\]/g, '')
+  // 全角括号/逗号归一（2026-12-15）：括号不再全剥后，中文括号表达式靠数学等价比，
+  // 不归一则 new Function 抛错恒判不等（因式分解 LaTeX vs 中文括号实测）。
+  s = s.replace(/（/g, '(').replace(/）/g, ')').replace(/，/g, ',')
   // Strip equation prefix: "y = 2x - 4" → "2x - 4", "f(x)=..." → "..."
   const eqIdx = s.indexOf('=')
   if (eqIdx > 0) s = s.substring(eqIdx + 1)
@@ -1365,6 +1406,24 @@ function isMathEquivalent(expr1, expr2) {
   const singleLetter = (s) => /^[a-zA-Z]$/.test(String(s).trim())
   if (singleLetter(expr1) && singleLetter(expr2) && String(expr1).trim().toUpperCase() !== String(expr2).trim().toUpperCase()) {
     return false
+  }
+
+  // ⛔ 2026-12-15 答案准确性排查：prepareMathExpr 无条件剥等号左侧，
+  // x=2 与 y=2、AB=3 与 BC=3、sinA=1/2 与 cosA=1/2 都曾判对。
+  // 两侧都有等号时左侧必须一致（y 与 f(x) 视为同一函数记号放行）；
+  // 仅一侧有等号时才剥（学生写裸值、参考写 x=裸值）。
+  const lhsOf = (t) => {
+    const str = String(t).replace(/\$|\\\(|\\\)/g, '')
+    const i = str.indexOf('=')
+    if (i <= 0) return null
+    // 不等式不是等式：左侧含关系符号时不走本闸（关系符号由数值通道闸处理）
+    if (/[<≤≥≠]/.test(str.slice(0, i))) return null
+    return str.slice(0, i).replace(/\s+/g, '').toLowerCase()
+  }
+  const lhs1 = lhsOf(expr1); const lhs2 = lhsOf(expr2)
+  if (lhs1 && lhs2 && lhs1 !== lhs2) {
+    const fnNames = new Set(['y', 'f(x)'])
+    if (!(fnNames.has(lhs1) && fnNames.has(lhs2))) return false
   }
 
   try {
@@ -1679,6 +1738,41 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     return { isCorrect: false, unrecognized: false }
   }
 
+  // ⛔ 2026-12-15 答案准确性总闸：下游多条通道会剥等号左侧/±/百分号，
+  // 单条通道修了还会被其它通道绕过（x=2 对 y=2、±3 对 3、50% 对 50 均实测判对）。
+  // 在入口按原始串拦截形态不一致：
+  //   · 单等式两侧左侧不同（x=2/y=2、AB=3/BC=3、sinA/cosA）→ 判错；
+  //     多段/或连接不拦（a=2,b=3 与 b=3,a=2 是同一组解，逐段通道处理）。
+  //   · ± 一侧有一侧无 → 判错（±3 是两个值，3 是一个值）。
+  //   · 百分号一侧有一侧无且另一侧不是分数/小数等价形态时由数值通道换算，
+  //     这里只拦「数字相同仅差 %」的形态（50% 对 50）。
+  {
+    const sRaw = String(studentAnswer).replace(/\\pm/gi, '±')
+    const rRaw = String(referenceAnswer).replace(/\\pm/gi, '±')
+    const singleEq = (t) => !/[,，;；]|或/.test(t) && (t.match(/=/g) || []).length === 1 && !/[<≤≥≠]/.test(t)
+    if (singleEq(sRaw) && singleEq(rRaw)) {
+      const lhs = (t) => t.slice(0, t.indexOf('=')).replace(/[\s$]/g, '').toLowerCase()
+      const l1 = lhs(sRaw); const l2 = lhs(rRaw)
+      const fnNames = new Set(['y', 'f(x)'])
+      if (l1 && l2 && l1 !== l2 && !(fnNames.has(l1) && fnNames.has(l2))) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    if (sRaw.includes('±') !== rRaw.includes('±')) {
+      // 参考写成 x₁=..，x₂=.. 两根、学生写 ± 形态是等价的，不拦多段形态
+      if (!/[,，;；]|或/.test(sRaw) && !/[,，;；]|或/.test(rRaw)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    const bareNum = (t) => /^\s*-?\d+(?:\.\d+)?\s*$/.test(t)
+    const pctNum = (t) => /^\s*-?\d+(?:\.\d+)?\s*%\s*$/.test(t)
+    // 只拦「数字相同仅差 %」（50% 对 50）；0.25 对 25% 是真等价，放行数值通道
+    if ((pctNum(sRaw) && bareNum(rRaw) && parseFloat(sRaw) === parseFloat(rRaw)) ||
+        (bareNum(sRaw) && pctNum(rRaw) && parseFloat(sRaw) === parseFloat(rRaw))) {
+      return { isCorrect: false, unrecognized: false }
+    }
+  }
+
   const normalizedType = normalizeQuestionType(questionType)
   const studentChoice = normalizeChoiceAnswer(studentAnswer)
   const referenceChoice = normalizeChoiceAnswer(referenceAnswer)
@@ -1863,12 +1957,49 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 符号表达式 vs 纯数值：数字袋子没有判据力（'2' 与 '-a-2b' 曾判对）。
     // 判据与 isNumericEquivalent 共用 blocksNumericFallback。
     if (blocksNumericFallback(rawS, rawR)) return false
+    // ⛔ 2026-12-15 答案准确性排查（189 组反例）：数字袋子丢符号/单位/顺序/运算符，
+    // 5cm=5m、(1,2)=(2,1)、漏根 x=2 对 x=2或x=3、(x-3)(x+2) 对 (x+3)(x-2) 全判对。
+    // 收紧为：两侧都含变量 → 不放行（等价交给 isMathEquivalent）；
+    // 关系符号/±/绝对值符号两侧不一致 → 不放行；
+    // 两侧都带单位且单位不同 → 不放行（换算等价由 isNumericEquivalent 判）；
+    // 多段答案（逗号/分号/或分隔）必须段数相同且逐段有序等价，禁止无序集合翻盘
+    // （解集无序已有 matchSolutionSets 专属通道）。
+    if (isSymbolicAnswer(rawS) && isSymbolicAnswer(rawR)) return false
+    const relOf = (t) => (String(t).match(/[<>=≤≥≠]/g) || []).sort().join('')
+    if (relOf(rawS) !== relOf(rawR)) return false
+    if (String(rawS).includes('±') !== String(rawR).includes('±')) return false
+    if (String(rawS).includes('|') !== String(rawR).includes('|')) return false
+    const unitOf = (t) => {
+      const m = normalizeAnswer(t).match(/(CM|MM|KM|KG|ML|MIN|M|S|G|L|H|°)(?![A-Z])/)
+      return m ? m[1] : null
+    }
+    const uS = unitOf(rawS); const uR = unitOf(rawR)
+    if (uS && uR && uS !== uR) return false
+    const segOf = (t) => String(t).split(/[,，;；]|或/).map(x => x.trim()).filter(Boolean)
+    const segS = segOf(rawS); const segR = segOf(rawR)
+    if (segS.length > 1 || segR.length > 1) {
+      if (segS.length !== segR.length) return false
+      // 带变量名的多段（a=2，b=3 与 b=3，a=2）按变量名对位，顺序可换；
+      // 无名多空（3，5 与 5，3）顺序即空位，必须逐段有序。
+      const kv = (seg) => {
+        const m = seg.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.+)$/)
+        return m ? [m[1].toLowerCase(), m[2]] : null
+      }
+      const kvS = segS.map(kv); const kvR = segR.map(kv)
+      if (kvS.every(Boolean) && kvR.every(Boolean)) {
+        const mapR = new Map(kvR)
+        return kvS.every(([k, v]) => mapR.has(k) && normalizeAndCompare(v, mapR.get(k)))
+      }
+      return segS.every((seg, i) => normalizeAndCompare(seg, segR[i]))
+    }
 
     const extractNumericValues = (raw) => {
       let s = String(raw || '')
       s = s.replace(/\\div/gi, '/')
       s = s.replace(/\\times/gi, '*')
       s = s.replace(/\\cdot/gi, '*')
+      // Unicode ÷/× 同样是运算符：不转换则 10÷2 与 2÷10 数字袋子相同判对
+      s = s.replace(/÷/g, '/').replace(/[×✕✖]/g, '*')
       s = s.replace(/\$|\\[()]/g, '')
       s = s.replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
 
@@ -1932,17 +2063,14 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 集合语义兜底：解决"学生答 4.8 vs 参考 24/5 小时（即 4.8）"被误判为错的问题。
     // 参考答案常同时给出"分数+小数"两种等价写法（如 24/5 和 4.8 同一道题），
     // 提取后 rNums 会有重复值，sNums 只有 1 个，长度不一致判错。
-    // 兜底条件（必须同时满足，避免误判）：
-    //   1) 去重后学生答案的每个数字都在参考答案里
-    //   2) 参考答案去重后种类数不超过学生答案种类数 + 1
-    //      （允许参考答案多 1 个"换算小尾巴"，如 4.8 小时 = 4.8×60=288 分钟，
-    //      阻挡"3" vs "2,3,4,5" 这种全枚举的误判）
+    // ⛔ 2026-12-15 收紧：旧条件允许参考多 1 种数字，漏根（x=2 对 x=2或x=3）、
+    // 漏一支（2 对 2或3）全被放行。现要求去重后两侧数字集合完全相同——
+    // 参考多出的种类一律不放行，宁可转人工/判错交老师看，不假判对。
     const key = (v) => Math.round(v * 1e6) / 1e6
     const sSet = new Set(sNums.map(key))
     const rSet = new Set(rNums.map(key))
-    if (sSet.size > 0 && rSet.size > 0 &&
-        [...sSet].every(v => rSet.has(v)) &&
-        rSet.size <= sSet.size + 1) {
+    if (sSet.size > 0 && sSet.size === rSet.size &&
+        [...sSet].every(v => rSet.has(v))) {
       return true
     }
     return false

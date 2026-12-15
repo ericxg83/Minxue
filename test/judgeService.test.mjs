@@ -901,14 +901,13 @@ test('equation solution-set channel: never widens the pass gate', () => {
   assert.deepEqual(
     judgeAnswer('x²-4x+4+x=2\nx²-3x+2=0', 'x=1或x=2', 'answer'),
     { isCorrect: false, unrecognized: false })
-  // 漏解（只写 x₁=1）：这里是**已知放水**（extractAndCompare 数字集合兜底允许参考多 1 个值）。
-  // 2026-10-21 评估过收紧，结论是**不能收紧**：全库对比 24 条 `x=1，x=-2/3`（不带下标）的
-  // 学生答案只能被严格提取抓到行尾最后一个解 ⇒ 与「真漏根」无法区分，收紧实测误伤 3 条
-  // 正确学生（4775f231 / 6c476498 / a18b58f6）。守恒方向：宁可漏校验，不可误判。
-  // 真正被修掉的是「数量相等但配对失败」的假对（见下面 multiSolutionAnswer.test.mjs）。
+  // 漏解（只写 x₁=1）：2026-10-21 曾评估为「已知放水不能收紧」（提取不全与真漏根
+  // 无法区分，收紧误伤 3 条正确学生）。2026-12-15 负责人定「答案准确性是底线」后
+  // 口径翻转：宁可判错交老师看（错题入册可见、可改判），不得假判对推进档位。
+  // 提取不全的正确学生由老师改判回收，假判对则无从发现。
   assert.deepEqual(
     judgeAnswer('x₁=1', 'x=1或x=2', 'answer'),
-    { isCorrect: true, unrecognized: false })
+    { isCorrect: false, unrecognized: false })
 })
 
 // ── 符号表达式 vs 纯数值：数值通道不得放水（2026-10-23 用户截图 #33）──────────
