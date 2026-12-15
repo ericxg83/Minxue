@@ -132,7 +132,7 @@ export async function regradeTaskPageWithUnit(taskId, pageNumber, unitKey) {
 
   // 2) 加载该页题目（questions 表不存 sub_no，故只按 question_no 匹配）
   const { rows: questions } = await query(
-    `SELECT id, question_number, question_type, student_answer, answer, is_correct, answer_source
+    `SELECT id, question_number, question_type, student_answer, answer, is_correct, answer_source, options
      FROM questions
      WHERE task_id = $1 AND page_number = $2 AND deleted_at IS NULL
      ORDER BY question_number`,
@@ -186,7 +186,7 @@ export async function regradeTaskPageWithUnit(taskId, pageNumber, unitKey) {
       continue
     }
 
-    const judgment = judgeAnswer(q.student_answer, row.answer, row.answer_type || q.question_type || 'answer')
+    const judgment = judgeAnswer(q.student_answer, row.answer, row.answer_type || q.question_type || 'answer', q.options)
     let status
     if (judgment.unrecognized) status = 'pending'
     else if (judgment.isCorrect === true) status = 'correct'

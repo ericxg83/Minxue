@@ -681,6 +681,39 @@ export function extractChoiceLetters(value) {
   return ''
 }
 
+/**
+ * 选项内容 → 选项字母（2026-12-15 六年级周末卷 15 第 5 题截图）。
+ *
+ * AI 现场解答选择题时常只给出选项**内容**（如两个正方形周长和算出 `m+n`），
+ * 不给字母。原样存成参考答案后，复核页显示「参考答案 m+n」而不是「A」，
+ * 且判题时学生选 A 与 `m+n` 字面不等 ⇒ 选对判错。
+ *
+ * 本函数把内容与选项表逐项归一比对：剥选项前缀（"A. "）、LaTeX 定界符
+ * （选项常存成 `$m+n$`）、空格与尾标点（normalizeAnswer 同口径）。
+ * 只在**唯一命中**一个选项时返回字母；命中多个（选项内容重复）或
+ * 一个都不命中返回 ''，宁可保留原样交人工，也不猜。
+ */
+export function matchChoiceOptionLetter(text, options) {
+  let opts = options
+  if (typeof opts === 'string') { try { opts = JSON.parse(opts) } catch { return '' } }
+  if (!Array.isArray(opts) || opts.length < 2) return ''
+  const normalizeOptionText = (v) => normalizeAnswer(
+    String(v ?? '').trim()
+      .replace(/^(?:正确答案|答案|应选|故选|选)\s*(?:为|是)?\s*[:：]?\s*/, '')
+      .replace(/^[A-Ha-h][.、:：)）]\s*/, '')
+      // LaTeX 根号 / 上标与 Unicode 写法互认：\sqrt{2} ≡ √2，x² ≡ x^2
+      .replace(/\\sqrt\{([^}]+)\}/g, '√$1')
+      .replace(/²/g, '^2').replace(/³/g, '^3')
+  ).replace(/\s+/g, '')
+  const target = normalizeOptionText(text)
+  if (!target) return ''
+  const hits = []
+  opts.forEach((opt, idx) => {
+    if (normalizeOptionText(opt) === target) hits.push(String.fromCharCode(65 + idx))
+  })
+  return hits.length === 1 ? hits[0] : ''
+}
+
 function normalizeAnswer(str) {
   if (str === null || str === undefined) return ''
   let s = String(str)
@@ -1648,17 +1681,10 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 选词填空类：学生写选项**文字**（name）、参考答案是**字母**（A），或反之。
     // 有选项表时按字母↔选项文字映射再比（2026-12-10 陆晨曦 6AU6 长城题：
     // options=[name,build,...]，学生 name、参考 A 被判错）。
-    const letterTextMatch = (letter, text) => {
-      if (!letter || letter.length !== 1 || !options) return false
-      let opts = options
-      if (typeof opts === 'string') { try { opts = JSON.parse(opts) } catch { return false } }
-      if (!Array.isArray(opts)) return false
-      const idx = letter.charCodeAt(0) - 65
-      if (idx < 0 || idx >= opts.length) return false
-      const optText = String(opts[idx] ?? '').trim()
-        .replace(/^[A-Fa-f][.、:：)\s]+/, '').trim().toLowerCase()
-      return optText !== '' && optText === String(text || '').trim().toLowerCase()
-    }
+    // 选项内容与字母互认走 matchChoiceOptionLetter：选项常存成 `$m+n$`、
+    // 参考答案存成 `m+n`，旧的字面相等比对会把选 A 判错（2026-12-15 截图）。
+    const letterTextMatch = (letter, text) =>
+      !!letter && letter.length === 1 && matchChoiceOptionLetter(text, options) === letter
     if (letterTextMatch(referenceLetters, studentAnswer) ||
         letterTextMatch(studentLetters, referenceAnswer)) {
       return { isCorrect: true, unrecognized: false }

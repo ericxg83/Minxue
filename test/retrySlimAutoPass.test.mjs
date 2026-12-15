@@ -40,7 +40,7 @@ const slimCode = stripComments(slimBody)
 
 const idxBlank = slimCode.indexOf('reason: \'blank\'')
 const idxSubjective = slimCode.indexOf('SUBJECTIVE_TYPES.has(qType)')
-const idxObjectiveJudge = slimCode.indexOf('const judgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type)')
+const idxObjectiveJudge = slimCode.indexOf('const judgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type, stored.options)')
 
 test('P0：未作答判定必须排在主观题判定之前（否则空白解答题会冒充"待人工"）', () => {
   assert.ok(idxBlank > -1, '找不到 blank 分支')
