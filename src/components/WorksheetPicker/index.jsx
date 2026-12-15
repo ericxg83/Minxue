@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Toast } from 'antd-mobile'
+import { showAntdToast } from '../../utils/antdToast'
 import {   Search,   BookOpen,   Star   } from 'lucide-react'
 import { getWorksheets, getStudentWorksheetSetting, upsertStudentWorksheetSetting } from '../../services/apiService'
 import { useStudentStore } from '../../store'
@@ -33,7 +33,7 @@ export default function WorksheetPicker({ visible, onClose, onSelect, subject })
     } catch (e) {
       console.error('加载练习册失败:', e)
       // 失败不能只进 console：列表会空成「暂无已发布的练习册」，老师会误以为真没练习册
-      Toast.show({ content: e?.message || '加载练习册失败', icon: 'fail', duration: 2500 })
+      showAntdToast({ content: e?.message || '加载练习册失败', icon: 'fail', duration: 2500 })
     }
     setLoading(false)
   }
@@ -57,7 +57,7 @@ export default function WorksheetPicker({ visible, onClose, onSelect, subject })
       // 失败也要可见：与 handleSetDefault 同口径，否则默认悄悄不生效、下次还得重选且无反馈。
       // 仍保持 fire-and-forget，不阻塞 onSelect/onClose 主流程。
       upsertStudentWorksheetSetting(currentStudent.id, subject, worksheet.id)
-        .catch(() => { Toast.show({ content: '默认练习册保存失败，请重试', icon: 'fail', duration: 2000 }) })
+        .catch(() => { showAntdToast({ content: '默认练习册保存失败，请重试', icon: 'fail', duration: 2000 }) })
     }
     onClose()
   }
@@ -69,7 +69,7 @@ export default function WorksheetPicker({ visible, onClose, onSelect, subject })
       setDefaultId(worksheetId)
     } catch (e) {
       console.error('设置默认失败:', e)
-      Toast.show({ content: e?.message || '设为默认失败，请重试', icon: 'fail', duration: 2500 })
+      showAntdToast({ content: e?.message || '设为默认失败，请重试', icon: 'fail', duration: 2500 })
     }
   }
 
