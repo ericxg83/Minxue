@@ -34,3 +34,24 @@ test('worker.js workbookPrompt 含同一条空题规则', () => {
   assert.ok(src.includes(NO_DERIVE_CLAUSE), 'workbookPrompt 应禁止根据草稿推导补全 student_answer')
   assert.ok(src.includes('答题位置空着填 null'), 'workbookPrompt 应写明答题位置空着填 null')
 })
+
+test('识别与解题隔离：主提示词无 is_correct、英语不自解、legacy 已删', async () => {
+  const { buildOCRPrompt } = await import('../server/config/ai.js')
+  const prompt = buildOCRPrompt()
+  assert.ok(!prompt.includes('"is_correct"'), 'schema 不得要求模型填判对/判错')
+  assert.ok(!prompt.includes('独立判断】的正确选项'), '英语不得同调用解题')
+  assert.ok(!prompt.includes('该空应填入的那个词'), '选词填空不得同调用选词')
+  process.env.OCR_ANSWER_MODE = 'legacy'
+  try {
+    assert.ok(!buildOCRPrompt().includes('独立解出本题'), 'legacy 环境变量不得重开解题通道')
+  } finally { delete process.env.OCR_ANSWER_MODE }
+})
+
+test('练习册指纹兜底停用：学生答案不得反找参考答案（源码锁，worker 本地缺 ali-oss 不可导入）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../server/worker.js', import.meta.url), 'utf8')
+  const fn = src.slice(src.indexOf('export function searchByAnswerFingerprint'))
+  assert.ok(fn.slice(0, 600).includes('return null'), '指纹兜底必须直接返回 null')
+  assert.ok(src.includes('批改痕迹隔离'), '练习册提示词必须有红笔隔离规则')
+  assert.ok(!src.includes('绝对不能把 page_title 留为 null'), '章节不许猜')
+})

@@ -2472,7 +2472,9 @@ ${lines}`
  * - legacy：恢复「视觉模型独立解出标准答案」的旧行为（一键回滚开关）。
  */
 export const buildOCRPrompt = () => {
-const legacy = process.env.OCR_ANSWER_MODE === 'legacy'
+// ⛔ 2026-12-15 答案准确性底线：legacy「视觉模型独立解题」模式已删除。
+// 识别与解题必须隔离，环境变量不得重开污染通道。恒 copy_only。
+const legacy = false
 return `你是一个专业的作业题目识别助手。请识别图片中的题目，并严格返回 JSON，不要输出任何额外说明。
 
 返回格式：
@@ -2492,9 +2494,8 @@ return `你是一个专业的作业题目识别助手。请识别图片中的题
         ? `"标准答案（由你独立解出本题得到的参考答案；绝不能抄写卷面上的任何笔迹——既不是学生写的，也不是老师红笔批的）"`
         : `"卷面上【印刷体】给出的标准答案（如练习册答案栏、卷末参考答案）；卷面上没有印刷答案就填 null，不要自己解题"`},
       "student_answer": "学生写在答题位置（填空横线/括号/答题行）上的最终答案，逐字转录；答题位置空着填 null，不要根据旁边草稿推导补全",
-      "is_correct": true,
       "confidence": 0.95,
-      "analysis": "解析",
+      "analysis": "卷面【印刷体】解析才照抄；没有印刷解析填 null，不要自己写解析",
       "question_type": "choice",  // 必须是下列之一: "choice"(选择题) | "fill"(填空题) | "judge"(判断题) | "answer"(解答题)
       "english_kind": null,  // 仅英语页使用：choice_passage(短文挖空选A/B/C) | word_bank(选词填空) | word_form(词形填空) | sentence_transform(句型转换) | phonetic(语音拼写) | writing(书面/情景表达)；非英语题填 null。逐条标记，整页英语题必须保持同一种类一致语义
       "block_coordinates": { "x": 0, "y": 0, "width": 1000, "height": 1000 },
@@ -2671,10 +2672,10 @@ ${legacy ? `【答案字段强约束（防止串行污染与算术幻觉）】
      动词原形还原（卷面印 threw away 就转录 threw away，绝不能写成 throw away）、
      拼写或排版噪声修复（卷面印什么就转录什么）——一律禁止。
    - 哪怕卷面印刷看起来语法有误，也要原样转录。批改与答案判定都依赖原文忠实。
-5. answer = 你按英语语法知识【独立判断】的正确选项字母（A/B/C 之一）。
-   本分支不受「卷面没印答案就填 null」规则限制；无法判断时才填 null。
-   analysis 用一句话写明考点（如：现在完成时、一般过去时、被动语态、非谓语动词、
-   情态动词、连词、副词修饰、固定搭配、代词、主谓一致等）。
+5. answer 只在卷面【印刷区】印有参考答案时照抄；没印填 null，不要自己判断
+   正确选项（2026-12-15 底线：识别与解题隔离，标准答案由答案引擎独立求解；
+   同一次调用里解题会把自解结果污染进空着的 student_answer 假判对）。
+   analysis 同理：只抄印刷解析，没有填 null，不要自己写考点。
 6. student_answer = 学生手写在空格处/选项上的字母或单词（区分印刷体与手写体），没有则 null。
 7. 数学页的既有识别规则不受本分支影响；不确定页面是否属于本分支时，按普通规则处理。
 8. 拍照分页很常见：图中可能同时包含【同一篇文章的多个片段】（如上一页的末尾几行 + 本页开头），
@@ -2694,12 +2695,11 @@ ${legacy ? `【答案字段强约束（防止串行污染与算术幻觉）】
      ⚠️ **词框必须逐字写进 options**（如 ["presents","rocket","glass","hot","basketball","taste"]，
      按卷面 A/B/C… 顺序，去掉字母标号但保留词本身）。这是「拆成独立选择题」的必要条件：
      options 为空 ⇒ 学生答的字母（A/B/C…）无法与答案对齐，判题必然对不上。
-     answer=该空应填入的那个词（options 里的某一项，逐字照抄，不要写字母、不要写多个词）。
+     answer 只在卷面印有参考答案时照抄该词；没印填 null，不要自己选词填空（答案引擎独立求解）。
      parent_stem=短文全文（挖空标记 __N__ 原样保留），content=该空所在完整句（含挖空标记）。
    - IV 词形填空（短文挖空，每空给一个词、需变成适当形式）：english_kind="word_form"，question_type="fill"，
-     options=[]，answer=**仅该空**应填的变形词（逐字照抄卷面，禁止"顺手纠正"：卷面印 haven 就填其变形，不要改成 have），
-     ⚠️ answer 只能是「一个词」：括号里给了原词（surprising/add/piece/final/taste），就只输出这一空变形后的那个词，
-        绝不可把同一短文其它空的答案一起输出（用逗号并列多个词 = 错误）。
+     options=[]，answer 只在卷面印有参考答案时照抄**仅该空**的变形词；没印填 null，
+     不要自己做词形变形（答案引擎按空独立求解；识别同调用解题会污染空空位的 student_answer）。
      parent_stem=短文全文，content=该空所在完整句。
    - V 句型转换（每小题一句改写/合并/提问，题号独立）：english_kind="sentence_transform"，question_type="fill"，
      options=[]，answer=该题的标准改写句（逐字照抄卷面印出的参考答案），content=该小题完整指令+原句

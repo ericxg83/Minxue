@@ -5981,6 +5981,12 @@ export function calculateAnswerSimilarity(studentAns, refAns) {
  * @returns {{ row, qKey, score } | null}
  */
 export function searchByAnswerFingerprint(studentAnswer, qType, unitAnswers, usedKeys) {
+  // ⛔ 2026-12-15 答案准确性底线：停用「按学生答案反找参考答案」。
+  // 题号查不到时拿学生答案与答案库比相似度挑参考答案再判分，是循环判对：
+  // 学生写错的答案恰与同单元另一题答案相似即判对，错题本还存进另一道题的题干。
+  // 题号/单元定位不了就转人工，不许用学生答案给自己找判据。
+  // （searchUnitByStudentAnswers 依赖本函数，同步失效，单元定位走标题/结构指纹。）
+  return null
   if (!studentAnswer || !unitAnswers) return null
   const trimmed = String(studentAnswer).trim()
   if (!trimmed) return null
@@ -6238,16 +6244,10 @@ export const processWorkbookGrading = async (job) => {
      lesson_code 与 section_title 都填 null，不要用书名、栏目名、题号去凑。
 
 ⚠️【关键】如果页面顶部看不到印刷体页眉/标题（被裁掉、模糊、或本就是"二、选择题 + 简答题"这类无章节标题的排版），
-  绝对不能把 page_title 留为 null！必须根据本页【题目内容特征】推断最可能的章节标题并填入：
-  - 题目出现 √、±√、二次根式、根号运算、平方根、立方根 → 填 "第二十章二次根式"
-  - 题目出现实数、无理数、有理数、相反数、绝对值、数轴、科学记数法、近似数 → 填 "第十九章实数"
-  - 题目出现一元二次方程、求根公式、判别式、根与系数 → 填 "第二十一章一元二次方程"
-  - 题目出现直角三角形、勾股定理、角平分线 → 填 "第二十二章直角三角形"
-  - 其他情况：根据题号所在范围 + 内容特征推断；实在判断不出，填 "未知章节"。
-  page_title 缺失会导致后端无法定位答案库而错挂章节，批改结果"一塌糊涂"。
-
-- chapter_hint 必须填！当 page_title 拿不准章节时，chapter_hint 是关键的兜底信号。
-  填法与上面 page_title 的章节推断规则完全一致。
+  page_title 填 null，绝不许根据题目内容猜章节（2026-12-15 答案准确性底线：
+  猜错章节 = 整页参考答案错位判分；定位不了由后端转人工选单元，好过猜）。
+  chapter_hint 可以按内容特征填粗粒度提示（如"二次根式"），它只是弱信号，
+  后端不会仅凭它挂答案；拿不准就填 null。
 
 - content 必须填：每道题的题干原文（印刷体），至少包含这道题在问什么。
   选填题可写"下列各式中正确的是"或"与数轴上的点一一对应的是"等；
@@ -6334,6 +6334,7 @@ ${FIGURE_OPTION_OCR_RULES}
       content 分别只写「(1)求 a、b 的值；」「(2)求…面积。」（content 不要重复 parent_stem 的内容）
   公共题干若跨多行（含图形说明、表格、"其中…"补充条件），必须完整并入 parent_stem，不要只取第一行。
 - student_answer 只提取学生写在答题位置（填空横线/括号/答题行）上的最终笔迹，逐字转录；答题位置空着填 null。旁边草稿/演算/代入过程不是学生答案，绝不能根据草稿推导出结果填进去，更不能自己解题补全（2026-12-15 朱思诺 Day04 空题被推导补全判对事故）；判断题的 √/× 也要提取
+- ⛔ 批改痕迹隔离（2026-12-15 补）：老师红笔的勾叉、圈画、分数、批语、订正答案都不是学生作答，绝不能转录进 student_answer；学生原笔迹与红笔订正重叠时只认学生原笔迹，认不出就填 null 转人工，不要拿订正答案当学生答案判对
 - block_coordinates 是该题在图片中的整体外接矩形框（含题号、题干、学生作答区），
   用【归一化 0-1000 坐标系】：x/y 为矩形左上角，width/height 为宽高，
   取值范围 0-1000（相对图片宽/高的千分比，与图片实际像素分辨率无关）。
