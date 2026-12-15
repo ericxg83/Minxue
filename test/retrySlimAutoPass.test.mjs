@@ -11,6 +11,9 @@
 //     判错/判不出仍旧转人工 —— 这个不对称是刻意设计的：
 //     解答题参考答案是一整段过程，可能本身有误，判错的代价（假红叉 + 误入错题本 +
 //     进下一轮重练）远大于判对。谁把这里改成"判错也自动过"，本测试就要拦住他。
+// 2026-12-15 负责人截图补一格（Day04 第 6 题配方法两根写全却挂 AI未判定）：
+//     干净解集数值对不上（isDecisiveSolutionSetMismatch）是算出来的不等，
+//     允许自动判错；除此之外判错仍旧转人工，本测试锁住这个边界。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -89,17 +92,20 @@ test('P1：主观题必须先跑 judgeAnswer 再决定是否转人工', () => {
   assert.match(block, /reason: 'subjective'/, '判不出/判错时必须保留 subjective 兜底转人工')
 })
 
-test('P1：主观题分支内不得出现自动判错（这是不可逆放水）', () => {
+test('P1：主观题自动判错只许走干净解集窄闸，不得泛化', () => {
   const block = slimCode.slice(idxSubjective, idxObjectiveJudge)
+  // 恰好一处自动判错，且必须被 isDecisiveSolutionSetMismatch + 置信度门槛罩住
   const bad = block.match(/isCorrect: false/g) || []
-  assert.deepEqual(
-    bad,
-    [],
-    '主观题自动判错会把「参考答案本身有误」变成假红叉 + 误入错题本，必须只放行判对'
+  assert.equal(bad.length, 1, '主观题分支内自动判错只能有一处（干净解集窄闸）')
+  assert.match(block, /isDecisiveSolutionSetMismatch\(studentAnswer, stored\.answer\)/,
+    '自动判错必须经 isDecisiveSolutionSetMismatch 窄闸，不得拿 judgeAnswer 的 false 直接判错')
+  assert.ok(
+    block.indexOf('isDecisiveSolutionSetMismatch') < block.indexOf('isCorrect: false'),
+    '窄闸判据必须出现在自动判错之前（先过闸、再判错）'
   )
   assert.ok(
     /isCorrect: null, source: 'manual'/.test(block),
-    '判错/判不出必须落 isCorrect=null 转人工'
+    '其余判错/判不出必须落 isCorrect=null 转人工'
   )
 })
 

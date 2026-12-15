@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { judgeAnswer, normalizeChoiceAnswer, normalizeQuestionType, stripAnswerScaffolding, sanitizeReferenceAnswer, detectUnverifiableReference, describeUnverifiableReference } from '../server/services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceAnswer, normalizeQuestionType, stripAnswerScaffolding, sanitizeReferenceAnswer, detectUnverifiableReference, describeUnverifiableReference } from '../server/services/judgeService.js'
 
 test('normalizes explicit choice answer variants globally', () => {
   assert.equal(normalizeChoiceAnswer('D'), 'D')
@@ -1038,4 +1038,38 @@ test('choice letter vs option text judges via options mapping', () => {
   // 选项带字母前缀的存法同样认
   assert.deepEqual(judgeAnswer('to take', 'C', 'choice', ['A. take', 'B. taking', 'C. to take', 'D. took']),
     { isCorrect: true, unrecognized: false })
+})
+
+// ── 干净解集可自动判错（2026-12-15，负责人截图 Day04 第 6 题）────────────
+// 用配方法解 2x²-8x-1=0：学生两根 (4±√22)/2、参考两根 2±3√2/2。
+// 两侧都是完整解集、都能算成数值且确实不等 ⇒ 这是算出来的不等，
+// slim 主观题分支据此自动判错，不再挂「AI未判定」转人工。
+test('decisive solution-set mismatch: clean two-root answers that differ numerically', () => {
+  const student = String.raw`$x_1 = \frac{4+\sqrt{22}}{2}, x_2 = \frac{4-\sqrt{22}}{2}$`
+  const reference = String.raw`$x_1 = 2 + 3\frac{\sqrt2}{2}, x_2 = 2 - 3\frac{\sqrt2}{2}$`
+  assert.equal(isDecisiveSolutionSetMismatch(student, reference), true)
+  assert.deepEqual(judgeAnswer(student, reference, 'answer'), { isCorrect: false, unrecognized: false })
+  // ± 合并写法同样认
+  assert.equal(isDecisiveSolutionSetMismatch('x=(4±√22)/2', 'x₁=2+3√2/2，x₂=2-3√2/2'), true)
+  // 过程 + 末行结论：以末行为准
+  assert.equal(isDecisiveSolutionSetMismatch(
+    'x²-4x=1/2\n(x-2)²=9/2\nx₁=(4+√22)/2，x₂=(4-√22)/2', 'x₁=2+3√2/2，x₂=2-3√2/2'), true)
+  // 数字袋子不得翻盘：x₁=3，x₂=2 对 x=2±1（两根 3、1）是错解
+  assert.equal(isDecisiveSolutionSetMismatch('x1=3, x2=2', 'x=2±1'), true)
+  assert.deepEqual(judgeAnswer('x1=3, x2=2', 'x=2±1', 'answer'), { isCorrect: false, unrecognized: false })
+})
+
+test('decisive solution-set mismatch: anything not clean/numeric stays manual', () => {
+  // 答对（换序 / 等价写法）不是 mismatch
+  assert.equal(isDecisiveSolutionSetMismatch('x₁=2-3√2/2，x₂=2+3√2/2', 'x₁=2+3√2/2，x₂=2-3√2/2'), false)
+  assert.equal(isDecisiveSolutionSetMismatch(
+    String.raw`$x_1=\frac{4+3\sqrt2}{2}, x_2=\frac{4-3\sqrt2}{2}$`,
+    String.raw`$x_1=2+\frac{3\sqrt2}{2}, x_2=2-\frac{3\sqrt2}{2}$`), false)
+  // 少写一根、含参数、参考不可核对、学生是叙述过程 —— 一律不自动判错
+  assert.equal(isDecisiveSolutionSetMismatch('x1=(4+√22)/2', 'x1=2+3√2/2, x2=2-3√2/2'), false)
+  assert.equal(isDecisiveSolutionSetMismatch('x1=1+m, x2=1-m', 'x1=2+m, x2=2-m'), false)
+  assert.equal(isDecisiveSolutionSetMismatch('x1=1, x2=2', '证明略'), false)
+  assert.equal(isDecisiveSolutionSetMismatch('证明过程很长，结论是x1=3, x2=2', 'x=2±1'), false)
+  // 过程里试写的中间根不能盖过末行正确结论
+  assert.equal(isDecisiveSolutionSetMismatch('x₁=3，x₂=2\n∴x=3或x=1', 'x=3或x=1'), false)
 })

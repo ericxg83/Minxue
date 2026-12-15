@@ -530,6 +530,70 @@ function matchSolutionSets(studentAnswer, referenceAnswer, questionType, { decid
   return true
 }
 
+/**
+ * 解答题「可自动判错」的窄闸（2026-12-15，负责人截图：期末复习 Day04 第 6 题
+ * 用配方法解 2x²-8x-1=0，学生两根 (4±√22)/2、参考两根 2±3√2/2，
+ * 识别置信度 100%，系统却挂「AI未判定」让她人工点）。
+ *
+ * slim 管线对主观题原本只放行判对：judgeAnswer 的 false 多半只是「没能证明
+ * 等价」（证明/叙述/过程型参考），拿它自动判错会造假红叉。但下面这种形态
+ * 的 false 是**算出来的不等**，不是判不出：
+ *   · 参考本身是完整解集形态（x₁=…，x₂=… / ± 合并写法，isSolutionSetReference）；
+ *   · 学生答案是**干净的最终解集**（整串就是 x₁=…，x₂=…，或过程末行如此；
+ *     过程里试写的中间根不算数，避免拿试错行当最终答案）且根数与参考相等；
+ *   · 两侧每个根都能求成有限数值（纯数值闭式，含参数/求不出值一律不算）；
+ *   · 两组数值排序后确实对不上。
+ * 四条全满足才返回 true。少写一根、多写一根、含参数、参考是过程/证明，
+ * 全部返回 false，继续转人工 —— 不放宽原有不对称，只补这一格。
+ */
+export function isDecisiveSolutionSetMismatch(studentAnswer, referenceAnswer) {
+  if (!isSolutionSetReference(referenceAnswer)) return false
+  const refVars = new Set(
+    [...String(referenceAnswer ?? '').matchAll(/[a-zA-Z]\s*_?[1-9₁-₉]/g)].map(m => m[0][0]))
+  const variable = refVars.size === 1 ? [...refVars][0] : null
+
+  // 干净最终解集：按分隔符切段后，每段都必须是「变量[下标]=值」声明
+  // （允许 $ 包裹、∴ 前缀、尾句点）。整串不干净时只看最后一行——
+  // 过程 + 末行结论是常见写法，末行干净且声明齐全才认。
+  const declRe = /^\s*\$?\s*∴?\s*[a-zA-Z]\s*_?[1-9₁-₉]?\s*=\s*\S.*\$?\s*[。.]?\s*$/
+  const isCleanSolutionText = (text) => {
+    const segs = String(text ?? '').split(/[,，;；\n]/).map(t => t.trim()).filter(Boolean)
+    return segs.length > 0 && segs.every(seg => declRe.test(seg))
+  }
+  const rawStudent = String(studentAnswer ?? '').trim()
+  const lastLine = rawStudent.split(/\n/).map(t => t.trim()).filter(Boolean).pop() || ''
+  // 末行自带完整解集时以末行为准：过程里试写的 x₁/x₂ 即使也长得像声明，
+  // 也不能盖过学生最后写下的结论行。
+  const lastLineDecls = (lastLine.match(/[a-zA-Z]\s*_?[1-9₁-₉]?\s*=/g) || []).length
+  const candidate = (isCleanSolutionText(lastLine) && (lastLineDecls >= 2 || lastLine.includes('±')))
+    ? lastLine
+    : isCleanSolutionText(rawStudent) ? rawStudent
+    : (isCleanSolutionText(lastLine) ? lastLine : null)
+  if (!candidate) return false
+
+  // 学生用 ± 合并写法（x=(4±√22)/2）时展开成两根，与参考侧同口径
+  let studentSolutions
+  if (candidate.split('±').length === 2) {
+    const stripVar = (t) => t.replace(/^\s*\$?\s*∴?\s*[a-zA-Z]\s*_?[1-9₁-₉]?\s*=\s*/, '')
+      .replace(/\$\s*[。.]?\s*$/, '').trim()
+    studentSolutions = [stripVar(candidate.replace(/±/g, '+')),
+      stripVar(candidate.replace(/±/g, '-'))]
+  } else {
+    studentSolutions = extractStudentSolutionSet(candidate, variable)
+  }
+  const referenceSolutions = extractReferenceSolutionSet(referenceAnswer, variable)
+  if (studentSolutions.length < 2 ||
+      studentSolutions.length !== referenceSolutions.length) return false
+  const studentVals = studentSolutions.map(evalMathValue)
+  const referenceVals = referenceSolutions.map(evalMathValue)
+  if (studentVals.some(v => v == null) || referenceVals.some(v => v == null)) return false
+  const byValue = (a, b) => a - b
+  studentVals.sort(byValue)
+  referenceVals.sort(byValue)
+  return studentVals.some((v, i) =>
+    Math.abs(v - referenceVals[i]) > 1e-9 * Math.max(1, Math.abs(v), Math.abs(referenceVals[i])))
+}
+
 export function normalizeQuestionType(rawType, options = []) {
   const type = String(rawType || '').trim().toLowerCase()
   if (['choice', 'select', 'multiple_choice', 'single_choice', '\u9009\u62e9', '\u9009\u62e9\u9898', '\u5355\u9009', '\u5355\u9009\u9898', '\u591a\u9009', '\u591a\u9009\u9898'].includes(type)) return 'choice'
@@ -1553,6 +1617,13 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   // 缺任一条都不生效；学生若写纯等式（与参考逐字相同）仍走原通道判对。
   if (isProseConclusionAgainstEquation(studentAnswer, referenceAnswer)) {
     return { isCorrect: null, unrecognized: true }
+  }
+
+  // 干净解集数值对不上 = 算出来的不等（判据见 isDecisiveSolutionSetMismatch）。
+  // 必须在多空/数字集合兜底之前收口：那些通道只认数字袋子，
+  // 「x₁=3，x₂=2」对「x=2±1」曾被数字包含关系误判对。
+  if (isDecisiveSolutionSetMismatch(studentAnswer, referenceAnswer)) {
+    return { isCorrect: false, unrecognized: false }
   }
 
   const normalizedType = normalizeQuestionType(questionType)

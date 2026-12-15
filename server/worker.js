@@ -28,7 +28,7 @@ import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAss
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
 // 上一行原先还导了 TEXT_SIMILARITY_THRESHOLD（worker 内零引用，已删）：
 // 当前产品口径是「错题按身份键精确匹配」，相似度阈值不得用于自动合并错题。
-import { judgeAnswer, normalizeQuestionType, extractChoiceLetters, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, UNJUDGED_REASONS } from './services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeQuestionType, extractChoiceLetters, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, UNJUDGED_REASONS } from './services/judgeService.js'
 import { aiJudgeAnswer, selectJudgeCandidates, AI_JUDGE_ENABLED } from './services/aiJudgeService.js'
 import { normalizeSectionName, splitOcrQuestionsBySubNo, isSubRowConsistentWithWhole, mergeCrossPageContinuation, buildCrossPageHint } from './services/answerParseService.js'
 import { classifyQuestionLocally } from './utils/localTagger.js'
@@ -3603,7 +3603,8 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
  *   2. OCR 仅提取每道题的【学生手写答案】（不生成参考答案、不做 AI 作答）
  *   3. 按题号顺序与组卷 question_ids 对齐
  *   4. 对已识别的标准答案做 judgeAnswer → 得到 { isCorrect, confidence }
- *   5. 置信度门禁（>=0.8）且仅客观题可自动判定；低置信度 / 未识别 / 主观题 → 回退人工
+ *   5. 置信度门禁（>=0.8）；客观题自动判定，主观题只放行判对 +
+ *      干净解集数值对不上时自动判错，其余回退人工
  *   6. 全部高置信度 → POST /grade 标记 graded + 推进掌握度；否则整卷保持未批改，
  *      预填结果，老师在「组卷历史」逐题改判后再保存。
  */
@@ -3846,10 +3847,23 @@ export const processSlimGrading = async (job) => {
       //   judgeAnswer 内部已对"证明略/见解析/答案不唯一"这类不可核对参考返回 null，
       //   因此这里不需要再叠一层参考形态闸门。
       //   置信度沿用客观题同一门槛：OCR 若没把手写作答读准，宁可交人。
+      //
+      // 2026-12-15 负责人截图补一格：干净解集数值对不上（学生两根写全、
+      // 参考也是完整两根、两侧都能算成数值且确实不等）是算出来的不等，
+      // 不是判不出 ⇒ 自动判错，不再挂「AI未判定」。判据收在
+      // isDecisiveSolutionSetMismatch 里，证明/过程/含参数仍旧转人工。
       const qType = (stored.question_type || '').toLowerCase()
       if (SUBJECTIVE_TYPES.has(qType)) {
         const subjectiveJudgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type)
         const subjectiveConfidence = ocr?.confidence != null ? Number(ocr.confidence) : 0
+        if (subjectiveConfidence >= CONFIDENCE_THRESHOLD &&
+            isDecisiveSolutionSetMismatch(studentAnswer, stored.answer)) {
+          results.push({ questionId: stored.id, isCorrect: false, source: 'ocr', confidence: subjectiveConfidence, studentAnswer })
+          alignRec.isCorrect = false
+          alignRec.confidence = subjectiveConfidence
+          autoCount++
+          continue
+        }
         if (subjectiveJudgment.isCorrect === true && subjectiveConfidence >= CONFIDENCE_THRESHOLD) {
           results.push({ questionId: stored.id, isCorrect: true, source: 'ocr', confidence: subjectiveConfidence, studentAnswer })
           alignRec.isCorrect = true
