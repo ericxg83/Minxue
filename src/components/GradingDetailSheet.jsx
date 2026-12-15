@@ -163,7 +163,9 @@ function QuestionCard({ mark, index, hasPages, onViewPaper, hint = '左右滑动
           ? <div className='h-px' style={{ background: 'var(--border-light)' }} />
           : <div className='mx-3 w-px shrink-0' style={{ background: 'var(--border-light)' }} />}
         <div className='min-w-0 flex-1'>
-          <p className='text-[11px]' style={{ color: 'var(--text-secondary)' }}>参考答案</p>
+          <p className='text-[11px]' style={{ color: 'var(--text-secondary)' }}>
+            参考答案{q?.referenceOrigin ? ` · ${q.referenceOrigin}` : ''}
+          </p>
           {refAnswer ? (
             <p className='mt-0.5 text-[15px] font-semibold leading-6' style={{ color: 'var(--text)' }}>
               <MathText content={refAnswer} />

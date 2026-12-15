@@ -8264,9 +8264,11 @@ try {
       for (const q of sedimentable) {
         try {
           await query(
-            `INSERT INTO resource_answers (resource_id, question_no, answer, answer_type, content, answer_status, source)
-             VALUES ($1, $2, $3, $4, $5, 'ai_draft', 'auto_sediment')`,
-            [newResource.id, q.question_number || 0, q.answer, q.question_type || 'choice', q.content || null]
+            // ⛔ 2026-12-15：沉淀写 sub_no，多小问同题号多行可区分，
+            // 旧实现不写导致同步时任意一行被覆盖。
+            `INSERT INTO resource_answers (resource_id, question_no, sub_no, answer, answer_type, content, answer_status, source)
+             VALUES ($1, $2, $3, $4, $5, $6, 'ai_draft', 'auto_sediment')`,
+            [newResource.id, q.question_number || 0, q.sub_no ? String(q.sub_no) : '', q.answer, q.question_type || 'choice', q.content || null]
           )
           savedCount++
         } catch (e) {

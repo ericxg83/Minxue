@@ -153,7 +153,7 @@ export const RECOMPUTE_BLOCKED_MODELS = ['deepseek-flash']
  */
 export async function lookupWorksheetAnswerForRecompute(questionId) {
   const { rows } = await query(
-    `SELECT q.id, q.task_id, q.question_number, q.sub_no, q.question_type,
+    `SELECT q.id, q.task_id, q.question_number, q.sub_no, q.question_type, q.page_number,
             t.worksheet_id, t.result->'sectionMatch'->'pages' AS pages
        FROM ${TABLES.QUESTIONS} q
        JOIN tasks t ON t.id = q.task_id
@@ -167,8 +167,15 @@ export async function lookupWorksheetAnswerForRecompute(questionId) {
   const pages = Array.isArray(row.pages) ? row.pages : []
   if (pages.length === 0) return null
 
-  // 批改阶段实际用过的单元（去重，保持 sectionMatch 里的顺序）
-  const units = [...new Set(pages.map(p => p && p.matched_unit).filter(Boolean))]
+  // ⛔ 2026-12-15：只用本题所在页锚定的单元。旧实现取全部页的单元，
+  // 多页多单元时按页序取第一个含本题号的，可能取到别页单元的同号题答案。
+  const ownPageUnits = pages
+    .filter(p => p && p.matched_unit && row.page_number != null &&
+      String(p.page_number ?? '') === String(row.page_number))
+    .map(p => p.matched_unit)
+  const units = [...new Set(ownPageUnits.length > 0
+    ? ownPageUnits
+    : pages.map(p => p && p.matched_unit).filter(Boolean))]
   if (units.length === 0) return null
 
   // ── 复刻 worker.js 的「题号上界闸」────────────────────────────────────
@@ -350,6 +357,21 @@ bankJudgementSource]
 ).catch(() => { /* 审计写失败不阻塞主流程 */})
 console.log(`[${TAG}] 题目 ${String(id).slice(0, 8)} 命中练习册答案库（unit="${bankHit.unit}" 题号${bankHit.questionNo}），跳过 AI 引擎`)
 const judged = judgeAnswer(q.student_answer || '', bankAnswer, q.question_type || 'answer', q.options)
+// ⛔ 2026-12-15：命中答案库也要走结算（旧实现只写 answer 不回写判定，
+// 题永久悬空、补扫被 already-has-answer 挡住）。与引擎路径同口径。
+if (q.student_id) {
+  try {
+    await finalizeRejudgeResult({
+      question: { ...q, answer: bankAnswer },
+      isCorrect: judged?.isCorrect ?? null,
+      oldIsCorrect,
+      manualOverride: false,
+      ...(isBackfill ? { source: 'auto_backfill' } : {})
+    })
+  } catch (settleErr) {
+    console.error(`[${TAG}] 答案库命中结算失败 q=${id}:`, settleErr.message)
+  }
+}
 return {
 outcome: 'answered-bank',
 answer: bankAnswer,

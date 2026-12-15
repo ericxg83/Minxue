@@ -2334,9 +2334,10 @@ async function syncDraftAnswerBank(question) {
      FROM ${TABLES.RESOURCE_ANSWERS} ra
      JOIN ${TABLES.TASKS} t ON t.resource_id = ra.resource_id
      JOIN ${TABLES.QUESTIONS} q ON q.task_id = t.id AND q.question_number = ra.question_no
-                              AND (ra.sub_no IS NULL OR ra.sub_no = '') -- questions 表无 sub_no 列，只按整题级匹配草稿答案库
+                              AND COALESCE(ra.sub_no, '') = COALESCE(q.sub_no, '')
      WHERE t.id = $1
        AND ra.question_no = $2
+       AND COALESCE(ra.sub_no, '') = $3
        AND ra.answer_status IN ('ai_draft', 'excluded')
        AND ra.source = 'auto_sediment'
        AND EXISTS (SELECT 1 FROM ${TABLES.RESOURCES} r WHERE r.id = ra.resource_id AND r.status = 'draft')
@@ -2345,7 +2346,7 @@ async function syncDraftAnswerBank(question) {
          WHERE t2.resource_id = ra.resource_id AND t2.id <> t.id AND t2.deleted_at IS NULL
        )
      LIMIT 1`,
-    [question.task_id, question.question_number]
+    [question.task_id, question.question_number, question.sub_no ? String(question.sub_no) : '']
   )
   if (matchRows.length === 0) return
   const row = matchRows[0]
@@ -4889,6 +4890,8 @@ app.get('/api/generated-exams/:id/grading-detail', async (req, res) => {
           analysis: qr.analysis ?? '',
           questionType: qr.question_type ?? null,
           questionNumber: qr.question_number ?? null,
+          // ⛔ 2026-12-15 移动端来源标注：答案库 vs AI 解答，老师先怀疑谁要有依据
+          referenceOrigin: qr.answer_source === 'worksheet' ? '答案库' : 'AI 解答',
           aiSelfCheckPassed: qr.ai_self_check_passed ?? null,
           aiSelfCheckIssues: Array.isArray(qr.ai_self_check_issues) ? qr.ai_self_check_issues : [],
           // 供 buildGradingDetailView 做学生答案展示归一：以题目行最新值

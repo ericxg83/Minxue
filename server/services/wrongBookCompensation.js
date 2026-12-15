@@ -29,7 +29,13 @@ const PLACEHOLDER_ANSWERS = new Set(['待人工补充', '此为主观题，无�
 
 const EMPTY_RESULT = { candidates: 0, added: 0, skipped: 0, ids: [] }
 
-const isJudgedWrong = (q) => q.is_correct === false || q.answer_source === 'blank'
+// blank 且已判对不入册（旧 OR 判据会把 blank+true 拉进错题本）
+const isJudgedWrong = (q) => q.is_correct === false ||
+  (q.answer_source === 'blank' && q.is_correct !== true)
+// ⛔ 2026-12-15：带参考答案风险标注的判错暂缓入册，等老师确认。
+// 降级通道/投票分歧的答案判错直接入册扣掌握度，老师翻案才回收——
+// 按底线宁可暂缓。老师确认判错走人工入册路径，不受此闸影响。
+const hasAnswerRisk = (q) => !!(q.ai_answer_risk_reason && String(q.ai_answer_risk_reason).trim())
 
 const hasUsableAnswer = (q) => {
   const answer = q.answer
@@ -59,7 +65,7 @@ const hasTerminalReview = (q) => TERMINAL_REVIEW_STATUS.has(q.review_status)
 
 const QUESTION_COLUMNS = `q.id, q.student_id, q.answer, q.answer_source, q.is_correct, q.review_status,
          q.content, q.parent_stem, q.geometry_image_url, q.question_type, q.options, q.confidence,
-         q.task_id, q.question_number, q.page_number, q.block_coordinates`
+         q.task_id, q.question_number, q.page_number, q.block_coordinates, q.ai_answer_risk_reason`
 
 /**
  * 通用题错题入册对账补入（question_id 定位模型）
@@ -103,8 +109,20 @@ export const compensateWrongBook = async ({
   }
   if (rows.length === 0) return EMPTY_RESULT
 
+  // 快照对象可能没带 ai_answer_risk_reason（风险标注只写库），回读合并，
+  // 否则风险闸在主批改快照路径上形同虚设。
+  if (Array.isArray(questions)) {
+    const { rows: riskRows } = await query(
+      `SELECT id, ai_answer_risk_reason FROM ${TABLES.QUESTIONS}
+        WHERE id = ANY($1::uuid[]) AND ai_answer_risk_reason IS NOT NULL`,
+      [rows.map(q => q.id)]
+    ).catch(() => ({ rows: [] }))
+    const riskById = new Map(riskRows.map(r => [r.id, r.ai_answer_risk_reason]))
+    rows = rows.map(q => riskById.has(q.id) ? { ...q, ai_answer_risk_reason: riskById.get(q.id) } : q)
+  }
+
   const candidates = rows.filter(q =>
-    isJudgedWrong(q) && meetsAnswerRequirement(q) && !hasTerminalReview(q)
+    isJudgedWrong(q) && meetsAnswerRequirement(q) && !hasTerminalReview(q) && !hasAnswerRisk(q)
   )
   if (candidates.length === 0) return EMPTY_RESULT
 
@@ -148,6 +166,7 @@ export const __candidateRules = {
   hasUsableAnswer,
   meetsAnswerRequirement,
   hasTerminalReview,
+  hasAnswerRisk,
   PLACEHOLDER_ANSWERS
 }
 
