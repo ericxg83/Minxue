@@ -4765,7 +4765,13 @@ app.get('/api/generated-exams/student/:studentId', async (req, res) => {
 
     const examsWithStats = rows.map(exam => {
       const qIds = exam.question_ids || []
-      const summary = summarizeQuestionResults(qIds.map(qid => qCorrectMap.get(qid)))
+      // ⛔ 2026-12-15 答案准确性底线：没交卷的卷不许显示判定统计。
+      // 题目行与原作业共用，is_correct 是原作业旧结论；旧实现照常计数，
+      // 未交卷显示「3对3错」（余晨瑞 Day04 实证），选题/周报会被误导。
+      const hasSheet = (sheetsByExam.get(exam.id) || []).length > 0
+      const summary = hasSheet
+        ? summarizeQuestionResults(qIds.map(qid => qCorrectMap.get(qid)))
+        : { correct: 0, wrong: 0, unjudged: qIds.length, excluded: 0 }
       // not_answered_count 沿用旧字段名（前端 apiService 已透传），语义 = 「未判定」：
       // AI 给不出结论（is_correct IS NULL）或老师标了排除。未作答按既定口径并入 wrong。
       const { correct: correct_count, wrong: wrong_count, unjudged: not_answered_count, excluded: excluded_count } = summary
@@ -4880,8 +4886,11 @@ app.get('/api/generated-exams/:id/grading-detail', async (req, res) => {
          FROM ${TABLES.QUESTIONS} WHERE id IN (${placeholders})`,
         questionIds
       )
+      // ⛔ 2026-12-15：没交卷时判定/学生答案一律空——题目行是原作业共用行，
+      // 旧结论冒充本卷成绩（余晨瑞 Day04 未交卷显示 3对3错实证）。
+      const hasSheet = sheetRows.length > 0
       for (const qr of qRows) {
-        verdictByQuestion.set(qr.id, classifyQuestionResult(qr))
+        verdictByQuestion.set(qr.id, hasSheet ? classifyQuestionResult(qr) : 'unjudged')
         // 逐题卡片内容（题干/选项/答案/解析）随 marks 透出，查不到的题按 null 降级
         questionById.set(qr.id, {
           content: qr.content ?? '',
@@ -4897,8 +4906,8 @@ app.get('/api/generated-exams/:id/grading-detail', async (req, res) => {
           // 供 buildGradingDetailView 做学生答案展示归一：以题目行最新值
           // 为准（老师按手批修正后显示修正值），blank 时恒空，不让
           // retryAlign 快照里的 OCR 误读/幻觉答案继续冒充（见该文件注释）
-          answerSource: qr.answer_source ?? null,
-          studentAnswer: qr.student_answer ?? null,
+          answerSource: hasSheet ? (qr.answer_source ?? null) : null,
+          studentAnswer: hasSheet ? (qr.student_answer ?? null) : null,
         })
       }
     }
