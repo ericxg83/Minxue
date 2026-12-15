@@ -223,6 +223,27 @@ router.post('/:id/ignore', async (req, res) => {
   } catch (error) { res.status(500).json({ success: false, error: error.message }) }
 })
 
+// 2026-12-15：批量确认/忽略（考法库激活第一步）。语义与单条 confirm/ignore 完全一致，
+// 只是把老师逐条点详情的 N 次操作压成一次：confirm 只收 draft→active，
+// ignore 只收 draft+auto→archived；非 draft 的 id 静默跳过并在 skipped 里如实回报，
+// 绝不顺带改动已收录考法。内容是否收录仍由老师勾选决定，服务端不做任何自动确认。
+router.post('/batch', async (req, res) => {
+  try {
+    const action = String(req.body?.action || '')
+    const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String).filter(isUuid))].slice(0, 200)
+    if (!['confirm', 'ignore'].includes(action)) return res.status(400).json({ success: false, error: 'action 必须是 confirm 或 ignore' })
+    if (!ids.length) return res.status(400).json({ success: false, error: '没有可处理的考法' })
+    const sql = action === 'confirm'
+      ? `UPDATE teaching_question_types SET status = 'active', updated_at = now()
+          WHERE id = ANY($1::uuid[]) AND user_id = $2 AND status = 'draft' RETURNING id`
+      : `UPDATE teaching_question_types SET status = 'archived', updated_at = now()
+          WHERE id = ANY($1::uuid[]) AND user_id = $2 AND status = 'draft' AND source = 'auto' RETURNING id`
+    const { rows } = await query(sql, [ids, userOrDefault(req)])
+    const done = new Set(rows.map(r => r.id))
+    res.json({ success: true, action, updated: rows.length, skipped: ids.filter(id => !done.has(id)) })
+  } catch (error) { res.status(500).json({ success: false, error: error.message }) }
+})
+
 // ⛔ 共现（co-occurrence）只读侧现算，**不落库**。
 //   理由：落库就是第二份真相 —— 知识树一改、共现边就整体过期，且没有任何机制会提醒你。
 //   现状实测规模：全量 1553 边 / 294 节点（平均度 21.9），单次查询毫秒级，无需缓存。

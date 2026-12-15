@@ -132,7 +132,8 @@
           <EmptyState v-else-if="!types.length" :icon="subMode === 'recommended' ? CircleCheck : Collection" :title="subMode === 'recommended' ? '本周没有待确认考法' : '还没有已确认考法'" :description="subMode === 'recommended' ? '点右上角「整理本周考法」，系统会先预演给你看，满意再写入。' : '先确认系统整理的考法，或手动补充一个。'">
             <template #actions><ActionButton v-if="subMode === 'recommended'" @click="runOrganize">整理本周考法</ActionButton><ActionButton v-else variant="primary" @click="startCreate">手动补充考法</ActionButton></template>
           </EmptyState>
-          <div v-else class="type-list"><button v-for="item in types" :key="item.id" type="button" :class="['type-row',{active:selectedId===item.id}]" @click="selectType(item.id)"><span class="row-main"><strong>{{ item.name }}</strong><small>{{ item.knowledge_name }} · {{ item.action ? item.action : '' }}</small></span><span class="row-evidence">{{ item.example_count }} 道题<template v-if="item.wrong_students"> · {{ item.wrong_students }} 人错过</template></span><el-icon><ArrowRight /></el-icon></button></div>
+          <div v-if="subMode==='recommended'&&types.length" class="batch-bar"><el-checkbox :model-value="checkedIds.length===types.length&&types.length>0" :indeterminate="checkedIds.length>0&&checkedIds.length<types.length" @change="toggleCheckAll">全选</el-checkbox><span class="batch-count">已勾 {{ checkedIds.length }} / {{ types.length }} 条</span><el-button size="small" :disabled="!checkedIds.length" :loading="batching" @click="batchAction('ignore')">批量忽略</el-button><el-button size="small" type="primary" :disabled="!checkedIds.length" :loading="batching" @click="batchAction('confirm')">批量确认收录</el-button></div>
+          <div v-if="types.length" class="type-list"><div v-for="item in types" :key="item.id" :class="['type-row',{active:selectedId===item.id}]"><el-checkbox v-if="subMode==='recommended'" :model-value="checkedIds.includes(item.id)" @change="toggleCheck(item.id)" @click.stop /><button type="button" class="row-btn" @click="selectType(item.id)"><span class="row-main"><strong>{{ item.name }}</strong><small>{{ item.knowledge_name }} · {{ item.action || '' }}</small><small v-if="stepsOf(item)" class="row-steps">{{ stepsOf(item) }}</small></span><span class="row-evidence">{{ evidenceOf(item) }}</span><el-icon><ArrowRight /></el-icon></button></div></div>
         </ContentCard>
         <ContentCard class="type-inspector" title="考法详情" :description="selectedType ? `${selectedType.knowledge_name} · ${selectedType.status === 'draft' ? '系统建议，等待确认' : '已确认教学资产'}` : '选一个考法，看它归纳了哪些题'" flush>
           <div v-if="detailLoading" class="detail-loading"><el-skeleton animated :rows="10" /></div>
@@ -227,6 +228,7 @@ const kpRank=ref([]), kpRankLoading=ref(false), kpStats=ref({})
 const selectedId=ref(null), selectedType=ref(null), keyword=ref('')
 const onlyWrong=ref(false), loading=ref(false), detailLoading=ref(false), organizing=ref(false), applying=ref(false)
 const confirming=ref(false), saving=ref(false), variantLoadingId=ref(null)
+const checkedIds=ref([]), batching=ref(false)
 const editorVisible=ref(false), editingId=ref(null), organizeVisible=ref(false), organizeReport=ref(null)
 const kpQuestions=ref([]), kpLoading=ref(false), kpActiveId=ref(null), kpScope=ref(null)
 const cooccurNodes=ref([]), cooccurLinks=ref([]), cooccurLoading=ref(false)
@@ -268,7 +270,7 @@ async function applyOrganize(){applying.value=true;try{
 }catch(error){ElMessage.error(error.message||'写入失败')}finally{applying.value=false}}
 
 function setLine(line){activeLine.value=line;syncUrl();if(line==='kaofa'&&!types.value.length)loadTypes()}
-function setSubMode(mode){activeLine.value='kaofa';subMode.value=mode;selectedId.value=null;selectedType.value=null;if(mode==='similar'){loadSimilarGroups();syncUrl()}else{loadTypes();syncUrl()}}
+function setSubMode(mode){activeLine.value='kaofa';subMode.value=mode;checkedIds.value=[];selectedId.value=null;selectedType.value=null;if(mode==='similar'){loadSimilarGroups();syncUrl()}else{loadTypes();syncUrl()}}
 function pickKp(id){selectedKpId.value=id;loadKpWorkbench();syncUrl()}
 function jumpToKp(id){if(!id)return;selectedKpId.value=id;loadKpQuestions();syncUrl()}
 function clearKp(){selectedKpId.value='';kpQuestions.value=[];kpScope.value=null;cooccurNodes.value=[];cooccurLinks.value=[];kpActiveId.value=null;syncUrl()}
@@ -310,6 +312,11 @@ function progressPercent(p){
   return Math.round(done/total*100)+'%'
 }
 async function selectType(id){selectedId.value=id;detailLoading.value=true;try{const data=await apiRequest(`/teaching-question-types/${id}`);selectedType.value=data.type}catch(error){ElMessage.error(error.message||'加载详情失败')}finally{detailLoading.value=false}}
+const stepsOf=(item)=>(item.auto_summary?.steps||[]).join(' → ')
+const evidenceOf=(item)=>item.example_count?`${item.example_count} 道代表题`:(item.auto_summary?.itemCount?`归纳自 ${item.auto_summary.itemCount} 道题`:'暂无代表题')
+function toggleCheck(id){checkedIds.value=checkedIds.value.includes(id)?checkedIds.value.filter(x=>x!==id):[...checkedIds.value,id]}
+function toggleCheckAll(v){checkedIds.value=v?types.value.map(t=>t.id):[]}
+async function batchAction(action){const n=checkedIds.value.length;try{await ElMessageBox.confirm(action==='confirm'?`确认收录勾选的 ${n} 条考法？收录后进入已沉淀考法。`:`忽略勾选的 ${n} 条建议？忽略后不再展示。`,action==='confirm'?'批量确认收录':'批量忽略',{type:'warning'})}catch{return}batching.value=true;try{const data=await apiRequest('/teaching-question-types/batch',{method:'POST',body:JSON.stringify({action,ids:checkedIds.value})});ElMessage.success(`已处理 ${data.updated} 条${data.skipped?.length?`，跳过 ${data.skipped.length} 条（状态已变化）`:''}`);checkedIds.value=[];selectedId.value=null;selectedType.value=null;await Promise.all([loadTypes(),loadSummary()])}catch(error){ElMessage.error(error.message||'批量处理失败')}finally{batching.value=false}}
 async function confirmType(){confirming.value=true;try{await apiRequest(`/teaching-question-types/${selectedType.value.id}/confirm`,{method:'POST'});ElMessage.success('已收录到考法库');selectedType.value.status='active';await Promise.all([loadTypes(),loadSummary()])}catch(error){ElMessage.error(error.message||'确认失败')}finally{confirming.value=false}}
 const blankEditor=()=>({kpId:selectedKpId.value||'',name:'',teachingNotes:'',commonMistakes:'',tags:[]})
 const editor=ref(blankEditor())
@@ -486,7 +493,11 @@ onMounted(async()=>{
 .library-workspace{display:grid;grid-template-columns:minmax(330px,.78fr) minmax(440px,1.22fr);gap:16px}
 .type-list-card,.type-inspector{min-height:520px}
 .type-list{padding-bottom:8px}
-.type-row{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--wb-border-light);background:transparent;color:inherit;text-align:left;cursor:pointer}
+.type-row{display:flex;align-items:center;gap:10px;width:100%;padding:0 16px;border-bottom:1px solid var(--wb-border-light)}
+.row-btn{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:14px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.batch-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--wb-border-light);background:var(--wb-bg-subtle)}
+.batch-count{flex:1;font-size:12px;color:var(--wb-text-secondary)}
+.row-steps{color:var(--wb-text-tertiary,#94a3b8)}
 .type-row:hover{background:var(--wb-bg-subtle)}
 .type-row.active{background:var(--wb-primary-soft);box-shadow:inset 3px 0 var(--wb-primary)}
 .row-main{display:grid;min-width:0;flex:1;gap:4px}
