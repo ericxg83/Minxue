@@ -552,12 +552,11 @@ export function refineFigureRegion(ink, w, h, box) {
  * @param {Function} estimateBackground 局部纸面背景估计（复用 worker 里那份实现）
  * @returns {Promise<Object|null>} 原始像素坐标下的收紧框；判不出图形返回 null
  */
-export async function refineFigureBoxOnPage(pageBuffer, pixelBox, estimateBackground) {
+async function buildPageInk(pageBuffer, estimateBackground) {
   const meta = await sharp(pageBuffer).metadata()
   const fullW = meta.width
   const fullH = meta.height
   if (!fullW || !fullH) return null
-
   const scale = Math.min(1, SEG_WIDTH / fullW)
   const segW = Math.max(1, Math.round(fullW * scale))
   const segH = Math.max(1, Math.round(fullH * scale))
@@ -566,9 +565,75 @@ export async function refineFigureBoxOnPage(pageBuffer, pixelBox, estimateBackgr
     .resize(segW, segH, { fit: 'fill' })
     .raw()
     .toBuffer({ resolveWithObject: true })
-
   const ink = denoiseInkMask(
     buildInkMask(gray, estimateBackground(gray, segW, segH), segW, segH), segW, segH)
+  return { ink, segW, segH, scale, fullW, fullH }
+}
+
+/**
+ * 纯文字条否决判据（2026-12-15 数轴题截图）：强视觉重定位走 skipRefine
+ * 直接按模型框裁，模型把框落在下一题题干文字行上时，裁出的「配图」就是
+ * 一条印刷文字（「24. 劳动技术课程…」），还把答案生成堵死。
+ * 全套 refine 会误杀稀疏图形（17/18 实测），所以这里只做**否决**：
+ * 框又矮（<5% 页高）又宽（≥25% 页宽）、且没有一条像样的长横线
+ * （最长横向墨迹 <12% 框宽）⇒ 这是文字行，不是图形。数轴靠横贯全宽的
+ * 轴线过关，正常几何图够高过关，窄框小图不触发（宁可漏兜不误伤）。
+ */
+export function isTextOnlyFigureRegion(ink, w, h, box) {
+  if (!ink || !box) return false
+  const x0 = clamp(Math.round(box.x), 0, w - 1)
+  const x1 = clamp(Math.round(box.x + box.width), x0 + 1, w)
+  const y0 = clamp(Math.round(box.y), 0, h - 1)
+  const y1 = clamp(Math.round(box.y + box.height), y0 + 1, h)
+  if (y1 - y0 >= TALL_BAND_RATIO * h) return false
+  if (x1 - x0 < 0.25 * w) return false
+  const stats = bandStats(ink, w, y0, y1 - 1, x0, x1)
+  if (!stats) return false
+  return stats.maxRunH < TEXT_RUN_RATIO * stats.width
+}
+
+/** 整页图 + 像素框版的纯文字条否决（skipRefine 路径专用）。 */
+export async function isTextOnlyFigureBoxOnPage(pageBuffer, pixelBox, estimateBackground) {
+  const page = await buildPageInk(pageBuffer, estimateBackground)
+  if (!page) return false
+  return isTextOnlyFigureRegion(page.ink, page.segW, page.segH, {
+    x: pixelBox.x * page.scale,
+    y: pixelBox.y * page.scale,
+    width: pixelBox.width * page.scale,
+    height: pixelBox.height * page.scale,
+  })
+}
+
+/**
+ * 已存配图裁片本身是不是一条纯文字（存量修复清扫用）。
+ * 裁片已净化成白底，简单阈值即可。判据：极宽扁（宽高比 ≥3.5）+
+ * 没有长横线（最长横向墨迹 <12% 宽）+ 墨迹覆盖率 ≥3%（文字密排）。
+ * 数轴裁片同样宽扁，但轴线横贯全宽、覆盖率极低，两条都过不了 ⇒ 不误伤。
+ */
+export async function isTextOnlyFigureCrop(cropBuffer) {
+  try {
+    const { data: gray, info } = await sharp(cropBuffer)
+      .grayscale()
+      .resize({ width: Math.min(1200, (await sharp(cropBuffer).metadata()).width || 1200) })
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    const w = info.width
+    const h = info.height
+    if (!w || !h || w / h < 3.5) return false
+    const ink = new Uint8Array(w * h)
+    for (let i = 0; i < gray.length; i++) ink[i] = gray[i] < 180 ? 1 : 0
+    const stats = bandStats(ink, w, 0, h - 1, 0, w)
+    if (!stats) return false
+    return stats.maxRunH < TEXT_RUN_RATIO * stats.width && stats.coverage >= 0.03
+  } catch {
+    return false
+  }
+}
+
+export async function refineFigureBoxOnPage(pageBuffer, pixelBox, estimateBackground) {
+  const page = await buildPageInk(pageBuffer, estimateBackground)
+  if (!page) return null
+  const { ink, segW, segH, scale, fullW, fullH } = page
 
   const refined = refineFigureRegion(ink, segW, segH, {
     x: pixelBox.x * scale,

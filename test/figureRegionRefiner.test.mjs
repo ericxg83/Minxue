@@ -16,7 +16,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { refineFigureRegion, isOffOwnerFigureBox } from '../server/utils/figureRegionRefiner.js'
+import { refineFigureRegion, isOffOwnerFigureBox, isTextOnlyFigureRegion } from '../server/utils/figureRegionRefiner.js'
 
 const W = 400
 const H = 1000
@@ -236,3 +236,26 @@ test('集成：模型框落在选项文字行、下方是邻题配图 → 收紧
 
 
 
+
+// ── 2026-12-15 数轴题事故：强视觉框落在下一题题干文字行，skipRefine 裁出纯文字条 ──
+test('纯文字条否决：又矮又宽的印刷文字行必须被否决', () => {
+  const ink = makeInk()
+  denseBlock(ink, 500, 530, 40, 360)  // 一行题干文字（高 31 < 5% 页高，宽 321 ≥ 25% 页宽）
+  assert.equal(isTextOnlyFigureRegion(ink, W, H, { x: 30, y: 495, width: 340, height: 40 }), true)
+})
+
+test('纯文字条否决：数轴靠横贯全宽的轴线过关，不得误伤', () => {
+  const ink = makeInk()
+  for (let x = 40; x <= 360; x++) ink[515 * W + x] = 1          // 数轴轴线
+  for (const tx of [80, 200, 280, 320]) for (let y = 505; y <= 525; y++) ink[y * W + tx] = 1  // 刻度
+  assert.equal(isTextOnlyFigureRegion(ink, W, H, { x: 30, y: 495, width: 340, height: 40 }), false)
+})
+
+test('纯文字条否决：够高的几何图 / 窄框小图不触发', () => {
+  const ink = makeInk()
+  figureShape(ink, 300, 430, 200, 120)
+  assert.equal(isTextOnlyFigureRegion(ink, W, H, { x: 70, y: 295, width: 260, height: 140 }), false)
+  const ink2 = makeInk()
+  denseBlock(ink2, 500, 530, 150, 230)  // 窄文字块（宽 < 25% 页宽）宁可漏兜
+  assert.equal(isTextOnlyFigureRegion(ink2, W, H, { x: 145, y: 495, width: 90, height: 40 }), false)
+})

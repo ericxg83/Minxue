@@ -87,7 +87,7 @@ const locateAndCropOnPage = async (pageBuf, q, dryRun) => {
   if (dryRun) return { dry: true, box: safe }
   // 强视觉定位的框已过退化/超大两道 JS 闸；像素墨迹收紧对数轴/方格/线稿等稀疏图形会误杀
   // （实测 gemini 定位的干净图 17/18 被它拒），故本路径 skipRefine，直接按强模型框裁。
-  const url = await cropAndUploadGeometryImage(pageBuf, pixelBbox, q.student_id, q.id, { skipRefine: true })
+  const url = await cropAndUploadGeometryImage(pageBuf, pixelBbox, q.student_id, q.id, { skipRefine: true, textVeto: true })
   return url || null
 }
 

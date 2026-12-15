@@ -117,6 +117,7 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
 import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
 import { scheduleChoiceAnswerLetterSweep } from './services/choiceAnswerLetterSweep.js'
+import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
 import { recordManualPaper, flipManualVerdict } from './services/manualRecordService.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
@@ -5699,6 +5700,14 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleChoiceAnswerLetterSweep()
     } catch (err) {
       console.error('选择题参考答案字母化清扫定时器启动失败:', err.message)
+    }
+
+    // 文字条配图修复清扫（2026-12-15）：配图裁成下一题题干文字条的存量题，
+    // 清错图→重定位真图→重算答案，解堵被卡住的批改。
+    try {
+      scheduleFigureTextStripRepairSweep()
+    } catch (err) {
+      console.error('文字条配图修复清扫定时器启动失败:', err.message)
     }
 
     console.log(`并发数: ${process.env.CONCURRENCY || 2}`)

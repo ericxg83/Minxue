@@ -22,7 +22,7 @@ import { uploadImage } from './services/ossService.js'
 import { enhanceAndUploadFigure } from './services/figureEnhanceService.js'
 // cropAndUploadQuestionRegion 已于 2026-09-21 下线（整题裁片下线），不再 import。
 // 函数本体仍保留在 utils/cropAndUpload.js（历史调用方/脚本可能需要），本管线不再调用。
-import { refineFigureBoxOnPage } from './utils/figureRegionRefiner.js'
+import { refineFigureBoxOnPage, isTextOnlyFigureBoxOnPage } from './utils/figureRegionRefiner.js'
 // 几何配图「资产行 + 重绘入队」编排（两管线共享，2026-09-21 抽自 processTask 内联版）
 import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAssetQueue.js'
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
@@ -504,6 +504,19 @@ export async function cropAndUploadGeometryImage(imageBuffer, bbox, studentId, q
       if (!refined) {
         console.log(`   ⚠️ [几何图] ${questionId}: 该区域分不出图形（多为把题干/选项当配图），不给配图`)
         return null
+      }
+    }
+    // skipRefine 信任强视觉模型框，但不能信任到把下一题题干文字行当配图
+    // （2026-12-15 数轴题：裁出「24. 劳动技术课程…」文字条，答案生成被堵死）。
+    // 纯文字条否决只拦又矮又宽且无长横线的框，数轴/正常图形不受影响。
+    if (opts.skipRefine && opts.textVeto) {
+      try {
+        if (await isTextOnlyFigureBoxOnPage(imageBuffer, bbox, estimatePaperBackground)) {
+          console.log(`   ⚠️ [几何图] ${questionId}: 模型框落在纯文字行上，否决裁图（宁缺毋滥）`)
+          return null
+        }
+      } catch (e) {
+        console.warn(`  ⚠️ [几何图] 纯文字条否决异常，放行模型框: ${e.message}`)
       }
     }
 
