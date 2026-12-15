@@ -4878,6 +4878,9 @@ app.get('/api/generated-exams/:id/grading-detail', async (req, res) => {
           questionNumber: qr.question_number ?? null,
           aiSelfCheckPassed: qr.ai_self_check_passed ?? null,
           aiSelfCheckIssues: Array.isArray(qr.ai_self_check_issues) ? qr.ai_self_check_issues : [],
+          // 供 buildGradingDetailView 做空题展示归一（blank 时学生答案恒空，
+          // 不让 retryAlign 快照里的 OCR 幻觉答案继续冒充，见该文件注释）
+          answerSource: qr.answer_source ?? null,
         })
       }
     }

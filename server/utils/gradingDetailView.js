@@ -115,6 +115,7 @@ export function buildGradingDetailView(questionIds, sheetRows, verdictOf, questi
   // 按题单顺序输出；没对位记录的题也给一条（matchedBy=null → 视图按「无记录」处理）
   const marks = ids.map((qid, idx) => {
     const m = marksByQuestion.get(qid)
+    const question = questionOf(qid) || null
     return {
       questionId: qid,
       label: m?.label ?? String(idx + 1),
@@ -122,10 +123,15 @@ export function buildGradingDetailView(questionIds, sheetRows, verdictOf, questi
       matchedBy: m?.matchedBy ?? null,
       page: m?.page ?? null,
       bbox: m?.bbox ?? null,
-      studentAnswer: m?.studentAnswer ?? null,
+      // 题目行已定性未作答（answer_source='blank'）时，学生答案恒为空：
+      // retryAlign 是批改当时的 OCR 快照，2026-12-15 朱思诺 Day04 第4题
+      // 空题被 OCR 推导补全成 (x-3)(x+2) 判对，老师改判为未作答后，
+      // 快照里的幻觉答案不能继续冒充学生答案展示（判定已翻错、
+      // 展示却还是正确答案，老师会以为没改过来）。
+      studentAnswer: question?.answerSource === 'blank' ? '' : (m?.studentAnswer ?? null),
       // 题目内容（题干/选项/答案/解析）：与几何对位解耦，查不到就 null，
       // 由视图按「无题目数据」降级 —— 绝不用 OCR 文本伪造题干
-      question: questionOf(qid) || null,
+      question,
     }
   })
 

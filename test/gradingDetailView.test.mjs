@@ -200,3 +200,19 @@ test('questionOf 透出题目内容；查不到与不传均为 null，且不动�
   assert.equal(withQ.marks[0].verdict, 'wrong')
   assert.equal(withQ.marks[0].studentAnswer, 'B')
 })
+
+// 2026-12-15 朱思诺 Day04 第4题：空题被 OCR 推导补全判对，老师改判
+// 未作答（answer_source='blank'）后，retryAlign 快照里的幻觉学生答案
+// 不得继续展示；非 blank 题的学生答案照旧透出。
+test('answerSource=blank 时 studentAnswer 恒空，不透出 OCR 快照幻觉答案', () => {
+  const rows = [ROW('t1', [{ image_url: 'u1', page_number: 1 }], {
+    retryAlign: [
+      { questionId: 'a', label: '4', matchedBy: 'number', pageNumber: 1, text_bbox: B(1, 1, 2, 2), studentAnswer: '(x-3)(x+2)' },
+      { questionId: 'b', label: '5', matchedBy: 'number', pageNumber: 1, text_bbox: B(1, 3, 2, 2), studentAnswer: '29' },
+    ],
+  })]
+  const { marks } = buildGradingDetailView(['a', 'b'], rows, () => 'wrong',
+    qid => (qid === 'a' ? { content: '题干', answerSource: 'blank' } : { content: '题干', answerSource: 'recognized' }))
+  assert.equal(marks[0].studentAnswer, '')
+  assert.equal(marks[1].studentAnswer, '29')
+})
