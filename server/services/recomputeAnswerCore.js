@@ -93,6 +93,16 @@ export const RECOMPUTE_CHAIN = [
     vision: true
   },
   {
+    // 第三视觉通道（2026-12-15 两道数轴题截图）：Bailian 月度额度耗尽到 12-21，
+    // 带图题实际只剩 kimi-k3 一级，它一失败（429/超时/拒答）整题就没答案。
+    // gemini-3.8-flash 是强视觉白名单（配图重定位/OCR 兜底已在用），
+    // 只在前两级都失败时才轮到它，不增加正常路径成本。
+    vendor: process.env.ANSWER_ENGINE_RECOMPUTE_VISION_FALLBACK_VENDOR || 'HuihuiyunGemini',
+    model: process.env.ANSWER_ENGINE_RECOMPUTE_VISION_FALLBACK_MODEL || 'gemini-3.8-flash',
+    timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_VISION_FALLBACK_TIMEOUT_MS) || RECOMPUTE_SLOW_ENGINE_TIMEOUT_MS,
+    vision: true
+  },
+  {
     vendor: process.env.ANSWER_ENGINE_RECOMPUTE_THIRD_VENDOR || 'SenseNova',
     model: process.env.ANSWER_ENGINE_RECOMPUTE_THIRD_MODEL || 'deepseek-v4-pro',
     timeoutMs: Number(process.env.ANSWER_ENGINE_RECOMPUTE_THIRD_TIMEOUT_MS) || RECOMPUTE_THIRD_ENGINE_TIMEOUT_MS,
@@ -370,14 +380,17 @@ return { outcome: 'construction', hasFigure: true}
 }
 
   const chainStartedAt = Date.now()
-  for (const ch of solveChain) {
+  for (let chainIdx = 0; chainIdx < solveChain.length; chainIdx++) {
+    const ch = solveChain[chainIdx]
     if (shouldAbort && shouldAbort()) break // 已经超时了，别再烧额度（也别让老师等更久）
-    // 整条链总预算封顶：本级实际超时取 min(本级预算, 剩余总预算)，
-    // 剩余不足 20s 就不再开新一级（开了也算不完，只会撞穿端点 DEADLINE）。
+    // 整条链总预算封顶，剩余不足 20s 就不再开新一级（撞穿端点 DEADLINE）。
+    // ⚠️ 每级必须给后面每一级预留至少 45s（2026-12-15）：旧口径本级可吃满
+    // 剩余预算，第一级慢/挂 150s 后兜底通道连开都开不了，链等于只有一级。
     const remainingMs = RECOMPUTE_CHAIN_BUDGET_MS - (Date.now() - chainStartedAt)
     if (remainingMs < 20_000) break
-    const channelTimeoutMs = Math.min(
-      hasFigure ? RECOMPUTE_VISION_TIMEOUT_MS : ch.timeoutMs, remainingMs)
+    const reserveMs = 45_000 * (solveChain.length - chainIdx - 1)
+    const channelTimeoutMs = Math.max(20_000, Math.min(
+      hasFigure ? RECOMPUTE_VISION_TIMEOUT_MS : ch.timeoutMs, remainingMs - reserveMs))
     usedChannel = `${ch.vendor}:${ch.model}`
     const r = await generateAnswerForQuestion(fullContent, 0, hasFigure ? {
       // 带图：把配图 URL 交给 generateAnswerForQuestion 内部下载并走视觉链（单级、不降级）

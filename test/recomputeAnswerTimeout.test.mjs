@@ -313,6 +313,9 @@ assert.ok(
   assert.ok(/planRecomputeChain\(hasFigure\)/.test(body), '带图题重解析必须经 planRecomputeChain 选链（视觉过滤 + 配额跳过）')
   assert.ok(/'deepseek-v4-pro'/.test(scope), '重解析链尾必须有免费强模型 deepseek-v4-pro 兜底（主通道额度耗尽时不至于无路可走）')
   assert.ok(/RECOMPUTE_CHAIN_BUDGET_MS/.test(body), '整条链串行总时长必须封顶，不得撞穿端点 DEADLINE')
+  // 2026-12-15 两道数轴题：Bailian 额度耗尽时带图题只剩 kimi 一级，它失败整题无答案
+  assert.ok(/'gemini-3\.8-flash'/.test(scope), '重解析链必须有第三视觉通道 gemini-3.8-flash 兜底')
+  assert.ok(/reserveMs/.test(body), '每级必须给后续通道预留预算，慢通道不得吃光总预算饿死兜底')
   assert.ok(/imageUrl:\s*q\.geometry_image_url/.test(body), '带图题重解析必须把配图 URL 交给求解链路')
   assert.ok(/visionVendorChain:/.test(body), '带图题重解析必须显式点名视觉通道链（单级、不降级）')
   // 不变量：视觉单级预算 < 总兜底（否则带图题必然撞穿 DEADLINE）

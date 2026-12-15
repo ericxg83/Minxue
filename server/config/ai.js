@@ -728,6 +728,9 @@ export const ANSWER_PAGE_VENDOR_CHAIN = [
 export const ANSWER_SOLVE_VISION_VENDOR_CHAIN = [
   { vendor: 'Bailian', model: 'qwen3.8-flash' },
   { vendor: 'SenseNova', model: 'kimi-k3' },
+  // ③ gemini-3.8-flash（2026-12-15）：Bailian 额度耗尽期间带图题只剩 kimi 一级，
+  // 它失败整题无答案；强视觉白名单兜底，只在前两级都失败时才用。
+  { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' },
 ]
 
 // 图表资产转录链（2026-10-27 血压题 −20 误读成 −25 事故沉淀）：

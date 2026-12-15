@@ -2552,7 +2552,7 @@ export const generateAnswerForQuestion = async (questionContent, retryCount = 0,
       const v = await callVisionCompletion({
         imageDataURL,
         systemPrompt: prompt,
-        userText: `请结合配图计算以下题目的标准答案（答案可能画在图上，或需从图中读取条件）：\n\n${questionContent}`,
+        userText: `请结合配图计算以下题目的标准答案（答案可能画在图上，或需从图中读取条件）。先从配图中读出关键数值与位置关系（如数轴上各点表示的数、刻度、标注长度），写进解析，再计算；题干没写明的数值以配图为准，不要因为题干文字里没有数值就回「待人工补充」。\n\n${questionContent}`,
         temperature: 0.2,
         maxTokens: 4096,
         vendorChain: chain,
