@@ -572,7 +572,9 @@ const homework = (task, student) => {
     createdAt: task.created_at,
     imageUrl: task.image_url || '',
     questionCount,
-    pendingCount: state.workflowStatus === 'completed' ? 0 : questionCount,
+    // ⛔ 2026-12-15：待处理 = 真正等老师定的题数（task.result.pendingCount，
+    // computeTaskStats 分桶），旧实现拿整卷题数顶替误导工作量；无值不显示假数。
+    pendingCount: state.workflowStatus === 'completed' ? 0 : Number(task.result?.pendingCount ?? task.pending_count ?? 0),
     wrongCount: Number(task.result?.wrongCount || task.wrong_count || 0),
     actionLabel: state.workflowStatus === 'completed' ? '查看结果' : state.workflowStatus === 'processing' ? '查看进度' : '进入复核',
     // 作业批改的场景口径不在本次收敛范围内，保持原有跳转行为

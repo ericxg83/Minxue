@@ -11,6 +11,7 @@ import { requeueGeometryRedrawOnRejudgeWrong } from '../utils/geometryRequeueOnR
 // test/retrySettlementEnrollGuard.test.mjs —— 抽出来的唯一目的是让「答对不得凭空入册」
 // 这条不变量能被真跑覆盖，而不是只靠 grep 源码。
 import { decideRetrySettlementItem, RETRY_SETTLE_ACTION, getNextLifecycle, demoteLifecycleOnManualFlip } from './retrySettlementDecision.js'
+import { computeTaskStats } from '../utils/taskStats.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -186,6 +187,48 @@ export const finalizeGradingBatch = async ({
     skipped: settledIds.size,
     wrongQuestions: wrongBookStats.added,
     mastery: masteryStats.mastery || 0
+  }
+}
+
+/**
+ * 改判后重算受影响 task 的 result 统计快照（原作业 task + 含本题的重练答卷 task）。
+ * 口径与 /api/tasks/:taskId/recalculate-stats 完全一致（computeTaskStats）。
+ */
+const recalcTaskStatsForQuestion = async (question) => {
+  const { rows: taskRows } = await query(
+    `SELECT id, generated_exam_id FROM ${TABLES.TASKS}
+      WHERE deleted_at IS NULL AND (
+        id = (SELECT task_id FROM ${TABLES.QUESTIONS} WHERE id = $1)
+        OR generated_exam_id IN (
+          SELECT id FROM ${TABLES.GENERATED_EXAMS}
+           WHERE question_ids @> to_jsonb($1::text)
+        )
+      )`,
+    [question.id]
+  )
+  for (const t of taskRows) {
+    let rows
+    if (t.generated_exam_id) {
+      const { rows: examRows } = await query(
+        `SELECT question_ids FROM ${TABLES.GENERATED_EXAMS} WHERE id = $1`, [t.generated_exam_id])
+      const raw = examRows[0]?.question_ids
+      const ids = Array.isArray(raw) ? raw : []
+      if (ids.length === 0) continue
+      rows = (await query(
+        `SELECT is_correct, answer_source, review_status, confidence
+           FROM ${TABLES.QUESTIONS} WHERE id = ANY($1::uuid[])`, [ids])).rows
+    } else {
+      rows = (await query(
+        `SELECT is_correct, answer_source, review_status, confidence
+           FROM ${TABLES.QUESTIONS} WHERE task_id = $1`, [t.id])).rows
+    }
+    const stats = computeTaskStats(rows)
+    await query(
+      `UPDATE ${TABLES.TASKS}
+          SET result = COALESCE(result, '{}'::jsonb) || $1::jsonb, updated_at = NOW()
+        WHERE id = $2`,
+      [JSON.stringify({ ...stats, progress: 100 }), t.id]
+    )
   }
 }
 
@@ -394,6 +437,12 @@ export const finalizeRejudgeResult = async ({
       settlement_mode: 'rejudge'
     }
   })
+
+  // ⛔ 2026-12-15 统计 stale 修复：改判后服务端重算相关 task 的 result 快照。
+  // 旧实现只靠前端点「完成复核」调 recalculate-stats（重练卷还直接 return），
+  // 改判后列表错题数/通知/周报长期停留在改判前（Day04 实证）。
+  await recalcTaskStatsForQuestion(question).catch(e =>
+    console.error(`[GradingFinalizer] task 统计重算失败 q=${String(question.id).slice(0, 8)}:`, e.message))
 
   // 重判常发生在老师补完答案/配图/选项之后，此时落库列最容易偏旧。
   syncQuestionCompletenessQuietly([question.id], `finalizeRejudgeResult q=${question.id}`)

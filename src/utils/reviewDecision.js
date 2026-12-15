@@ -46,6 +46,9 @@ export const effectiveIsCorrect = question => {
     question?.review_status === REVIEW_STATUS.WRONG_NO_BOOK
   ) return false
   if (question?.review_status === REVIEW_STATUS.EXCLUDE) return null
+  // ⛔ 2026-12-15 空题口径与服务端 classifyQuestionResult 同源：
+  // is_correct=NULL + answer_source='blank' 是终态算错，不算未判定。
+  if (question?.is_correct == null && question?.answer_source === 'blank') return false
   return question?.is_correct ?? null
 }
 

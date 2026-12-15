@@ -41,10 +41,12 @@ const resultExpr = (kind, alias) => {
     return `((${p}review_status = 'correct') OR (${p}review_status IS NULL AND ${p}is_correct IS TRUE))`
   }
   if (kind === 'wrong') {
-    return `((${p}review_status IN ('wrong', 'wrong_no_book')) OR (${p}review_status IS NULL AND ${p}is_correct IS FALSE))`
+    // ⛔ 2026-12-15：空题新口径 is_correct=NULL + answer_source='blank'，
+    // 旧表达式只认 is_correct IS FALSE，空题漏进未判定（注释说算错、实现没算）。
+    return `((${p}review_status IN ('wrong', 'wrong_no_book')) OR (${p}review_status IS NULL AND (${p}is_correct IS FALSE OR ${p}answer_source = 'blank')))`
   }
-  // unjudged = 排除 或（无人工结论且 AI 也没结论）
-  return `((${p}review_status = 'exclude') OR (${p}review_status IS NULL AND ${p}is_correct IS NULL))`
+  // unjudged = 排除 或（无人工结论、AI 没结论、且不是空题终态）
+  return `((${p}review_status = 'exclude') OR (${p}review_status IS NULL AND ${p}is_correct IS NULL AND ${p}answer_source IS DISTINCT FROM 'blank'))`
 }
 
 /** SQL：算"正确"的布尔片段（人工复核优先） */
@@ -67,9 +69,12 @@ export function classifyQuestionResult(q) {
   if (q.review_status === 'wrong' || q.review_status === 'wrong_no_book') return RESULT_BUCKET.WRONG
   if (q.review_status === 'exclude') return RESULT_BUCKET.UNJUDGED
 
-  // ② 无人工结论：看 AI 判定（未作答 is_correct=false 也算错，见文件头口径说明）
+  // ② 无人工结论：看 AI 判定（未作答算错，见文件头口径说明）
   if (q.is_correct === true) return RESULT_BUCKET.CORRECT
   if (q.is_correct === false) return RESULT_BUCKET.WRONG
+  // ⛔ 2026-12-15：空题终态 is_correct=NULL + answer_source='blank' 归错桶，
+  // 不进未判定/待复核（旧实现漏进 unjudged，空题卷被算待人工复核）。
+  if (q.answer_source === 'blank') return RESULT_BUCKET.WRONG
   return RESULT_BUCKET.UNJUDGED
 }
 
