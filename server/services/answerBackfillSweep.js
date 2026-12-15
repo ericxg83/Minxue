@@ -38,7 +38,6 @@
  */
 import { query, TABLES } from '../config/neon.js'
 import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
-import { checkVisionQuotaExhausted } from '../pendingTaskRecovery.js'
 import { MISSING_FIGURE_SKIP_REASON } from '../utils/figureRequirementGuard.js'
 
 /** 每题跨扫描周期的最大自动尝试次数（用尽后出池，留人工） */
@@ -66,7 +65,7 @@ export const CANDIDATE_SQL = `
     LEFT JOIN question_backfill_attempts a ON a.question_id = q.id
    WHERE q.deleted_at IS NULL
      AND t.deleted_at IS NULL
-     AND t.status = 'done'
+     AND t.status IN ('done', 'failed')
      AND q.is_correct IS NULL
      AND (
        q.answer IS NULL OR btrim(q.answer) = '' OR q.answer = '待人工补充'
@@ -164,6 +163,10 @@ const recordAttempt = async (questionId, outcome) => {
 }
 
 let _running = false
+// 自检诊断（2026-12-15）：最近一轮补扫结果，供 /api/health 暴露——
+// 整卷未判定到底是没扫到、被挡住还是引擎全失败，外部一次 curl 就能看清。
+let _lastRun = null
+export const getAnswerBackfillDiagnostics = () => ({ running: _running, lastRun: _lastRun })
 /**
  * 跑一轮自动补扫。
  * @param {{limit?:number, logTag?:string}} [opts]
@@ -174,11 +177,10 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
   _running = true
   const startedAt = Date.now()
   try {
-    // 全局配额熔断：与 pendingTaskRecovery 同一判据，熔断时整轮跳过（不烧额度）。
-    if (await checkVisionQuotaExhausted()) {
-      console.warn(`  🚫 [${logTag}] 全局熔断：视觉模型配额耗尽，本轮跳过`)
-      return { scanned: 0, attempted: 0, answered: 0, outcomes: {}, quotaBlocked: true }
-    }
+    // ⚠️ 不再用全局视觉熔断整轮跳过（2026-12-15 整卷未判定）：熔断判据是
+    // 「近 5 分钟有任务因配额失败」，批改高峰期它几乎常亮，文字题明明能走
+    // deepseek/gemini 却被整轮挡住。配额跳过已由 planRecomputeChain 按
+    // 供应商+模型粒度处理，基础设施失败不消耗尝试预算，熔断纯属误伤。
     await ensureAttemptsTable()
     const { rows } = await query(CANDIDATE_SQL, [MISSING_FIGURE_SKIP_REASON, POOL_LIMIT])
     const batch = selectBackfillBatch(rows, { limit })
@@ -208,7 +210,15 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
     if (attempted > 0 || rows.length > 0) {
       console.log(`  🔁 [${logTag}] 答案自动补扫：候选池 ${rows.length}，本轮处理 ${attempted}，补出答案 ${answered}，结果分布 ${JSON.stringify(outcomes)}`)
     }
+    _lastRun = {
+      at: new Date().toISOString(), trigger: logTag,
+      scanned: rows.length, attempted, answered, outcomes,
+      durationMs: Date.now() - startedAt,
+    }
     return { scanned: rows.length, attempted, answered, outcomes }
+  } catch (e) {
+    _lastRun = { at: new Date().toISOString(), trigger: logTag, error: String(e?.message || e).slice(0, 200) }
+    throw e
   } finally {
     _running = false
   }

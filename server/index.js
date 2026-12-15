@@ -115,7 +115,8 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 // 单题重算共享核心（2026-12-10）：/recompute-answer 端点与自动补扫共用；
 // RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
-import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
+import { scheduleAnswerBackfillSweep, getAnswerBackfillDiagnostics } from './services/answerBackfillSweep.js'
+import { snapshot as quotaSnapshot } from './services/quotaSentinel.js'
 import { scheduleChoiceAnswerLetterSweep } from './services/choiceAnswerLetterSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
@@ -321,7 +322,13 @@ app.get('/api/health', async (req, res) => {
     disk,
     // ⛔ r241：家长拿到的分享卡/重练卷要是没有中文字形会整张变成方框（r134 那次），
     //    /api/health 一直能说清磁盘、代码版本，唯独说不清这件事 ⇒ 体检那七项里没一项管「家长看到的东西」。
-    cjkFont: probeCjkFontAsset()
+    cjkFont: probeCjkFontAsset(),
+    // 自检（2026-12-15 整卷未判定）：补扫最近一轮结果 + 配额降级供应商
+    // （只给供应商/类型/时长，不带 detail 里的 Key 尾号）。
+    answerBackfill: getAnswerBackfillDiagnostics(),
+    quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
+      supplier: e.supplier, kind: e.kind, minutes: e.minutes,
+    })),
   })
 })
 

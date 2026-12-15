@@ -115,13 +115,18 @@ export const RECOMPUTE_CHAIN = [
  * 全部通道都被跳过时返回空数组，调用方按 engine-unavailable 收口。
  */
 export function planRecomputeChain(hasFigure) {
-  const exhausted = new Set(
-    (quotaSnapshot().degraded || [])
-      .filter(e => e.kind === 'quota-exhausted')
-      .map(e => String(e.supplier || '').toLowerCase())
-  )
-  return RECOMPUTE_CHAIN.filter(ch =>
-    (!hasFigure || ch.vision) && !exhausted.has(String(ch.vendor).toLowerCase()))
+  // ⚠️ 按「供应商+模型」粒度跳过（2026-12-15 整卷未判定）：SenseNova 在链里
+  // 有 kimi-k3 与 deepseek-v4-pro 两个模型，旧口径按供应商整段跳过，kimi 一
+  // 耗尽就把 deepseek 一起关掉，文字题只剩 gemini 一级。哨兵 detail 带
+  // model=xxx 时只跳那个模型；detail 没写模型才整供应商跳过。
+  const exhausted = (quotaSnapshot().degraded || [])
+    .filter(e => e.kind === 'quota-exhausted')
+  const isExhausted = (ch) => exhausted.some(e => {
+    if (String(e.supplier || '').toLowerCase() !== String(ch.vendor).toLowerCase()) return false
+    const m = /model=([^\s]+)/.exec(String(e.detail || ''))
+    return !m || m[1] === ch.model
+  })
+  return RECOMPUTE_CHAIN.filter(ch => (!hasFigure || ch.vision) && !isExhausted(ch))
 }
 // 硬闸：deepseek-flash **禁止**出现在重解析/解析补全通道链里（铁律 40）。
 // 配错了当场炸出来，绝不静默放行 —— 静默的后果是老师拿到 33% 正确率的答案，

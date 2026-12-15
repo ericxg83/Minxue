@@ -16,3 +16,10 @@ assert.ok(/setTimeout\(\(\) => run\('startup'\), 30_000\)/.test(sweepSrc), '启�
 assert.ok(/sweepAnswerBackfill\(\{ limit: 25, logTag: 'answer_backfill_sweep:task-done' \}\)/.test(workerSrc),
   '任务完成且有未判定题时必须立即踢一轮补扫')
 console.log('✅ answerBackfillWholePaper: 整卷优先 + 单轮25 + 任务完成立即补扫')
+const coreSrc = readFileSync(join(here, '..', 'server/services/recomputeAnswerCore.js'), 'utf8')
+const indexSrc = readFileSync(join(here, '..', 'server/index.js'), 'utf8')
+assert.ok(/model=\(\[\^\\s\]\+\)/.test(coreSrc), '配额跳过必须按模型粒度，kimi 耗尽不得连带 deepseek')
+assert.equal(/checkVisionQuotaExhausted\(\)/.test(sweepSrc), false, '补扫不得被全局视觉熔断整轮挡住')
+assert.ok(/t\.status IN \('done', 'failed'\)/.test(sweepSrc), 'failed 任务的未判定题也要入池')
+assert.ok(/getAnswerBackfillDiagnostics/.test(indexSrc), 'health 必须暴露补扫自检诊断')
+console.log('✅ 自检诊断 + 配额按模型跳过 + 无全局熔断误伤')
