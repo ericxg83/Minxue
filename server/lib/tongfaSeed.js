@@ -73,7 +73,7 @@ export const TONGFA_SEED = [
       { when: '四项', then: '两两分组，提完再提一次，得 $(a+b)(c+d)$' },
     ],
     pitfalls: '有公因式没先提；提完漏掉剩下的 1；分到一半停下，括号里还能分却没分完；十字相乘只对上积、没对上和。',
-    exampleKeywords: [['因式分解', '4a', '6ab'], ['因式分解', '10xy'], ['因式分解', 'ab-2a']],
+    exampleKeywords: [['4a²b', '6ab'], ['10xy', '9y'], ['a²-ab']],
   },
   {
     name: '分式化简：先约分',
@@ -86,7 +86,7 @@ export const TONGFA_SEED = [
       { when: '要代入求值', then: '先看原分母 $\\ne0$，再代约完的式子' },
     ],
     pitfalls: '没分解就约加减的项；约完还有公因式没约干净；代入前不看原分母 $\\ne0$。',
-    exampleKeywords: [['化简', '4a', '2ab'], ['先化简', '2x', 'xy'], ['先化简', 'ab']],
+    exampleKeywords: [['4a', '2ab', '2b'], ['先化简', '2x', 'xy'], ['先化简', 'ab']],
   },
   {
     name: '解一元二次方程：先看长相，再选方法',
@@ -99,6 +99,6 @@ export const TONGFA_SEED = [
       { when: '拆不开，也看不出', then: '套公式 $x=\\dfrac{-b\\pm\\sqrt{b^2-4ac}}{2a}$' },
     ],
     pitfalls: '开平方漏 $\\pm$；两边同除以 $x$ 丢掉根 0；右边不是 0 就硬让因式等于 0；套公式前没先整理成 $ax^2+bx+c=0\\ (a\\ne0)$、$b$ 的符号抄错。',
-    exampleKeywords: [['解方程', '81'], ['5x-24'], ['解下列方程', '8x+1']],
+    exampleKeywords: [['解方程', '81'], ['5x-24=0'], ['4x²-8x+1'], ['4x^2-8x+1']],
   },
 ]
