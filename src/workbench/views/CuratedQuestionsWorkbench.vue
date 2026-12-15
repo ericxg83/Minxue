@@ -542,8 +542,9 @@ onMounted(async () => {
   // 粘贴监听必须挂 window：老师按 Ctrl+V 时焦点通常在 body 或某个按钮上，挂在弹窗元素上会漏。
   // 只在弹窗打开时消费（onGlobalPaste 首行判断），其余时候一律放行。
   window.addEventListener('paste', onGlobalPaste)
-  await loadChapterTree()
-  await load()
+  // 章节树只供筛选器与章节名显示，列表请求不依赖它（首屏未选章节），并行发省一个往返；
+  // 章节名走 chapterNameMap 响应式填充，树晚到会自动补上。
+  await Promise.all([loadChapterTree(), load()])
 })
 
 onUnmounted(() => {

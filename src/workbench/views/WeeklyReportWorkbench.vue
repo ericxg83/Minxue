@@ -524,8 +524,9 @@ watch(selectedStudentId, (id) => {
 
 // ── Lifecycle ──
 onMounted(async () => {
-  await loadStudents()
-  await loadSummary()
+  // 学生名单与全班统计互不依赖（统计只看周期），并行发省一个往返；
+  // 下方 ?studentId= 处理仍等两者都回来再跑。
+  await Promise.all([loadStudents(), loadSummary()])
   // 单生入口（学生档案「学习诊断」/ 首页下钻）带 ?studentId=
   // 历史实现不读该参数，点进来永远停在全班概览，老师还要在下拉里再选一次人。
   const requestedStudentId = String(route.query.studentId || '')

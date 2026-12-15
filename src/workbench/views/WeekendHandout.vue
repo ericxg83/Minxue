@@ -666,9 +666,7 @@ const gradeOptions = computed(() => {
   return grades.map(g => ({ label: g, value: g }))
 })
 
-onMounted(async () => {
-  await Promise.all([loadChapterTree(), loadKpTree()])
-  applyKpIdsFromQuery()
+async function loadStudents() {
   try {
     const res = await apiRequest('/students')
     // 停课学生不进课件名册。⛔ 曾按 'archived' 过滤，而 enrollment_status 的 CHECK 约束
@@ -678,6 +676,13 @@ onMounted(async () => {
   } catch (e) {
     ElMessage.warning('学生列表加载失败：' + (e.message || '网络错误'))
   }
+}
+
+onMounted(async () => {
+  // 学生名单与章节/考点两棵树互不依赖，一起并行发省一个往返；
+  // applyKpIdsFromQuery 仍等全部回来再跑（与原来顺序一致）。
+  await Promise.all([loadChapterTree(), loadKpTree(), loadStudents()])
+  applyKpIdsFromQuery()
 })
 
 /**
