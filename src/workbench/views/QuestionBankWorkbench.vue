@@ -412,28 +412,32 @@ function similarSearch(){}
 
 // ── URL 同步（r218 补铁律 13：入口参数必须双路生效，mount + watch 都得有）
 function syncUrl(){const q={};if(selectedKpId.value)q.kpId=selectedKpId.value;if(activeLine.value==='kaofa'){q.line='kaofa';q.sub=subMode.value}router.replace({path:'/question-bank',query:q})}
-function applyRouteQuery(){
+// load=false 时只同步状态不发请求：onMounted 自己统一并行加载，
+// 否则带 ?sub=similar / ?kpId= 进页时这里先加载一遍、onMounted 分支再加载一遍（重复请求）。
+function applyRouteQuery({load=true}={}){
   const line=route.query.line==='kaofa'?'kaofa':'kp'
   const sub=route.query.sub==='library'?'library':(route.query.sub==='similar'?'similar':'recommended')
   const kp=route.query.kpId?String(route.query.kpId):''
   if(line!==activeLine.value)activeLine.value=line
-  if(line==='kaofa'&&sub!==subMode.value){subMode.value=sub;if(sub==='similar')loadSimilarGroups();else loadTypes()}
-  if(kp&&kp!==selectedKpId.value){selectedKpId.value=kp;if(activeLine.value==='kp')loadKpWorkbench()}
+  if(line==='kaofa'&&sub!==subMode.value){subMode.value=sub;if(load){if(sub==='similar')loadSimilarGroups();else loadTypes()}}
+  if(kp&&kp!==selectedKpId.value){selectedKpId.value=kp;if(load&&activeLine.value==='kp')loadKpWorkbench()}
 }
 // ⛔ 铁律 13：hash 路由同页改 query 时 onMounted 不再跑 ⇒ 必须 watch，
 //   否则从 Dashboard 连点第二个薄弱知识点进同一页时，参数静默失效。
-watch(()=>[route.query.kpId,route.query.line,route.query.sub],applyRouteQuery)
+watch(()=>[route.query.kpId,route.query.line,route.query.sub],()=>applyRouteQuery())
 
 onMounted(async()=>{
-  applyRouteQuery()
-  try{tree.value=await getKnowledgeTree('数学')}catch{ElMessage.warning('知识点目录加载失败')}
-  await loadKpRank()
+  applyRouteQuery({load:false})
+  // 首屏各请求互不依赖（目录/考点排序/分支列表/统计），并行发，不再串行等 3-4 个往返。
   // ⛔ r218：**移除**了 r145 加的 `autoOrganize(true)` 静默预演。它每次开页面都白跑一次
   //   AI 归纳（5 考点 × 27-48s、还要花钱），却因为不传 apply 而永远写不了库。
   //   整理改为右上角显式点击：先看预演，再决定写不写。
-  if(activeLine.value==='kaofa'){if(subMode.value==='similar')await loadSimilarGroups();else await loadTypes();await loadSummary()}
-  else if(selectedKpId.value)await loadKpWorkbench()
-  else await loadSummary()   // 默认停在考点选择器：让老师先选「从哪儿开始讲」，不自动替他选
+  const loadTree=async()=>{try{tree.value=await getKnowledgeTree('数学')}catch{ElMessage.warning('知识点目录加载失败')}}
+  const branch=activeLine.value==='kaofa'
+    ? (subMode.value==='similar'?loadSimilarGroups():loadTypes())
+    : (selectedKpId.value?loadKpWorkbench():null)   // 无 kpId 时默认停在考点选择器：让老师先选「从哪儿开始讲」，不自动替他选
+  const needSummary=activeLine.value==='kaofa'||!selectedKpId.value
+  await Promise.all([loadTree(),loadKpRank(),branch,needSummary?loadSummary():null].filter(Boolean))
 })
 </script>
 
