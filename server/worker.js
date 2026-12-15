@@ -14,7 +14,7 @@ import crypto from 'crypto'
 import sharp from 'sharp'
 import { TABLES, TASK_STATUS } from './config/neon.js'
 import { query } from './config/neon.js'
-import { AI_CONFIG, buildOCRPrompt, buildOptionsBackfillPrompt, buildAnswerGenerationPrompt, getCurrentVLModel, rotateVLModel, callVisionCompletion, callVendorVisionCompletion, callAnswerEngineCompletion, ANSWER_ENGINE, ANSWER_QUALITY, isDegradedAnswerEngine, needsConsensusSampling, describeAnswerEngine, ANSWER_SOLVE_VISION_VENDOR_CHAIN, WORKBOOK_OCR_VENDOR_CHAIN, GENERAL_OCR_VENDOR_CHAIN } from './config/ai.js'
+import { AI_CONFIG, buildOCRPrompt, buildSlimOCRPrompt, buildOptionsBackfillPrompt, buildAnswerGenerationPrompt, getCurrentVLModel, rotateVLModel, callVisionCompletion, callVendorVisionCompletion, callAnswerEngineCompletion, ANSWER_ENGINE, ANSWER_QUALITY, isDegradedAnswerEngine, needsConsensusSampling, describeAnswerEngine, ANSWER_SOLVE_VISION_VENDOR_CHAIN, WORKBOOK_OCR_VENDOR_CHAIN, GENERAL_OCR_VENDOR_CHAIN } from './config/ai.js'
 import { FIGURE_OPTION_OCR_RULES } from '../src/utils/figureOptions.js'
 import { collectMissingChoiceItems, buildBackfillGroups, parseBackfillJson, applyOptionsBackfill } from './utils/optionsBackfill.js'
 import { updateTaskStatus, createQuestions, batchUpdateQuestionTags, createJudgement, updateQuestionAnswer, markAnswerException, markAnswerExceptionIfAbsent, markAiAnswerRisk, findCachedQuestionByFingerprint, cacheQuestion, incrementQuestionUseCount, updateQuestionCacheId, getWorksheetAnswersBySection, deleteQuestionsByTaskId, addSelfContainedWrongQuestion } from './services/neonService.js'
@@ -1611,7 +1611,9 @@ const backfillMissingChoiceOptions = async (pageResults, taskId) => {
 //   因为 callVisionCompletion 不传 model 时会按 VL_MODELS 顺序轮询，
 //   直接递归重试只会再次命中同一个模型、拿到同样畸形的输出。
 const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceModel = null, opts = {}) => {
-  const prompt = buildOCRPrompt()
+  // slim（重练答卷）：纯转录提示词，不解题、不判对错（见 ai.js buildSlimOCRPrompt 头注）。
+  // 递归重试必须透传 opts，否则重试一轮就退回全量提示词、污染通道重开。
+  const prompt = opts.slim ? buildSlimOCRPrompt() : buildOCRPrompt()
   const startTime = Date.now()
 
   console.log(`   🤖 开始调用 AI 视觉识别 (重试 ${retryCount}/${AI_CONFIG.MAX_RETRIES})...`)
@@ -1638,9 +1640,11 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
         imageDataURL: imageUrl,
         systemPrompt: prompt,
         // 英语校验闸重试（T3）：把首轮结构违规说明带进 userText，让模型针对性重看图片
-        userText: opts.englishValidationHint
-          ? `请识别这张作业图片中的所有题目，并返回JSON格式结果。⚠️ 上一轮识别存在以下问题，请重新仔细查看图片原图并修正（尤其注意：选项必须逐字照抄卷面印刷体，禁止同义词替换或动词原形还原）：${opts.englishValidationHint}`
-          : '请识别这张作业图片中的所有题目，并返回JSON格式结果。',
+        userText: opts.slim
+          ? '请逐题转录这份答卷上学生手写在答题位置的内容，并返回JSON格式结果。不要解题，不要判断对错，答题位置空着填 null。'
+          : (opts.englishValidationHint
+            ? `请识别这张作业图片中的所有题目，并返回JSON格式结果。⚠️ 上一轮识别存在以下问题，请重新仔细查看图片原图并修正（尤其注意：选项必须逐字照抄卷面印刷体，禁止同义词替换或动词原形还原）：${opts.englishValidationHint}`
+            : '请识别这张作业图片中的所有题目，并返回JSON格式结果。'),
         temperature: 0.3,
         maxTokens: 8192,
         // 通用批改显式链（2026-09-24）：deepseek-flash@SenseNova 主 + qwen3.8-flash@Bailian 兜 +
@@ -1694,7 +1698,7 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
           const nextModel = rotateVLModel()
           if (nextModel) {
             console.warn(`🔄 JSON 修复失败，切换到 ${nextModel} 重试 1 次...`)
-            return recognizeQuestions(imageBase64, taskId, retryCount, nextModel)
+            return recognizeQuestions(imageBase64, taskId, retryCount, nextModel, opts)
           }
         }
 
@@ -1770,7 +1774,7 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
       const issueText = englishCheck.issues.join('；')
       if (retryCount === 0 && opts.prefetchedContent == null) {
         console.warn(`   [英语校验闸] 发现 ${englishCheck.issues.length} 处结构违规，带问题说明重试一次: ${issueText}`)
-        return recognizeQuestions(imageBase64, taskId, 1, null, { englishValidationHint: issueText })
+        return recognizeQuestions(imageBase64, taskId, 1, null, { ...opts, englishValidationHint: issueText })
       }
       console.warn(`   [英语校验闸] 校验未通过（不阻断，本页 choice_passage 题标记 is_suspicious 转复核）: ${issueText}`)
       for (const q of questionsArray) {
@@ -1955,13 +1959,13 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
     if (questions.length === 0 && retryCount < AI_CONFIG.MAX_RETRIES && opts.prefetchedContent == null) {
       console.warn(`   ⚠️  本次识别返回 0 道题，准备重试 (${retryCount + 1}/${AI_CONFIG.MAX_RETRIES})...`)
       await new Promise(resolve => setTimeout(resolve, (retryCount + 1) * 2000))
-      return recognizeQuestions(imageBase64, taskId, retryCount + 1)
+      return recognizeQuestions(imageBase64, taskId, retryCount + 1, null, opts)
     }
     if (questions.length === 0 && opts.prefetchedContent == null) {
       const nextModel = rotateVLModel()
       if (nextModel) {
         console.warn(`   ⚠️  已达重试上限仍为 0 题，轮换到模型 ${nextModel} 兜底...`)
-        return recognizeQuestions(imageBase64, taskId, 0)
+        return recognizeQuestions(imageBase64, taskId, 0, null, opts)
       }
       console.error(`   ❌ 所有视觉模型均返回 0 道题`)
     }
@@ -2016,7 +2020,7 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
       const nextModel = rotateVLModel()
       if (nextModel && nextModel !== failedModel) {
         console.warn(`  ⚠️ 视觉模型 ${failedModel} 当前无可用服务商，切换到 ${nextModel} 并重试...`)
-        return recognizeQuestions(imageBase64, taskId, retryCount)
+        return recognizeQuestions(imageBase64, taskId, retryCount, null, opts)
       }
       console.error(`  ❌ 所有视觉模型均无可用服务商，请更新 AI_MODEL / VL_MODELS 配置`)
       return {
@@ -2034,7 +2038,7 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
     if (shouldRetry) {
       console.log(`   ${retryCount + 1}秒后重试 (${retryCount + 1}/${AI_CONFIG.MAX_RETRIES})...`)
       await new Promise(resolve => setTimeout(resolve, (retryCount + 1) * 1000))
-      return recognizeQuestions(imageBase64, taskId, retryCount + 1)
+      return recognizeQuestions(imageBase64, taskId, retryCount + 1, null, opts)
     }
 
     return {
@@ -2118,11 +2122,13 @@ export function mergeOcrQuestions(primary, secondary) {
 
 // 双路并发识别：魔搭（补抽学生答案）+ 第二供应商（洁净主干），合并后走统一落库链路。
 // 任一路失败都不影响另一路 —— 单路结果仍然可用，只是少了交叉补强。
-const recognizeQuestionsHybrid = async (imageBase64, taskId) => {
+const recognizeQuestionsHybrid = async (imageBase64, taskId, opts = {}) => {
   const startTime = Date.now()
-  const prompt = buildOCRPrompt()
+  const prompt = opts.slim ? buildSlimOCRPrompt() : buildOCRPrompt()
   const imageUrl = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`
-  const userText = '请识别这张作业图片中的所有题目，并返回JSON格式结果。'
+  const userText = opts.slim
+    ? '请逐题转录这份答卷上学生手写在答题位置的内容，并返回JSON格式结果。不要解题，不要判断对错，答题位置空着填 null。'
+    : '请识别这张作业图片中的所有题目，并返回JSON格式结果。'
 
   console.log(`   [Hybrid] 双路并发识别：魔搭 + ${HYBRID_SECOND_VENDOR}`)
 
@@ -2138,10 +2144,10 @@ const recognizeQuestionsHybrid = async (imageBase64, taskId) => {
   const secOk = secRun.status === 'fulfilled' && secRun.value?.content
   console.log(`   [Hybrid] 魔搭 ${msOk ? 'OK' : 'FAIL'} / ${HYBRID_SECOND_VENDOR} ${secOk ? 'OK' : 'FAIL'}  wall=${((Date.now() - startTime) / 1000).toFixed(1)}s`)
 
-  const onlyOne = (content) => recognizeQuestions(imageBase64, taskId, 0, null, { prefetchedContent: content })
+  const onlyOne = (content) => recognizeQuestions(imageBase64, taskId, 0, null, { ...opts, prefetchedContent: content })
   if (!msOk && !secOk) {
     console.warn(`   [Hybrid] 两路均失败，回退单路链路（走完整降级链与重试）`)
-    return recognizeQuestions(imageBase64, taskId)
+    return recognizeQuestions(imageBase64, taskId, 0, null, opts)
   }
   if (msOk && !secOk) return onlyOne(msRun.value.content)
   if (!msOk && secOk) return onlyOne(secRun.value.content)
@@ -2174,7 +2180,7 @@ const recognizeQuestionsHybrid = async (imageBase64, taskId) => {
       ? merged
       : { ...primaryResult, questions: merged }
   )
-  return recognizeQuestions(imageBase64, taskId, 0, null, { prefetchedContent: mergedContent })
+  return recognizeQuestions(imageBase64, taskId, 0, null, { ...opts, prefetchedContent: mergedContent })
 }
 
 // ============================================================
@@ -3745,9 +3751,11 @@ export const processSlimGrading = async (job) => {
       try { compressed = await compressImageBuffer(straightened) }
       catch (e) { return fail(`图片压缩失败（第${page.pageNumber}页）: ` + e.message) }
 
+      // 纯转录识别（slim）：参考答案已存库，模型只读学生笔迹、不解题，
+      // 杜绝空题+草稿时把自解结果污染进 student_answer（2026-12-15 Day04 事故）。
       const ocrResult = HYBRID_VISION_ENABLED
-        ? await recognizeQuestionsHybrid(bufferToBase64(compressed), taskId)
-        : await recognizeQuestions(bufferToBase64(compressed), taskId)
+        ? await recognizeQuestionsHybrid(bufferToBase64(compressed), taskId, { slim: true })
+        : await recognizeQuestions(bufferToBase64(compressed), taskId, 0, null, { slim: true })
       if (!ocrResult.success) return fail(ocrResult.error || `AI 识别失败（第${page.pageNumber}页）`)
 
       const pageQs = ocrResult.questions || []
@@ -3902,6 +3910,21 @@ export const processSlimGrading = async (job) => {
       if (!highConfidence) {
         // 低置信度：不自动判定，预填但回退人工确认
         results.push({ questionId: stored.id, isCorrect: null, source: 'manual', reason: 'low_confidence', confidence, studentAnswer })
+        alignRec.confidence = confidence
+        manualCount++
+        continue
+      }
+
+      // 逐字相同可疑闸（2026-12-15 朱思诺 Day04 事故）：填空题识别出的
+      // 学生答案与参考答案逐字相同，可能是真写对，也可能是空题被识别
+      // 推导补全（横线空着、只有草稿，模型把自解结果填成学生答案）。
+      // 两者从文本上分不开，置信度又是自报模板值 —— 不自动判对，
+      // 转人工看一眼原图确认。代价：真写对的填空题多一次人工确认；
+      // 收益：空题幻觉永远进不了自动结算、推不动掌握档位。
+      if (judgment.isCorrect === true
+        && (stored.question_type || '').toLowerCase() === 'fill'
+        && isSameAnswerText(studentAnswer, stored.answer)) {
+        results.push({ questionId: stored.id, isCorrect: null, source: 'manual', reason: 'exact_match_suspect', confidence, studentAnswer })
         alignRec.confidence = confidence
         manualCount++
         continue

@@ -64,6 +64,17 @@ export const getNextLifecycle = (current, isCorrect) => {
 }
 
 /**
+ * 人工改判「对 → 错」时的档位回退（2026-12-15 朱思诺 Day04 事故）。
+ *
+ * 病灶：重练结算判对即推进档位（new→review_1→mastered），老师事后改判为错时
+ * finalizeRejudgeResult 只入册、不退档 —— 假推进留下来，下次答对就假掌握。
+ * 回退口径 = 对当前档位施加一次「答错」迁移（review_1→new、mastered→review_1、
+ * new 不动）：撤销那次假推进的同时计入这次真实判错，一步到位、不多退。
+ * 纯函数供真跑测试锁定，落地方在 gradingFinalizer.finalizeRejudgeResult。
+ */
+export const demoteLifecycleOnManualFlip = (current) => getNextLifecycle(current, false)
+
+/**
  * 单题决策。
  *
  * @param {object}  input

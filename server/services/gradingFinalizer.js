@@ -10,7 +10,7 @@ import { requeueGeometryRedrawOnRejudgeWrong } from '../utils/geometryRequeueOnR
 // 重练结算的单题判定（含 getNextLifecycle）已抽成纯函数，见文件头注释与
 // test/retrySettlementEnrollGuard.test.mjs —— 抽出来的唯一目的是让「答对不得凭空入册」
 // 这条不变量能被真跑覆盖，而不是只靠 grep 源码。
-import { decideRetrySettlementItem, RETRY_SETTLE_ACTION, getNextLifecycle } from './retrySettlementDecision.js'
+import { decideRetrySettlementItem, RETRY_SETTLE_ACTION, getNextLifecycle, demoteLifecycleOnManualFlip } from './retrySettlementDecision.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -285,6 +285,21 @@ export const finalizeRejudgeResult = async ({
     [isCorrect, nextConfidence, question.id, isBlankQuestion, manualOverride === true]
   )
 
+  // 人工改判对→错的档位回退（2026-12-15 朱思诺 Day04 事故）：判对结算已把
+  // 档位假推进一格，改判为错必须退回来，否则下次答对假掌握。先记下改判前
+  // 是否已在册 —— 本次新入册的行 error_count 已是 1、档位 new，无需回退；
+  // 已在册的行施加一次答错迁移并 error_count+1（口径见 demoteLifecycleOnManualFlip）。
+  const isManualFlipToWrong = manualOverride === true && oldIsCorrect === true && isCorrect === false
+  let preExistingWq = null
+  if (isManualFlipToWrong) {
+    const { rows: wqRows } = await query(
+      `SELECT id, lifecycle_status FROM ${TABLES.WRONG_QUESTIONS}
+       WHERE student_id = $1 AND question_id = $2`,
+      [question.student_id, question.id]
+    ).catch(() => ({ rows: [] }))
+    preExistingWq = wqRows[0] || null
+  }
+
   let wrongQuestionAdded = false
   if ((isCorrect === false || question.answer_source === 'blank') && question.answer && question.answer.trim()) {
     const completeness = checkQuestionCompleteness(question)
@@ -308,7 +323,20 @@ export const finalizeRejudgeResult = async ({
         )
       }
     }
-  } else if (isCorrect === true) {
+  }
+  if (isManualFlipToWrong && preExistingWq) {
+    const demoted = demoteLifecycleOnManualFlip(preExistingWq.lifecycle_status)
+    await query(
+      `UPDATE ${TABLES.WRONG_QUESTIONS}
+       SET lifecycle_status = $1,
+           status = CASE WHEN status = 'mastered' THEN 'pending' ELSE status END,
+           error_count = COALESCE(error_count, 0) + 1,
+           updated_at = NOW()
+       WHERE id = $2`,
+      [demoted, preExistingWq.id]
+    ).catch(e => console.error(`[GradingFinalizer] 改判退档失败 q=${String(question.id).slice(0, 8)}:`, e.message))
+  }
+  if (isCorrect === true) {
     // rejudge 答对 = 误判（AI 判错但学生其实答对了），从错题本移除整行
     // 与 worksheetPageService.syncWrongQuestions 行为一致。
     // 真正的「已掌握」走 finalizeGeneratedExamResults 状态机（lifecycle_status='mastered'），
