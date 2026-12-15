@@ -1,0 +1,18 @@
+// 整卷未判定补扫优先级（2026-12-15 陈昊煜 23 题全未判定截图）
+// 旧口径：每轮 10 题、10 分钟一轮、updated_at 升序排老存量后面，整卷等半小时+。
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const sweepSrc = readFileSync(join(here, '..', 'server/services/answerBackfillSweep.js'), 'utf8')
+const workerSrc = readFileSync(join(here, '..', 'server/worker.js'), 'utf8')
+
+assert.ok(/BACKFILL_ROUND_LIMIT = 25/.test(sweepSrc), '单轮上限必须够一整张卷（25 题）')
+assert.ok(/is_correct IS NULL\) DESC/.test(sweepSrc), '未判定多的任务（整卷）必须优先补扫')
+assert.ok(/q\.updated_at DESC/.test(sweepSrc), '同等未判定数时新任务优先，不排老存量后面')
+assert.ok(/setTimeout\(\(\) => run\('startup'\), 30_000\)/.test(sweepSrc), '启动后 30s 首扫，重启不让整卷干等')
+assert.ok(/sweepAnswerBackfill\(\{ limit: 25, logTag: 'answer_backfill_sweep:task-done' \}\)/.test(workerSrc),
+  '任务完成且有未判定题时必须立即踢一轮补扫')
+console.log('✅ answerBackfillWholePaper: 整卷优先 + 单轮25 + 任务完成立即补扫')

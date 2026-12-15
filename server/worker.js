@@ -8279,6 +8279,15 @@ await updateTaskStatus(taskId, TASK_STATUS.PROCESSING, { progress: 95 }).catch((
     // ── 批改收尾：零人工项则自动完成复核（2026-09-24，语义同上精简管线）──
     await maybeAutoReviewTask({ taskId, generatedExamId: job.data?.generatedExamId || null })
 
+    // 整卷/多题未判定立即补扫（2026-12-15）：答案引擎当场全失败时不要等
+    // 定时补扫排队，任务一完成就踢一轮。动态 import 防 worker↔sweep 循环依赖；
+    // fire-and-forget，补扫内部有并发闸与配额熔断，不阻断任务返回。
+    if (pendingCount > 0) {
+      import('./services/answerBackfillSweep.js')
+        .then(m => m.sweepAnswerBackfill({ limit: 25, logTag: 'answer_backfill_sweep:task-done' }))
+        .catch(e => console.warn('   ⚠️ [答案补扫] 任务完成触发失败（定时补扫兜底）:', e.message))
+    }
+
     console.log(`\n🎉🎉 [Worker] ==========================================`)
     console.log(`🎉🎉 [Worker] 任务完成:`)
     console.log(`   taskId: ${taskId}`)

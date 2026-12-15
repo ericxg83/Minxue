@@ -13,6 +13,11 @@
  * 点击完全一致；审计来源标记 origin='auto_backfill'（judgements.source=
  * auto_backfill / auto_backfill_bank、metadata.backfill=true），与人工点击可区分。
  *
+ * 2026-12-15 整卷未判定截图：陈昊煜一整张 23 题全未判定，旧口径每轮只补
+ * 10 题、10 分钟一轮、按 updated_at 升序排在老存量后面，整卷要等半小时以上。
+ * 改：整卷未判定多的任务优先、单轮 25 题、5 分钟一轮、启动 30s 首扫，
+ * 且任务完成时 worker 立即踢一轮（见 worker processTask 收尾动态 import）。
+ *
  * 安全边界（不挤占正常批改、不烧配额）：
  *   · 全局配额熔断与 pendingTaskRecovery 共用同一判据（checkVisionQuotaExhausted），
  *     熔断时整轮跳过；
@@ -41,11 +46,11 @@ export const MAX_BACKFILL_ATTEMPTS = 3
 /** 同一题两次自动尝试之间的最小间隔（与扫描间隔同量级，给限流/降级留恢复窗口） */
 export const BACKFILL_COOLDOWN_MS = 10 * 60 * 1000
 /** 单轮处理上限默认值（可被 env ANSWER_BACKFILL_SWEEP_LIMIT 覆盖） */
-export const BACKFILL_ROUND_LIMIT = 10
+export const BACKFILL_ROUND_LIMIT = 25
 /** 单轮时间预算：到点不再开启新题（在途的跑完），防一轮拖过整个扫描间隔 */
-export const BACKFILL_ROUND_BUDGET_MS = 6 * 60 * 1000
+export const BACKFILL_ROUND_BUDGET_MS = 10 * 60 * 1000
 /** 候选池一次捞取量（JS 侧再按尝试预算/冷却/单轮上限精选，策略只有一处） */
-const POOL_LIMIT = 50
+const POOL_LIMIT = 80
 
 /**
  * 候选池 SQL：只管 DB 侧硬条件（任务已完成 / 未判定 / 无可用答案 / 未删除 /
@@ -69,7 +74,10 @@ export const CANDIDATE_SQL = `
      )
      AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $1::text AND q.geometry_image_url IS NULL)
      AND (a.attempts IS NULL OR a.attempts < ${MAX_BACKFILL_ATTEMPTS})
-   ORDER BY q.updated_at ASC
+   ORDER BY (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q2
+              WHERE q2.task_id = q.task_id AND q2.deleted_at IS NULL
+                AND q2.is_correct IS NULL) DESC,
+            q.updated_at DESC
    LIMIT $2`
 
 /**
@@ -216,14 +224,14 @@ export function scheduleAnswerBackfillSweep() {
     console.log('🔁 参考答案自动补扫：已通过 ANSWER_BACKFILL_SWEEP_ENABLED 关闭')
     return
   }
-  const minutes = Math.min(60, Math.max(5, Number(process.env.ANSWER_BACKFILL_SWEEP_INTERVAL_MINUTES) || 10))
-  const limit = Math.min(20, Math.max(1, Number(process.env.ANSWER_BACKFILL_SWEEP_LIMIT) || BACKFILL_ROUND_LIMIT))
+  const minutes = Math.min(60, Math.max(5, Number(process.env.ANSWER_BACKFILL_SWEEP_INTERVAL_MINUTES) || 5))
+  const limit = Math.min(30, Math.max(1, Number(process.env.ANSWER_BACKFILL_SWEEP_LIMIT) || BACKFILL_ROUND_LIMIT))
   ensureAttemptsTable().catch(e => console.error('[答案补扫] 记账表初始化失败（首轮会重试）:', e.message))
   const run = async (trigger) => {
     try { await sweepAnswerBackfill({ limit, logTag: `answer_backfill_sweep:${trigger}` }) }
     catch (e) { console.error(`[答案补扫] (${trigger}) 异常:`, e.message) }
   }
-  setTimeout(() => run('startup'), 180_000).unref?.()
+  setTimeout(() => run('startup'), 30_000).unref?.()
   setInterval(() => run('interval'), minutes * 60_000).unref?.()
   console.log(`🔁 参考答案自动补扫：已排程（启动后 3min 首扫，之后每 ${minutes}min，上限 ${limit} 题/轮，每题最多 ${MAX_BACKFILL_ATTEMPTS} 次）`)
 }
