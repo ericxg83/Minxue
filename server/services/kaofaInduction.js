@@ -146,11 +146,30 @@ export function parseMethodResponse(text, kpVocab = [], expectedCount = 0) {
       })
       continue
     }
+    // 2026-12-15 定调质检门：通法 = 老师怎么想 + 一支一句话分支（≤3 支、末端落式子）。
+    // 框架词节点名（见信号/分岔问一句/动作列式/收尾查/标设放列）出现即打回。
+    const teacherThinking = String(m?.teacherThinking == null ? '' : m.teacherThinking).trim().slice(0, 600)
+    const branches = Array.isArray(m?.branches)
+      ? m.branches.map(b => ({
+          when: String(b?.when == null ? '' : b.when).trim().slice(0, 60),
+          then: String(b?.then == null ? '' : b.then).trim().slice(0, 120),
+        })).filter(b => b.when && b.then)
+      : []
+    const FRAMEWORK_WORDS = ['见【信号】', '分岔·问一句', '分岔问一句', '动作【列式】', '收尾【查】', '标设放列']
+    const frameworkHit = FRAMEWORK_WORDS.find(w => teacherThinking.includes(w) || branches.some(b => b.when.includes(w) || b.then.includes(w)))
+    if (frameworkHit) { rejected.push({ name, reason: `出现框架词「${frameworkHit}」，通法要用老师原话`, items: items.length }); continue }
+    if (!teacherThinking) { rejected.push({ name, reason: '缺老师怎么想（大白话）', items: items.length }); continue }
+    if (branches.length === 0 || branches.length > 3) {
+      rejected.push({ name, reason: `分支 ${branches.length} 支，须 1-3 支一支一句话`, items: items.length }); continue
+    }
     methods.push({
       name,
       action: String(m?.action == null ? '' : m.action).trim().slice(0, 20),
       kps,
-      steps: Array.isArray(m?.steps) ? m.steps.map((s) => String(s == null ? '' : s).trim()).filter(Boolean).slice(0, 5) : [],
+      teacherThinking,
+      branches,
+      // steps 由分支派生，兼容旧列表行内展示
+      steps: branches.map(b => `${b.when} → ${b.then.replace(/\$/g, '')}`),
       pitfalls: String(m?.pitfalls == null ? '' : m.pitfalls).trim().slice(0, 200),
       items,
     })
@@ -330,12 +349,17 @@ ${reuseSection}
 - action：4-8 字动宾短语，只写动作（辨析错解 / 反求原数 / 分类讨论）
 - kps：**最多 ${MAX_KPS_PER_METHOD} 个**，且只写"这套动作直接用到"的知识点。
   ⛔ 严禁把题面里出现过的知识点全列上去（那不是考点关联，是标签搬运，会被整条拒收）。
-- steps：2-4 步关键动作链
-- pitfalls：学生最常犯的错
+- teacherThinking：先原原本本说「看到这类题，老师怎么想」——大白话一小段，按真实思考顺序，
+  先想什么死规矩、再看题干给了什么限定、然后怎么列式、最后查什么。⛔ 不许用框架词
+  （见信号/分岔问一句/动作列式/收尾查/标设放列），就用老师平时说话的原话。
+- branches：从想法里抽步子，1-3 支，一支一句话：when 写题干原话/什么不确定
+  （如「写了不相等」「没写」「系数不是1」），then 直接落式子（如 $\\Delta>0$、两式和 $=0$）。
+  数学式用 $...$ 包裹。分支超过 3 支说明粒度太粗，拆考法不要加分支。
+- pitfalls：学生最常犯的错，一句话
 - items：归入本考法的题号数组
 - 只输出 JSON，不要解释文字。
 
-格式：{"methods":[{"name":"考法名","action":"动宾短语","kps":["知识点1"],"steps":["步骤1"],"pitfalls":"常犯错误","items":[1,2]}]}`,
+格式：{"methods":[{"name":"考法名","action":"动宾短语","kps":["知识点1"],"teacherThinking":"看到这类题，我先想……","branches":[{"when":"写了不相等","then":"两式和 $=0$"}],"pitfalls":"常犯错误","items":[1,2]}]}`,
     user: `【${kpName}】下学生真实做错的 ${items.length} 道题：\n\n${block}`,
   }
 }
@@ -473,6 +497,10 @@ export async function saveMethod({ userId, kpId, method, exampleQuestions, commo
   }
 
   const summary = {
+    format: 'tongfa-v1',
+    teacherThinking: method.teacherThinking || '',
+    branches: method.branches || [],
+    supportCount: (method.items || []).length,
     action: method.action || '',
     steps: method.steps || [],
     pitfalls: method.pitfalls || '',
@@ -482,7 +510,7 @@ export async function saveMethod({ userId, kpId, method, exampleQuestions, commo
     inducedBy: 'ai',
     generatedAt: new Date().toISOString(),
   }
-  const notes = [
+  const notes = method.teacherThinking || [
     `考法动作：${method.action || method.name}。`,
     method.steps?.length ? `关键步骤：${method.steps.join(' → ')}` : '',
   ].filter(Boolean).join('\n')

@@ -141,10 +141,13 @@
           <article v-else class="type-detail">
             <div class="detail-heading"><div><div class="knowledge-label">{{ selectedType.knowledge_name }}</div><h2>{{ selectedType.name }}</h2></div><el-dropdown @command="handleDetailAction"><el-button text aria-label="考法操作"><el-icon><MoreFilled /></el-icon></el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="edit">编辑考法</el-dropdown-item><el-dropdown-item command="ignore" v-if="selectedType.status==='draft'" divided>忽略本次建议</el-dropdown-item><el-dropdown-item command="archive" v-else divided>归档考法</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div>
             <!-- 一句话说清「这是哪一类题」：这是「让学生看出都是考一个东西」的关键 -->
-            <div v-if="selectedType.action" class="method-pitch"><strong>这类题</strong><span>都在考同一个动作：{{ selectedType.action }}</span></div>
+            <div v-if="selectedType.auto_summary?.supportCount" class="method-pitch"><strong>支撑</strong><span>归纳自 {{ selectedType.auto_summary.supportCount }} 道题</span></div>
+            <div v-else-if="selectedType.action" class="method-pitch"><strong>这类题</strong><span>都在考同一个动作：{{ selectedType.action }}</span></div>
             <div v-if="selectedType.kps?.length" class="detail-tags"><span class="tag-label">关联考点</span><el-tag v-for="k in selectedType.kps" :key="k.id" size="small" :type="k.role==='primary'?'primary':'info'">{{ k.name }}</el-tag></div>
-            <section class="detail-section" v-if="selectedType.teaching_notes"><h3>怎么讲</h3><p>{{selectedType.teaching_notes}}</p></section>
-            <section class="detail-section" v-if="selectedType.common_mistakes"><h3>易错提醒</h3><p>{{selectedType.common_mistakes}}</p></section>
+            <section class="detail-section" v-if="selectedType.auto_summary?.teacherThinking"><h3>老师怎么想</h3><MathRender :content="selectedType.auto_summary.teacherThinking" /></section>
+            <section class="detail-section" v-else-if="selectedType.teaching_notes"><h3>怎么讲</h3><p>{{selectedType.teaching_notes}}</p></section>
+            <section class="detail-section" v-if="selectedType.auto_summary?.branches?.length"><h3>分支</h3><div v-for="(b,i) in selectedType.auto_summary.branches" :key="i" class="branch-row"><MathRender tag="span" :content="b.when" /><span class="branch-arrow">→</span><MathRender tag="span" :content="b.then" /></div></section>
+            <section class="detail-section" v-if="selectedType.common_mistakes"><h3>最容易错</h3><MathRender :content="selectedType.common_mistakes" /></section>
             <!-- 整组题：这就是「把很多题目放在一个知识点下」的核心交付 -->
             <section class="detail-section examples">
               <div class="section-heading"><h3>这类题 · {{ selectedType.examples?.length || 0 }} 道</h3><span v-if="selectedType.examples?.length">同一套动作，不同数字</span></div>
@@ -214,7 +217,7 @@ import VChart from 'vue-echarts'
 import {apiRequest,getKnowledgeTree} from '../../services/apiService'
 use([GraphChart,TooltipComponent,CanvasRenderer])
 import ActionButton from '../components/ui/ActionButton.vue'; import ContentCard from '../components/ui/ContentCard.vue'; import EmptyState from '../components/ui/EmptyState.vue'; import FilterBar from '../components/ui/FilterBar.vue'; import PageHeader from '../components/ui/PageHeader.vue'; import WorkbenchInput from '../components/ui/WorkbenchInput.vue'; import WorkbenchSelect from '../components/ui/WorkbenchSelect.vue'
-import CurateStar from '../components/common/CurateStar.vue'; import {useCuratedStatus} from '../composables/useCuratedStatus.js'
+import CurateStar from '../components/common/CurateStar.vue'; import MathRender from '../components/MathRender.vue'; import {useCuratedStatus} from '../composables/useCuratedStatus.js'
 const {statusMap:curateMap,loadStatus:loadCurateStatus,isCurated:isCurated,markLocal:markCurateLocal}=useCuratedStatus('question')
 
 const route=useRoute(), router=useRouter()
@@ -313,7 +316,7 @@ function progressPercent(p){
 }
 async function selectType(id){selectedId.value=id;detailLoading.value=true;try{const data=await apiRequest(`/teaching-question-types/${id}`);selectedType.value=data.type}catch(error){ElMessage.error(error.message||'加载详情失败')}finally{detailLoading.value=false}}
 const stepsOf=(item)=>(item.auto_summary?.steps||[]).join(' → ')
-const evidenceOf=(item)=>item.example_count?`${item.example_count} 道代表题`:(item.auto_summary?.itemCount?`归纳自 ${item.auto_summary.itemCount} 道题`:'暂无代表题')
+const evidenceOf=(item)=>item.example_count?`${item.example_count} 道代表题`:(item.auto_summary?.supportCount?`归纳自 ${item.auto_summary.supportCount} 道题`:(item.auto_summary?.itemCount?`归纳自 ${item.auto_summary.itemCount} 道题`:'暂无代表题'))
 function toggleCheck(id){checkedIds.value=checkedIds.value.includes(id)?checkedIds.value.filter(x=>x!==id):[...checkedIds.value,id]}
 function toggleCheckAll(v){checkedIds.value=v?types.value.map(t=>t.id):[]}
 async function batchAction(action){const n=checkedIds.value.length;try{await ElMessageBox.confirm(action==='confirm'?`确认收录勾选的 ${n} 条考法？收录后进入已沉淀考法。`:`忽略勾选的 ${n} 条建议？忽略后不再展示。`,action==='confirm'?'批量确认收录':'批量忽略',{type:'warning'})}catch{return}batching.value=true;try{const data=await apiRequest('/teaching-question-types/batch',{method:'POST',body:JSON.stringify({action,ids:checkedIds.value})});ElMessage.success(`已处理 ${data.updated} 条${data.skipped?.length?`，跳过 ${data.skipped.length} 条（状态已变化）`:''}`);checkedIds.value=[];selectedId.value=null;selectedType.value=null;await Promise.all([loadTypes(),loadSummary()])}catch(error){ElMessage.error(error.message||'批量处理失败')}finally{batching.value=false}}
@@ -517,6 +520,9 @@ onMounted(async()=>{
 .recommendation strong{color:var(--wb-primary)}
 /* ⭐ r220「这类题」一句话 —— 让老师/学生一眼看出「这批题是考一个东西」 */
 .method-pitch{display:flex;align-items:baseline;gap:8px;margin:14px 0 4px;padding:12px 14px;border:1px solid var(--wb-border);border-left:3px solid var(--wb-primary);border-radius:8px;background:var(--wb-bg-subtle)}
+.branch-row{display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid var(--wb-border-light);font-size:13px;color:var(--wb-text)}
+.branch-row:last-child{border-bottom:0}
+.branch-arrow{color:var(--wb-text-tertiary)}
 .method-pitch strong{flex:0 0 auto;color:var(--wb-primary);font-size:12px}
 .method-pitch span{color:var(--wb-text);font-size:14px;line-height:1.6}
 .tag-label{margin-right:2px;color:var(--wb-text-tertiary);font-size:11px}

@@ -5,6 +5,7 @@ import { query, transaction } from '../config/neon.js'
 import { induceMethodsForKp, fetchCandidateKps } from '../services/kaofaInduction.js'
 // 2026-10-18：疑似同类题聚类（字符相似 A 主 + 同知识点 B 辅），方案 docs/similar-groups-方案.md
 import { scanSimilarGroups } from '../services/similarGroupClustering.js'
+import { TONGFA_SEED } from '../lib/tongfaSeed.js'
 
 const router = Router()
 const DEFAULT_USER = 'default-user'
@@ -241,6 +242,81 @@ router.post('/batch', async (req, res) => {
     const { rows } = await query(sql, [ids, userOrDefault(req)])
     const done = new Set(rows.map(r => r.id))
     res.json({ success: true, action, updated: rows.length, skipped: ids.filter(id => !done.has(id)) })
+  } catch (error) { res.status(500).json({ success: false, error: error.message }) }
+})
+
+/**
+ * POST /api/teaching-question-types/seed-tongfa
+ * 录入已验证的通法种子（server/lib/tongfaSeed.js）为待确认 draft。
+ * 幂等：同 (user,kp,name) 只更新通法内容，不改 status（老师已确认/已忽略的不被打回）；
+ * 代表题按定位词在 questions 里核实挂载，挂不上如实回报 unmatched，不硬凑。
+ * 通法内容存 auto_summary（teacherThinking/branches/supportCount），不改表结构。
+ */
+router.post('/seed-tongfa', async (req, res) => {
+  try {
+    const userId = userOrDefault(req)
+    const results = []
+    for (const seed of TONGFA_SEED) {
+      const { rows: kpRows } = await query(
+        `SELECT kp.id, kp.name, COUNT(qk.question_id)::int AS n
+           FROM knowledge_points kp
+           LEFT JOIN question_knowledge qk ON qk.kp_id = kp.id
+          WHERE kp.subject = $1 AND kp.name = $2
+          GROUP BY kp.id, kp.name ORDER BY n DESC LIMIT 1`, [subject, seed.kpName])
+      if (!kpRows.length) { results.push({ name: seed.name, error: `知识点「${seed.kpName}」不在知识树` }); continue }
+      const kpId = kpRows[0].id
+      const summary = {
+        format: 'tongfa-v1',
+        teacherThinking: seed.teacherThinking,
+        branches: seed.branches,
+        supportCount: seed.supportCount,
+        pitfalls: seed.pitfalls,
+        steps: seed.branches.map(b => `${b.when} → ${b.then.replace(/\$/g, '')}`),
+        seededAt: new Date().toISOString(),
+      }
+      const { rows } = await query(
+        `INSERT INTO teaching_question_types
+           (user_id, kp_id, subject, name, teaching_notes, common_mistakes, tags, status, source, auto_summary)
+         VALUES ($1, $2::uuid, $3, $4, $5, $6, $7::jsonb, 'draft', 'auto', $8::jsonb)
+         ON CONFLICT (user_id, kp_id, name) DO UPDATE SET
+           teaching_notes = EXCLUDED.teaching_notes,
+           common_mistakes = EXCLUDED.common_mistakes,
+           auto_summary = teaching_question_types.auto_summary || EXCLUDED.auto_summary,
+           updated_at = now()
+         RETURNING id, status`, [userId, kpId, subject, seed.name, seed.teacherThinking,
+          seed.pitfalls, JSON.stringify(['通法']), JSON.stringify(summary)])
+      const typeId = rows[0].id
+      await query(
+        `INSERT INTO teaching_question_type_kps (type_id, kp_id, role) VALUES ($1, $2::uuid, 'primary')
+         ON CONFLICT (type_id, kp_id) DO NOTHING`, [typeId, kpId])
+      let mounted = 0
+      const unmatched = []
+      for (const keywords of seed.exampleKeywords) {
+        const clauses = keywords.map((_, i) => `q.content ILIKE $${i + 1}`).join(' AND ')
+        const { rows: qRows } = await query(
+          `SELECT q.id, q.content, q.parent_stem, q.options, q.question_type,
+                  COUNT(DISTINCT wq.student_id)::int AS wrong_count
+             FROM questions q
+             LEFT JOIN wrong_questions wq ON wq.question_id = q.id
+            WHERE ${clauses}
+            GROUP BY q.id ORDER BY wrong_count DESC, q.id LIMIT 1`,
+          keywords.map(k => `%${k}%`))
+        if (!qRows.length) { unmatched.push(keywords.join('+')); continue }
+        const q = qRows[0]
+        const { rowCount } = await query(
+          `INSERT INTO teaching_question_type_examples (type_id, source_question_id, snapshot, note)
+           SELECT $1, $2::uuid, $3::jsonb, '通法代表题'
+            WHERE NOT EXISTS (SELECT 1 FROM teaching_question_type_examples
+                               WHERE type_id = $1 AND source_question_id = $2::uuid)`,
+          [typeId, q.id, JSON.stringify({
+            content: q.content, parentStem: q.parent_stem, options: q.options,
+            questionType: q.question_type, subject, wrongCount: q.wrong_count || 0,
+          })])
+        mounted += rowCount
+      }
+      results.push({ name: seed.name, kpName: seed.kpName, status: rows[0].status, mounted, unmatched })
+    }
+    res.json({ success: true, results })
   } catch (error) { res.status(500).json({ success: false, error: error.message }) }
 })
 

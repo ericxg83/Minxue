@@ -72,7 +72,7 @@ test('parseMethodResponse：正常结构 + kps/items 归一化', () => {
     methods: [{
       name: '辨析错解并改正', action: '辨析错解',
       kps: ['平方根', '方程求解', '平方根'],   // 去重
-      steps: ['检查方程', '验证解', '分类讨论'],
+      teacherThinking: '看到这类题，我先想死规矩，再看题干限定。', branches: [{ when: '写了不相等', then: '两式和 $=0$' }], 
       pitfalls: '忽略非负性',
       items: [1, 2, 2, 3],                      // 去重
     }],
@@ -86,7 +86,7 @@ test('parseMethodResponse：正常结构 + kps/items 归一化', () => {
 })
 
 test('parseMethodResponse：items 越界被剔除（防模型编造题号）', () => {
-  const text = JSON.stringify({ methods: [{ name: '辨析错解', kps: ['实数'], items: [0, 1, 99, 2, -3] }] })
+  const text = JSON.stringify({ methods: [{ name: '辨析错解', kps: ['实数'], teacherThinking: '看到这类题，我先想死规矩，再看题干限定。', branches: [{ when: '写了不相等', then: '两式和 $=0$' }], items: [0, 1, 99, 2, -3] }] })
   const { methods } = parseMethodResponse(text, VOCAB, 3)   // 只有 3 道题
   assert.deepEqual(methods[0].items, [1, 2])
 })
@@ -108,7 +108,7 @@ test('parseMethodResponse：kps 为空被拒（无法建关联的考法没有意
 
 test('parseMethodResponse：容忍 ```json 包裹与前后废话', () => {
   const text = '好的，这是我的分析：\n```json\n' + JSON.stringify({
-    methods: [{ name: '反求原数', kps: ['实数'], items: [1, 2] }],
+    methods: [{ name: '反求原数', kps: ['实数'], teacherThinking: '看到这类题，我先想死规矩，再看题干限定。', branches: [{ when: '写了不相等', then: '两式和 $=0$' }], items: [1, 2] }],
   }) + '\n```\n希望对你有帮助！'
   const { methods } = parseMethodResponse(text, VOCAB, 5)
   assert.equal(methods.length, 1)
@@ -132,7 +132,7 @@ test('parseMethodResponse：空输入 / 非对象 / methods 非数组都不抛�
 
 test('parseMethodResponse：字符串内的花括号不破坏解析（深度计数）', () => {
   const text = JSON.stringify({
-    methods: [{ name: '辨析错解', kps: ['实数'], items: [1, 2], pitfalls: '误以为 a=b{0} 时成立' }],
+    methods: [{ name: '辨析错解', kps: ['实数'], teacherThinking: '看到这类题，我先想死规矩，再看题干限定。', branches: [{ when: '写了不相等', then: '两式和 $=0$' }], items: [1, 2], pitfalls: '误以为 a=b{0} 时成立' }],
   })
   const { methods } = parseMethodResponse(text, VOCAB, 5)
   assert.equal(methods.length, 1)
@@ -183,7 +183,7 @@ test('第四道闸：kps 超过上限的考法必须被拒收（防「把题目�
   const text = JSON.stringify({
     methods: [
       { name: '几何图形性质', action: '看图性质', kps: manyKps, steps: ['读图'], items: [1, 2, 3] },
-      { name: '勾股定理应用', action: '应用勾股定理', kps: ['勾股定理'], steps: ['定边'], items: [1, 2] },
+      { name: '勾股定理应用', action: '应用勾股定理', kps: ['勾股定理'], teacherThinking: '看到这类题，我先想死规矩，再看题干限定。', branches: [{ when: '写了不相等', then: '两式和 $=0$' }], items: [1, 2] },
     ],
   })
   const { methods, rejected } = parseMethodResponse(text, ['勾股定理'], 3)
@@ -200,7 +200,7 @@ test('第四道闸：kps 超过上限的考法必须被拒收（防「把题目�
 test('第四道闸：kps 恰好等于上限要放行（别把边界也卡掉）', () => {
   const kps = Array.from({ length: MAX_KPS_PER_METHOD }, (_, i) => `知识点${i + 1}`)
   const { methods, rejected } = parseMethodResponse(
-    JSON.stringify({ methods: [{ name: '综合判定与应用', kps, items: [1, 2] }] }), [], 2)
+    JSON.stringify({ methods: [{ name: '综合判定与应用', kps, teacherThinking: '看到这类题，我先想死规矩，再看题干限定。', branches: [{ when: '写了不相等', then: '两式和 $=0$' }], items: [1, 2] }] }), [], 2)
   assert.equal(methods.length, 1, `${MAX_KPS_PER_METHOD} 个考点应放行`)
   assert.equal(rejected.length, 0)
 })
@@ -209,7 +209,7 @@ test('第四道闸：1~4 个考点是健康区间，全部放行（别把闸门�
   for (const n of [1, 2, 3, 4]) {
     const kps = Array.from({ length: n }, (_, i) => `知识点${i + 1}`)
     const { methods } = parseMethodResponse(
-      JSON.stringify({ methods: [{ name: `动作${n}号`, kps, items: [1, 2] }] }), [], 2)
+      JSON.stringify({ methods: [{ name: `动作${n}号`, kps, teacherThinking: '看到这类题，我先想死规矩，再看题干限定。', branches: [{ when: '写了不相等', then: '两式和 $=0$' }], items: [1, 2] }] }), [], 2)
     assert.equal(methods.length, 1, `${n} 个考点应放行`)
   }
 })
