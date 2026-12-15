@@ -57,3 +57,21 @@ test('周末班课件：两棵树与学生名单并行，applyKpIdsFromQuery 在
   // 停课过滤口径不变（抽函数时不得丢）
   assert.ok(vue.includes("s.enrollment_status !== 'paused'"), '停课学生过滤须保留')
 })
+
+test('试卷题库：卷列表与题目列表并行，甄选消费/轮询判定在后', () => {
+  const vue = read('PaperBankWorkbench.vue')
+  const mount = vue.slice(vue.lastIndexOf('onMounted(async () => {'))
+  assert.ok(
+    mount.includes('await Promise.all([loadPapers(), loadQuestions()])'),
+    '卷列表与题目列表须 Promise.all 并行（题目查询只看筛选默认值，不读 papers）'
+  )
+  assert.ok(
+    mount.indexOf('Promise.all([loadPapers(), loadQuestions()])') <
+      mount.indexOf('consumeCuratedExport()'),
+    'consumeCuratedExport 须在两者都回来之后'
+  )
+  assert.ok(
+    mount.indexOf('consumeCuratedExport()') < mount.indexOf('anyParsing()'),
+    '解析/审计轮询判定须在卷列表回来之后'
+  )
+})

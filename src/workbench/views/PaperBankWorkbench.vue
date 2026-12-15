@@ -2357,8 +2357,9 @@ onMounted(async () => {
   narrow.value = window.innerWidth <= 1499
   loading.value = true
   try {
-    await loadPapers()
-    await loadQuestions()
+    // 卷列表与题目列表互不依赖（题目查询只看筛选默认值，不读 papers），并行省一个往返；
+    // 甄选消费与解析/审计轮询判定仍等两者都回来再跑。
+    await Promise.all([loadPapers(), loadQuestions()])
     // 好题甄选 → 组卷：消费从甄选页带过来的题，灌入试题篮，复用现有卷面/导出。
     // ⛔ 题目内容已在甄选页按原表取回（只引用不复制），这里只做形状归一化。
     consumeCuratedExport()
