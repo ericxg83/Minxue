@@ -32,8 +32,8 @@ function collectWorksheetPickerFails(src) {
   if (body.includes('.catch(() => {})')) {
     fails.push('handleSelect 自动存默认的 .catch 仍是静默空函数，失败无反馈')
   }
-  // 必须有反馈（Toast）
-  if (!body.includes('Toast.show') && !body.includes('Toast.fail')) {
+  // 必须有反馈（Toast；showAntdToast 为 2026-12-15 动态加载入口，弹的仍是 antd-mobile Toast）
+  if (!body.includes('Toast.show') && !body.includes('Toast.fail') && !body.includes('showAntdToast(')) {
     fails.push('handleSelect 自动存默认缺少失败反馈（Toast）')
   }
   return fails

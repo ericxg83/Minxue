@@ -34,6 +34,21 @@ function extractFn(src, name) {
   return next < 0 ? src.slice(start) : src.slice(start, start + name.length + 20 + next)
 }
 
+/**
+ * Toast 反馈判据（2026-12-16 同步）：直用 Toast.show，或经
+ * src/utils/antdToast.js 的 showAntdToast 动态加载入口（2026-12-15
+ * antd-mobile 移出首屏预载后，App 静态导入的三组件走后者）——
+ * 两者弹的都是 antd-mobile Toast，外观/层级一致。
+ */
+function hasToastFeedback(seg) {
+  return seg.includes('Toast.show') || seg.includes('showAntdToast(')
+}
+
+/** 引入 Toast 的判据：直引 antd-mobile，或引动态加载入口 antdToast。 */
+function importsToast(src) {
+  return src.includes("from 'antd-mobile'") || src.includes('utils/antdToast')
+}
+
 /** 给一个组件源码判断「每个 catch 都有 Toast 反馈」。 */
 function catchesWithoutToast(src) {
   const fails = []
@@ -41,7 +56,7 @@ function catchesWithoutToast(src) {
   let m
   while ((m = re.exec(src))) {
     const seg = src.slice(m.index, m.index + 400)
-    if (!seg.includes('Toast.show')) fails.push(src.slice(m.index, m.index + 60).split('\n')[0])
+    if (!hasToastFeedback(seg)) fails.push(src.slice(m.index, m.index + 60).split('\n')[0])
   }
   return fails
 }
@@ -97,7 +112,7 @@ export function collectFailures(dir) {
   const sw = file(join('components', 'StudentSwitcher', 'index.jsx'))
   if (sw !== null) {
     for (const line of catchesWithoutToast(sw)) fails.push(`StudentSwitcher: catch 无 Toast 反馈 → ${line}`)
-    if (!sw.includes("from 'antd-mobile'")) fails.push('StudentSwitcher: 未引入 antd-mobile Toast')
+    if (!importsToast(sw)) fails.push('StudentSwitcher: 未引入 antd-mobile Toast')
     const h0 = sw.indexOf('const handleDelete')
     const hd = h0 < 0 ? '' : sw.slice(h0, h0 + 900)
     const iDel = hd.indexOf('await deleteStudent')
@@ -114,16 +129,16 @@ export function collectFailures(dir) {
   const crop = file(join('components', 'ImageCropper', 'index.jsx'))
   if (crop !== null) {
     if (/[^.\w]alert\(/.test(crop)) fails.push('ImageCropper: 禁止原生 alert（移动端统一 antd-mobile Toast）')
-    if (!crop.includes("from 'antd-mobile'")) fails.push('ImageCropper: 未引入 antd-mobile Toast')
+    if (!importsToast(crop)) fails.push('ImageCropper: 未引入 antd-mobile Toast')
   }
 
   const ws = file(join('components', 'WorksheetPicker', 'index.jsx'))
   if (ws !== null) {
     const lw = anchoredRange(ws, 'const loadWorksheets', 'const loadDefault', 'WorksheetPicker: 加载练习册失败必须 Toast', fails)
-    if (lw !== null && !lw.includes('Toast.show')) fails.push('WorksheetPicker: 加载练习册失败必须 Toast')
+    if (lw !== null && !hasToastFeedback(lw)) fails.push('WorksheetPicker: 加载练习册失败必须 Toast')
     const s0 = ws.indexOf('const handleSetDefault')
     const sd = s0 < 0 ? '' : ws.slice(s0, s0 + 500)
-    if (!sd.includes('Toast.show')) fails.push('WorksheetPicker: 设为默认失败必须 Toast')
+    if (!hasToastFeedback(sd)) fails.push('WorksheetPicker: 设为默认失败必须 Toast')
     // r107q：列表行曾把「设为默认」星标 button 包在整行 button 里（HTML 非法）
     if (hasButtonInButton(ws)) fails.push('WorksheetPicker: 禁止 button 嵌 button（外层改用 div[role=button]）')
   }
