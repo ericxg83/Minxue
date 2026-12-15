@@ -5056,6 +5056,23 @@ app.post('/api/generated-exams/:id/grade', async (req, res) => {
       return res.status(400).json({ error: '无效的试卷ID' })
     }
 
+    // ⛔ 2026-12-15 答案准确性底线：结算前校验卷存在、学生是卷主、
+    // results 题目都在卷内。旧实现不校验，前端 bug/误传可把任意题
+    // 结算到任意学生名下并覆盖共享题目行判定。
+    const { rows: examRows } = await query(
+      `SELECT student_id, question_ids FROM ${TABLES.GENERATED_EXAMS} WHERE id = $1`, [id]
+    )
+    if (examRows.length === 0) return res.status(404).json({ error: '试卷不存在' })
+    if (String(examRows[0].student_id) !== String(studentId)) {
+      return res.status(400).json({ error: 'studentId 与试卷归属不一致' })
+    }
+    const examQids = new Set((Array.isArray(examRows[0].question_ids) ? examRows[0].question_ids : [])
+      .map(x => String(typeof x === 'object' ? x.id : x)))
+    const outside = results.filter(r => !examQids.has(String(r.questionId || r.question_id || '')))
+    if (outside.length > 0) {
+      return res.status(400).json({ error: 'results 含不在本卷内的题目', count: outside.length })
+    }
+
     // 掌握度进阶：new → review_1 → mastered（累计答对 2 次；答错不重置；mastered 后答错退回 review_1）
     const gradingResult = await finalizeGeneratedExamResults({
       generatedExamId: id,

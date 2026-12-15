@@ -206,6 +206,21 @@ export const finalizeRejudgeResult = async ({
     return { settled: false, skipped: true }
   }
 
+  // ⛔ 2026-12-15 答案准确性底线：非人工重判不得推翻老师人工终态。
+  // 老师已标 wrong/wrong_no_book/exclude 的题，AI 重解析/补扫判对曾直接
+  // 覆盖 is_correct 并删错题行，三处状态互相矛盾。非人工且已有人工终态
+  // → 整单跳过（审计也不写，避免结算指纹占坑挡住老师后续改判）。
+  let reviewStatus = question.review_status
+  if (manualOverride !== true && reviewStatus === undefined) {
+    const { rows } = await query(
+      `SELECT review_status FROM ${TABLES.QUESTIONS} WHERE id = $1`, [question.id]
+    ).catch(() => ({ rows: [] }))
+    reviewStatus = rows[0]?.review_status ?? null
+  }
+  if (manualOverride !== true && ['wrong', 'wrong_no_book', 'exclude'].includes(reviewStatus)) {
+    return { settled: false, skipped: true, manualProtected: true, isCorrect }
+  }
+
   // 改判置信度（2026-09-23 P1）：显式传 confidence 才动 questions.confidence，缺省保持旧行为
   // —— 历史调用方（老师手工改判 pc_rejudge / review_edit）一律不受影响，
   //    避免把「老师拍板」的结论抬高成 AI 的高置信度、在复核页显示成「AI判对」。
@@ -234,7 +249,9 @@ export const finalizeRejudgeResult = async ({
     studentAnswer: question.student_answer,
     answer: question.answer,
     questionType: question.question_type,
-    isCorrect
+    // ⛔ 2026-12-15：指纹含旧结论。错→对→错且答案文本未变时，第二次判错
+    // 指纹与第一次相同曾被幂等吞掉（判定错、错题本无此题）。
+    isCorrect: `${oldIsCorrect}->${isCorrect}`
   })
   const settlementKey = buildQuestionSettlementKey({
     questionId: question.id,
@@ -336,9 +353,11 @@ export const finalizeRejudgeResult = async ({
       [demoted, preExistingWq.id]
     ).catch(e => console.error(`[GradingFinalizer] 改判退档失败 q=${String(question.id).slice(0, 8)}:`, e.message))
   }
-  if (isCorrect === true) {
-    // rejudge 答对 = 误判（AI 判错但学生其实答对了），从错题本移除整行
-    // 与 worksheetPageService.syncWrongQuestions 行为一致。
+  if (isCorrect === true && manualOverride === true) {
+    // 人工改判对 = 老师确认误判，从错题本移除整行。
+    // ⛔ 2026-12-15：AI 自动重判判对不得删行——错题历史（error_count/
+    // practice_count/lifecycle）整行丢失后，再改判错只能以 new 重建，
+    // 真实错题史清零。AI 判对只更新判定，行保留待重练/老师确认。
     // 真正的「已掌握」走 finalizeGeneratedExamResults 状态机（lifecycle_status='mastered'），
     // 不是 PC rejudge 路径。
     await query(
@@ -559,7 +578,9 @@ export const finalizeGeneratedExamResults = async ({
     // 无论是否入册，学生这次的判定结论都要落回 questions.is_correct
     // （skip 分支只跳过错题本写入，不跳过题目判定回写）。
     updateQuestionIds.push(result.questionId)
-    updateQuestionValues.push(result.isCorrect)
+    // ⛔ 2026-12-15 空题口径：notAttempted 回写 null（恒空信号），
+    // 旧实现写 false 与 answer_source='blank' 双信号打架，统计/红叉误判。
+    updateQuestionValues.push(result.notAttempted ? null : result.isCorrect)
   }
 
   // ⚠️ 结算原子化（2026-09-14 根治，勿拆回逐步提交）：以下全部写入在同一个事务里，
