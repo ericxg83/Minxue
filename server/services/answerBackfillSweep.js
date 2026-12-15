@@ -43,7 +43,7 @@ import { MISSING_FIGURE_SKIP_REASON } from '../utils/figureRequirementGuard.js'
 /** 每题跨扫描周期的最大自动尝试次数（用尽后出池，留人工） */
 export const MAX_BACKFILL_ATTEMPTS = 3
 /** 同一题两次自动尝试之间的最小间隔（与扫描间隔同量级，给限流/降级留恢复窗口） */
-export const BACKFILL_COOLDOWN_MS = 10 * 60 * 1000
+export const BACKFILL_COOLDOWN_MS = 2 * 60 * 1000
 /** 单轮处理上限默认值（可被 env ANSWER_BACKFILL_SWEEP_LIMIT 覆盖） */
 export const BACKFILL_ROUND_LIMIT = 25
 /** 单轮时间预算：到点不再开启新题（在途的跑完），防一轮拖过整个扫描间隔 */
