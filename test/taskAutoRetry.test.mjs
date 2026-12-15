@@ -146,7 +146,10 @@ test('配额 / 限流：当天一律"等"、跨自然日自动继续，且不受
   // 跨自然日：配额已重置 → 下一轮扫描就会捞走
   const crossed = describeAutoRetry(failed({ last_error, retry_count: 9, updated_at: YESTERDAY }), NOW)
   assert.equal(crossed.state, 'retrying')
-  assert.match(crossed.reason, /重置/)
+  assert.match(crossed.reason, /冷却已过/)
+  // 2026-12-16：月度额度耗尽等自然日永远等不到，冷却 30 分钟即重试
+  const cooled = describeAutoRetry(failed({ last_error, retry_count: 9, updated_at: iso(NOW - 31 * 60 * 1000) }), NOW)
+  assert.equal(cooled.state, 'retrying', '配额失败超 30 分钟必须自动重试，不得整卷挂两天')
 })
 
 test('永久黑名单：重试无意义的才叫 blocked（数据/资源问题）', () => {

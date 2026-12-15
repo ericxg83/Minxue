@@ -68,6 +68,17 @@ export function isQuotaError(msg) {
   return QUOTA_ERROR_PATTERNS.some(pat => pat.test(text))
 }
 
+// 配额类重试冷却（2026-12-16 陈昊煜整卷卡两天）：旧口径等跨自然日，
+// 但百炼是月度额度耗尽到 12-21、不是自然日重置，等明天永远等不到；
+// 且视觉链还有 kimi/gemini 等其他通道。改失败后冷却 30 分钟即重试，
+// 既防烧配额（半小时一次），又不让整卷无限期挂「等待 AI 服务恢复」。
+export const QUOTA_RETRY_COOLDOWN_MS = 30 * 60 * 1000
+export function isQuotaRetryReady(date, now = Date.now()) {
+  if (!date) return false
+  const t = new Date(date).getTime()
+  return Number.isFinite(t) && now - t >= QUOTA_RETRY_COOLDOWN_MS
+}
+
 // 跨自然日判断：配额按自然日重置，失败时刻已是「今天之前」即放行。
 // ⚠️ 用 UTC 日期（库内时间戳均为 UTC），与 SQL 侧 DATE_TRUNC('day', NOW()) 口径一致。
 export function isBeforeTodayUtc(date) {
@@ -298,7 +309,7 @@ export function describeAutoRetry(task, now = Date.now()) {
 
   const verdict = classifyLastError(err)
   const inQuotaSql = matchesAutoRetryIlike('quota', err)
-  const crossedDay = isBeforeTodayUtc(failedAt)
+  const crossedDay = isQuotaRetryReady(failedAt, now)
 
   // ② 永久黑名单：URL 失效 / 图片分辨率过低 / 模型下架 / 上传未完成……重试无意义
   if (verdict.kind === 'permanent') {
@@ -315,8 +326,8 @@ export function describeAutoRetry(task, now = Date.now()) {
       return { willRetry: false, state: 'gave-up', retriesUsed: used, reason: '配额类错误，且常规重试额度已用尽' }
     }
     return crossedDay
-      ? { willRetry: true, state: 'retrying', retriesUsed: used, reason: '配额已跨自然日重置，下次扫描自动放行' }
-      : { willRetry: true, state: 'quota-wait', retriesUsed: used, reason: '配额/限流，等自然日重置后自动继续' }
+      ? { willRetry: true, state: 'retrying', retriesUsed: used, reason: '配额冷却已过，下次扫描自动放行重试' }
+      : { willRetry: true, state: 'quota-wait', retriesUsed: used, reason: '配额/限流，冷却 30 分钟后自动继续' }
   }
 
   // ④ 额度：与 SQL 的三个 OR 分支一一对应（顺序也必须一致）
@@ -370,6 +381,9 @@ export async function checkVisionQuotaExhausted() {
     return false
   }
 }
+
+let _recoveryDiagnostics = null
+export const getTaskRecoveryDiagnostics = () => _recoveryDiagnostics
 
 class PendingTaskRecovery {
   constructor() {
@@ -522,7 +536,7 @@ class PendingTaskRecovery {
                    OR last_error ILIKE '%rate limit%'
                    OR last_error ILIKE '%rate_limit%'
                    OR last_error ILIKE '%429%')
-                  AND updated_at < DATE_TRUNC('day', NOW())
+                  AND updated_at < NOW() - INTERVAL '30 minutes'
                 )
            )
          ORDER BY updated_at ASC`,
@@ -530,6 +544,7 @@ class PendingTaskRecovery {
       )
 
       if (rows.length === 0) {
+        _recoveryDiagnostics = { at: new Date().toISOString(), scanned: 0, recovered: 0, skipped: 0 }
         console.log('[PendingTaskRecovery] ✅ 没有可自动重试的 failed 任务')
         return
       }
@@ -565,7 +580,7 @@ class PendingTaskRecovery {
           //   「配额用尽就是等明天」，现在让系统自己等。
           const verdict = classifyLastError(task.last_error)
           const quotaCrossedDay = verdict.kind === 'quota'
-            && isBeforeTodayUtc(task.updated_at || task.created_at)
+            && isQuotaRetryReady(task.updated_at || task.created_at)
           if (verdict.skip && !quotaCrossedDay) {
             console.log(`[PendingTaskRecovery] 🚫 跳过 ${task.original_name}: ${verdict.reason}; last_error="${String(task.last_error || '').substring(0, 80)}"`)
             skippedCount++
@@ -625,6 +640,10 @@ class PendingTaskRecovery {
         } catch (err) {
           console.error(`[PendingTaskRecovery]  恢复失败 ${task.original_name}:`, err.message)
         }
+      }
+      _recoveryDiagnostics = {
+        at: new Date().toISOString(), scanned: rows.length,
+        recovered: recoveredCount, skipped: skippedCount,
       }
       console.log(`[PendingTaskRecovery] ✅ failed 任务恢复完成: ${recoveredCount}/${rows.length}（跳过 ${skippedCount}）`)
     } catch (err) {

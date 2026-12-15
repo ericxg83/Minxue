@@ -117,6 +117,7 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
 import { scheduleAnswerBackfillSweep, getAnswerBackfillDiagnostics } from './services/answerBackfillSweep.js'
 import { snapshot as quotaSnapshot } from './services/quotaSentinel.js'
+import { getTaskRecoveryDiagnostics } from './pendingTaskRecovery.js'
 import { scheduleChoiceAnswerLetterSweep } from './services/choiceAnswerLetterSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
@@ -326,6 +327,7 @@ app.get('/api/health', async (req, res) => {
     // 自检（2026-12-15 整卷未判定）：补扫最近一轮结果 + 配额降级供应商
     // （只给供应商/类型/时长，不带 detail 里的 Key 尾号）。
     answerBackfill: getAnswerBackfillDiagnostics(),
+    taskRecovery: getTaskRecoveryDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
