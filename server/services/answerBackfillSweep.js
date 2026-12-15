@@ -166,7 +166,8 @@ let _running = false
 // 自检诊断（2026-12-15）：最近一轮补扫结果，供 /api/health 暴露——
 // 整卷未判定到底是没扫到、被挡住还是引擎全失败，外部一次 curl 就能看清。
 let _lastRun = null
-export const getAnswerBackfillDiagnostics = () => ({ running: _running, lastRun: _lastRun })
+let _progress = null
+export const getAnswerBackfillDiagnostics = () => ({ running: _running, progress: _progress, lastRun: _lastRun })
 /**
  * 跑一轮自动补扫。
  * @param {{limit?:number, logTag?:string}} [opts]
@@ -187,26 +188,32 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
     let answered = 0
     let attempted = 0
     const outcomes = {}
-    // 串行逐题：并发 1。每题走与手动重解析同一核心；单题最坏 ~175s（两级链），
-    // 故设单轮时间预算，到点收工，剩余留下轮（冷却从其 last_attempt_at 起算，未试的不受影响）。
-    for (const row of batch) {
-      if (attempted > 0 && Date.now() - startedAt > BACKFILL_ROUND_BUDGET_MS) {
-        console.log(`  ⏱ [${logTag}] 单轮时间预算已到，剩余 ${batch.length - attempted} 题留待下轮`)
-        break
+    // 并发 3（2026-12-15 整卷未判定）：串行逐题时整卷 23 题要跑十几分钟，
+    // 老师刷新看不到任何变化。全局 AI 并发闸仍在底层限流，这里开 3 路
+    // 只是让慢通道等待重叠，不会把额度打爆。每题完成即更新自检进度。
+    _progress = { trigger: logTag, scanned: rows.length, batch: batch.length, attempted: 0, answered: 0, outcomes: {} }
+    let cursor = 0
+    const runOne = async () => {
+      while (cursor < batch.length) {
+        if (attempted > 0 && Date.now() - startedAt > BACKFILL_ROUND_BUDGET_MS) return
+        const row = batch[cursor++]
+        attempted++
+        let outcome
+        try {
+          const r = await recomputeQuestionAnswer(row.id, { origin: 'auto_backfill' })
+          outcome = r.outcome
+          if (outcome === 'answered' || outcome === 'answered-bank') answered++
+        } catch (e) {
+          outcome = 'error'
+          console.error(`  ❌ [${logTag}] 补扫单题异常 q=${String(row.id).slice(0, 8)}:`, e.message)
+        }
+        outcomes[outcome] = (outcomes[outcome] || 0) + 1
+        _progress = { trigger: logTag, scanned: rows.length, batch: batch.length, attempted, answered, outcomes: { ...outcomes } }
+        await recordAttempt(row.id, outcome)
       }
-      attempted++
-      let outcome
-      try {
-        const r = await recomputeQuestionAnswer(row.id, { origin: 'auto_backfill' })
-        outcome = r.outcome
-        if (outcome === 'answered' || outcome === 'answered-bank') answered++
-      } catch (e) {
-        outcome = 'error'
-        console.error(`  ❌ [${logTag}] 补扫单题异常 q=${String(row.id).slice(0, 8)}:`, e.message)
-      }
-      outcomes[outcome] = (outcomes[outcome] || 0) + 1
-      await recordAttempt(row.id, outcome)
     }
+    await Promise.all([runOne(), runOne(), runOne()])
+    _progress = null
     if (attempted > 0 || rows.length > 0) {
       console.log(`  🔁 [${logTag}] 答案自动补扫：候选池 ${rows.length}，本轮处理 ${attempted}，补出答案 ${answered}，结果分布 ${JSON.stringify(outcomes)}`)
     }
