@@ -64,6 +64,7 @@ export const CANDIDATE_SQL = `
     JOIN ${TABLES.TASKS} t ON t.id = q.task_id
     LEFT JOIN question_backfill_attempts a ON a.question_id = q.id
    WHERE q.deleted_at IS NULL
+     AND q.review_status IS NULL
      AND t.deleted_at IS NULL
      AND t.status IN ('done', 'failed')
      AND q.is_correct IS NULL

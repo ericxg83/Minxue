@@ -96,7 +96,7 @@ import { createJudgement, batchUpdateQuestionTags, getQuestionAssets, getQuestio
 // [人工兜底重绘] 教师手改几何结构 → 服务端确定性渲 SVG → 发布干净图 URL
 import { renderGeometrySvg } from './utils/geometrySvg.js'
 import { publishCleanGeometryUrl } from './utils/geom/cleanGeometryUrl.js'
-import { judgeAnswer } from './services/judgeService.js'
+import { judgeAnswer, findDirtyAnswers } from './services/judgeService.js'
 import { checkQuestionCompleteness, hasFigureReference } from './utils/questionCompleteness.js'
 import { isFigurePreflightSkipEnabled, MISSING_FIGURE_SKIP_REASON } from './utils/figureRequirementGuard.js'
 import { isConstructionQuestion } from './utils/constructionQuestionGuard.js'
@@ -1300,6 +1300,18 @@ app.put('/api/tasks/:taskId', async (req, res) => {
     // 通过老师完成任一次复核 → 一键背书，不再需要简陋的 ExamAnswerReview 逐题审。
     if (status === 'reviewed') {
       try {
+        // ⛔ 2026-12-15 答案准确性底线：完成复核晋升 teacher_verified 必须过
+        // 与 resources 路由相同的脏答案闸，旧实现是绕闸后门（整卷审过≠逐题看过，
+        // 脏答案被盖章成可信源）。有脏答案只跳过晋升，不阻断复核本身。
+        const { rows: ansRows } = await query(
+          `SELECT answer FROM resource_answers
+            WHERE resource_id = (SELECT resource_id FROM ${TABLES.TASKS} WHERE id = $1)`,
+          [taskId]
+        )
+        const dirty = findDirtyAnswers(ansRows)
+        if (dirty.length > 0) {
+          console.warn(`[Auto-publish] task=${taskId.slice(0, 8)} 有 ${dirty.length} 条脏答案，跳过 teacher_verified 晋升`)
+        } else {
         await query(
           `UPDATE ${TABLES.RESOURCES}
            SET answer_status = 'teacher_verified', updated_at = NOW()
@@ -1309,6 +1321,7 @@ app.put('/api/tasks/:taskId', async (req, res) => {
           [taskId]
         )
         console.log(`✅ [Auto-publish] 老师完成复核 task=${taskId.slice(0, 8)} → 关联资源已升 teacher_verified`)
+        }
       } catch (publishErr) {
         console.error('[Auto-publish] 失败:', publishErr.message)
       }

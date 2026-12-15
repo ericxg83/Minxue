@@ -17,7 +17,9 @@ export const normalizeQuestionContent = (content) => {
   
   normalized = normalized.replace(/\u3000/g, ' ')
   
-  normalized = normalized.replace(/[，。；：！？、（）【】《》""''·…—\-_\s]+/g, '')
+  // ⛔ 2026-12-15：负号是数学语义，不得剥。「求-5的相反数」与「求5的相反数」
+  // 旧指纹相同，缓存答案串题固化。只剥排版标点，保留 - 与小数点。
+  normalized = normalized.replace(/[，。；：！？、（）【】《》""''·…—_\s]+/g, '')
   
   normalized = normalized.replace(/[\(\)\[\]{}〈〉「」『』]/g, '')
   
@@ -37,8 +39,10 @@ export const generateTextFingerprint = (content, options = [], questionType = 'c
     // 先剥选项标号再规范化：带标号的 ["(A) 3/4"] 与干净的 ["3/4"] 必须落到同一指纹，
     // 否则同一道题会因识别时是否带标号而重复解析、缓存命中不了
     const cleanOptions = normalizeOptions(Array.isArray(options) ? options : [])
+    // ⛔ 2026-12-15：选项顺序是语义（缓存答案存字母，顺序不同字母指向不同选项），
+    // 不得排序。同题选项换序 = 不同指纹，宁可缓存未命中重解，不串答案。
     const sortedOptions = Array.isArray(cleanOptions)
-      ? [...cleanOptions].map(opt => normalizeQuestionContent(opt)).sort()
+      ? [...cleanOptions].map(opt => normalizeQuestionContent(opt))
       : []
     
     const fingerprintInput = JSON.stringify({

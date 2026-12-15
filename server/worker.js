@@ -3494,13 +3494,28 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
               console.warn(`     题目 ${q.id.substring(0, 8)}: 缓存占坑失败（不影响批改）: ${err.message}`)
             }
           }
-          await updateQuestionAnswer(q.id, finalAnswer, answerAnalysis, true)
-          q.answer = finalAnswer
-          if (answerAnalysis) q.analysis = answerAnalysis
-          updatedCount++
-          console.log(`     题目 ${q.id.substring(0, 8)}: 答案 ${oldAnswer || '(空)'} → ${finalAnswer}`)
-          await flagReferenceAnswerRisk(q, finalAnswer, answerAnalysis,
-            [...buildAnswerTrustNotes(result), chartFigureGuardNote(q, answerAnalysis)].filter(Boolean))
+          // ⛔ 2026-12-15 答案准确性底线：卷面印刷答案（OCR copy_only 抄来且已过
+          // P3 污染闸、与学生答案不同）不被 AI 自解覆盖。引擎与印刷分歧时保留
+          // 印刷答案判题并标存疑交老师看——AI 算错不该推翻印刷体。
+          const printedKept = oldAnswer && String(oldAnswer).trim() &&
+            !answersEquivalent(String(oldAnswer), finalAnswer)
+          if (printedKept) {
+            await updateQuestionAnswer(q.id, oldAnswer, answerAnalysis, true)
+            q.answer = oldAnswer
+            if (answerAnalysis) q.analysis = answerAnalysis
+            updatedCount++
+            console.warn(`     题目 ${q.id.substring(0, 8)}: 印刷答案「${oldAnswer}」与引擎「${finalAnswer}」分歧，保留印刷并标存疑`)
+            await flagReferenceAnswerRisk(q, oldAnswer, answerAnalysis,
+              [`卷面印刷答案与 AI 求解不一致（印刷：${oldAnswer}；AI：${finalAnswer}），已按印刷答案判题，请核对`])
+          } else {
+            await updateQuestionAnswer(q.id, finalAnswer, answerAnalysis, true)
+            q.answer = finalAnswer
+            if (answerAnalysis) q.analysis = answerAnalysis
+            updatedCount++
+            console.log(`     题目 ${q.id.substring(0, 8)}: 答案 ${oldAnswer || '(空)'} → ${finalAnswer}`)
+            await flagReferenceAnswerRisk(q, finalAnswer, answerAnalysis,
+              [...buildAnswerTrustNotes(result), chartFigureGuardNote(q, answerAnalysis)].filter(Boolean))
+          }
 
           fireForget(() => saveQuestionSubject(q, result.subject), `学科 q=${q.id.substring(0, 8)}`)
         } catch (err) {

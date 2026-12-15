@@ -306,7 +306,11 @@ export function voteAnswers(answers) {
   const total = list.length
   const top = groups[0]
   const verdict = groups.length === 1 ? 'unanimous' : top.count > total / 2 ? 'majority' : 'split'
-  return { verdict, winner: top.answer, agreement: top.count / total, groups, total }
+  // ⛔ 2026-12-15 答案准确性底线：split（无过半）没有胜者。
+  // 旧实现仍返回并列第一组，调用方采纳任意一路自动判题结算，
+  // 分歧答案判对还不进待处理、老师永远看不到。winner=null 后
+  // 调用方保留原答案/留空转人工。
+  return { verdict, winner: verdict === 'split' ? null : top.answer, agreement: top.count / total, groups, total }
 }
 
 /**
