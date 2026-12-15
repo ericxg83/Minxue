@@ -316,6 +316,8 @@ assert.ok(
   // 2026-12-15 两道数轴题：Bailian 额度耗尽时带图题只剩 kimi 一级，它失败整题无答案
   assert.ok(/'gemini-3\.8-flash'/.test(scope), '重解析链必须有第三视觉通道 gemini-3.8-flash 兜底')
   assert.ok(/reserveMs/.test(body), '每级必须给后续通道预留预算，慢通道不得吃光总预算饿死兜底')
+  // 2026-12-15 数轴题：占位串存进 answer 时页面显示空、重算却报 already-has-answer
+  assert.ok(/PLACEHOLDER_ANSWERS/.test(scope), '占位串不得算已有答案，必须能直接重算覆盖')
   assert.ok(/imageUrl:\s*q\.geometry_image_url/.test(body), '带图题重解析必须把配图 URL 交给求解链路')
   assert.ok(/visionVendorChain:/.test(body), '带图题重解析必须显式点名视觉通道链（单级、不降级）')
   // 不变量：视觉单级预算 < 总兜底（否则带图题必然撞穿 DEADLINE）

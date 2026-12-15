@@ -1429,6 +1429,16 @@ const handleRecomputeAnswer = async () => {
     // 后端把「数据库连不上」和「引擎算不出来」分成了两个错误码，可读文案在
     // payload.message 里（httpCore 的 err.message 优先取 error 字段=错误码，
     // 直接展示会变成 "AI 重解析失败：db-unavailable" 这种看不懂的字符串）。
+    // 库里其实已有答案、只是页面数据旧了（后台补扫刚算完）：把答案同步到页面，
+    // 别甩「传 force=true 才能覆盖」这种老师看不懂的话（2026-12-15 数轴题截图）。
+    if (err?.payload?.error === 'already-has-answer' && err?.payload?.existing_answer) {
+      store.applyRecomputeAnswer(questionId, { answer: err.payload.existing_answer })
+      if (question) { question.answer_exception = false; question.answer_exception_reason = null }
+      const notice = { type: 'success', text: `此题参考答案已在库里：${String(err.payload.existing_answer).slice(0, 40)}，已同步到页面` }
+      store.finishRecomputeJob(questionId, notice)
+      ElMessage({ type: notice.type, duration: 6000, message: notice.text })
+      return
+    }
     const readable = err?.payload?.message || err?.message || err
     // ai-declined = AI 明确说「这题我给不了确定答案」（无图题缺条件 / 带图题读完图仍判不了 /
     // 作图题（答案需画在图上）直接预判跳过视觉求解），是**终态**：

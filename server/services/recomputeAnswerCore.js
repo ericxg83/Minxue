@@ -33,7 +33,7 @@ import { finalizeRejudgeResult } from './gradingFinalizer.js'
 import { createJudgement } from './neonService.js'
 import { isDegradedAnswerEngine } from '../config/ai.js'
 import { hasFigureReference } from '../utils/questionCompleteness.js'
-import { isFigurePreflightSkipEnabled } from '../utils/figureRequirementGuard.js'
+import { isFigurePreflightSkipEnabled, MISSING_FIGURE_SKIP_REASON } from '../utils/figureRequirementGuard.js'
 import { isConstructionQuestion } from '../utils/constructionQuestionGuard.js'
 import { formatOptionsForPrompt } from '../utils/optionText.js'
 import { snapshot as quotaSnapshot } from './quotaSentinel.js'
@@ -247,7 +247,7 @@ const bankJudgementSource = isBackfill? 'auto_backfill_bank': 'pc_recompute_bank
 const { rows} = await query(
 `SELECT id, task_id, student_id, student_answer, answer, question_type,
 content, parent_stem, options, answer_source, ai_answer, is_correct,
-geometry_image_url
+geometry_image_url, answer_exception_reason
 FROM ${TABLES.QUESTIONS} WHERE id = $1 AND deleted_at IS NULL`,
 [id]
 )
@@ -256,7 +256,17 @@ const q = rows[0]
 const oldIsCorrect = q.is_correct
 
 // 答案非空且未要求 force：拒绝覆盖老师已填的答案，避免误操作。
-if (q.answer && q.answer.trim() &&!force) {
+// ⚠️ 占位串不算答案（2026-12-15 数轴题截图）：answer 里存的是「待人工补充」/
+// 缺配图跳过原因这类系统占位时，页面显示为空、重算却报 already-has-answer，
+// 老师被一句 force=true 挡在门外。占位一律按无答案处理，直接重算覆盖。
+const PLACEHOLDER_ANSWERS = new Set([
+  '待人工补充', '此为主观题，无唯一标准答案', '-', MISSING_FIGURE_SKIP_REASON,
+])
+const existingAnswerText = String(q.answer || '').trim()
+const hasRealAnswer = existingAnswerText
+  && !PLACEHOLDER_ANSWERS.has(existingAnswerText)
+  && existingAnswerText !== String(q.answer_exception_reason || '').trim()
+if (hasRealAnswer && !force) {
 return { outcome: 'already-has-answer', existingAnswer: q.answer}
 }
 
@@ -311,7 +321,7 @@ let figureUnusableReason = null
 // 只有两种：force 覆盖、或答案为空。两种都该先查库 —— 尤其答案为空时，
 // 库里明明写着官方答案却让 AI 从零解一遍，是最慢最贵的一条路。
 // 命中即返回、不烧额度；查不到才走下面的引擎链（后续口径不变）。
-if (force ||!String(q.answer || '').trim()) {
+if (force || !hasRealAnswer) {
 try {
 const bankHit = await lookupWorksheetAnswerForRecompute(id)
 console.log(`[${TAG}] 答案库直查 q=${String(id).slice(0, 8)} → ${bankHit? `命中 unit="${bankHit.unit}" ans="${String(bankHit.answer).slice(0, 20)}"`: '未命中'}`)

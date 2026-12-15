@@ -2964,7 +2964,7 @@ app.post('/api/questions/:id/recompute-answer', async (req, res) => {
         // 答案非空且未要求 force：拒绝覆盖老师已填的答案，避免误操作。
         return done(() => res.status(409).json({
           error: 'already-has-answer',
-          message: '此题已有参考答案，传 force=true 才能覆盖',
+          message: `此题已有参考答案（${String(r.existingAnswer || '').slice(0, 40)}），刷新页面即可看到`,
           existing_answer: r.existingAnswer
         }))
       case 'blocked-model':
