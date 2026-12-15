@@ -1031,6 +1031,11 @@ export function determineAnswerSource(rawStudentAnswer) {
   // printed blank line instead of actual student handwriting
   const stripped = trimmed.replace(/\s/g, '')
   if (/^_+$/.test(stripped)) return 'blank'
+  // ⛔ 2026-12-15 空值词表扩充：模型回 "null"/"无"/"（ ）"/"□" 等占位时
+  // 旧实现判 recognized → 与参考比对判错进错题本（假错）。占位形态一律 blank。
+  if (/^(null|none|无|空|未填|未答|没有|n\/a)$/i.test(stripped)) return 'blank'
+  if (/^[（(\[【]?[）)\]】]?$/.test(stripped) && /[（(\[【）)\]】]/.test(stripped)) return 'blank'
+  if (/^[□☐○◇\-—–·.。]+$/.test(stripped)) return 'blank'
   return 'recognized'
 }
 
@@ -1853,10 +1858,15 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
       // 交给后续缓存 / AI 生成 / 答案库链路重解；都补不上时判题器转人工（安全侧）。
       // 已知代价：卷面确印有参考答案且学生恰好全抄对时会被误置空 → 转人工。
       // 这是刻意选的保守方向：漏判（转人工）远好过全卷假阳性。
+      let exactMatchSuspect = false
       if (standardAnswer && cleanedStudentAnswer
         && isSameAnswerText(standardAnswer, cleanedStudentAnswer)) {
         console.log(`   [P3] 丢弃与学生答案雷同的OCR答案（疑似抄写污染）: "${standardAnswer}" → 转后续答案链路`)
         standardAnswer = ''
+        // ⛔ 2026-12-15：只丢答案不够——学生答案本身可能是空题被推导补全的，
+        // 引擎重解出正确答案再比对仍判对。标记透传到 Step7 重判，填空/解答
+        // 逐字相同转人工确认是学生写的（与 slim exact_match_suspect 同口径）。
+        exactMatchSuspect = true
       }
 
       // 英语 III/IV 单空闸（OCR 阶段，2026-10-16）：单空题的答案里出现并列分隔符
@@ -1933,6 +1943,7 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
         // 用途：III 选词填空 / IV 词形填空的答案必须「按空求解」而不是「按篇求解」，
         // 判据只有这里有 —— OCR 落库后 english_kind 即丢失，答案引擎无法再区分题型。
         english_kind: q.english_kind || null,
+        _exactMatchSuspect: exactMatchSuspect,
         text_bbox: q.text_bbox || null,
         image_type: q.image_type || null,
         image_bbox: q.image_bbox || null,
@@ -2092,23 +2103,36 @@ function parseResultFromContent(content) {
  * 按 question_number 对齐；secondary 中题号缺失/重复的题不参与合并。
  */
 export function mergeOcrQuestions(primary, secondary) {
+  // ⛔ 2026-12-15：对齐键含 sub_no（多小问同题号串答），空/有分歧按冲突处理。
+  const keyOf = (q) => {
+    const no = String(q?.question_number ?? '').trim()
+    if (!no) return ''
+    const sub = String(q?.sub_no ?? '').trim()
+    return sub ? `${no}(${sub})` : no
+  }
   const secByNo = new Map()
   for (const q of secondary || []) {
-    const no = String(q?.question_number ?? '').trim()
+    const no = keyOf(q)
     if (no && !secByNo.has(no)) secByNo.set(no, q)
   }
   let filled = 0
   let conflicts = 0
   const conflictDetails = []
   const merged = (primary || []).map((q) => {
-    const no = String(q?.question_number ?? '').trim()
+    const no = keyOf(q)
     const priStu = String(q?.student_answer ?? '').trim()
     const sec = no ? secByNo.get(no) : null
     const secStu = String(sec?.student_answer ?? '').trim()
+    const priBlank = !priStu || priStu === '未作答'
+    const secBlank = !secStu || secStu === '未作答'
 
-    if ((!priStu || priStu === '未作答') && secStu && secStu !== '未作答') {
-      filled += 1
-      return { ...q, student_answer: secStu }
+    // 空 vs 有答案是分歧不是补抽：一路正确识别为空、另一路推导补全时，
+    // 旧实现采信补全判对（Day04 型）。保留有答案一侧的文本供老师看，
+    // 但 confidence 归零转人工，不自动结算。
+    if (sec && priBlank !== secBlank) {
+      conflicts += 1
+      conflictDetails.push({ question_number: no, primary: priStu, secondary: secStu })
+      return { ...q, student_answer: priBlank ? secStu : priStu, confidence: 0 }
     }
     if (priStu && secStu && !isSameAnswerText(priStu, secStu)) {
       conflicts += 1
@@ -3866,6 +3890,14 @@ export const processSlimGrading = async (job) => {
         alignRec.isCorrect = null
         alignRec.confidence = 1
         autoCount++
+        continue
+      }
+
+      // ── ①b 位置对位转人工（2026-12-15 底线）：题号对不上、靠顺序塞的答案
+      // 可能整串串位，自动判分结算会把别人的答案判到这题头上。转人工确认归属。
+      if (matchedBy === 'position') {
+        results.push({ questionId: stored.id, isCorrect: null, source: 'manual', reason: 'position_match', studentAnswer })
+        manualCount++
         continue
       }
 
@@ -7996,12 +8028,16 @@ await job.updateProgress(80)
             }
 
             const originalCorrect = q.is_correct
-            const gradingResult = resolveGradingResult({
+            let gradingResult = resolveGradingResult({
               studentAnswer: q.student_answer,
               answer: q.answer,
               questionType: q.question_type,
               options: q.options
             })
+            if (q._exactMatchSuspect && gradingResult.isCorrect === true &&
+                ['fill', 'answer'].includes(String(q.question_type || '').toLowerCase())) {
+              gradingResult = { isCorrect: null, unjudgedReason: '学生答案与参考答案逐字相同，请人工确认是学生写的（防空题识别补全）' }
+            }
             if (gradingResult.isCorrect !== originalCorrect) {
               q.is_correct = gradingResult.isCorrect
               try {

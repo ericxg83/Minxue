@@ -31,9 +31,13 @@ const MS = [
   { question_number: 15, student_answer: 'D', answer: 'D', confidence: 0.9 },
 ]
 
-test('补抽：主干漏抽的学生答案由另一路补上', () => {
-  const { merged, filled } = mergeOcrQuestions(SN, MS)
-  assert.equal(filled, 4, 'Q6/Q10/Q13/Q14 应被补抽')
+test('空/有分歧转人工（2026-12-15 底线）：补抽文本保留但置信度归零', () => {
+  const { merged, filled, conflicts } = mergeOcrQuestions(SN, MS)
+  assert.equal(filled, 0, '不再静默补抽自动结算')
+  assert.equal(conflicts, 5, 'Q6/Q10/Q13/Q14 空/有分歧 + Q11 值分歧')
+  for (const no of [6, 10, 13, 14]) {
+    assert.equal(merged.find(q => q.question_number === no).confidence, 0)
+  }
   const byNo = Object.fromEntries(merged.map(q => [q.question_number, q]))
   assert.equal(byNo[6].student_answer, '0.01')
   assert.equal(byNo[10].student_answer, '3')
@@ -43,8 +47,8 @@ test('补抽：主干漏抽的学生答案由另一路补上', () => {
 
 test('分歧：两路不一致时置信度归零（转人工），且不擅自选边', () => {
   const { merged, conflicts, conflictDetails } = mergeOcrQuestions(SN, MS)
-  assert.equal(conflicts, 1, '只有 Q11 分歧')
-  assert.equal(conflictDetails[0].question_number, '11')
+  assert.equal(conflicts, 5)
+  assert.ok(conflictDetails.some(d => d.question_number === '11'))
   const q11 = merged.find(q => q.question_number === 11)
   assert.equal(q11.confidence, 0, '分歧题置信度必须归零')
   assert.equal(q11.student_answer, '2√3', '保留主干原值，不擅自改成另一路的值')
@@ -60,7 +64,7 @@ test('一致题：不受影响，保留主干原值', () => {
 test('形态差异不算分歧（空白/全角负号归一后相同）', () => {
   // 主干 5-2√6 vs 另一路 5 - 2√6：仅空格差异，不应判为分歧
   const { conflicts } = mergeOcrQuestions(SN, MS)
-  assert.equal(conflicts, 1, 'Q1 的空格差异不应计入分歧')
+  assert.equal(conflicts, 5, 'Q1 的空格差异不应计入分歧（5 = 4 空/有 + Q11）')
 })
 
 test('主干答案字段不被另一路的污染值带过来', () => {
@@ -86,5 +90,6 @@ test('边界：另一路该题未抽到时不覆盖主干已有值', () => {
   const { merged, filled, conflicts } = mergeOcrQuestions(primary, secondary)
   assert.equal(merged[0].student_answer, '5')
   assert.equal(filled, 0)
-  assert.equal(conflicts, 0)
+  assert.equal(conflicts, 1, '有/空分歧转人工')
+  assert.equal(merged[0].confidence, 0)
 })
