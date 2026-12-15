@@ -216,3 +216,21 @@ test('answerSource=blank 时 studentAnswer 恒空，不透出 OCR 快照幻觉�
   assert.equal(marks[0].studentAnswer, '')
   assert.equal(marks[1].studentAnswer, '29')
 })
+
+// 2026-12-15 朱思诺 Day04：老师按手批照片修正题目行 student_answer 后
+// （第5题 29→29/2、第6题 √22→3√2），详情显示修正值，不显示快照误读；
+// 题目行无学生答案时回退快照。
+test('题目行 studentAnswer 优先于 retryAlign 快照', () => {
+  const rows = [ROW('t1', [{ image_url: 'u1', page_number: 1 }], {
+    retryAlign: [
+      { questionId: 'a', label: '5', matchedBy: 'number', pageNumber: 1, text_bbox: B(1, 1, 2, 2), studentAnswer: '29' },
+      { questionId: 'b', label: '6', matchedBy: 'number', pageNumber: 1, text_bbox: B(1, 3, 2, 2), studentAnswer: '旧快照' },
+    ],
+  })]
+  const { marks } = buildGradingDetailView(['a', 'b'], rows, () => 'wrong',
+    qid => (qid === 'a'
+      ? { content: '题干', answerSource: 'recognized', studentAnswer: '29/2' }
+      : { content: '题干', answerSource: 'recognized', studentAnswer: '' }))
+  assert.equal(marks[0].studentAnswer, '29/2')
+  assert.equal(marks[1].studentAnswer, '旧快照')
+})

@@ -123,12 +123,16 @@ export function buildGradingDetailView(questionIds, sheetRows, verdictOf, questi
       matchedBy: m?.matchedBy ?? null,
       page: m?.page ?? null,
       bbox: m?.bbox ?? null,
-      // 题目行已定性未作答（answer_source='blank'）时，学生答案恒为空：
-      // retryAlign 是批改当时的 OCR 快照，2026-12-15 朱思诺 Day04 第4题
-      // 空题被 OCR 推导补全成 (x-3)(x+2) 判对，老师改判为未作答后，
-      // 快照里的幻觉答案不能继续冒充学生答案展示（判定已翻错、
-      // 展示却还是正确答案，老师会以为没改过来）。
-      studentAnswer: question?.answerSource === 'blank' ? '' : (m?.studentAnswer ?? null),
+      // 学生答案以题目行最新值为准，retryAlign 只是批改当时的 OCR 快照：
+      // 2026-12-15 朱思诺 Day04 老师手批照片与系统存档不一致三处——
+      // 第4题空题被 OCR 推导补全成 (x-3)(x+2) 判对（改判未作答后
+      // 快照幻觉答案不能继续冒充）、第5题转录 29（实际 29/2）、
+      // 第6题转录 (4±√22)/2（实际 (4±3√2)/2）。老师按手批修正
+      // 题目行 student_answer 后，详情必须显示修正值，与判定同源
+      // （verdict 本就取题目行最新状态）；题目行无值时才回退快照。
+      studentAnswer: question?.answerSource === 'blank'
+        ? ''
+        : (String(question?.studentAnswer ?? '').trim() ? question.studentAnswer : (m?.studentAnswer ?? null)),
       // 题目内容（题干/选项/答案/解析）：与几何对位解耦，查不到就 null，
       // 由视图按「无题目数据」降级 —— 绝不用 OCR 文本伪造题干
       question,

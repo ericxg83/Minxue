@@ -4860,7 +4860,7 @@ app.get('/api/generated-exams/:id/grading-detail', async (req, res) => {
     if (questionIds.length > 0) {
       const placeholders = questionIds.map((_, i) => `$${i + 1}`).join(',')
       const { rows: qRows } = await query(
-        `SELECT id, is_correct, review_status, answer_source,
+        `SELECT id, is_correct, review_status, answer_source, student_answer,
                 content, options, answer, analysis, question_type, question_number,
                 ai_self_check_passed, ai_self_check_issues
          FROM ${TABLES.QUESTIONS} WHERE id IN (${placeholders})`,
@@ -4878,9 +4878,11 @@ app.get('/api/generated-exams/:id/grading-detail', async (req, res) => {
           questionNumber: qr.question_number ?? null,
           aiSelfCheckPassed: qr.ai_self_check_passed ?? null,
           aiSelfCheckIssues: Array.isArray(qr.ai_self_check_issues) ? qr.ai_self_check_issues : [],
-          // 供 buildGradingDetailView 做空题展示归一（blank 时学生答案恒空，
-          // 不让 retryAlign 快照里的 OCR 幻觉答案继续冒充，见该文件注释）
+          // 供 buildGradingDetailView 做学生答案展示归一：以题目行最新值
+          // 为准（老师按手批修正后显示修正值），blank 时恒空，不让
+          // retryAlign 快照里的 OCR 误读/幻觉答案继续冒充（见该文件注释）
           answerSource: qr.answer_source ?? null,
+          studentAnswer: qr.student_answer ?? null,
         })
       }
     }
