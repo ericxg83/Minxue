@@ -2627,3 +2627,17 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
 
   return { isCorrect: false, unrecognized: false }
 }
+
+/**
+ * 置信度确定性合成（2026-12-15 答案准确性底线）。
+ * 模型自报 confidence 是模板值（实测整卷全 0.95），不能当可信信号。
+ * 合成口径：空题终态 1；逐字相同可疑/双路分歧/位置对位 0（转人工）；
+ * 其余取自报值但封顶 0.9，无自报值 0（转人工，不猜）。
+ */
+export function synthesizeConfidence({ selfReported, blank, exactMatchSuspect, conflict, matchedBy } = {}) {
+  if (blank) return 1
+  if (exactMatchSuspect || conflict || matchedBy === 'position') return 0
+  const self = Number(selfReported)
+  if (!Number.isFinite(self) || self <= 0) return 0
+  return Math.min(self, 0.9)
+}

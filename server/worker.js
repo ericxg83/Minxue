@@ -28,7 +28,7 @@ import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAss
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
 // 上一行原先还导了 TEXT_SIMILARITY_THRESHOLD（worker 内零引用，已删）：
 // 当前产品口径是「错题按身份键精确匹配」，相似度阈值不得用于自动合并错题。
-import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, UNJUDGED_REASONS } from './services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
 import { aiJudgeAnswer, selectJudgeCandidates, AI_JUDGE_ENABLED } from './services/aiJudgeService.js'
 import { normalizeSectionName, splitOcrQuestionsBySubNo, isSubRowConsistentWithWhole, mergeCrossPageContinuation, buildCrossPageHint } from './services/answerParseService.js'
 import { classifyQuestionLocally } from './utils/localTagger.js'
@@ -1919,7 +1919,11 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
         //   ② 前端六态：0.8~0.95 会让空题在合并 judgement 时被误当"AI 敢下结论"
         // 1.0 既不触发任何阈值闸，也如实表达"这题的判定没有不确定性"。
         // ⚠️ 不要给未作答写 is_correct（空题正误由 answer_source 表达，见判题分支）。
-        confidence: answerSource === 'blank' ? 1.0 : (q.confidence || 0),
+        // 置信度确定性合成：自报封顶 0.9，逐字相同可疑归零转人工
+        confidence: synthesizeConfidence({
+          selfReported: q.confidence, blank: answerSource === 'blank',
+          exactMatchSuspect
+        }),
         analysis: coerceAIText(q.analysis),
         block_coordinates: q.block_coordinates || null,
         question_number: q.question_number || null,
@@ -3951,7 +3955,7 @@ export const processSlimGrading = async (job) => {
       }
 
       const judgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type, stored.options)
-      const confidence = ocr?.confidence != null ? Number(ocr.confidence) : 0
+      const confidence = synthesizeConfidence({ selfReported: ocr?.confidence, matchedBy })
       const highConfidence = confidence >= CONFIDENCE_THRESHOLD
 
       if (!highConfidence) {
@@ -7195,7 +7199,7 @@ ${FIGURE_OPTION_OCR_RULES}
     // 本管线原来对 blank 写 null，而 null 不是"不受约束"——前端 getReviewState 判
     // `is_correct == null && confidence == null → processing`，空题就此被算进
     // 「处理中」占老师待办（铁律：空题是终态、不进待办）。
-    confidence: q.answer_source === 'blank' ? 1.0 : (q.is_correct !== null ? 0.95 : null),
+    confidence: q.answer_source === 'blank' ? 1.0 : (q.is_correct !== null ? 0.85 : null), // 答案库判分合成值，不再硬编码 0.95 冒充高置信
     question_type: q.question_type || 'choice',
     image_url: q._page_image_url || imageList[0]?.image_url || '',
     page_number: q._page_number || 1,
@@ -7460,7 +7464,7 @@ ${FIGURE_OPTION_OCR_RULES}
         source: 'ai_ocr',
         // L1-a（2026-09-23）：与 questions.confidence 同口径 —— blank 写 1.0。
         // 审计记录若继续写 null，重批/复核回看时会把空题误读成"AI 没跑完"。
-        confidence: q.answer_source === 'blank' ? 1.0 : (q.is_correct !== null ? 0.95 : null),
+        confidence: q.answer_source === 'blank' ? 1.0 : (q.is_correct !== null ? 0.85 : null), // 答案库判分合成值，不再硬编码 0.95 冒充高置信
         isCorrect: q.is_correct,
         content: q.content,
         answer: q.answer,

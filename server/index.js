@@ -4763,15 +4763,42 @@ app.get('/api/generated-exams/student/:studentId', async (req, res) => {
       }
     }
 
+    // ⛔ 2026-12-15 历史卷快照（列表）：已结算卷的统计以本卷结算审计为准，
+    // 共用题目行后来被改判不改写历史卷成绩。无结算审计回退题目行现值。
+    const settleByExam = new Map()
+    if (examIds.length > 0) {
+      const keys = examIds.map(id => `generated_exam:${id}:final`)
+      const { rows: settleRows } = await query(
+        `SELECT metadata->>'settlement_key' AS k, question_id, is_correct
+           FROM ${TABLES.JUDGEMENTS}
+          WHERE metadata->>'settlement_key' = ANY($1::text[])
+          ORDER BY created_at ASC`, [keys]
+      ).catch(() => ({ rows: [] }))
+      for (const r of settleRows) {
+        const examId = String(r.k).split(':')[1]
+        if (!settleByExam.has(examId)) settleByExam.set(examId, new Map())
+        settleByExam.get(examId).set(r.question_id, r.is_correct)
+      }
+    }
+
     const examsWithStats = rows.map(exam => {
       const qIds = exam.question_ids || []
       // ⛔ 2026-12-15 答案准确性底线：没交卷的卷不许显示判定统计。
       // 题目行与原作业共用，is_correct 是原作业旧结论；旧实现照常计数，
       // 未交卷显示「3对3错」（余晨瑞 Day04 实证），选题/周报会被误导。
       const hasSheet = (sheetsByExam.get(exam.id) || []).length > 0
-      const summary = hasSheet
-        ? summarizeQuestionResults(qIds.map(qid => qCorrectMap.get(qid)))
-        : { correct: 0, wrong: 0, unjudged: qIds.length, excluded: 0 }
+      const settled = settleByExam.get(exam.id)
+      const summary = !hasSheet
+        ? { correct: 0, wrong: 0, unjudged: qIds.length, excluded: 0 }
+        : settled && settled.size > 0
+          ? qIds.reduce((acc, qid) => {
+              const v = settled.get(qid)
+              if (v === true) acc.correct++
+              else if (v === false) acc.wrong++
+              else acc.unjudged++
+              return acc
+            }, { correct: 0, wrong: 0, unjudged: 0, excluded: 0 })
+          : summarizeQuestionResults(qIds.map(qid => qCorrectMap.get(qid)))
       // not_answered_count 沿用旧字段名（前端 apiService 已透传），语义 = 「未判定」：
       // AI 给不出结论（is_correct IS NULL）或老师标了排除。未作答按既定口径并入 wrong。
       const { correct: correct_count, wrong: wrong_count, unjudged: not_answered_count, excluded: excluded_count } = summary
@@ -4909,6 +4936,22 @@ app.get('/api/generated-exams/:id/grading-detail', async (req, res) => {
           answerSource: hasSheet ? (qr.answer_source ?? null) : null,
           studentAnswer: hasSheet ? (qr.student_answer ?? null) : null,
         })
+      }
+    }
+    // ⛔ 2026-12-15 历史卷快照：本卷已有结算审计时，判定以本卷结算为准，
+    // 不看共用题目行现值——同一道题后来在别的卷/作业被改判，不许改写
+    // 这份历史卷的成绩。无结算审计（未完成复核）才回退题目行现值。
+    if (sheetRows.length > 0 && questionIds.length > 0) {
+      const { rows: settleRows } = await query(
+        `SELECT question_id, is_correct FROM ${TABLES.JUDGEMENTS}
+          WHERE metadata->>'settlement_key' = $1
+            AND question_id = ANY($2::text[])
+          ORDER BY created_at ASC`,
+        [`generated_exam:${id}:final`, questionIds.map(String)]
+      ).catch(() => ({ rows: [] }))
+      for (const r of settleRows) {
+        verdictByQuestion.set(r.question_id,
+          r.is_correct === true ? 'correct' : r.is_correct === false ? 'wrong' : 'unjudged')
       }
     }
     const { pages, marks } = buildGradingDetailView(

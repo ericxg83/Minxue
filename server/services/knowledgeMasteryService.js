@@ -279,3 +279,54 @@ export async function syncReviewResultsMastery({ studentId, results }) {
   })
   return syncQuestionsKnowledgeAndMastery({ studentId, questions })
 }
+
+/**
+ * 改判翻转冲正（2026-12-15 答案准确性底线）。
+ * 旧实现改判走 syncReviewResultsMastery 增量计数：每次翻转 total+1，
+ * 旧结论那一票永不回收，掌握度只涨不跌、改判越多虚高越多。
+ * 冲正口径：total 不变，correct/wrong 对调一票；新结论为错时连对清零，
+ * 新结论为对时连对不虚增（无法从计数反推连对序列，保守不加）。
+ * history 追加 reversal 事件留痕。
+ */
+export async function adjustMasteryOnFlip({ studentId, questionId, oldIsCorrect, newIsCorrect }) {
+  if (!studentId || !questionId) return 0
+  if (typeof oldIsCorrect !== 'boolean' || typeof newIsCorrect !== 'boolean') return 0
+  if (oldIsCorrect === newIsCorrect) return 0
+  const { rows: kpRows } = await query(
+    `SELECT kp_id FROM ${TABLES.QUESTION_KNOWLEDGE} WHERE question_id = $1`, [questionId]
+  ).catch(() => ({ rows: [] }))
+  let updated = 0
+  const now = new Date().toISOString()
+  for (const { kp_id: kpId } of kpRows) {
+    try {
+      const { rows } = await query(
+        `SELECT * FROM ${TABLES.KNOWLEDGE_MASTERY} WHERE student_id = $1 AND kp_id = $2`,
+        [studentId, kpId]
+      )
+      if (rows.length === 0) continue
+      const row = rows[0]
+      const total = Math.max(1, row.total_questions || 1)
+      const correct = Math.min(total, Math.max(0, (row.correct_questions || 0) + (newIsCorrect ? 1 : -1)))
+      const wrong = Math.max(0, total - correct)
+      const consecutive = newIsCorrect ? (row.consecutive_correct || 0) : 0
+      let history = Array.isArray(row.history) ? JSON.parse(JSON.stringify(row.history)) : []
+      history.push({ date: now, isCorrect: newIsCorrect, questionId, reversal: true, from: oldIsCorrect })
+      if (history.length > HISTORY_CAP) history = history.slice(-HISTORY_CAP)
+      const mastery = calculateMastery({
+        total, correct, consecutiveCorrect: consecutive,
+        lastPracticedAt: row.last_practiced_at || null
+      })
+      await query(
+        `UPDATE ${TABLES.KNOWLEDGE_MASTERY}
+         SET mastery = $1, correct_questions = $2, wrong_questions = $3,
+             consecutive_correct = $4, history = $5, updated_at = NOW()
+         WHERE student_id = $6 AND kp_id = $7`,
+        [mastery, correct, wrong, consecutive, JSON.stringify(history), studentId, kpId]
+      )
+      updated++
+    } catch (err) {
+      console.warn(`  ⚠️ [Mastery] 冲正失败 kp=${String(kpId).slice(0, 8)}:`, err.message)
+    }
+  }
+  return updated
+}

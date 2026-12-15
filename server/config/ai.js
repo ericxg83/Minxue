@@ -2494,7 +2494,7 @@ return `你是一个专业的作业题目识别助手。请识别图片中的题
         ? `"标准答案（由你独立解出本题得到的参考答案；绝不能抄写卷面上的任何笔迹——既不是学生写的，也不是老师红笔批的）"`
         : `"卷面上【印刷体】给出的标准答案（如练习册答案栏、卷末参考答案）；卷面上没有印刷答案就填 null，不要自己解题"`},
       "student_answer": "学生写在答题位置（填空横线/括号/答题行）上的最终答案，逐字转录；答题位置空着填 null，不要根据旁边草稿推导补全",
-      "confidence": 0.95,
+      "confidence": 0.8,
       "analysis": "卷面【印刷体】解析才照抄；没有印刷解析填 null，不要自己写解析",
       "question_type": "choice",  // 必须是下列之一: "choice"(选择题) | "fill"(填空题) | "judge"(判断题) | "answer"(解答题)
       "english_kind": null,  // 仅英语页使用：choice_passage(短文挖空选A/B/C) | word_bank(选词填空) | word_form(词形填空) | sentence_transform(句型转换) | phonetic(语音拼写) | writing(书面/情景表达)；非英语题填 null。逐条标记，整页英语题必须保持同一种类一致语义
@@ -2737,7 +2737,7 @@ export const buildSlimOCRPrompt = () => `你是一个手写答案转录助手。
       "question_number": 1,
       "sub_no": null,
       "student_answer": "学生写在答题位置上的内容，逐字转录；答题位置空着填 null",
-      "confidence": 0.95,
+      "confidence": 0.8,
       "text_bbox": { "x": 0, "y": 0, "width": 1000, "height": 100 }
     }
   ]

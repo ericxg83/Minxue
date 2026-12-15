@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { query, transaction, TABLES } from '../config/neon.js'
 import { addWrongQuestions, createJudgement } from './neonService.js'
 import { compensateWrongBook } from './wrongBookCompensation.js'
-import { syncQuestionsKnowledgeAndMastery, syncReviewResultsMastery } from './knowledgeMasteryService.js'
+import { syncQuestionsKnowledgeAndMastery, syncReviewResultsMastery, adjustMasteryOnFlip } from './knowledgeMasteryService.js'
 import { syncQuestionCompletenessQuietly } from './questionCompletenessSync.js'
 import { checkQuestionCompleteness } from '../utils/questionCompleteness.js'
 import { buildWrongQuestionSnapshotSql } from '../utils/wrongQuestionSnapshot.js'
@@ -411,10 +411,21 @@ export const finalizeRejudgeResult = async ({
   }
 
   try {
-    await syncReviewResultsMastery({
-      studentId: question.student_id,
-      results: [{ questionId: question.id, isCorrect }]
-    })
+    // ⛔ 2026-12-15 掌握度冲正：结论翻转只对调一票，不再增量计数；
+    // 结论未变不重复计数；旧结论为空（首次判定）才增量。
+    if (typeof oldIsCorrect === 'boolean' && typeof isCorrect === 'boolean') {
+      if (oldIsCorrect !== isCorrect) {
+        await adjustMasteryOnFlip({
+          studentId: question.student_id, questionId: question.id,
+          oldIsCorrect, newIsCorrect: isCorrect
+        })
+      }
+    } else if (typeof isCorrect === 'boolean') {
+      await syncReviewResultsMastery({
+        studentId: question.student_id,
+        results: [{ questionId: question.id, isCorrect }]
+      })
+    }
   } catch (error) {
     console.error(`[GradingFinalizer] mastery sync failed rejudge=${question.id}:`, error.message)
   }
