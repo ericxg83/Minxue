@@ -28,7 +28,7 @@ import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAss
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
 // 上一行原先还导了 TEXT_SIMILARITY_THRESHOLD（worker 内零引用，已删）：
 // 当前产品口径是「错题按身份键精确匹配」，相似度阈值不得用于自动合并错题。
-import { judgeAnswer, isDecisiveSolutionSetMismatch, matchChoiceOptionLetter, normalizeQuestionType, extractChoiceLetters, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, UNJUDGED_REASONS } from './services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, UNJUDGED_REASONS } from './services/judgeService.js'
 import { aiJudgeAnswer, selectJudgeCandidates, AI_JUDGE_ENABLED } from './services/aiJudgeService.js'
 import { normalizeSectionName, splitOcrQuestionsBySubNo, isSubRowConsistentWithWhole, mergeCrossPageContinuation, buildCrossPageHint } from './services/answerParseService.js'
 import { classifyQuestionLocally } from './utils/localTagger.js'
@@ -2463,20 +2463,11 @@ export function normalizeGeneratedAnswer(question, candidateAnswer) {
   // AI 现场生成的选择题答案常是整句话（"选项 C"、"为选项D"、"sin∠CAB = 3/5，选(B)"）。
   // 严格归一（normalizeChoiceAnswer）对这些返回空串，原样入库就会让"学生选对却判错"，
   // 所以这里用宽松提取，取到字母就只存字母——与答案库里的 "B"/"D" 保持同一形态。
-  const candidate = extractChoiceLetters(candidateAnswer)
-  if (candidate) return candidate
   // AI 也常只给出选项**内容**不给字母（2026-12-15 六年级周末卷 15 第 5 题：
-  // 算出两正方形周长和 `m+n` 就收手，参考答案存成 m+n 而不是 A，
-  // 复核页显示怪、学生选 A 还会被判错）。内容唯一命中某个选项时存字母。
-  // 纯英文单词形态（英语选词填空的词框答案）保持原样存单词，不强转字母。
-  const raw = String(candidateAnswer ?? '').trim()
-  const optionsText = Array.isArray(question.options) ? question.options.join(' ') : ''
-  if (/[0-9+\-*/=<>√^²³°%]/.test(raw) || /[\u4e00-\u9fa5]/.test(raw) ||
-      /[0-9+\-*/=<>√^²³°%]/.test(optionsText)) {
-    const letter = matchChoiceOptionLetter(raw, question.options)
-    if (letter) return letter
-  }
-  return candidateAnswer
+  // 算出两正方形周长和 `m+n` 就收手，参考答案存成 m+n 而不是 A）。
+  // normalizeChoiceReferenceAnswer 统一收口：自带字母认字母，
+  // 只有内容时唯一命中选项才存字母，认不出保留原样。
+  return normalizeChoiceReferenceAnswer(candidateAnswer, question.options) || candidateAnswer
 }
 
 /**

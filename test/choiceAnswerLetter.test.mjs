@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { judgeAnswer, matchChoiceOptionLetter } from '../server/services/judgeService.js'
+import { judgeAnswer, matchChoiceOptionLetter, normalizeChoiceReferenceAnswer } from '../server/services/judgeService.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const WORKER = readFileSync(resolve(ROOT, 'server/worker.js'), 'utf8')
@@ -54,7 +54,7 @@ test('生成层：normalizeGeneratedAnswer 内容命中选项时存字母', () =
   const start = WORKER.indexOf('export function normalizeGeneratedAnswer')
   assert.ok(start > -1)
   const block = WORKER.slice(start, WORKER.indexOf('\n/**', start))
-  assert.match(block, /matchChoiceOptionLetter\(raw, question\.options\)/,
+  assert.match(block, /normalizeChoiceReferenceAnswer\(candidateAnswer, question\.options\)/,
     'AI 只给选项内容时必须映射成字母再入库，否则参考答案又显示 m+n')
 })
 
@@ -68,4 +68,23 @@ test('调用层：主链路与 slim 链路都把 options 透传给判题', () =>
   }
   assert.match(WORKER, /judgeAnswer\(studentAnswer, stored\.answer, stored\.question_type, stored\.options\)/,
     'slim 重练客观题判题必须传 stored.options')
+})
+
+test('存量清扫判据：内容/带字母形态收口，英语单词与多选不动', () => {
+  const options = OPTION_VARIANTS[0]
+  assert.equal(normalizeChoiceReferenceAnswer('m+n', options), 'A')
+  assert.equal(normalizeChoiceReferenceAnswer('A（m+n）', options), 'A')
+  assert.equal(normalizeChoiceReferenceAnswer('选项 C', options), 'C')
+  assert.equal(normalizeChoiceReferenceAnswer('name', ['name', 'build', 'x', 'y']), '')
+  assert.equal(normalizeChoiceReferenceAnswer('AB', options), '')
+  assert.equal(normalizeChoiceReferenceAnswer('m+3n', options), '')
+})
+
+test('存量清扫已排程且不推翻人工结论', () => {
+  const sweep = readFileSync(resolve(ROOT, 'server/services/choiceAnswerLetterSweep.js'), 'utf8')
+  assert.match(sweep, /normalizeChoiceReferenceAnswer\(q\.answer, q\.options\)/)
+  assert.match(sweep, /!q\.review_status/, '老师已人工复核的题不得自动翻案')
+  assert.match(sweep, /WHERE id = \$2 AND answer = \$3/, '改写必须带乐观锁，不覆盖老师同时改的新值')
+  const index = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
+  assert.match(index, /scheduleChoiceAnswerLetterSweep\(\)/, '清扫必须在服务启动时排程')
 })

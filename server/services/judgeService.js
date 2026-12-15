@@ -714,6 +714,25 @@ export function matchChoiceOptionLetter(text, options) {
   return hits.length === 1 ? hits[0] : ''
 }
 
+/**
+ * 选择题参考答案 → 规范字母（生成层与存量清扫共用同一判据）。
+ * 先认答案里自带的字母（"选项 C"、"A（m+n）"），没有字母再拿选项内容
+ * 对选项表（"m+n" → A）。纯英文单词形态（英语选词填空词框答案）不强转，
+ * 保持存单词；多选（字母 >1 个）不收窄。认不出返回 ''，调用方保留原样。
+ */
+export function normalizeChoiceReferenceAnswer(answer, options) {
+  const letters = extractChoiceLetters(answer)
+  if (letters.length === 1) return letters
+  if (letters.length > 1) return ''
+  const raw = String(answer ?? '').trim()
+  const optionsText = Array.isArray(options) ? options.join(' ') : ''
+  if (/[0-9+\-*/=<>√^²³°%]/.test(raw) || /[\u4e00-\u9fa5]/.test(raw) ||
+      /[0-9+\-*/=<>√^²³°%]/.test(optionsText)) {
+    return matchChoiceOptionLetter(raw, options)
+  }
+  return ''
+}
+
 function normalizeAnswer(str) {
   if (str === null || str === undefined) return ''
   let s = String(str)

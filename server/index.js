@@ -116,6 +116,7 @@ import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/fig
 // RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
 import { scheduleAnswerBackfillSweep } from './services/answerBackfillSweep.js'
+import { scheduleChoiceAnswerLetterSweep } from './services/choiceAnswerLetterSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
 import { recordManualPaper, flipManualVerdict } from './services/manualRecordService.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
@@ -5690,6 +5691,14 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleAnswerBackfillSweep()
     } catch (err) {
       console.error('参考答案自动补扫定时器启动失败:', err.message)
+    }
+
+    // 选择题参考答案字母化存量清扫（2026-12-15）：AI 只给选项内容（m+n）
+    // 的存量记录改写成字母（A），生成层已修复、存量靠清扫收口。
+    try {
+      scheduleChoiceAnswerLetterSweep()
+    } catch (err) {
+      console.error('选择题参考答案字母化清扫定时器启动失败:', err.message)
     }
 
     console.log(`并发数: ${process.env.CONCURRENCY || 2}`)
