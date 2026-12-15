@@ -1,0 +1,1637 @@
+全库回放 2026-12-15T13:50:27.834Z total=6339 fetched=6339 判对=3999 判错=1383
+
+== correctButJudgeFalse 364 ==
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:x=-5/2 | 参考:无解 | 题:解方程：2x-3=3x-(x-2)
+陈昊煜 | 数学 answer | review=wrong src=recognized | 学生:\frac{\sqrt{10}}{} | 参考:$\frac{\sqrt{10}}{99}$ | 题:给出一列数：\frac{1}{2}、\frac{\sqrt{2}}{3}、\frac{\sqrt{3}}{10}、\frac{2}{15}、
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:x \ge \frac{1}{2} | 参考:x≥1/2 | 题:要使 \sqrt{2x-1} 有意义，则 x 的取值范围是
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:(1+\frac{3}{10}) \times 2600 = \frac{7}{10} \times 2600 = 18 | 参考:2000平方米，2080平方米 | 题:求该小区 2023 年与 2025 年的绿化面积分别是多少平方米？
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:k² + 1 ≠ 0
+k² ≠ -1
+(恒成立) | 参考:k为任意实数 | 题:(k²+1)x²+3x-2=0.
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:2ax² - 2ax + 3ax - 5 = 0
+2ax² + ax - 5 = 0
+a ≠ 0 | 参考:0 | 题:2ax(x-1)-5=-3ax.
+谭轶轩 | 数学 fill | review=correct src=recognized | 学生:2(x - \frac{2+\sqrt{6}}{2})(x - \frac{2-\sqrt{6}}{2}) | 参考:a(x-x_1)(x-x_2)$ 的因式分解公式，将求得的根代入 | 题:2x²-4x-1=
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:x = \frac{\sqrt{2} \pm \sqrt{3}}{2} | 参考:x₁=(√2+√3)/2, x₂=(√2-√3)/2 | 题:(1) $x^2-\sqrt{2}x-\frac{1}{4}=0$.
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:x² - 8x + 20 = 0
+Δ = 64 - 80 = -16 < 0 | 参考:方程无实数根 | 题:(3) $3x^2 + 20 = 2x^2 + 8x$.
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:(m - 1)x² + 2mx - m + 1 = 0
+m - 1 ≠ 0
+m ≠ 1 | 参考:m≠1 | 题:mx²+2mx-m-x²=-1.
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:-a, a+b | 参考:$-a \quad a+b$ | 题:(1)化简：√a²=____，|a+b|=____；
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:5x²-2x+1=0
+Δ=4-20=-16 | 参考:无实数解 | 题:x(5x - 2) + 1 = 0
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac
+4-12= | 参考:无实数解（在复数范围内 x = 1 ± √2 i） | 题:x² - 2x + 3 = 0
+陆晨曦 | 数学 answer | review=- src=recognized | 学生:2(20-2x)+2(10-x) = 40-4x+20-2x = 60-6x | 参考:(60-6x)米 | 题:用含 x 的式子表示菜地的周长；
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:x²-1/2 | 参考:1/x² - 1/2 | 题:用代数式表示：x 的平方的倒数减去 1/2 的差是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3 | 参考:1个或3个 | 题:已知有 4 个有理数相乘，积的符号是负号，那么这 4 个有理数中正数有
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:8 | 参考:3或8 | 题:已知关于 x 的方程 (x+a)/9 - (1-x)/6 = 1，若该方程的解是正整数，则正整数 a 的值是
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:a=1 | 参考:1+√2 | 题:淇淇在计算正数a的平方时，误算成a与2的积，求得的答案比正确答案小1，则正数a的值为多少？
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:x²-\frac{9}{2}x+5=0 | 参考:x^2 - \frac{9}{2}x + 5 = 0 | 题:写出一个一元二次方程，使这个方程的二次项系数是 1，常数项是 5，且它的一个根是 2。
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:t² = 216/900, t² = 108/450, t² = 54/225, t = √54/15, t = 3√6 | 参考:0.5 | 题:如果雷雨区域的直径为6km，那么这场雷雨大约能持续多长时间？(结果精确到0.1h)
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:1 = d³/900
+d³ = 900
+d = ∛900 | 参考:9.65km | 题:如果一场雷雨持续了1h，那么这场雷雨区域的直径大约是多少？(结果精确到0.01km)
+陆晨曦 | 数学 fill | review=- src=teacher_input | 学生:5/8, 1/8 | 参考:1/8，5/8 | 题:根据流程图计算：如果输出的数是3/8，那么所有可能输入的数是______.
+陆晨曦 | 数学 fill | review=- src=teacher_input | 学生:5/8, 1/8 | 参考:1/8，5/8 | 题:根据流程图计算：如果输出的数是3/8，那么所有可能输入的数是______.
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:-2.5+1.5-3+0+1-0.5-2-2-1.5+2=-7，答：不足，7千克 | 参考:不足7千克 | 题:以每筐25千克为标准，这10筐红薯总计超过或不足多少千克？
+朱思诺 | 数学 answer | review=correct src=teacher_input | 学生:m≥-1/4 | 参考:-1/4 | 题:关于x 的两个方程x²+4mx+4m²+2m+3=0 和x²+(2m+1)x+m²=0 中至少有一个方程有实数根，求m 应满足的条件。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:3, -3, -5 | 参考:-5或±3 | 题:如果恰好只有一个实数a 是方程 (k²—9)x²—2(k+1)x+1=0的根，则k 的值为______
+朱思诺 | 数学 fill | review=- src=recognized | 学生:√(3x-4)², √1-3x | 参考:√((3x-4)^2)、√(1-3x) | 题:在式子$\sqrt{-27x^3}$、$\sqrt{x-\frac{1}{2}}$、$\sqrt{(3x-4)^2}$、$\sqrt{1-3
+陆晨曦 | 数学 answer | review=correct src=manual_record | 学生:b（只写结果，理由未写） | 参考:b | 题:已知 a、b 在数轴上对应的点为 A、B，点 A、B 的位置如图所示（a<b<0），化简：|a-b|-|a|，并说明每一步的理由。
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:Δ=(2m+1)²-4(m²+m)=4m²+4m+1-4m²-4m=1>0，所以方程总有两个不相等的实数根。 | 参考:方程总有两个不相等的实数根 | 题:求证：不论 $m$ 为任何实数，方程总有两个不相等的实数根。
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:Δ=(k+3)²-4(2k+2)=k²+6k+9-8k-8=k²-2k+1=(k-1)²≥0，故总有实数根。 | 参考:无论k取什么实数，该方程总有实数根 | 题:求证：无论k取什么实数，该方程总有实数根。
+余晨瑞 | 数学 answer | review=correct src=teacher_input | 学生:√3 / |m+1| = √3 / (1-m) | 参考:-√3/(m+1) | 题:\sqrt{\frac{3}{m^2+2m+1}} \quad (m<-1)
+余晨瑞 | 数学 fill | review=correct src=teacher_input | 学生:x属于全体实数 | 参考:x属于实数集 | 题:(4) $\sqrt{x^2+3}$.
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:-(3+ab)² | 参考:-(ab+3)^2 | 题:$-9-6ab-a^2b^2.$
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3√x+4√y | 参考:3\sqrt{x}+4\sqrt{y} | 题:写出二次根式 $3\sqrt{x}-4\sqrt{y}$ 的一个有理化因式是
+朱思诺 | 数学 answer | review=- src=recognized | 学生:x₁ = 8/3, x₂ = -2/3 | 参考:8/3或-2/3 | 题:$9(x-1)^2 - 4 = 21$;
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2; x的值每+1, 3x+8的值就+3 | 参考:2，x的值每增加1时，3x+8的值就增加3 | 题:(2)【归纳规律】 表中-2x+5的值的变化规律是：x的值每增加1时，-2x+5的值就减小____. 类似地，请写出3x+8的值的变化规律：
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:(0.1x) 0.2x | 参考:10+0.1x，0.2x | 题:某用户某月打手机x分钟，则A方式应交付费用为______元；B方式应交付费用为______元；(用含x的代数式表示)
+候翔宇 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:1或-2 | 题:若x₁、x₂是关于x的一元二次方程kx²+4x+1=0的两个根，且满足(x₁-x₂)²-4x₁x₂=8，则k=______
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:-√3.6 标在 -2 和 -1 之间靠近 -2 的位置；³√9 标在 2 和 3 之间靠近 2 的位置 | 参考:-√3.6位于-2与-1之间且靠近-2（约-1.9）；³√9位于2与3之间且靠近2（约2.08） | 题:在如图所示的数轴上分别标出-√3.6、³√9所对应的点的大致位置。
+陈昊煜 | 数学 fill | review=correct src=recognized | 学生:有理数{ -0.25, 0, ³√27 }; 无理数{ √7, π, 1.2345... }; 负实数{ -0.25 } | 参考:有理数集合：{-0.25、∛27、0}；无理数集合：{√7、π、1.2345⋯} | 题:将下列各数分别填在相应的大括号里: √7、-0.25、³√27、π、0、1.2345…（位数无限且小数点后排列着从2开始不断增大的连续正整数
+赵安迪 | 数学 answer | review=- src=recognized | 学生:(2) k≠1
+0<k<13/12
+∴k=0
+x²-4x=0
+(x-2)²=4
+x-2=±2
+x=±2+2
+∴原方程根为 | 参考:-15/4 | 题:(2) 如果k 是符合条件的最大整数，且关于x 的方程x²—4x+k=0与x²+mx-1=0有一个相同的根，求此时m 的值。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:k=-5 | 参考:-5或±3 | 题:如果恰好只有一个实数a 是方程 (k²-9)x²-2(k+1)x+1=0的根，则k 的值为______
+赵安迪 | 数学 fill | review=- src=recognized | 学生:x²-1=0 | 参考:x^2-1=0 | 题:写出一个有一正一负两个不相等的实数根的一元二次方程: ______
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:(1/2n)√(5n/6m)
+√(30mn)/12mn | 参考:√(30mn)/(12mn) | 题:化简：(1/n)√(5n/(24m)) (m>0)
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:25√3/27 | 参考:25√3/729 | 题:(√5/3)³ × √3/27 × √5
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:±6 | 参考:-6 | 题:一个绝对值小于 1 且小数点与左起第一个非零数字之间有五个 0 的小数用科学记数法表示成 $a \times 10^n$，那么 n 的值是 
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:-2√-a + -2/3√ab + 3/a√ab | 参考:-2√(-a)-(2/3+3/a)√(ab) | 题:化简：(2/b)√(-ab²)+(-2/3√ab)+3√(b/a)
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:±6 | 参考:-6 | 题:一个绝对值小于 1 且小数点与左起第一个非零数字之间有五个 0 的小数用科学记数法表示成 $a \times 10^n$，那么 n 的值是 
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac=4m²+4m+1-4m²-4=4m-3
+x=(-2m-1±√(4m-3))/2
+4m-3≥0
+4m≥3 | 参考:m≥3/4；x₁=(-2m-1+√(4m-3))/2，x₂=(-2m-1-√(4m-3))/2 | 题:已知关于x的方程x²+(2m+1)x+m²+1=0有实数根，求m所满足的条件及方程的根（用含m的代数式表示）。
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac=16+16=32>0 | 参考:有两个不相等的实数根 | 题:(1) x² - 4x - 4 = 0；
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac=4-4√2<0 | 参考:无实数根 | 题:(4) √2 x² - 2x + 1 = 0.
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac=9>0 | 参考:有两个不相等的实数根 | 题:(2) (1/3)x² + 3x = 0；
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:(x+1)²+2(x+1)+m=0
+x²+2x+1+2x+2+m=0
+x²+4x+3+m=0
+Δ=b²-4ac=16-1 | 参考:m<1 | 题:若关于x的方程x²+2x+m=0的“衍生方程”有两个不相等的实数根，求m需满足的条件。
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac=36-36=0 ≥0 | 参考:有两个相等的实数根 | 题:(3) x² - 6x + 9 = 0；
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac=4k²-4k+1 = k²-k+1/4 = (k-1/2)² ≥0 | 参考:一定有实数根 | 题:关于 x 的方程 x² - 2kx + k - 1/4 = 0（k 为实数）一定有实数根吗？为什么？
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:Δ=b²-4ac=4a²-8a+4≥0
+a²-2a+1≥0
+(a-1)²≥0 | 参考:是，总有实数根 | 题:关于 x 的方程 (2a-1)x²-2ax+1=0 是否总有实数根？为什么？
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:1.2×10⁸ | 参考:1.2×10^6 | 题:在比例尺为$1:50\,000\,000$的地图上，量得$A$、$B$两地之间的距离为$2.4\text{cm}$，试用科学记数法表示$A$
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:(1) √2/2 (2) √2/4 (3) √(10xy)/5x (4) √(7ab)/7a (5) √(x-y) (6 | 参考:√2/2, √2/4, √(10xy)/(5x), √(7ab)/(7a), √(x-y), √(x²-y²)/(x+y | 题:把下列各式分母有理化： (1) 1/√2 = (2) √3/√24 = (3) √(2y)/√(5x) = (4) √(2b)/√(14a)
+候翔宇 | 数学 answer | review=- src=recognized | 学生:x > 4\sqrt{3}+7 | 参考:x > 7 + 4\sqrt{3} | 题:解不等式：√3x + 2 < 2x - √3。
+候翔宇 | 数学 answer | review=correct src=recognized | 学生:(√5+1)² = 6+2√5
+(2+√2)² = 6+4√2
+2+√2 > 6+2√5 | 参考:\sqrt{5} + 1 < 2 + \sqrt{2} | 题:试比较 $\sqrt{5} + 1$ 与 $2 + \sqrt{2}$ 的大小.
+候翔宇 | 数学 answer | review=correct src=recognized | 学生:a=1 b=-(k+3) c=2k+2
+=k²+6k+9-8k-8
+=(k-1)²
+∵(k-1)²≥0
+∴原方程一定有实 | 参考:无论k取什么实数，该方程总有实数根 | 题:求证：无论k取什么实数，该方程总有实数根。
+候翔宇 | 数学 answer | review=correct src=recognized | 学生:= √(1/2)y + 2√(2y)/y - 6√(2y)
+= √(2y)/2 + 4√(2y)/y - 6√(2y)
+ | 参考:-7/2√(2y) | 题:计算：√(0.5y) + (2/y)√(2y³) - y√(72/y)。
+候翔宇 | 数学 answer | review=correct src=recognized | 学生:大约∛900 | 参考:9.65km | 题:如果一场雷雨持续了1h，那么这场雷雨区域的直径大约是多少？(结果精确到0.01km)
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:7/12 | 参考:1/2 | 题:请你写出一个大于1/3，小于3/4的最简分数，这个分数是______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:m≠5 | 参考:5 | 题:已知函数 y=-5x²+mx(x-2) 是关于 x 的二次函数，则 m 的取值范围是____.
+范梓琪 | 数学 answer | review=- src=recognized | 学生:= 2√-a + (-2/3√ab) + 3√ab/a
+= 2√-a - 2/3√ab + 3√ab/a | 参考:-2√(-a)-(2/3+3/a)√(ab) | 题:化简：(2/b)√(-ab²)+(-2/3√ab)+3√(b/a)
+范梓琪 | 数学 fill | review=- src=recognized | 学生:3√6x/4x² | 参考:3√(6x)/(4x²) | 题:化简：√(27/(8x³))(x>0)=______
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:b√a - 2/3√ab + 3√ab/a | 参考:-2√(-a)-(2/3+3/a)√(ab) | 题:化简：(2/b)√(-ab²)+(-2/3√ab)+3√(b/a)
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3√6/4x² | 参考:3√(6x)/(4x²) | 题:化简：√(27/(8x³))(x>0)=______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:(b-1)ab | 参考:ab(b-1) | 题:因式分解：$ab^2 - ab =$ ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:\frac{-b \pm \sqrt{b^2-4ac}}{2a} | 参考:(-b±√(b^2-4ac))/(2a) | 题:一元二次方程的求根公式的发现，是数学思想史上的一个里程碑，对于任意有实数根的一元二次方程 $ax^2+bx+c=0$，其求根公式为 $x=$
+赵安迪 | 数学 fill | review=- src=recognized | 学生:3√6x/(4x²) | 参考:3√(6x)/(4x²) | 题:化简：√(27/(8x³))(x>0)=______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:$\frac{-b\pm\sqrt{b^2-4ac}}{2a}$ | 参考:(-b±√(b^2-4ac))/(2a) | 题:一元二次方程的求根公式的发现，是数学思想史上的一个里程碑，对于任意有实数根的一元二次方程 $ax^2+bx+c=0$，其求根公式为 $x=$
+候翔宇 | 数学 answer | review=- src=recognized | 学生:= 2√-a - (2a√ab)/3a + (3√ab)/a | 参考:-2√(-a)-(2/3+3/a)√(ab) | 题:化简：(2/b)√(-ab²)+(-2/3√ab)+3√(b/a)
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x \ge -3 且 x \neq 1 | 参考:x≥-3且x≠1 | 题:如果代数式 \frac{\sqrt{x+3}}{x-1} 有意义，那么 x 的取值范围是 ______.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x > -2(√3+√2) | 参考:x>-2√2-2√3 | 题:不等式 √2x-2 < √3x 的解集为 ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:0.318（18循环） | 参考:0.31818... | 题:将有理数化成小数：7/22 =
+陈昊煜 | 数学 fill | review=correct src=recognized | 学生:√(3x-4)²、√(1-3x) | 参考:\sqrt{(3x-4)^2}，\sqrt{1-3x} | 题:在式子\(\sqrt{-2x^3}\)、\(\sqrt{x-\frac{1}{2}}\)、\(\sqrt{(3x-4)^2}\)、\(\sq
+蔡怡希 | 数学 fill | review=correct src=recognized | 学生:算术平方根 | 参考:平方 | 题:√5表示5的______根．
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:二；计算顺序错误 | 参考:二，运算顺序错误：同级运算应从左到右而不能先算后面的乘法 | 题:上面解决过程中第____步产生了错误，错误原因为____
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:24: 1 2 3 4 6 8 12 24 | 参考:1, 2, 3, 4, 6, 8, 12, 24 | 题:一个数的最大因数与最小因数之差为23，求这个数的所有因数。
+周俊辰 | 数学 answer | review=correct src=recognized | 学生:把A(2,2)代入
+2 = ½(2+m)²
+±2 = 2+m
+m₁ = 0（舍）
+m₂ = -4
+y = ½(x-4)² | 参考:y = ½(x - 4)², x = 4, (4, 0) | 题:已知抛物线 y = ½(x + m)² (m 为常数，且 m < 0) 经过点 A(2, 2)。 (1) 求该抛物线的表达式，并写出对称轴和
+陈施君 | 数学 answer | review=correct src=recognized | 学生:解：把点A(2,2)代入，得 2 = ½(2 + m)² → 4 = (2 + m)² → 2 + m = ±2 → m | 参考:y = ½(x - 4)², x = 4, (4, 0) | 题:已知抛物线 y = ½(x + m)²（m 为常数，且 m < 0）经过点 A(2, 2)。（1）求该抛物线的表达式，并写出对称轴和顶点坐标
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:\sqrt{3a-2}=4
+3a-2=16
+3a=18
+a=6
+2a+b-3=25
+b=28-12
+b=16
+8\sqr | 参考:7a-4b+2c = 7×6-4×16+2×4 = 42-64+8 = -14 < 0，负数没有平方根，所以 7a-4b | 题:已知3a-2的算术平方根是4，2a+b-3的平方根是±5，c是√0.25的8倍。判断7a-4b+2c是否有平方根。若有，求出7a-4b+2c
+余晨瑞 | 数学 answer | review=- src=recognized | 学生:√10 | 参考:$\frac{\sqrt{10}}{99}$ | 题:给出一列数：\frac{1}{2}、\frac{\sqrt{2}}{3}、\frac{\sqrt{3}}{10}、\frac{2}{15}、
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:(2b−a)/|a| | 参考:√(b/2) | 题:已知 a<2b，则二次根式 (a/2)√((a²-4ab+4b²)/a²) 可化简为
+张诗蕊 | 数学 answer | review=- src=worksheet | 学生:直线x=-1 | 参考:x=-1 | 题:(1)该抛物线的对称轴为______.
+朱思诺 | 数学 answer | review=correct src=recognized | 学生:3-\sqrt{5}或3+\sqrt{5} | 参考:3+√5或3-√5 | 题:点A在数轴上和原点相距3个单位长度，点B在数轴上和原点相距\sqrt{5}个单位长度，则两点之间的距离是______
+朱思诺 | 数学 answer | review=correct src=recognized | 学生:±2π | 参考:2π | 题:如图是一个半径为1个单位长度的圆片，现将圆片上的点A放在原点，并把圆片沿数轴滚动1周，点A到达点A'的位置，则点A'表示的数是 ____.
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:16cm^2 / 16cm | 参考:16平方厘米，16厘米 | 题:(1)一个正方形的周长是16cm，这个正方形的面积是多少平方厘米？(2)一个正方形的面积是16cm²，这个正方形的周长是多少厘米？
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2026 | 参考:2025或2026 | 题:②若小智在数轴上放置了一根长为2025个单位长度的木棒，那么这个木棒盖住的整点个数为____个。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:a^(n-2) | 参考:\(\left(\frac{1}{a}\right)^{n-2}\) | 题:将一个非零有理数a的圈n次方写成幂的形式等于____；
+朱思诺 | 数学 answer | review=correct src=recognized | 学生:x_1=9, x_2=-1 | 参考:-1, 9 | 题:解方程：$(x-5)^2 + 2(x-5) - 24 = 0$
+陈昊煜 | 英语 choice | review=correct src=recognized | 学生:B | 参考:form | 题:All these things __2__ our "digital legacy".
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:解：=√625=25(cm)。设长为5x，宽为2x，5x·2x=360，10x²=360，x²=36，x=±6，∵x为正 | 参考:不对 | 题:现有一块面积为 625 cm² 的正方形布料，欢欢为了完成某项手工制作，需要从中裁剪出一块面积为 360 cm² 的长方形布料，使它的长宽之
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:3√(7s-t)/(s²+t²+2st) | 参考:3√7/|s+t| | 题:化简：√(63/(s²+t²+2st))
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3.476×10⁶ | 参考:3.476×10^6 m | 题:月球直径约为 3 476 000 m；
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3.6×10⁷ | 参考:3.6×10^7 m | 题:地球同步卫星轨道的高度约为 36 000 000 m；
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:3/(-m-1) | 参考:-√3/(m+1) | 题:化简：√(3/(m²+2m+1)) (m<-1)
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3.3×10⁻⁹ | 参考:3.3×10^{-9} s | 题:光在真空中传播 1 m 所需的时间约为 0.000 000 003 3 s。
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:3x | 参考:3y | 题:计算：√(y/2x) · √(3x²/2y) ÷ √(x/12y²).
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:-√(2y) | 参考:-7√(2y)/2 | 题:计算：√(0.5y) + (2/y)√(2y³) - y√(72/y).
+朱思诺 | 数学 fill | review=- src=recognized | 学生:$5+\sqrt{5}$ | 参考:4-√5 | 题:在(2)的基础上以数2对应的点为折叠点，将数轴向右对折，则点D与数____对应的点重合。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2³ | 参考:(-2)^3 | 题:将运算结果直接写成乘方的形式：(-1/2)^{⑤}=____．
+候翔宇 | 数学 fill | review=- src=recognized | 学生:x²+2x+3；无实根 | 参考:x^2+2x+3=0，无实数根 | 题:把方程 (x+3)(2x+5)+x(3x-1)=0化为一般形式：___，这个方程的根的情况是：___。
+候翔宇 | 数学 answer | review=correct src=recognized | 学生:(1)x²+2x-3=0
+a=1 b=2 c=-3
+x²+2x+1=4
+(x+1)²=4
+x+1=±2
+x=±2-1
+x | 参考:是黄金方程 | 题:(1)判断一元二次方程x²+2x-3=0是否为“黄金方程”，请说明理由。
+余晨瑞 | 数学 answer | review=correct src=recognized | 学生:无解（无根） | 参考:无实数解 | 题:x(5x - 2) + 1 = 0
+余晨瑞 | 数学 answer | review=- src=recognized | 学生:x₁=-1/2, x₂=1 | 参考:x=1/2, x=-1 | 题:2x² + x - 1 = 0
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:8aⁿ⁺² | 参考:8a^{n+2} | 题:计算：aⁿ⁺¹·(-a)+(-3a)²·aⁿ=______（n 是整数）
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:x≠2025 | 参考:2025 | 题:若式子 (x-2025)⁰ 有意义，则实数 x 的取值范围是______。
+候翔宇 | 数学 answer | review=correct src=recognized | 学生:数轴标注：-3, -2.2, 2, 4；比较大小：$-\sqrt{9} < -\sqrt{5} < \sqrt[3]{8 | 参考:-√9 < -√5 < ∛8 < |-4| | 题:将下列各数近似地表示在数轴上，并用“<”把它们连接起来。 $-\sqrt{9}$，$|-4|$，$\sqrt[3]{8}$，$-\sqrt{
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:$-\sqrt{9} < -\sqrt{5} < \sqrt[3]{8} < |-4|$ | 参考:-√9 < -√5 < ∛8 < |-4| | 题:将下列各数近似地表示在数轴上，并用“<”把它们连接起来. $-\sqrt{9}, |-4|, \sqrt[3]{8}, -\sqrt{5}$
+朱思诺 | 数学 answer | review=correct src=recognized | 学生:-\sqrt{9} < -\sqrt{5} < \sqrt[3]{8} < |-4| | 参考:-√9 < -√5 < ∛8 < |-4| | 题:将下列各数近似地表示在数轴上，并用“<”把它们连接起来. -\sqrt{9}, |-4|, \sqrt[3]{8}, -\sqrt{5}. 
+朱思诺 | 数学 answer | review=- src=manual | 学生:解：原式=√(1/2y)+2√2y-√72y
+=√2y/2 + 2√2y - 6√2y
+=-7√2y/2 | 参考:-7√(2y)/2 | 题:20.计算：√(0.5y) + (2/y)√(2y³) - y√(72/y).
+张诗蕊 | 数学 answer | review=- src=recognized | 学生:设y=-(x+1)(x-3). ∴y=-(x²-2x-3). = -x²+2x+3. ∴表达式为y=-x²+2x+3.  | 参考:y=-x²+2x+3，(1,4) | 题:求抛物线的解析式和顶点坐标；
+候翔宇 | 数学 fill | review=- src=recognized | 学生:x>7 | 参考:7 | 题:等式√((x-4)/(x-7))=√(x-4)/√(x-7)成立的条件是______.
+候翔宇 | 数学 answer | review=- src=recognized | 学生:y√3 | 参考:3y | 题:计算：√(y/(2x))·√(3x²/(2y)) ÷ √(x/(12y²))。
+候翔宇 | 数学 fill | review=- src=recognized | 学生:2b | 参考:2 | 题:实数 a，b 在数轴上对应点的位置如图所示，化简 √((a-b)²)-(b-a-2) 的结果是 ___。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x≥4, x≠7 | 参考:7 | 题:等式√((x-4)/(x-7))=√(x-4)/√(x-7) 成立的条件是____。
+朱思诺 | 数学 answer | review=- src=recognized | 学生:\sqrt{41}-1 | 参考:\frac{\sqrt{41}-1}{2} | 题:求 a_1+a_2+a_3+\dots+a_{20} 的值：
+陆晨曦 | 数学 answer | review=- src=recognized | 学生:-2 < -1.5 < 3/4 < 10/3，答：如图所示点A、B、C、D，即为所求。 | 参考:-2, -1.5, 3/4, 10/3 | 题:用数轴上的点表示下列各数：-1.5、-2、10/3、3/4，并将这些数按照从小到大排列：
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:5.2954 | 参考:5.2954545454…（或 5.295\overline{45}） | 题:将下列有理数化成小数: (2) 5 13/44.
+蔡怡希 | 数学 answer | review=correct src=recognized | 学生:22/7 = 3.142857, 14/6 = 2.3... | 参考:3.142857142857…, 2.333… | 题:将下列有理数化成小数：(1) 22/7, 14/6
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:可以 3√291=97 √97 cm
+√97≈9.8 cm
+√97≈9.8 cm
+12/7 x²=588 4×7=28
+ | 参考:不能 | 题:剪纸匠人想利用这张宣纸裁出一张面积为291cm²的完整圆形纸胚来创作花鸟图，她能够裁出来吗？请说明理由。（π取3）
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:√24-1 / 4
+√24 < 5 ∵ √24 < √25 √25
+∴ √24 < 5 ∴ (√24-1)/4 < 1 | 参考:(√24-1)/4 < 1 | 题:(3) 比较 (√24-1)/4 与 1 的大小
+范梓琪 | 数学 answer | review=correct src=recognized | 学生:5 13/44 = 233/44
+233/44 = 5.2954 | 参考:5.2954545454…（或 5.295\overline{45}） | 题:将下列有理数化成小数：(2) 5 13/44.
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:$(\sqrt{10}-2)x = 2\sqrt{2}$，$x = \frac{2\sqrt{2}}{\sqrt{10} | 参考:x=2(√5+√2)/3 | 题:√10x + √18 = 2x + 5√2
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:3.5与4之间
+3.1与3.2之间
+3.13与3.14之间 | 参考:3.1与3.2, 3.16与3.17, 3.162与3.163 | 题:√2的值在有理数1与2之间，1.4与1.5之间，1.41与1.42之间，…….请仿照这种思路，写出三对有理数，使得在数轴上，以各对有理数所对
+范梓琪 | 数学 answer | review=correct src=recognized | 学生:存在， | 参考:a=√5, b=0, 距离为√5; 存在，C表示的实数为√5/2 | 题:数轴上的点A表示实数，点B表示实数，且a、b满足|a-√5|+√(b²+1)=1。（1）写出a和b的值，并求点A到点B的距离。（2）用|AC
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:$\frac{3x-\sqrt{2}}{\sqrt{3}} - \sqrt{3} > \sqrt{6}x - \sqrt | 参考:x < -1 - √2 | 题:(3x - √2) / √3 - √3 > √6x - √(2/3)
+赵安迪 | 数学 answer | review=correct src=recognized | 学生:$h=\frac{1}{2}gt^2$，$E=78.4 \times 0.2 \times 9.8 = 153.664$ | 参考:会 | 题:实验表明，动能超过64焦的物体有可能对无防护的人体造成伤害。高空坠物时，物体落地时的动能E(单位: 焦)可以用物体质量m(单位: kg)和初
+虞晨熙 | 数学 answer | review=correct src=recognized | 学生:$= \frac{8}{3} \times \frac{15}{26} \times \frac{55}{18} = \ | 参考:55/12 | 题:2 3/5 × 15/26 × 3 1/18
+朱思诺 | 数学 answer | review=correct src=recognized | 学生:250 x 7 = 1750 mL
+1750 x 1000000 = 1.75 x 10^9
+答：节约 1.75 x 1 | 参考:1.75×10^9 mL | 题:有资料显示，一个人每次在刷牙的过程中，如果及时关闭水龙头，将节约7杯水（每杯水约有250 mL）。按此数据估算，如果某市某日早晨有100万人
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:=1/2×4/3×9/4×16/5×25/6×36/7×49/8×64/9×1/42×1/72=12 | 参考:1 | 题:计算：$(1-\frac{1}{2}) \times (2-\frac{2}{3}) \times (3-\frac{3}{4}) \tim
+朱思诺 | 数学 answer | review=correct src=recognized | 学生:(1) 7
+(2) 13/14
+(3) 19/16
+(4) 6/5
+(5) 3.5 | 参考:7, 13/14, 19/16, √61/5, 3.5 | 题:求下列各数的算术平方根：(1) 49；(2) 169/196；(3) 361/256；(4) 2又11/25；(5) 12.25。
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:1/4 + 2/5 + 3/10 = 5/20 + 8/20 + 6/20 = 19/20，答：够借 | 参考:够借，三个班共借走这批新书的19/20，小于1 | 题:请你算一算，这批新书够借吗，为什么？
+蔡怡希 | 数学 answer | review=correct src=recognized | 学生:5.2954 | 参考:5.29545454…… | 题:将下列有理数化成小数：(2) 5 13/44
+余晨瑞 | 数学 answer | review=- src=recognized | 学生:1+2\sqrt{2}+9-2\sqrt{2}
+10 | 参考:10 | 题:计算：(-3)⁰ + \sqrt{8} + (-3)² - 4 × \frac{\sqrt{2}}{2}
+谭轶轩 | 数学 answer | review=correct src=recognized | 学生:x₁+x₂=-b/a=-2m-1，x₁x₂=c/a=m²+m，(x₁+x₂)²-2x₁x₂=5，(-2m-1)²-2(m | 参考:1，方程的两根为-1，-2 | 题:若方程两个实数根的平方和等于5，求m的值及方程的两根.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x = ±2√2 | 参考:2√2 | 题:方程 x² - 8 = 0 的根是 ______.
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:1/n+2/n+3/n+4/n+...+(n-1)/n+n/n+(n-1)/n+...+2/n+1/n=n | 参考:1/n+2/n+…+(n-1)/n+n/n+(n-1)/n+…+2/n+1/n=n（n为正整数） | 题:(3)你能否把它推广到更一般的情况？(提示：用正整数n表示分母)
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:x₁=√3，x₂=2√3 | 参考:x1=2√3，x2=-√3 | 题:方程 x²-√3x-6=0 的解为______。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:x₁=-√17-1, x₂=√17-1 | 参考:-1+√17，-1-√17 | 题:方程 (x-3)(x+5)-1=0 的根为____
+范梓琪 | 英语 fill | review=correct src=recognized | 学生:to talk | 参考:talking | 题:As soon as we were alone, she began (5) __5__ (talk) to me about what 
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:x²-8x+20=0
+a=1 b=-8 c=20
+△=64-80=-16
+∴原方程无实数根 | 参考:原方程无实数根 | 题:(3)3x²+20=2x²+8x.
+陆晨曦 | 数学 answer | review=- src=recognized | 学生:答：收入25元，收入7.3元，支出12元，没收入与支出。 | 参考:收入25元，收入7.3元，支出12元，没有收入也没有支出 | 题:如果把收入50元记作50元，那么下列各数分别表示什么意义？(1)25元 (2)7.3元 (3)-12元 (4)0元
+王艺博 | 数学 fill | review=- src=recognized | 学生:$\tan 30^\circ$; $\cos 30^\circ$ | 参考:tan30°，sin30°/cos30° | 题:$\frac{\sqrt{3}}{3} =$ ______ = ______.
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:解:原式 = 2\sqrt{x} + \frac{2}{3}\sqrt{y} - \frac{3}{5}\sqrt{x} | 参考:7/5√x+√y | 题:2\sqrt{x} + \frac{2}{3}\sqrt{y} - \left(\frac{3}{5}\sqrt{x} - \frac{1}
+朱思诺 | 数学 fill | review=- src=recognized | 学生:\frac{2mn\sqrt{15na}}{a} | 参考:\frac{2mn}{a}\sqrt{15an} | 题:$\sqrt{\frac{60m^2n^3}{a}}=$ ($m>0,a>0$).
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:√(n+n/(n²-1))÷√(n/(n²-1))=…=n，对整数部分与分母满足n²-1关系的D-分数成立 | 参考:整数部分为k，分母为k^2-1的D-分数，其中k为大于等于2的整数 | 题:如果一个正带分数的分数部分的分子与整数部分相同，那么称这个带分数是一个D-分数.（1）中的除法运算都显示出一种现象：被除数是一个D-分数的算
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:20.25; x-4.5 | 参考:-9/2 | 题:x^2-9x+____ = (____)^2.
+余晨瑞 | 数学 answer | review=- src=recognized | 学生:16x²-8x+1-9=0
+16x²-8x-8=0
+(-4x+4)(-4x+2)=0
+x₁=1
+x₂=1/2 | 参考:x₁=1，x₂=-1/2 | 题:(2)(4x-1)²-9=0.
+蔡怡希 | 英语 fill | review=correct src=recognized | 学生:talking | 参考:to talk | 题:As soon as we were alone, she began (5) ______ (talk) to me about what
+程思豪 | 数学 answer | review=- src=recognized | 学生:A'(2,-2) B'(4,0) C'(0,4) 所画图形即为所求 | 参考:A′(2,-2)，B′(4,0)，C′(0,4) | 题:如图，在平面直角坐标系中，△ABC的各顶点坐标分别为A(-1,1)、B(-2,0)、C(0,-2). 画出与△ABC关于原点位似的△A′B′
+赵安迪 | 数学 answer | review=- src=recognized | 学生:x为0，1，-2 | 参考:-2，0，1 | 题:对实数 m，n 定义一种新运算“⊗”：m⊗n = { m² - m - n (m > n) ; m² + m + n (m ≤ n) }，若
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:x^2 - x + 1 = 1
+x^2 - x = 0
+x(x - 1) = 0
+x_1 = 0
+x_2 = 1 舍去
+ | 参考:-2，0，1 | 题:对实数 m, n 定义一种新运算“⊗”： m ⊗ n = \begin{cases} m^2 - m - n & (m > n) \\ m^
+候翔宇 | 数学 answer | review=- src=recognized | 学生:a²-1=2a
+a²-2a+1=2
+(a-1)²=2
+a-1=±√2
+a₁=√2-1, a₂=-1-√2
+答：a₁=√2 | 参考:1+√2 | 题:淇淇在计算正数a的平方时，误算成a与2的积，求得的答案比正确答案小1，则正数a的值为多少？
+程思豪 | 数学 answer | review=- src=recognized | 学生:y = (60-x-40)(300+20x)
+y = -20x²+100x+6000
+0≤x≤20 | 参考:y=-20x²+100x+6000（0≤x≤20） | 题:若每件商品降价x元销售，写出该商品每星期的销售利润y(单位：元)关于x的函数表达式，并确定自变量x的取值范围.
+程思豪 | 数学 fill | review=- src=recognized | 学生:m≥-2 | 参考:-2 | 题:已知关于x的二次函数y=x²+2mx+2，当x≥2时，y的值随x值的增大而增大，则实数m的取值范围是____
+程思豪 | 数学 fill | review=- src=recognized | 学生:x₁=-1或x₂=-3 | 参考:x₁=1，x₂=3 | 题:如图是函数y=x²-4x+3的图像，则方程x²+4x+3=0的解是____
+朱思诺 | 数学 fill | review=- src=recognized | 学生:0 | 参考:x₁=0, x₂=2 | 题:若关于x 的方程 1/2 x²—x+c=0 有两个不相等的实数根，则c的值可以是______。(写出一个即可)
+朱思诺 | 数学 fill | review=- src=recognized | 学生:m≥-1 | 参考:-1 | 题:要使式子\frac{\sqrt{m+1}}{2}有意义，则m的取值范围是______.
+朱思诺 | 数学 answer | review=- src=recognized | 学生:解：原式 = 12ab√b ÷ 3/2 a√(ab) × √(ab)/b
+= 8a√b | 参考:8√b | 题:计算：12√(a²b³) ÷ 3/2 √(a³b) × √(a/b).
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2x² - 5x + 1 = 0 | 参考:2x^2 - 5x + 1 = 0 | 题:写一个关于 x 的一元二次方程使其满足：二次项系数为 2，两根之和是 5/2，两根之积是 1/2，这样的方程是：______.
+候翔宇 | 数学 answer | review=- src=recognized | 学生:解：= 12 × 2/3 √(a²b³ / a³b) × √(a³/b)
+= 8 √(b²/a) × √(a³/b)
+= | 参考:8a√b | 题:计算：12√(a²b³) ÷ (3/2)√(a³b) × √(a³/b)。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:k<-1/4 | 参考:-1/4 | 题:若一元二次方程 2x²-x-(1/2)k=0 没有实数解，则k的取值范围是 ____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:m≥-1 | 参考:-1 | 题:要使式子(√(m+1))/2有意义，则m的取值范围是
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x₁=2√2, x₂=-2√2 | 参考:2√2 | 题:方程 x²-8=0 的根是 ____。
+陆晨曦 | 数学 answer | review=- src=recognized | 学生:=(-2 3/5)+(-3 2/5)+(-1 1/2)+(3 1/4)+(2 3/4)+(+1 1/3)
+=(-6)+6 | 参考:-1/6 | 题:(-2 3/5)+(+3 1/4)+(-3 2/5)+(+2 3/4)+(-1 1/2)+(+1 1/3).
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(2a-5b)3ab | 参考:3ab(2a-5b) | 题:6a²b-15ab²
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(4n-3m)(4n+3m)n | 参考:n²(16n-9m) | 题:16n³-9mn²
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(2a-3)(2a+3) | 参考:(2a-3)² | 题:4a²-12a+9
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(a-2b+c)² | 参考:(a-2b+c)(a+2b-c) | 题:a²-4b²-c²+4bc
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(5xy+4x-1)2y | 参考:2y(5xy+4x-1) | 题:10xy²+8xy-2y
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(x-1)(1-x²) | 参考:-1 | 题:x-1+x²(1-x)=
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(a+b)(a+b)(-2y) | 参考:2a(x-y) | 题:(a+b)(x-y)-(a-b)(y-x)
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:6 | 参考:±6 | 题:若x²+kx+9是一个完全平方式，则k的值是____.
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:解：$=x\sqrt{x}-5x\sqrt{x}$
+$=-4x\sqrt{x}$ | 参考:-4x√x | 题:$\frac{1}{3}\sqrt{9x^3}-5x^2\sqrt{\frac{1}{x}}$
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:$\sqrt{\frac{1}{n-1}×(\frac{1}{n}-\frac{1}{n+1})}=\sqrt{\fra | 参考:√(1/n·(1/(n+1)-1/(n+2)))=1/(n+1)·√((n+1)/(n(n+2)))，最简二次根式为 √ | 题:从上述变形中，你能发现什么规律？请用含有 n(n为正整数) 的等式表示出来，并进行验证。最后，将这个含有 n 的变形结果化为最简二次根式。
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:$S_甲 = (\sqrt{a})^2 = a\text{ cm}^2$
+$S_乙 = 2a-1$
+乙边长 = $\sq | 参考:$\sqrt{2a-1}$ cm | 题:求乙的边长.（结果用二次根式表示）
+陆晨曦 | 英语 fill | review=correct src=recognized | 学生:Which fruit do you need | 参考:What fruit do you need | 题:Yiming: Okay. (3) __________ for the salad? (询问对方做沙拉需要哪些水果)
+陆晨曦 | 英语 fill | review=correct src=recognized | 学生:Which dishes are you | 参考:What are you | 题:Yiming: That's so sweet! (1) __________ going to cook? (询问对方打算做哪些菜)
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:x²-2x-1=4 | 参考:x^2-1=0 | 题:写出一个有一正一负两个不相等的实数根的一元二次方程：______
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5或±3 | 题:如果恰好只有一个实数a是方程(k²-9)x²-2(k+1)x+1=0的根，则k的值为______
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(m-n)(2p-2q+m) | 参考:(m-n)(p-q)(m-n+1) | 题:(m-n)(p-q)-(n-m)²(q-p)
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(-2a+3b-1)2ab | 参考:-2ab(2a-3b+1) | 题:-4a²b+6ab²-2ab
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(p+q)(15p-10b) | 参考:5(p+q)(3p-2q) | 题:15p(p+q)-10q(p+q)
+赵安迪 | 数学 fill | review=- src=recognized | 学生:$(y-5)^2=31$ | 参考:(y-5)²=31 | 题:将方程 $y^2-4y=6(y+1)$ 化成 $(y+a)^2=k$ 的形式：____.
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:2 1/2 | 参考:±5/2 | 题:若|-x|=2 1/2，则x=______。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:1, 3, 3 | 参考:1，3，3，1，7 | 题:(2) 根据探究材料，我们尝试用“立体图形的组合”求特殊的一元三次方程 的正根。例如，求方程x³+9x²+27x=973的正数根。 类比平面
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x²-2x-8=0 | 参考:x^2-2x-8=0 | 题:写出一个以x为未知数，以-2和4为根的一元二次方程：______（写为一般形式）
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:解：$6x^2-2x-1+3x=0$
+$6x^2+x-1=0$
+$(3x+1)(2x-1)=0$
+$x_1=-\frac | 参考:x=1/3 或 x=-1/2 | 题:(2) 请用因式分解法写出正确的解题过程。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x²-2x-15=0 | 参考:x^2 - 2x - 15 = 0 | 题:一元二次方程 x(x-2)/3 =5 的一般形式为____。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:√17+1, -√17+1 | 参考:-1±√17 | 题:方程 $(x-3)(x+5)-1=0$ 的根为____.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:a<1/2 | 参考:a≤1/2 | 题:如果√((2a-1)²)=1-2a，则a的取值范围是______.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:x≥-2 | 参考:x≥-2且x≠0 | 题:要使 \(\frac{\sqrt{x+2}}{x}\) 有意义，则 x 的取值范围是______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:\sqrt{6} - 2 | 参考:√6+2 或 √6-2 | 题:已知 |x|=√6，y 是 4 的平方根，且 |y−x|=x−y，则 x+y=______。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:$\le 0$, $\sqrt{m}$ | 参考:≥0，√m | 题:当 m______时，-m 的相反数有算术平方根，该算术平方根记作______．
+范梓琪 | 数学 fill | review=- src=recognized | 学生:±2√3 | 参考:0或±2√3 | 题:已知a-7的立方根是-2，5a+b是36的一个平方根，则a²+b的平方根是______．
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:x₁=2023, x₂=1 | 参考:1，2023 | 题:方程 x²-2024x+2023=0 的根为______.
+赵安迪 | 数学 fill | review=correct src=recognized | 学生:p；q；$\sqrt{m}-\sqrt{n}$ | 参考:p，q，√m-√n | 题:从例1、例2中可以总结出这样的经验：在化简形如√(p±2√q)（其中p、q为正整数）的式子时，如果能找到两个正整数m、n(m>n)，使m+n
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:x²-2x-8=0 | 参考:x^2-2x-8=0 | 题:写出一个以x为未知数，以-2和4为根的一元二次方程：______（写为一般形式）
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:x ≤ 3/2 | 参考:x≤ 3/2
+​
+ 
+ | 题:√(-2x+3)
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:x²+2x-8=0 | 参考:x^2-2x-8=0 | 题:写出一个以x为未知数，以-2和4为根的一元二次方程：___（写为一般形式）
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:x₁=2023, x₂=1 | 参考:1，2023 | 题:方程 x²-2024x+2023=0 的根为___.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:(y-5)²=31 | 参考:(y-5)^2=31 | 题:将方程 y²-4y=6(y+1)化成 (y+a)²=k 的形式：
+虞晨熙 | 数学 answer | review=- src=recognized | 学生:①答：那么比标准高度矮3毫米记作-3毫米。
+答：有4张桌子合格。 | 参考:-3毫米，4张 | 题:如果桌子的高度比标准高度高2毫米记作+2毫米，那么比标准高度矮3毫米记作什么？现有五张桌子，量得它们的尺寸与标准高度比较的记录分别是+1毫米
+赵安迪 | 数学 fill | review=- src=recognized | 学生:x²-2x-8=0 | 参考:x^2-2x-8=0 | 题:写出一个以x为未知数，以-2和4为根的一元二次方程：______（写为一般形式）
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:x₁=2, x₂=4 | 参考:x=4或x=-2 | 题:方程 (x-1)²=9 的根是____
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:解：(2x-1)²=81
+2x-1-9=0或2x-1+9=0
+2x-10=0或2x+8=0
+2x=10或2x=-8
+x₁ | 参考:x=5或x=-4 | 题:解方程：(2x-1)²-81=0.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:$x=\frac{3}{4}$ | 参考:x=3/4或x=-1/2 | 题:方程 $(3x-1)^2=(2-x)^2$ 的根是
+范梓琪 | 数学 fill | review=- src=recognized | 学生:$0$ | 参考:x=0或x=2 | 题:若 $x=1$ 是方程 $ax^2+c=0$ 的根，则方程 $a(x-1)^2+c=0$ 的根是
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x1=0 | 参考:x=0或x=-1 | 题:方程 x²=-x 的根是______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x²-2x-8=0 | 参考:x^2-2x-8=0 | 题:写出一个以x为未知数，以-2和4为根的一元二次方程：______（写为一般形式）
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:$=3\sqrt{3}x+\sqrt{3}x+2\sqrt{3}x$
+$=6\sqrt{3}x$ | 参考:6\sqrt{3x} | 题:计算：$\sqrt{27x}+3\sqrt{\frac{x}{3}}+2x\sqrt{\frac{3}{x}}$.
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:设返回时的速度为x km/h
+6/x = 6/(x+3) + 1/15
+90(x+3) = 90x + x(x+3)
+x | 参考:15 km/h | 题:王先生从家骑车去距他家 6 km 的科技馆参观．返回时，骑车速度比去时减少了 3 km/h，时间比去时多用了 4 min．求王先生返回时的骑
+程思豪 | 数学 answer | review=- src=recognized | 学生:4=-x²
+4=x²
+2=x | 参考:4m, 能 | 题:有一城门洞的横截面呈抛物线形，拱高4m(最高点到地面的距离)，把它放到如图所示的平面直角坐标系中，其表达式为y=-x²。(1)城门洞最宽处A
+赵安迪 | 数学 answer | review=- src=worksheet | 学生:设小圆面积 x cm²。
+圆环 2x cm²。
+(√15)²π = 3x
+15π = x
+x = 5π
+√(5π/π)  | 参考:小圆的半径是√5 cm. | 题:如图，两个圆的圆心相同，圆环的面积是小圆面积的2倍。若大圆的半径是√15 cm，求小圆的半径。
+陈昊煜 | 数学 fill | review=- src=worksheet | 学生:1 | 参考:±1 | 题:若最简根式$\sqrt{3x^2+3}$与$\sqrt{5x^2+1}$是同类二次根式，则$x=$____.
+陈昊煜 | 数学 fill | review=- src=worksheet | 学生:$8-3\sqrt{3}$ | 参考:7 | 题:已知$a=\frac{1}{2+\sqrt{3}}$，则$\frac{a^2-9}{a-3}-\frac{\sqrt{a^2-4a+4}}{
+陈昊煜 | 数学 answer | review=- src=worksheet | 学生:$-6a\sqrt{b}$ | 参考:-6a√b | 题:化简：$\sqrt{36a^2b}=$____ ($a<0$).
+陈昊煜 | 数学 answer | review=- src=worksheet | 学生:$\frac{2y\sqrt{3}}{x^2}$ | 参考:2√3y/x² | 题:化简：$\sqrt{\frac{12y^2}{x^4}}=$____ ($y>0$).
+张诗蕊 | 数学 answer | review=correct src=recognized | 学生:△EOD∽△BOC，△ADE∽△ABC，△ADC∽△AEB，△BOD∽△COE | 参考:2对，△ADE∽△ABC，△DOE∽△COB | 题:如图，已知点 D、E 分别在△ABC 的边 AB、AC 上，DE//BC，CD 与 BE 相交于点 O．图中有哪几对三角形是相似三角形？
+程思豪 | 数学 answer | review=- src=recognized | 学生:将A(-1,4)代入y=ax²得4=a(-1)²，a=4，所以y=4x², 将B(m,4)代入y=4x²得4=4m²，m | 参考:y=4x², B(m,4)，m=-1，点A与点B关于抛物线的对称轴对称, D(n,-4an²) | 题:已知抛物线 y=ax² 经过 A(-1,4)、B(m,4) 两个不同的点，其中 a、m 均为常数。(1) 求这条抛物线的表达式；(2) 求点
+张诗蕊 | 数学 answer | review=- src=recognized | 学生:$\because \triangle ABC \sim \triangle A_1B_1C_1$ $\therefor | 参考:DE/D1E1 = AB/A1B1 | 题:已知：$\triangle ABC \sim \triangle A_1B_1C_1$，$BD$、$B_1D_1$ 分别是 $\angle 
+王艺博 | 数学 fill | review=- src=recognized | 学生:sinA=√5/5，cosA=√10/5 | 参考:√5/5，2√5/5 | 题:在Rt△ABC中，已知∠C=90°，AB=2√5，BC=2，那么sinA=______，cosA=______.
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:sinA=√5/5，cosA=√5/5 | 参考:√5/5，2√5/5 | 题:在Rt△ABC中，已知∠C=90°，AB=2√5，BC=2，那么sinA=____，cosA=____。
+朱思诺 | 数学 answer | review=- src=recognized | 学生:解：(1) ax²=b
+x²=b/a
+x=±√(b/a) | 参考:1 | 题:求m的值。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-x²+x-6=0 | 参考:x^2+x-6=0 | 题:写出一个一元二次方程，使这个方程的一个根是2，且它的常数项为-6：
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:b²-4ac；\frac{-b\pm\sqrt{\Delta}}{2a} | 参考:b²-4ac,(-b±√(b²-4ac))/(2a) | 题:关于x 的方程ax²+bx+c=0(a≠0)的判别式是Δ=____，求根公式是x=____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:(y+5)²=31 | 参考:(y-5)^2=31 | 题:将方程y²-4y=6(y+1) 化成(y+a)²=k的形式：
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:\frac{1\pm\sqrt{5}}{2} | 参考:x=(1±√5)/2 | 题:方程x²-x-1=0 的根是____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:$x=\sqrt{17}-1$ 或 $-\sqrt{17}-1$ | 参考:-1±√17 | 题:10. 方程 $(x-3)(x+5)-1=0$ 的根为__。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:(y+5)²=31 | 参考:(y-5)^2=31 | 题:将方程 y²-4y=6(y+1) 化成 (y+a)²=k 的形式：____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:b²-4ac, (-b±√Δ)/(2a) | 参考:b²-4ac,(-b±√(b²-4ac))/(2a) | 题:关于x的方程ax²+bx+c=0(a≠0)的判别式是Δ=____，求根公式是x=____
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:1, 3, 11, 51, 93, 119; 2, 4, 8, 12, 18; 2, 3, 11, 93, 119; 4 | 参考:1、3、11、51、93、119，2、4、8、12、18，2、3、11，4、8、12、18、51、93、119 | 题:在 1, 2, 3, 4, 8, 11, 12, 18, 51, 93, 119 中，______是奇数；______是偶数；______是
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:1, 2, 3, 6, 9, 18; 2, 3; 18=2×3×3; 2, 3, 3; 2, 3 | 参考:1、2、3、6、9、18，2、3，18=2×3×3，2、3，2和3 | 题:18 的因数有______，其中素数有______.把 18 分解素因数是______.18 的素因数有______.______都是 18
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:\frac{-6a\sqrt{b}}{b} | 参考:-6a√b/b | 题:$8\sqrt{a^2b} \div (-2\sqrt{ab}) \times \frac{3}{2}\sqrt{\frac{a}{b}}$
+张诗蕊 | 数学 answer | review=- src=worksheet | 学生:. 设 y=a(x+1)²+3. | 参考:∵二次函数的顶点坐标是(-1,3)，∴设二次函数的表达式为y=a(x+1)²+3。将(0,0)代入y=a(x+1)²+3 | 题:4. 如图，已知抛物线 y=ax²+bx+c 过原点O，格点A是该抛物线的顶点。 求出该二次函数的表达式；
+张诗蕊 | 数学 answer | review=- src=worksheet | 学生:. 设 y=a(x+1)²+3. | 参考:∵二次函数的顶点坐标是(-1,3)，∴设二次函数的表达式为y=a(x+1)²+3。将(0,0)代入y=a(x+1)²+3 | 题:4. 如图，已知抛物线 y=ax²+bx+c 过原点O，格点A是该抛物线的顶点。 求出该二次函数的表达式；
+张诗蕊 | 数学 answer | review=- src=worksheet | 学生:y=-(x-1)²+4 | 参考:解：(1)∵顶点坐标为(1,4)，∴设该抛物线的表达式为y=a(x-1)²+4。 | 题:(1)求该抛物线的表达式；
+李哲瀚 | 数学 answer | review=- src=worksheet | 学生:函数过(-1,0)(2,0)
+y=a(x+1)(x-2)
+把(0,2)代入
+2=-2a
+a=-1
+∴y=-(x+1)(x | 参考:设函数的表达式为 y=a(x+1)(x-2)，由题意可得 a(0+1)(0-2)=2，解得 a=-1，故 y=-(x+1 | 题:(1)求这个函数的表达式;
+李哲瀚 | 数学 answer | review=- src=worksheet | 学生:C(2,0)
+χ>2: y随χ增大而增大
+χ<2: y随χ增大而减小 | 参考:抛物线 y=2(x-2)² 的顶点坐标是 (2,0)。增减性：当 x<2 时，函数值 y 随 x 的增大而减小；当 x> | 题:(1)抛物线的顶点坐标和增减性;
+朱思诺 | 数学 answer | review=- src=worksheet | 学生:$-6a\sqrt{b}$ | 参考:-6a√b | 题:化简：$\sqrt{36a^2b}=$____$(a<0)$。
+朱思诺 | 数学 answer | review=- src=worksheet | 学生:$\frac{2y\sqrt{3}}{x^2}$ | 参考:2√3y/x² | 题:化简：$\sqrt{\frac{12y^2}{x^4}}=$____$(y>0)$。
+朱思诺 | 数学 answer | review=- src=worksheet | 学生:$2\sqrt{2}$ | 参考:2√2-1 | 题:如图，点A、B、C在数轴上，点A表示的数是-1，点B是AC的中点，线段$AB=\sqrt{2}$，则点C表示的数是____。
+朱思诺 | 数学 answer | review=- src=worksheet | 学生:解：原式= ( \frac{\sqrt{x} \times (1-\sqrt{x})}{(1+\sqrt{x})(1-\ | 参考:√2+1 | 题:25. (8分)先化简，再求值：(\frac{\sqrt{x}}{1+\sqrt{x}}+\frac{1-\sqrt{x}}{\sqrt{x
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:14, 28, 42, 84 | 参考:14和84（或28和42） | 题:两个数的最大公因数是14，最小公倍数是84，则这两数分别是______。
+虞晨熙 | 数学 answer | review=- src=recognized | 学生:(如画图所示)
+$\frac{2}{3} < 1\frac{2}{5} < 2 < 2\frac{3}{4}$
+A =  | 参考:2/3 < 1又2/5 < 2 < 2又3/4 | 题:在数轴上分别画出点A，B，C，D，并将点A，B，C，D所表示的数用“<”连接，点A表示数$1\frac{2}{5}$，点B表示数$\frac
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:$6\sqrt{x}$ | 参考:6√x | 题:计算：$\frac{2}{3}\sqrt{9x} + 2\sqrt{\frac{x}{4}} + 3x\sqrt{\frac{1}{x}} 
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:\sqrt{3}>\sqrt{2}>\frac{\sqrt{2}}{2}>\frac{\sqrt{3}}{3} | 参考:√3＞√2＞√2/2＞√3/3 | 题:将 $\sqrt{2}$、$\sqrt{3}$、$\frac{\sqrt{2}}{2}$、$\frac{\sqrt{3}}{3}$ 按从大到
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:\frac{\sqrt{2}x}{2y} | 参考:\frac{\sqrt{2xy}}{2y} | 题:$\frac{\sqrt{6}x}{2\sqrt{3xy}}=$ ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:$\frac{\sqrt{10xy}}{5x}$ | 参考:√(10xy)/(5x) | 题:$\frac{\sqrt{2y}}{\sqrt{5x}} = $______
+陈昊煜 | 数学 answer | review=- src=recognized | 学生:$10\sqrt{3}-3\sqrt{2}$ | 参考:10√3-5√2 | 题:$(3\sqrt{27}-\frac{6}{\sqrt{2}})-(\sqrt{8}-6\sqrt{\frac{1}{12}})$
+朱思诺 | 数学 fill | review=- src=recognized | 学生:$6\sqrt{x}$ | 参考:6√x | 题:计算：$\frac{2}{3}\sqrt{9x}+2\sqrt{\frac{x}{4}}+3x\sqrt{\frac{1}{x}}=$___
+赵安迪 | 数学 answer | review=- src=recognized | 学生:解：原式 $= \frac{\sqrt{b}(\sqrt{a}+\sqrt{b})}{a-b} + \frac{\sqr | 参考:$\dfrac{a^2+6ab+b^2+2(b-a)\sqrt{ab}}{(a-b)(a+b+2\sqrt{ab})}$ | 题:计算：$\frac{\sqrt{b}}{\sqrt{a}-\sqrt{b}} + \frac{\sqrt{a}}{a-b} \cdot \f
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:14和84或28 | 参考:14和84（或28和42） | 题:两个数的最大公因数是 14，最小公倍数是 84，则这两数分别是____。
+张诗蕊 | 数学 answer | review=- src=recognized | 学生:x < -5 时 y 随 x 增大而增大，x > -5 时 y 随 x 增大而减小，最大值 y = -2 | 参考:a=-2，h=-5，k=-2；原抛物线为 y=-2(x+5)^2-2，开口向下，对称轴 x=-5 | 题:说明此二次函数的函数值的变化规律和最值（小）值。
+赵安迪 | 数学 answer | review=- src=recognized | 学生:x\geqslant -\sqrt{6}-4 | 参考:x≤-4-√6 | 题:解不等式：$\sqrt{2}x-2\sqrt{3}\geqslant\sqrt{3}x-\sqrt{2}$.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:√6/5；√2 | 参考:√6/5，2√66/11 | 题:计算：√0.3 × √0.8 = ______；√(1 5/7) × √(1 3/11) = ______.
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:a=2或4，b=4或2 | 参考:2，4或4，2 | 题:若a、b为正整数且1/a + 1/b = 3/4，则a=______，b=______。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x²-1=0 | 参考:0，其两根为 1 和 -1，一正一负且不相等，满足条件 | 题:写出一个有一正一负两个不相等的实数根的一元二次方程：______
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x²-1=0 | 参考:0，其两根为 1 和 -1，一正一负且不相等，满足条件 | 题:写出一个有一正一负两个不相等的实数根的一元二次方程：________
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:36 90 102 10 22 210 234; 75 90 10 185 210; 36 90 75 102 210  | 参考:36，90，102，10，22，210，234，90，75，10，210，185，36，90，75，102，210，23 | 题:在下列各数中：36，90，75，102，10，22，210，185，234. （1）能被2整除的数有：______； （2）能被5整除的数有
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:(2) ±2 (3) x=3/-1 x≤±3 | 参考:x，-6；x=2或x=-4；-2，3；-1≤x≤2，3 | 题:2-1 (探究学习) 学习过绝对值之后，我们知道|5-2|表示5与2的差的绝对值，实际上也可理解为5与2两数在数轴上所对应的两点之间的距离。
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:414.7 | 参考:±414.7 | 题:已知√1.7201≈1.31153，√17.201≈4.14741。利用这组数据，可以得到172010的平方根约为____（结果保留一位小数
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:±2,±3,±4 | 参考:±4, ±3, ±2 | 题:绝对值大于1且小于5的整数有
+程思豪 | 数学 fill | review=- src=recognized | 学生:a < 1, 高 | 参考:a < 1, 低 | 题:(2) 如果抛物线 y = (a-1)x² (a 为常数) 在 y 轴右侧部分是下降的，那么 a 的取值范围是____，这条抛物线有最___
+程思豪 | 数学 fill | review=- src=recognized | 学生:上, y轴, (-2,0), -2, 小, 0, 下, x=2, (-2,0), -2, 大, 0 | 参考:下 左(-2,0) -2 小 0 上 右(2,0) 2 大 0 | 题:(2) 二次函数 y=4(x+2)² 图像的开口向____，对称轴是____，顶点坐标是____；当自变量 x=____时，该二次函数取到最
+周俊辰 | 数学 fill | review=- src=recognized | 学生:上, x = -2, (-2, 0), -2, 小, 0, 下, x = 2, (2, 0), 2, 大, 0 | 参考:下 左(-2,0) -2 小 0 上 右(2,0) 2 大 0 | 题:(2) 二次函数 y=4(x+2)² 图像的开口向____，对称轴是____，顶点坐标是____；当自变量 x=____时，该二次函数取到最
+陈施君 | 数学 fill | review=- src=recognized | 学生:上, 直线x=-2, (-2, 0), -2, 小, 0, 下, 直线x=2, (2, 0), 2, 大, 0 | 参考:下 左(-2,0) -2 小 0 上 右(2,0) 2 大 0 | 题:(2) 二次函数 y=4(x+2)² 图像的开口向____，对称轴是____，顶点坐标是____；当自变量 x=____时，该二次函数取到最
+陈施君 | 数学 fill | review=- src=recognized | 学生:下, 1, 左, 2 | 参考:左 2 下 1 | 题:（1）抛物线 y = 3(x + 2)² - 1 是由抛物线 y = 3x² 先向 ___ 平移 ___ 个单位长度，再向 ___ 平移 _
+胡传政 | 数学 fill | review=- src=recognized | 学生:左, 2, 右, 2 | 参考:下 2 上 2 | 题:(1) 抛物线 y=4x²-2 是由抛物线 y=4x² 向______平移______个单位长度得到的；抛物线 y=-4x²+2 是由抛物线
+胡传政 | 数学 fill | review=- src=recognized | 学生:下, (0,0), y轴, 增大, 减小, 0, 大, 0 | 参考:下 （0，0） x 轴 减 加 0 小 0 | 题:二次函数 y = -2x² 图像的开口向____，顶点坐标为____，对称轴是____，在对称轴左侧，y 随着 x 的增大而____，在对称
+胡传政 | 数学 fill | review=- src=recognized | 学生:上, y=-2, (-2,0), 0, 小, 0, 下, y, y=-2, 0, 大, 0 | 参考:下 左(-2,0) -2 小 0 上 右(2,0) 2 大 0 | 题:(2) 二次函数 y=4(x+2)² 图像的开口向____，对称轴是____，顶点坐标是____；当自变量 x=____时，该二次函数取到最
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1,2,3,6; 6,12,18 | 参考:1,2,3,6,6,12,18,24 | 题:6 的因数有______，20 以内 6 的倍数有______。
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:(1) 答：正确，能被整除。学生用小明的方法写出2304=2000+300+4=2×999+2+3×99+3+4=2×9 | 参考:正确，2304能被9整除，3330 | 题:小明从108、153、504、783这些能被9整除的数中,看到这些数的各个数位数字和也能被9整除,他猜想:"如果一个数的所有数位上的数字之和
+范梓琪 | 数学 fill | review=- src=recognized | 学生:414.7 | 参考:±414.7 | 题:已知√1.7201≈1.31153, √17.201≈4.14741. 利用这组数据，可以得到172010的平方根约为____(结果保留一位
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1:√π | 参考:1:√(7π) | 题:若一个圆的面积恰为一个正方形面积的1/7，则该圆半径与该正方形的边长之比为______。（结果保留π，写成前项为1的形式）
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:a>-3 | 参考:a<-3 | 题:如果抛物线 y=(a+3)x²-5 不经过第一象限,那么 a 的取值范围是
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:(1)-a⁵ᵐ⁻²
+(2)(x-y)¹² | 参考:a^{5m-2}，(x-y)^{12} | 题:计算： (1)a³ᵐ·(-aᵐ⁻¹)²= (2)[(x-y)²]³·[(y-x)³]²=（结果用幂的形式表示）
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2,3,5,6,7,8 | 参考:2，3，5，6，7，8，10 | 题:a为不大于10的正整数，若√a为无理数，则a可以是（写出所有可能的结果）
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:8,7,6,5,3,2 | 参考:2，3，5，6，7，8，10 | 题:a为不大于10的正整数，若√a为无理数，则a可以是（写出所有可能的结果）
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:= -x⁴y - 4/3 x³y² + 8/15 x²y³ | 参考:-x^4 y - 4/3 x^3 y^2 + 8/15 x^2 y^3 | 题:(-4/3 x² y)(3/4 x² + xy - 2/5 y²)
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:3 | 参考:-9 | 题:当x=2y=4时，A的值为______；
+赵安迪 | 数学 fill | review=- src=recognized | 学生:1.1×10⁴ | 参考:1.1×10^5 | 题:上海国际旅游度假区在春节期间（共8天）累计接待游客约89.28万人次。据此可推算，春节期间度假区每日接待游客约 人次。（结果保留两位有效数字
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:1.1×10⁴ | 参考:1.1×10^5 | 题:上海国际旅游度假区在春节期间（共8天）累计接待游客约89.28万人次。据此可推算，春节期间度假区每日接待游客约________人次。（结果保
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:解：(√3x)²-2√6x+2=2+2 | 参考:x1=(√6-2√3)/3，x2=(√6+2√3)/3 | 题:请阅读下述材料： 解方程：2x²-2√2x-3=0. 解： 2x²-2√2x-3=0. (√2x)²-2√2x+1=3+1. (√2x-1)
+董承瑜 | 数学 fill | review=- src=recognized | 学生:x<0 | 参考:-5≤x≤0 | 题:如果√(x³+5x²)=-x√(x+5)，那么 x 的取值范围是____。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:√15x | 参考:2个 | 题:在二次根式√(15x)、√(1 2/3)、√(9-x²)、√(5x³y²)中，最简二次根式有______
+余晨瑞 | 数学 answer | review=- src=recognized | 学生:\frac{ab\sqrt{7bc}}{3c} | 参考:\frac{2 \cdot \sqrt{7} \cdot a \cdot b}{3c}，即 2√7ab/3c | 题:(4) $\frac{1}{6}\sqrt{\frac{28a^2b^3}{c}} (a>0, b>0)$.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:x > -4且x \neq 2 | 参考:x ≥ -4 且 x ≠ 2 | 题:(1) $\frac{\sqrt{x+4}}{x-2}$.
+余晨瑞 | 数学 answer | review=- src=recognized | 学生:\frac{1}{a}-a | 参考:√(a^2-1) | 题:(5) $\sqrt{(a+\frac{1}{a})^2-4} (0<a<1)$.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:18√7 | 参考:18√7，与答案一致 | 题:计算：20√7 - (√63 - 7√(1/7)) = ______
+陈施君 | 数学 answer | review=- src=recognized | 学生:手绘抛物线，顶点在(1,0)，开口向上。, 向上, 直线x=1, (1,0), 当x<1时，y随x的值增大而减小；当x> | 参考:开口方向：向上；对称轴：x=1；顶点坐标：(1,0)；变化规律：当x<1时，y随x增大而减小；当x>1时，y随x增大而增 | 题:画出二次函数 y=3(x-1)² 的图像，并写出该图像的开口方向、对称轴、顶点坐标，以及图像的变化规律。判断此二次函数有最大值还是最小值，并
+陈施君 | 数学 answer | review=- src=recognized | 学生:解：令y=0，得x²-2x-3=0，解得x₁=3，x₂=-1。所以与x轴交点为(3,0)、(-1,0)。
+令x=0，得y | 参考:(1) 与x轴交点：(3,0)，(-1,0)；与y轴交点：(0,-3)；(2) 图像为开口向上、顶点(1,-4)、对称轴 | 题:已知二次函数y=x²-2x-3。 (1)求该二次函数图像与x轴、y轴的交点； (2)在平面直角坐标系xOy中，画出二次函数y=x²-2x-3
+陈施君 | 数学 answer | review=- src=recognized | 学生:开口方向：向上
+对称轴：y轴
+顶点坐标：(0,-1)
+当自变量x取0时，该二次函数有最小值
+当x<0时，y随x的值增大而 | 参考:开口向上，对称轴为x=0，顶点坐标为(0,-1)，图像随着x的增大先减小后增大，有最小值，当x=0时取得最小值。 | 题:画出二次函数 y=3x²-1 的图像，并写出该图像的开口方向、对称轴、顶点坐标，以及图像的变化规律。判断此二次函数有最大值还是最小值，并求出
+程思豪 | 数学 answer | review=- src=recognized | 学生:向上 y轴 (0,-1) x>0 增大而增大 x<0 增大而减小 当x=0 没有最小值 y_min=-1 y_max= | 参考:开口向上，对称轴为x=0，顶点坐标为(0,-1)，图像随着x的增大先减小后增大，有最小值，当x=0时取得最小值。 | 题:画出二次函数 y=3x²-1 的图像，并写出该图像的开口方向、对称轴、顶点坐标，以及图像的变化规律。判断此二次函数有最大值还是最小值，并求出
+周俊辰 | 数学 answer | review=- src=recognized | 学生:向上, x=1, (1,0), 当x>1时y随x增大而增大；当x<1时y随x增大而减小, 最小值, x=0 | 参考:开口方向：向上；对称轴：x=1；顶点坐标：(1,0)；变化规律：当x<1时，y随x增大而减小；当x>1时，y随x增大而增 | 题:画出二次函数 y=3(x-1)² 的图像，并写出该图像的开口方向、对称轴、顶点坐标，以及图像的变化规律。判断此二次函数有最大值还是最小值，并
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:解：4/9=40/90, 7/15=42/90, 11/30=33/90. ∴ 7/15 > 4/9 > 11/30 | 参考:4/9 > 7/15 > 11/30 | 题:(2) 4/9, 7/15 和 11/30
+程思豪 | 数学 fill | review=- src=recognized | 学生:上, y轴, (0,-2), 0, 小, -2, 下, y轴, (0,2), 0, 大, 2 | 参考:上 x轴 y轴 (0,0) 0 小 0 下 x轴 y轴 (0,2) 0 大 2 | 题:(2) 二次函数 y=4x²-2 图像的开口向____，对称轴是____，顶点坐标是____；当自变量 x=____时，该二次函数取到最__
+陈施君 | 数学 fill | review=- src=recognized | 学生:上, 1, 右, 2 | 参考:右,2,上,1 | 题:抛物线 y = -3(x - 2)² + 1 是由抛物线 y = -3x² 先向 ___ 平移 ___ 个单位长度，再向 ___ 平移 __
+陈施君 | 数学 fill | review=- src=recognized | 学生:a<1, 高 | 参考:a < 1，低 | 题:(2) 如果抛物线 y = (a-1)x² (a 为常数) 在 y 轴右侧部分是下降的，那么 a 的取值范围是____，这条抛物线有最___
+李哲瀚 | 数学 answer | review=- src=worksheet | 学生:+2, -2 | 参考:∵ 函数 y=ax² 与函数 y=-2x²+c 的形状相同，∴ a=±2。∵ 抛物线 y=ax² 沿 y 轴向下平移 2 | 题:(1) 若这两个函数图像的形状相同，则 a=____；若抛物线 y=ax² 沿 y 轴向下平移 2 个单位长度就能与 y=-2x²+c 的图
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:2ⁿ⁻² · 2²⁺ⁿ + (2⁴) · (2²ᵐ⁻⁴) = 2²ⁿ + 2²ᵐ | 参考:2^{2n} + 2^{2m} | 题:(3) 2ⁿ⁻² · 2²⁺ⁿ + (2²)² · (2²)ᵐ⁻²;
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:(a+1)¹²·(a+1)⁵ = (a+1)¹⁷ | 参考:(a+1)^17 | 题:计算：(3) [(a+1)⁴]³·(a+1)⁵
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:0 | 参考:a⁴-2a²b²+b⁴ | 题:(-a+b)²(a+b)²;
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4√10 | 参考:2√10-4 | 题:如图，长方形内有两个相邻的正方形，其面积分别为4和10，则图中阴影部分面积为____。
+宋传灏 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2a-2 | 题:如图，数轴上点 A 表示的数为 a，化简：a + √(a²-4a+4) = ____。
+张诗蕊 | 数学 answer | review=- src=recognized | 学生:(1) a = -1, b = 4
+(2) K = 4 - m, K < 4 | 参考:(1) a=-1, b=4；(2) K=-m+4，0<K<2 | 题:如图，抛物线y=ax²+bx(a≠0)交x轴正半轴于点A，直线y=2x经过抛物线的顶点M。已知该抛物线的对称轴为直线x=2，交x轴于点B。 
+张诗蕊 | 数学 answer | review=- src=recognized | 学生:(1) 左1 下3；(2) 右3 上1 | 参考:(1) 向左平移1个单位，再向下平移3个单位；(2) 向右平移3个单位，再向上平移1个单位 | 题:指出下列抛物线是由 y=5x² 经过怎样的平移得到的：(1) y=5(x+1)²-3；(2) y=5(x-3)²+1。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:a≥2 | 参考:a≤2 | 题:已知在二次函数 y=3(x-a)² 的图像上，当 x>2 时 y 随 x 的增大而增大，则 a 的取值范围是______。
+宋传灏 | 数学 fill | review=- src=recognized | 学生:√3·(p+q) | 参考:√3(p+q) | 题:化简：√(3p²+6pq+3q²) (p≥0, q≥0) = ____。
+宋传灏 | 数学 fill | review=- src=recognized | 学生:1<x<4 | 参考:1 ≤ x ≤ 4 | 题:若代数式 |1-x| - √(x²-8x+16) 化简的结果为 2x-5，则 x 的取值范围是 ____。
+宋传灏 | 数学 fill | review=- src=recognized | 学生:-2/x | 参考:2x | 题:如果 0<x<1，那么 √((x-1/x)²+4) - √((x+1/x)²-4) = ____。
+宋传灏 | 数学 answer | review=- src=recognized | 学生:原式 = a - 1/a | 参考:1/a - a | 题:已知 0 < a < 1，化简：√((a + 1/a)² - 4)。
+董承瑜 | 数学 fill | review=- src=recognized | 学生:a<0 | 参考:a ≤ 0 | 题:如果√(a²)=-a，那么 a 的取值范围为____。
+董承瑜 | 数学 fill | review=- src=recognized | 学生:|x-2| | 参考:x-2 | 题:化简：(√(x-2))²=____。
+董承瑜 | 数学 fill | review=- src=recognized | 学生:x<1 | 参考:1 ≤ x ≤ 4 | 题:若代数式|1-x|-√(x²-8x+16) 化简的结果为 2x-5，则 x 的取值范围是____。
+余晨瑞 | 数学 answer | review=- src=worksheet | 学生:-2b | 参考:$2b$ | 题:实数a、b在数轴上对应的点的位置如图所示，则|a-b|-|b+a|=____.
+余晨瑞 | 数学 answer | review=- src=worksheet | 学生:2π | 参考:$2\pi$ 或 $-2\pi$ | 题:如图是一个半径为1个单位长度的圆片，现将圆片上的点A放在原点，并把圆片沿数轴滚动1周，点A到达点A'的位置，则点A'表示的数是____.
+周俊辰 | 数学 answer | review=- src=worksheet | 学生:2 | 参考:2:1 | 题:如图，l1//l2，若AF:FB=2:5，BC:CD=4:1，则AE:EC=
+陈昊煜 | 数学 answer | review=- src=worksheet | 学生:x=√13-3
+y=3
+x+y=√13-3+3
+=√13
+=-√13 | 参考:根据题意，得x=\sqrt{13}-3,y=3 | 题:(2)已知 x 为阴影部分正方形的边长的小数部分，y 为 √15 的整数部分，求 x+y 的相反数.
+陈施君 | 数学 answer | review=- src=worksheet | 学生:对称轴为直线x=1/2
+顶点坐标(1/2, 9/4) | 参考:∵y=-x²+x+2=-(x-1/2)²+9/4，∴函数的对称轴为直线 x=1/2，顶点坐标为 (1/2, 9/4)。 | 题:(2)求这个函数的对称轴及顶点坐标;
+陈施君 | 数学 answer | review=- src=worksheet | 学生:-x²+x+2>0 解得 -1<x<2
+-x²+x+2<0 解得x<-1或x>2 | 参考:由图像可知，当 -1≤x≤2 时，y≥0；当 x<-1 或 x>2 时，y<0。 | 题:(3)根据图像,求当x为何值时,y>0?当x为何值时,y<0?
+陈施君 | 数学 answer | review=- src=worksheet | 学生:解:设y=a(x+1)(x-2)
+把点(0,2)代入,得
+2=-2a
+a=-1
+∴二次函数表达式为y=-(x+1)(x- | 参考:设函数的表达式为 y=a(x+1)(x-2)，由题意可得 a(0+1)(0-2)=2，解得 a=-1，故 y=-(x+1 | 题:(1)求这个函数的表达式;
+余晨瑞 | 数学 answer | review=- src=worksheet | 学生:3+\sqrt{5} | 参考:$3+\sqrt{5}$ 或 $3-\sqrt{5}$ | 题:点A在数轴上和原点相距3个单位长度，点B在数轴上和原点相距\sqrt{5}个单位长度，则A、B两点之间的距离是______.
+朱思诺 | 数学 answer | review=- src=worksheet | 学生:解:原式=4√5÷2√5-5÷2√5 | 参考:解：原式=4\sqrt{5}\div2\sqrt{5}-5\div2\sqrt{5}=2-\frac{\sqrt{5}} | 题:计算:(4√5-5)÷2√5.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:\(\ge 2\) | 参考:a ≥ 2 | 题:4. 当\(a\)____时，\(|a - 2| = a - 2\).
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:\(\pm\sqrt{5}\); \(\pm\sqrt{2} + 1\) | 参考:x = ±√5；x = ±(√2+1) | 题:3. 若\(|x| = \sqrt{5}\)，则\(x =\)____；若\(|x| = \sqrt{2} + 1\)，则\(x =\)__
+赵安迪 | 数学 fill | review=- src=recognized | 学生:10、8、7、6、5、3、2 | 参考:2,3,5,6,7,8,10 | 题:a 为不大于10的正整数，若√a 为无理数，则a 可以是_____.(写出所有可能的结果)
+赵安迪 | 数学 fill | review=- src=recognized | 学生:6.25×10⁴ | 参考:6.25×10^5 | 题:我国水资源总量虽然较大，但人均水资源量只有世界平均水平的四分之一，所以我们倡导爱水、惜水、护水。若每人每天节约用水25 mL，那么2500万
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:√6-2, √6+2 | 参考:√6+2 或 √6-2 | 题:已知|x|=√6，y是4的平方根，且|y−x|=x−y，则x+y=______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-4a⁵+a³b+3ab²-a²+3 | 参考:五,五,-4a⁵+a³b-a²+3ab²+3 | 题:整式a³b-a²+3ab²-4a⁵+3是______次______项式，按a的降幂排列的结果______。
+余晨瑞 | 数学 fill | review=correct src=recognized | 学生:√2, √3 | 参考:√2 | 题:写出一个大于1且小于2的无理数：
+陈施君 | 数学 fill | review=- src=recognized | 学生:上, y轴, (0,-2), 0, 小, -2, 下, y轴, (0,2), 0, 大, 2 | 参考:上 x轴 y轴 (0,0) 0 小 0 下 x轴 y轴 (0,2) 0 大 2 | 题:(2) 二次函数 y=4x²-2 图像的开口向______，对称轴是______，顶点坐标是______；当自变量 x=______时，该二
+周俊辰 | 数学 fill | review=- src=recognized | 学生:a < 1, 高 | 参考:a < 1，低 | 题:(2) 如果抛物线 y = (a-1)x²（a 为常数）在 y 轴右侧部分是下降的，那么 a 的取值范围是____，这条抛物线有最____（
+陈施君 | 数学 answer | review=- src=recognized | 学生:抛物线 y = ½(x - 4)² 由抛物线 y = ½x² 向右平移 4 个单位得到 | 参考:向右平移 4 个单位长度 | 题:（2）说明该抛物线是如何由抛物线 y = ½x² 平移得到的。
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:= 2a^(m+2) b^(2n) · (-3ab²)
+= -6a^(m+3) b^(2n+2) | 参考:-6a^{m+3}b^{2n+2} | 题:(-2a^m b^n) · (-a²b^n) · (-3ab²)
+胡传政 | 数学 answer | review=- src=recognized | 学生:(1) y轴交点：(0, -3)；x轴交点：(3, 0), (-1, 0)
+(2) 图像略
+(3) -1 ≤ x ≤ 3 | 参考:(1) 与x轴交点：(3,0)，(-1,0)；与y轴交点：(0,-3)；(2) 图像为开口向上、顶点(1,-4)、对称轴 | 题:已知二次函数y=x²-2x-3。 (1)求该二次函数图像与x轴、y轴的交点； (2)在平面直角坐标系xOy中，画出二次函数y=x²-2x-3
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:1/5 x | 参考:0.3x + 0.05 | 题:如果x=0.5̇0̇3̇，那么0.1̇5̇0̇3̇ =（用含有x的式子表示）
+陆晨曦 | 数学 answer | review=exclude src=recognized | 学生:3 | 参考:3或-7 | 题:在数轴上，已知点A表示的数为-2，点B也是数轴上的点，且AB的长是5个单位长度，则点B表示的数是多少？
+赵安迪 | 数学 fill | review=- src=recognized | 学生:≤0，√m | 参考:m≥0，-m | 题:当m____时，m的相反数有算术平方根，该算术平方根记作
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:(1) 120,130,210,230,320,310；(2) 210,120,102,123,321,132；(3)  | 参考:(1) 个位是0：120、130、210、230、310、320；个位是5：无（因数字中无5，故只能以0结尾）  (2) | 题:从0、1、2、3这四个数字中,选择三个数字排成三位数。(1)使这个三位数有因数5,可以怎样排列?(2)使这个三位数是3的倍数,可以怎样排列?
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:10,20,30,12,210,30,102,230,310,130,312,302,320,210,230,2□,30 | 参考:两位偶数：10、12、20、30、32；三位偶数：102、120、130、132、210、230、310、312、320 | 题:从0、1、2、3四张卡片中抽取2张或3张卡片,组成的所有两位数和三位数中,哪些是偶数?请分别写出。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:1或0 | 参考:0, 1 | 题:一个数的算术平方根等于其本身，这个数是____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:0；√-m | 参考:m≥0，-m | 题:当 m____时，-m 的相反数有算术平方根，该算术平方根记作____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:1和0 | 参考:0, 1 | 题:一个数的算术平方根等于其本身，这个数是______。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:0；√(-m) | 参考:m≥0，-m | 题:当m______时，m的相反数有算术平方根，该算术平方根记作______。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:1或0 | 参考:0, 1 | 题:一个数的算术平方根等于其本身，这个数是______。
+周俊辰 | 数学 answer | review=- src=recognized | 学生:向下, 直线x=-1, (-1,-5), 最大值, x=-1 | 参考:y = -2(x + 1)² - 5 | 题:(2) y=-2(x+1)²-5;
+周俊辰 | 数学 answer | review=- src=recognized | 学生:y=-1/3(x²-6x)+3
+y=-1/3(x-3)²+6
+直线x=3
+(3,6)
+最大值
+x=3 | 参考:y=-1/3(x-3)²+6，对称轴：x=3，顶点坐标：(3,6)，有最大值，当x=3时取得最大值6 | 题:用配方法将下列二次函数表达式写成 y=a(x+m)²+h 的形式，写出函数图像的对称轴、顶点坐标。判断这些函数有最大值还是最小值，并求出自变
+周俊辰 | 数学 answer | review=- src=recognized | 学生:y=-2(x+1)²+3
+直线x=-1
+(-1,3)
+最大值
+x=-1 | 参考:y = -2(x + 1)² + 3，对称轴：x = -1，顶点坐标：(-1, 3)，有最大值，当x = -1时取得最大 | 题:用配方法将下列二次函数表达式写成 y=a(x+m)²+h 的形式，写出函数图像的对称轴、顶点坐标。判断这些函数有最大值还是最小值，并求出自变
+周俊辰 | 数学 answer | review=- src=recognized | 学生:y=-(x+3)²+8
+直线x=-3
+(-3,8)
+最大值
+x=-3 | 参考:y=-(x-3)²+8，对称轴：x=3，顶点坐标：(3,8)，有最大值，当x=3时取得最大值8 | 题:用配方法将下列二次函数表达式写成 y=a(x+m)²+h 的形式，写出函数图像的对称轴、顶点坐标。判断这些函数有最大值还是最小值，并求出自变
+周俊辰 | 数学 answer | review=- src=recognized | 学生:y = (x - 2)² + 3 | 参考:y = (x - 2)^2 + 3, y = 2(x - 2)^2 + 3 | 题:已知抛物线的开口向上，顶点坐标是 (2, 3)。写出两个有这些图像特征的二次函数的表达式。
+陈施君 | 数学 answer | review=- src=recognized | 学生:y=4x², B(1,4)，点A与点B关于抛物线的对称轴对称, D(-n, 4n²) | 参考:y=4x², B(m,4)，m=-1，点A与点B关于抛物线的对称轴对称, D(n,-4an²) | 题:已知抛物线 y=ax² 经过 A(-1,4)、B(m,4) 两个不同的点，其中 a、m 均为常数。 (1) 求这条抛物线的表达式； (2) 
+程思豪 | 数学 fill | review=- src=recognized | 学生:下, (0,0), y轴, 增大, 减小, 0, 大, 0 | 参考:下 （0，0） x 轴 减 加 0 小 0 | 题:二次函数 y = -2x² 图像的开口向____，顶点坐标为____，对称轴是____。在对称轴左侧，y 随着 x 的增大而____；在对称
+周俊辰 | 数学 fill | review=- src=recognized | 学生:下, 1, 左, 2, 上, 1, 右, 2 | 参考:左,2,下,1,右,2,上,1 | 题:(1) 抛物线 y = 3(x + 2)² - 1 是由抛物线 y = 3x² 先向 ___ 平移 ___ 个单位长度，再向 ___ 平移 
+周俊辰 | 数学 answer | review=- src=recognized | 学生:向上 y轴 (0,-1) 当x>0时 最小值 随x增大而增大 x=0 当x<0时 y随x增大而减小 | 参考:开口向上，对称轴为x=0，顶点坐标(0, -1)，图像变化规律：当x<0时y随x增大而减小，当x>0时y随x增大而增大； | 题:画出二次函数 y=3x²-1 的图像，并写出该图像的开口方向、对称轴、顶点坐标，以及图像的变化规律。判断此二次函数有最大值还是最小值，并求出
+周俊辰 | 数学 answer | review=- src=recognized | 学生:y = (1 + x)².50 | 参考:y = 50(1 + x)^2 | 题:某印刷厂一月份印书50万册，设该厂从二月份起，每月印书量的增长率都为x，三月份的印书量为y万册，写出y关于x的函数表达式。
+周俊辰 | 数学 answer | review=- src=recognized | 学生:y = 4x², B(1, 4)，A与B关于y轴对称, D(-n, 4n²) | 参考:y=4x², (1,4), 是, (-n, 4n²) | 题:已知抛物线 y=ax² 经过 A(−1,4)、B(m,4) 两个不同的点，其中 a、m 均为常数。 (1) 求这条抛物线的表达式； (2) 
+胡传政 | 数学 answer | review=- src=recognized | 学生:4=a y=4x², C(1,4), 是, (-n, | 参考:y=4x², B(m,4)，m=-1，点A与点B关于抛物线的对称轴对称, D(n,-4an²) | 题:已知抛物线 y=ax² 经过 A(-1,4)、B(m,4) 两个不同的点，其中 a、m 均为常数。 (1) 求这条抛物线的表达式； (2) 
+胡传政 | 数学 fill | review=- src=recognized | 学生:上, y轴, (0, -2), 0, 小, 0, 下, y轴, (0, 2), 0, 大, 0 | 参考:上 x轴 y轴 (0,0) 0 小 0 下 x轴 y轴 (0,2) 0 大 2 | 题:(2) 二次函数 y=4x²-2 图像的开口向______，对称轴是______，顶点坐标是______；当自变量 x=______时，该二
+胡传政 | 数学 answer | review=- src=recognized | 学生:true, 上, x=1, (1,0), 最小值, 1 | 参考:开口方向：向上；对称轴：x=1；顶点坐标：(1,0)；变化规律：当x<1时，y随x增大而减小；当x>1时，y随x增大而增 | 题:画出二次函数 y=3(x-1)² 的图像，并写出该图像的开口方向、对称轴、顶点坐标，以及图像的变化规律。判断此二次函数有最大值还是最小值，并
+
+== wrongButJudgeTrue 87 ==
+程思豪 | 数学 choice | review=correct src=recognized | 学生:B | 参考:B | 题:由二次函数 y=-x²+2x 可知
+陆晨曦 | 英语 choice | review=- src=recognized | 学生:B | 参考:us | 题:The local people were warm and friendly to __4__.
+陆晨曦 | 英语 choice | review=- src=recognized | 学生:B | 参考:What | 题:________ fun experiences they had during their trips to Hong Kong!
+陆晨曦 | 英语 choice | review=- src=recognized | 学生:D | 参考:will meet | 题:I ________ my new friends from Yunnan this weekend.
+陆晨曦 | 英语 choice | review=- src=recognized | 学生:A | 参考:us | 题:Four of ___ have decided to visit Egypt this winter.
+陆晨曦 | 英语 choice | review=- src=recognized | 学生:B | 参考:Why | 题:— ______ are you late again? — Because I got up late this morning.
+陆晨曦 | 数学 choice | review=- src=recognized | 学生:A | 参考:A | 题:按图中程序运算，如果输出的结果为 4，则输入的数据不可能是（ ）
+范梓琪 | 数学 fill | review=- src=recognized | 学生:3m√-3m | 参考:-3m√(-3m) | 题:化简：√(-27m³)=______
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3m√-3m | 参考:-3m√(-3m) | 题:化简：√(-27m³)=______.
+陈昊煜 | 数学 fill | review=wrong_no_book src=recognized | 学生:√ | 参考:“正确” | 题:实数与数轴上的点一一对应。
+陈昊煜 | 数学 answer | review=wrong src=recognized | 学生:1+a, 负 | 参考:1-a^2，负 | 题:(a-1)√((1+a)/(1-a))是______的______（填“正”或“负”）的平方根。
+周俊辰 | 数学 answer | review=wrong src=recognized | 学生:20/3 | 参考:15/4，20/3 | 题:如图，在△ABC中，点D在边AB上，点E在边AC上，AD=5,BD=4,BC=6,AC=12，当AE=____时，△ADE与以点B、C、D为
+赵安迪 | 数学 answer | review=wrong src=recognized | 学生:= √125 - 5/√5 - 1
+= √125 - 5√5/5 - 1 | 参考:4√5-1 | 题:计算：(√5)³ - (5+√5)÷√5.
+赵安迪 | 数学 answer | review=wrong src=recognized | 学生:3-$\sqrt{5}$ | 参考:3+√5，3-√5 | 题:点A在数轴上和原点相距3个单位长度，点B在数轴上和原点相距$\sqrt{5}$个单位长度，则A,B两点之间的距离是______.
+谭轶轩 | 数学 answer | review=- src=recognized | 学生:解：原式=$(a-b)\sqrt{\frac{b^3}{(a+b)(a-b)}}$ = $\sqrt{\frac{b^3 | 参考:\frac{b\sqrt{b(a^2-b^2)}}{a+b} | 题:$(a-b)\sqrt{\frac{b^3}{a^2-b^2}}$ $(a>b>0)$
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:= \frac{1}{4}x²y⁴ | 参考:\(\frac{1}{4}x^2y^4\) | 题:-x^{n-2}y^{n+1} ÷ (-4x^{n-4}y^{n-3})
+朱思诺 | 数学 answer | review=- src=recognized | 学生:解：x(x - 1) - 2(x - 1) = 0
+(x - 2)(x - 1) = 0
+由此得：x - 2 = 0 或 | 参考:x₁=1，x₂=2 | 题:解方程：x(x - 1) = 2(x - 1).
+赵安迪 | 数学 answer | review=- src=recognized | 学生:解：$x^2-2x-\frac{3}{2}=0$
+$(x-1)^2=\frac{3}{2}+1$
+$x-1=\pm\sq | 参考:x₁=1+√10/2，x₂=1-√10/2 | 题:用配方法解方程 $2x^2 - 4x - 3 = 0$。
+范梓琪 | 数学 answer | review=- src=recognized | 学生:7x(5x+2)-6(5x+2)=0
+(7x-6)(5x+2)=0
+7x-6=0或5x+2=0
+x₁=6/7, x₂=- | 参考:x₁=-2/5，x₂=6/7 | 题:7x(5x+2)=6(5x+2).
+朱思诺 | 数学 answer | review=- src=recognized | 学生:解: 7x(5x+2)-6(5x+2)
+(7x-6)(5x+2)=0
+由此得: 7x-6=0 或 5x+2=0
+得: x | 参考:x₁=-2/5，x₂=6/7 | 题:7x(5x+2)=6(5x+2).
+陈昊煜 | 数学 answer | review=- src=worksheet | 学生:$=\frac{2}{\sqrt{3}+1}-2\sqrt{3}+\frac{1}{2-\sqrt{3}}=\sqrt{ | 参考:1 | 题:计算：$\frac{2}{\sqrt{3}+1}-\sqrt{6}\times\sqrt{2}+1\div(2-\sqrt{3})$.
+陈昊煜 | 数学 answer | review=- src=worksheet | 学生:>, >, >, = | 参考:>,>,>,= | 题:(1)用“=”“>”或“<”填空：1/2+1/3 ____ 2√(1/2×1/3)；6+3 ____ 2√(6×3)；1+1/5 ____ 
+陈昊煜 | 数学 answer | review=- src=worksheet | 学生:$=(\sqrt{m}-\sqrt{n}+\sqrt{m}-\sqrt{n})\times\sqrt{m}+\sqrt{ | 参考:2m-2n | 题:计算：$(\frac{m-n}{\sqrt{m}+\sqrt{n}}+\frac{m-2\sqrt{mn}+n}{\sqrt{m}-\sqr
+陈昊煜 | 数学 answer | review=- src=worksheet | 学生:$=\frac{\sqrt{b}}{\sqrt{a}+\sqrt{b}}-1+\frac{\sqrt{a}}{\sqrt | 参考:0 | 题:计算：$(\frac{b\sqrt{a}}{\sqrt{a}+\sqrt{b}}-\sqrt{ab})\div\sqrt{ab}+\frac
+王艺博 | 数学 fill | review=- src=recognized | 学生:$\frac{1}{2}$; $\frac{\sqrt{2}}{2}$ | 参考:1/2，√2/2 | 题:计算：$\sin 30^\circ =$ ______; $\cos 45^\circ =$ ______.
+范梓琪 | 数学 answer | review=- src=recognized | 学生:解：(2x-1)²=81，2x-1=9，2x=10，x=5；2x=-8，x=-4。∴原方程的根是x₁=5，x₂=-4 | 参考:x=5或x=-4 | 题:解方程：(2x-1)²-81=0.
+王艺博 | 数学 fill | review=wrong src=recognized | 学生:m=2 | 参考:2 | 题:若 y=(m-2)x^(m²-2)+3x 是关于 x 的二次函数，则 m 的值为
+张诗蕊 | 数学 answer | review=- src=recognized | 学生:在△OCD与△OAB中，
+OC/OA=OD/OB，∠AOB=∠COD，
+∴△OCD∽△OAB，
+∴OC/OA=OD/OB | 参考:2 mm | 题:如图是一个零件的剖面图，已知零件的外径为 25 mm，为求出它的厚度 x，需先求出内孔的直径 AB，但不能直接量出 AB．现用一个交叉卡钳（
+张诗蕊 | 数学 fill | review=- src=teacher_input | 学生:△ABD | 参考:△ABD | 题:如图，每个小正方形的边长均为1，图中三角形的顶点都在格点上。在△ABC、△ABD、△ABE和△ABF中，与涂色三角形相似的是____。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:18 | 参考:18 | 题:如图，已知直线l₁//l₂//l₃//l₄，AB:BC:CD=2:3:4，EG=10，那么EH的长为______。
+汤一诺 | 数学 choice | review=- src=recognized | 学生:A | 参考:A | 题:如图1，小明把长为2，宽为1的两个长方形沿对角线剪开，围成如图2所示的一个大正方形，则空白部分小正方形的边长x的值是（ ）
+余晨瑞 | 数学 choice | review=- src=recognized | 学生:A | 参考:A | 题:如图1，小明把长为2，宽为1的两个长方形沿对角线剪开，围成如图2所示的一个大正方形，则空白部分小正方形的边长x的值是（ ）
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:2√6 | 参考:2√6 | 题:②如图(3)，当点Q与点B重合，点R与点C重合时，已知BC=10，△PMN周长的最小值为12，AB的长为____。
+李哲瀚 | 数学 fill | review=correct src=recognized | 学生:甲乙 | 参考:甲、乙 | 题:三角形. 问有几种不同的剪法.” 甲说：“当点P在斜边AB上时，有三种不同的剪法.” 乙说：“当点P在直角边BC上时，有三种不同剪法.” 丙
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:$\sqrt{x-y}$ | 参考:√(x-y) | 题:$\frac{x-y}{\sqrt{x-y}} = $______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:$\frac{\sqrt{6}}{12}$ | 参考:√6/12 | 题:$\frac{\sqrt{3}}{3\sqrt{8}} = $______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:$\frac{\sqrt{2}}{2}$ | 参考:√2/2 | 题:$\frac{1}{\sqrt{2}} = $______
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:$\frac{3\sqrt{5}-3}{2}$, $\frac{9-3\sqrt{5}}{2}$ | 参考:3√5/2-3/2, 9/2-3√5/2 | 题:已知线段AB的长是3cm，M是线段AB的黄金分割点，那么较长线段AM的长是 ____ cm，较短线段BM的长是 ____ cm.
+朱思诺 | 数学 judge | review=correct src=recognized | 学生:正确 | 参考:正确 | 题:(4) 如果x>0，那么x的算术平方根是无理数。
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:解：原式$= \sqrt{6 \div 8}
+= \sqrt{6 \cdot \frac{1}{8}}
+= \sqrt{ | 参考:\frac{\sqrt{3}}{2}$ | 题:$\sqrt{6} \div \sqrt{8}$;
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:解：原式$= (2\sqrt{3})^2 - (3\sqrt{2})^2
+= 4\sqrt{9} - 9\sqrt{4} | 参考:-6$ | 题:$(2\sqrt{3}+3\sqrt{2})(2\sqrt{3}-3\sqrt{2})$;
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:解：原式$= \frac{\sqrt{1}}{\sqrt{10}} \div \sqrt{300}
+= \frac{\s | 参考:\frac{\sqrt{30}}{300} | 题:$\sqrt{\frac{1}{10}} \div \sqrt{300}$;
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-\left(\frac{1}{3}a^2b\right)^3 | 参考:-\frac{1}{27}a^6b^3 | 题:$\left(-\frac{1}{3}a^2b\right)^5 \div \left(\frac{1}{3}a^2b\right)^2 =
+蔡怡希 | 数学 judge | review=exclude src=recognized | 学生:√ | 参考:正确 | 题:(4) 如果$x>0$，那么x的算术平方根是无理数。
+陆晨曦 | 数学 answer | review=- src=recognized | 学生:-1; -1/2; -16/3 | 参考:-1，-1/2，-16/3 | 题:已知代数式|a| + ³√(a³) - √(a²)。(1) 当a=-1时，这个代数式的值是多少？当a=-1/2时呢？当a=-16/3时呢？
+陆晨曦 | 数学 answer | review=- src=recognized | 学生:-0.887503681 和 -31 | 参考:-0.887503681，-31 | 题:已知31²=961，31³=29791，31⁵=28629151，31⁶=887503681。(1) 计算-0.961³和³√(-29791
+蔡怡希 | 数学 fill | review=wrong src=recognized | 学生:4 | 参考:4 | 题:√256的算术平方根是______
+赵安迪 | 数学 answer | review=wrong src=recognized | 学生:设x=2+1/2+1/4+1/8... 2x=4+1+1/2+1/4... 2x-x=3 x=3 | 参考:3 | 题:我们可以按照如下方法把无限循环小数0.1化成分数：设x=0.1，即x=0.1+0.01+0.001+0.0001+⋯。故10x=1+0.1+
+毛辰绮 | 数学 answer | review=correct src=recognized | 学生:= x³ - 2x [1/2 x² - x + 3]
+= x³ - (x³ - 2x² + 6x)
+= 2x² - 6x | 参考:2x^2-6x | 题:x³ - 2x [1/2 x² - 3(1/3 x - 1)]
+毛辰绮 | 数学 answer | review=- src=recognized | 学生:-8x⁶ + x⁶ - 9x⁶ = -17x⁶ + x⁶ | 参考:-16x^6 | 题:计算：(3) (-2x²)³ + x²·x⁴ - (-3x³)²
+范梓琪 | 数学 fill | review=wrong src=recognized | 学生:√5-√3, 3 | 参考:√5−√3，±3 | 题:√3−√5的相反数为；绝对值为∛27的数为。
+蔡怡希 | 数学 fill | review=wrong src=recognized | 学生:√5-√3, 3 | 参考:√5−√3，±3 | 题:√3−√5的相反数为______；绝对值为∛27的数为______。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:1.599\times 10^{11} | 参考:1.5990×10^11 | 题:用四舍五入法对159897000000取近似值（用科学记数法表示），精确到千万位____.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:△BDC | 参考:△BDC | 题:如图，□ABCD的对角线相交于点O，已知OE∥AB，与△BOE相似的三角形是
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:3/5 | 参考:3/5 | 题:如果一条直线把一个图形的周长等分成两个部分，那么我们称这条直线为"绝美分割线"。如图，在梯形ABCD中，AD//BC，AD=1，AB=2，C
+汤一诺 | 数学 fill | review=- src=recognized | 学生:1.5990 \times 10^{11} | 参考:1.5990×10^11 | 题:用四舍五入法对159897000000取近似值（用科学记数法表示），精确到千万位____.
+周俊辰 | 数学 fill | review=correct src=recognized | 学生:y = -\frac{1}{3}(x - 3)^2 | 参考:y = -1/3(x - 3)² | 题:(1) 将抛物线 y=-1/3x² 平移，使它的顶点移到点 (3,0) 的位置，求平移后所得的抛物线表达式；
+周俊辰 | 数学 fill | review=correct src=recognized | 学生:y = -\frac{1}{3}(x + 3)^2 | 参考:y = -1/3(x + 3)² | 题:(2) 将抛物线 y=-1/3x² 平移，使它的顶点移到点 (-3,0) 的位置，求平移后所得的抛物线表达式。
+周俊辰 | 数学 fill | review=correct src=recognized | 学生:= | 参考:“=” | 题:(2) 如果 x₁+x₂=0，那么 y₁ ___ y₂。（填“>”、“=”或“<”）
+陈施君 | 数学 answer | review=correct src=recognized | 学生:y = -\frac{1}{3}(x + 3)^2 | 参考:y = -1/3(x + 3)² | 题:(2) 将抛物线 y=-1/3 x² 平移，使它的顶点移到点(-3,0)的位置，求平移后所得的抛物线表达式。
+陈施君 | 数学 answer | review=correct src=recognized | 学生:y = -\frac{1}{3}(x - 3)^2 | 参考:y=-1/3(x-3)² | 题:(1) 将抛物线 y=-1/3 x² 移，使它的顶点移到点(3,0)的位置，求平移后所得的抛物线表达式；
+陈施君 | 数学 fill | review=correct src=recognized | 学生:y = -\frac{1}{3}x^2 + 3 | 参考:y = -1/3x² + 3 | 题:(1) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(0,3)的位置，求平移后所得的抛物线表达式；
+陈施君 | 数学 fill | review=correct src=recognized | 学生:y = -\frac{1}{3}x^2 - 3 | 参考:y = -1/3x² - 3 | 题:(2) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(0,-3)的位置，求平移后所得的抛物线表达式。
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:解: 2 | 18 30
+     3 | 9 15
+       3 5
+2×3×3×5=90
+答: 最小公倍数是90 | 参考:90,126 | 题:(2) 用短除法求下列两组数的最小公倍数。18和30；42和63
+李哲瀚 | 数学 answer | review=correct src=worksheet | 学生:-1/4 | 参考:-1/4 解析：设直线 AB 与 y 轴交于点 D，如图，则 D(0,-3)。∵ C(0,1)，∴ CD=4。∵ AB  | 题:如图，抛物线 y=ax²+1(a<0)与过点(0,-3)且平行于x轴的直线相交于点A、B，与y轴交于点C，若∠ACB为直角，则a=____。
+李哲瀚 | 数学 choice | review=correct src=worksheet | 学生:D | 参考:D | 题:2. 关于二次函数 y=-2x²+1 的图像，下列说法中，正确的是
+赵安迪 | 数学 answer | review=- src=worksheet | 学生:=√15-(6/4√15-1/4√15)
+=√15-5/4√15
+=-1/4√15 | 参考:解：原式=\sqrt{15}-\frac{3}{2}\sqrt{15}+\frac{1}{4}\sqrt{15}=-\f | 题:计算：√15-(3/2√15-1/4√15).
+李哲瀚 | 数学 answer | review=- src=worksheet | 学生:-1或-6 | 参考:-1 或 -6 解析：∵二次函数 y=-(x+h)² 的图像开口向下，对称轴为直线 x=-h，∴当 x<-h 时，y 随 | 题:已知二次函数 y=-(x+h)²(h为常数),当2≤x≤5时,函数的最大值为-1,则h的值为
+陈昊煜 | 数学 answer | review=correct src=worksheet | 学生:= -1/4√15 | 参考:解：原式=\sqrt{15}-\frac{3}{2}\sqrt{15}+\frac{1}{4}\sqrt{15}=-\f | 题:计算：√15-(3/2√15-1/4√15).
+陈昊煜 | 数学 answer | review=correct src=worksheet | 学生:= (4√5-5) × 1/(2√5)
+= 2 - 5√5/10
+= 2 - √5/2 | 参考:解：原式=4\sqrt{5}\div2\sqrt{5}-5\div2\sqrt{5}=2-\frac{\sqrt{5}} | 题:计算：(4√5-5)÷2√5.
+余晨瑞 | 数学 answer | review=- src=recognized | 学生:\frac{1}{2}\sqrt{\frac{1}{12}} | 参考:\frac{\sqrt{3}}{12} | 题:计算：$\frac{1}{2}\sqrt{\frac{1}{12}}$.
+陈昊煜 | 数学 answer | review=correct src=recognized | 学生:5×10² | 参考:500 | 题:已知地球到太阳的平均距离大约为1.5 × 10⁸ km，光的传播速度是3 × 10⁸ m/s，那么太阳光从太阳表面照射到地球上大约需要多少秒
+范梓琪 | 数学 fill | review=wrong src=recognized | 学生:5 | 参考:5 | 题:已知∛(1−2x)与∛(3y−2)互为相反数，则6y−4x+3的值是___。
+蔡怡希 | 数学 fill | review=wrong src=recognized | 学生:> | 参考:> | 题:据记载，张衡推算出圆周率为√10，祖冲之提出以22/7作为圆周率的一种分数近似值。不使用计算器，比较大小：√10 ______ 22/7。（
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:解: 答: 最小公倍数是16
+4、8和16 | 参考:16 | 题:(1) 求出下面各组数的最小公倍数。4、8和16
+程思豪 | 数学 fill | review=correct src=recognized | 学生:y = -\frac{1}{3}(x + 3)^2 | 参考:y = -1/3(x + 3)² | 题:(2) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(-3,0)的位置，求平移后所得的抛物线表达式。
+程思豪 | 数学 fill | review=correct src=recognized | 学生:y = -\frac{1}{3}(x - 3)^2 | 参考:y = -1/3(x - 3)² | 题:(1) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(3,0)的位置，求平移后所得的抛物线表达式；
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:1.2.3.4.6.12 | 参考:1、2、3、4、6、12 | 题:12的正因数有___.
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:9.18.27.36 | 参考:9, 18, 27, 36 | 题:40以内正整数，是9的倍数的是___.
+陆晨曦 | 数学 answer | review=correct src=recognized | 学生:解：48÷3=16（岁），16-2=14（岁），16+2=18（岁）。答：最小的是14岁，最大的是18岁。 | 参考:14岁，18岁 | 题:小明、小红、小刚三人的年龄正好是三个连续的偶数，他们的年龄总和是48岁，他们中最小的是多少岁？最大的是多少岁？
+赵安迪 | 数学 answer | review=- src=recognized | 学生:(1)①1-a²=1，a=0；②1-a²=0，a²=1，a=±1；答：a的值为±1或0。(2)√(25b-21)+√(1 | 参考:11/5. | 题:解答下列各题：(1)已知√(1-a²)=1-a²，求a的值。(2)若√(25b-21)与√(1-1/16 c)互为相反数，求b+√c的算术平
+蔡怡希 | 数学 answer | review=- src=recognized | 学生:(1) 16 cm²（边长=16÷4=4cm，面积=4²=16 cm²）；(2) 边长=√16=4cm，周长=4×4=1 | 参考:16 平方厘米,16 厘米 | 题:(1) 一个正方形的周长是16cm，这个正方形的面积是多少平方厘米？(2) 一个正方形的面积是16cm²，这个正方形的周长是多少厘米？
+陈施君 | 数学 answer | review=correct src=recognized | 学生:(1) 解：把点A(-1,1) B(2,-5)代入y=ax²+c得
+{1=a+c
+{-5=4a+c
+解得{a=-2
+{b | 参考:y = -2x² + 3，开口向下，对称轴为 x=0，顶点坐标为 (0,3)；由 y=-2x² 向上平移 3 个单位得到 | 题:抛物线 y=ax²+c 经过点 A(-1,1)、B(2,-5)，其中 a、c 均为常数。 (1) 求该抛物线的表达式，并写出该抛物线的开口方
+陈施君 | 数学 answer | review=correct src=recognized | 学生:y = 50(1 + x)²
+y = 50 + 100x + 50x² | 参考:y = 50(1 + x)^2 | 题:某印刷厂一月份印书50万册，设该厂从二月份起，每月印书量的增长率都为x，三月份的印书量为y万册，写出y关于x的函数表达式。
+陈施君 | 数学 answer | review=correct src=recognized | 学生:解：把 x=0 代入，得 y=3；把 x=−1 代入，得 y=−1−2+3=0。 | 参考:3,0 | 题:已知二次函数 y=−x²+2x+3，分别求当自变量 x=0，x=−1 时对应的函数值。
+胡传政 | 数学 answer | review=correct src=recognized | 学生:把 x=0 代入，y=3；把 x=−1 代入，y=−1−2+3=0。 | 参考:3,0 | 题:已知二次函数 y=−x²+2x+3，分别求当自变量 x=0，x=−1 时对应的函数值。
+周俊辰 | 数学 answer | review=correct src=recognized | 学生:把 A(-1, -1/4) 代入，-1/4 = a，a = -1/4，y = -1/4 x² | 参考:a = -1/4，函数表达式为 y = -1/4 x² | 题:已知二次函数 y = ax² 的图像经过点 A(-1, -1/4)，其中 a 为常数。求 a 的值，并写出这个函数的表达式。
+
+== blankCorrect 14 ==
+赵安迪 | 数学 answer | review=correct src=blank | 学生: | 参考:12.21 | 题:仿照上述方法，探究 $\sqrt{149}$ 的近似值（结果精确到 0.01）（答题要求：画出示意图，标明数据，并写出求解过程）
+余晨瑞 | 数学 answer | review=correct src=blank | 学生: | 参考:3.1与3.2，3.16与3.17，3.162与3.163 | 题:√2的值在有理数1与2之间，1.4与1.5之间，1.41与1.42之间，……。请仿照这种思路，写出三对有理数，使得在数轴上，以各对有理数所对
+范梓琪 | 数学 answer | review=correct src=blank | 学生: | 参考:有平方根，±√(49/4) | 题:已知 3a-2 的算术平方根是 4，2a+b-3 的平方根是 ±5，c 是 √0.25 的 8 倍。判断 7a-4b+2c 是否有平方根。若
+程思豪 | null null | review=- src=recognized | 学生: | 参考:解：(1) 由题意知 (-1,b) 既在 y=-3x+3 上，又在 y=ax²+1 上，∴ b=-3×(-1)+3=6， | 题:定义：如果直线y=-1与开口向下的抛物线有两个交点，那么这两个交点之间的距离叫作这条抛物线的“反碟长”。如图，抛物线L₁:y=-x²随其顶点
+张诗蕊 | null null | review=- src=recognized | 学生: | 参考:(1)1.25
+(2)如图1所示.
+(3)①由函数图像知函数图像与y=1/2有4个交点,∴对应的方程|x²-2x|=1/ | 题:定义：如果直线y=-1与开口向下的抛物线有两个交点，那么这两个交点之间的距离叫作这条抛物线的“反碟长”。如图，抛物线L₁:y=-x²随其顶点
+虞晨熙 | 数学 fill | review=correct src=blank | 学生: | 参考: | 题:在数轴下方的空格内填入适当的分数。
+朱思诺 | 数学 fill | review=- src=recognized | 学生: | 参考:x=0 | 题:√(-x²)
+朱思诺 | 数学 fill | review=- src=recognized | 学生: | 参考:x≤3/2 | 题:√(-2x+3)
+朱思诺 | 数学 fill | review=- src=recognized | 学生: | 参考:任何实数 | 题:√(2/(x²+1))
+李哲瀚 | null null | review=- src=recognized | 学生: | 参考:∵y=ax²+bx+c(a≠0)过(0,3),(-1,-1)，∴c=3,a-b+3=-1，∴b=a+4，∴对称轴为直线x | 题:(2)如图，抛物线y=ax²+bx+3与x轴正半轴交于点A、B，与y轴交于点C，作直线BC，已知S△ABC=3，且当y=0时，关于x的方程a
+陆晨曦 | 数学 fill | review=correct src=blank | 学生: | 参考:(1) =；(2) < | 题:用“>”“<”或“=”填空： (1) -(-3/4) ___ -[+(-0.75)]； (2) -22/7 ___ -3.14.
+陈施君 | null null | review=- src=recognized | 学生: | 参考:∵y=ax²+bx+c(a≠0)过(0,3),(-1,-1)，∴c=3,a-b+3=-1，∴b=a+4，∴对称轴为直线x | 题:(2)如图，抛物线y=ax²+bx+3与x轴正半轴交于点A、B，与y轴交于点C，作直线BC，已知S△ABC=3，且当y=0时，关于x的方程a
+程思豪 | null null | review=- src=recognized | 学生: | 参考:B | 题:5.已知一条抛物线经过 A(0,10),B(m+2,n),C(4-m,n),D(3,1)四点,则抛物线的表达式为
+虞晨熙 | 数学 fill | review=correct src=blank | 学生: | 参考:在数轴上，点B表示3/4（即0.75），点A表示4/3（约1.33），点C表示12/5（即2.4） | 题:在数轴上分别画出点A、B、C，使得点A表示数4/3，点B表示数3/4，点C表示数12/5。
+
+== exactFill 963 ==
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:9 | 参考:9 | 题:如果 9/n 表示假分数，其中 n 为整数，则 n 最大是 ______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:30^{\circ} | 参考:30^{\circ} | 题:如图，在 $\triangle ABC$ 中，$\angle ACB=90^{\circ}$，$CD$ 是斜边上的高，如果 $\angle 
+陆晨曦 | 数学 fill | review=- src=teacher_input | 学生:-10/13 | 参考:-10/13 | 题:-1 3/10 的倒数是
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知等腰三角形的底和腰是方程x²-3x+2=0 的两个根，则该三角形的周长是______
+陆晨曦 | 数学 fill | review=- src=teacher_input | 学生:-18 | 参考:-18 | 题:某同学把 $7\times(\square-3)$ 错抄为 $7\times\square-3$，抄错后算得的答案为 $y$，若正确答案为 
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1/35 | 参考:1/35 | 题:小杰制作 150 朵纸花，用去 35 分钟，平均每分钟做的花占总体的
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:已知关于 y 的方程 2(y+1)-5=3(y-1)+4 与方程 1/4y-ay=7 的解相同，则 a 的值是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:60 | 参考:60 | 题:(1)甲队单独完成这项工程需要____天。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:10 | 参考:10 | 题:已知 a、b 互为相反数，c、d 互为倒数，x 的绝对值为 3，则 x²-(a+b)x+(-cd)² 的值是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:75 | 参考:75 | 题:汉字文化正在走进人们的日常消费生活。下列图形都是由同样大小的圆点和线段按照一定的规律排列组成的篆书简化“汉”字，其中，图①中共有 12 个圆
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1/3 | 参考:-1/3 | 题:代数式 5 - x/3 中一次项的系数是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3x-6 | 参考:3x-6 | 题:如果一个一次式与 2x+3 的和等于 5x-3，那么这个一次式是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:已知 x=2 是方程 2(x+3)=kx+10 的解，则 k=
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:5≤x≤8 | 参考:5≤x≤8 | 题:若\(\sqrt{(x-5)^2} + \sqrt{(x-8)^2} = 3\)，则x应满足的条件是______。
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:national | 参考:national | 题:It is a famous __1__(nation) city with fantastic river views.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:What's the best way to travel | 参考:What's the best way to travel | 题:(2) ______（询问在市内游览最好的方式）around the city?
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:ferries | 参考:ferries | 题:You can take different __3__(ferry) to enjoy the __4__(amaze) sights a
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:90,210 | 参考:90,210 | 题:在 36,90,75,102,10,22,210,185,234 中：（5）能同时被 2、3、5 整除的数有 ___
+余晨瑞 | 数学 fill | review=- src=teacher_input | 学生:2√3/9, 4√30/15 | 参考:2√3/9, 4√30/15 | 题:化简下列二次根式：(1) √(4/27) = (2) √(2 2/15) =
+朱思诺 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知x、y是实数，y=√(1-8x)+√(8x-1)+1/2，则代数式√(x/y+y/x+2)-√(y/x+x/y-2)的值为
+陆晨曦 | 英语 fill | review=correct src=manual_record | 学生:photos | 参考:photos | 题:We collect many interesting ___ (photo) to make a video.
+陆晨曦 | 英语 fill | review=correct src=manual_record | 学生:the only | 参考:the only | 题:The boy has no brothers or sisters in his family.（保持句意基本不变）The boy is 
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:90,10,210 | 参考:90,10,210 | 题:在 36,90,75,102,10,22,210,185,234 中：（4）能同时被 2 和 5 整除的数有 ___
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:90,75,10,210,185 | 参考:90,75,10,210,185 | 题:在 36,90,75,102,10,22,210,185,234 中：（2）能被 5 整除的数有 ___
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:36,90,102,10,22,210,234 | 参考:36,90,102,10,22,210,234 | 题:在 36,90,75,102,10,22,210,185,234 中：（1）能被 2 整除的数有 ___
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:10；100 | 参考:10；100 | 题:同时是 2 和 5 的倍数的最小两位数是 ___，最小三位数是 ___。
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:21 | 参考:21 | 题:一个自然数既是合数又是奇数，并且能被 7 整除，这个数最小是 ___。
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:1,2,3,6,9,18；2；9 | 参考:1,2,3,6,9,18；2；9 | 题:18 的因数有 ___，其中是素数但不是奇数的是 ___，是合数但不是偶数的是 ___。
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:3 | 参考:3 | 题:如果一个数最大的因数是 25，那么这个数的因数有 ___ 个。
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:1、2、7 | 参考:1、2、7 | 题:数 733 至少加上 ___ 后能被 2 整除，至少加上 ___ 后能被 3 整除，至少加上 ___ 后能同时被 2、5 整除。
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:±5 | 参考:±5 | 题:如果一个数的绝对值等于 5，那么这个数是 ___。
+陆晨曦 | 英语 fill | review=correct src=manual_record | 学生:unforgettable | 参考:unforgettable | 题:All the hard work makes this trip ___ (forget) for me.
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:-5 | 参考:-5 | 题:定义两种运算「⊕」和「×」：对于任意两个有理数，a⊕b=a+b-1，a×b=a×b+1，那么 3⊕(-2×4)= ___。
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:-2c | 参考:-2c | 题:（虹口·期中）a、b、c 在数轴上的位置如图所示（b<c<0<a），则 |a+c|+|a-b|-|b-c|= ___。
+陆晨曦 | 数学 fill | review=correct src=manual_record | 学生:-4/11 | 参考:-4/11 | 题:-2 又 3/4 的倒数是 ___。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:±8 | 参考:±8 | 题:如果 ∛x² = 4，那么 x =
+赵安迪 | 数学 fill | review=correct src=recognized | 学生:±3 | 参考:±3 | 题:√81的平方根是____
+赵安迪 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:填空：$\sqrt{149}$ 的整数部分的值为 ____ ；
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:inconvenient | 参考:inconvenient | 题:The public transport there was a little (convenient) at first
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:owner | 参考:owner | 题:but the (own) of a local teahouse kindly offered to show me around.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果最简二次根式√(t-1)与√8是同类二次根式，那么t=______
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:national | 参考:national | 题:We stayed in a hotel near Central Street, which is famous for its __1_
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:convenient | 参考:convenient | 题:The hotel was quite __2__ (convenience) for sightseeing.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:5≤x≤8 | 参考:5≤x≤8 | 题:若√((x-5)²)+√((x-8)²)=3，则x应满足的条件是______。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:x>2 | 参考:x>2 | 题:(2) $\sqrt{\frac{3}{x-2}}$.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:x=3 | 参考:x=3 | 题:(3) $\sqrt{3-x} + \sqrt{x-3}$.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:如果一次式 3x-1 与 -4x 的值互为相反数，那么 x 的值是______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-120 | 参考:-120 | 题:绝对值小于6的所有负整数的积是______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:一定没有 | 参考:一定没有 | 题:已知a、b、c是三角形的三边，则方程a²x²-(a²+c²-b²)x+c²=0______实数根。（填“一定有”“一定没有”或“可能有有可能
+赵安迪 | 数学 fill | review=correct src=recognized | 学生:算术平方根 | 参考:算术平方根 | 题:√5表示5的
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:4x=3(3x-7) | 参考:4x=3(3x-7) | 题:x/3 = (3x-7)/4 去分母，得 ______ .
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:关于 x 的方程 3kx-1=(3x-1)k+x，当 k ______ 时，方程的解是 x=2.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:若 1/2(x+2)=3，则 -x+1= ______ .
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:exercise | 参考:exercise | 题:To learn kung fu moves, you need to e______ your mind and body.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:hiking | 参考:hiking | 题:I am thinking about going h______ in the National Forest Park this wee
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:How many times | 参考:How many times | 题:He visited his grandma twice last month. (对画线部分提问) ________ ________ _
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:Why does | 参考:Why does | 题:My father often gets up early to catch the earliest bus. (对画线部分提问) ___
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:How does | 参考:How does | 题:My father often goes to work by car. (对画线部分提问) ________ ________ your 
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:What were | 参考:What were | 题:They were drawing a horse when I came in. (对画线部分提问) ________ ________ 
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-8 | 参考:-8 | 题:已知 5a+1 与 3(a-5) 相等，则 a= ______ .
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:若 3x+2 与 -5x-8 互为相反数，则 x-2 的值为 ______ .
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若关于 x 的方程 x=a+1 与 2(x-1)=5a-6 有相同的解，则 a=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:方程 2x-3(x+1)=2(1-x) 的解是 ______ .
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2x-5 | 参考:2x-5 | 题:如果一个一次式与3x+2的和是5x-3，那么这个一次式是______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:打鱼 | 参考:打鱼 | 题:"三天打鱼，两天晒网"是古代渔民的劳作规律，意思是说，渔民开始连续三天出去打鱼，连续两天晾晒渔网，然后再连续三天打鱼，接下来两天晒网，周而复
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1920 | 参考:1920 | 题:一个饲养场，养鸭1200只，若养的鸡比鸭多\frac{3}{5}，则养的鸡有______只.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:二 | 参考:二 | 题:任务一：以上化简步骤中，从第____步开始出现错误；
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2026 | 参考:2026 | 题:若a+b=5，则2036-2a-2b的值为______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-7 | 参考:-7 | 题:若 x=-1 是方程 bx+2=9 的解，则 b=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果 x^(a-1)-9=0 是一元一次方程，那么 a 的值是______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:若 3x-5=4x，则 x=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:② | 参考:② | 题:①-2x=4; ②-3x=-4.5; ③1/2x=-1，三个方程中，为“美好方程”的是____；(填写序号)
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:若 -7x=5x，则 x=______.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:chickens | 参考:chickens | 题:We fed the little __4__ (chicken) and milked the cows.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:isn't it | 参考:isn't it | 题:This little sheep is really cute, (3) _________? (补全反义疑问句)
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:tiring | 参考:tiring | 题:The trip was a little __1__ (tire) but full of fun.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:chores | 参考:chores | 题:We did many farm __3__ (chore) in groups.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:a+4 | 参考:a+4 | 题:有理数 a 在数轴上的对应点的位置如图所示，则化简 2|a-4|+|a-12| 的结果为 ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-3x+12y | 参考:-3x+12y | 题:计算：3(-x+4y)= ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:x-6y+6 | 参考:x-6y+6 | 题:计算：x+3(-2y+2)= ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:x-3 | 参考:x-3 | 题:计算：\frac{1}{3}(9x-3)-2(x+1)= ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:6a+9 | 参考:6a+9 | 题:甲、乙二人从 A、B 两地同时出发，相向而行，甲每小时行 a 千米，乙每小时比甲多行 3 千米，3 小时后相遇，那么 A、B 两地之间的距离
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:如图，在高为3m，斜坡长为5m的楼梯台阶上铺地毯，那么至少需要地毯______m.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:如图，台风过后，某校的旗杆在B 处断裂，旗杆顶部A 落在离旗杆底部C 的 8m 远处。已知旗杆长16m，那么旗杆的断裂处距离底部的高度是 _
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:如图，一段斜坡上有两棵树，两棵树之间的水平距离为12 m，竖直距离为 5m，树的高度都是4m。一只小鸟从一棵树的顶端飞到另一棵树的顶端，至少
+候翔宇 | 数学 fill | review=- src=recognized | 学生:16 | 参考:16 | 题:已知m、n是方程x²+3x-1=0的两个根，则(m²+3m+3)(n²+3n+3)的值为______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:9 | 参考:9 | 题:设关于x的方程x²-2x-m+1=0的两个根分别为α、β，如果|α|+|β|=6，那么m的值是______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知a、b是关于x的方程x²+(m+2)x+1=0的两个根，则(a²+ma+1)(b²+mb+1)的值为______
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:我们知道，每个自然数都有因数，对于一个自然数A，我们把小于A的正的因数叫做A的真因数。如10的正因数有1，2，5，10，其中1，2，5是10
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2×2×2×2×3 | 参考:2×2×2×2×3 | 题:分解素因数48=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：-11/12 ______ -12/13 (填“<”，“=”或“>”).
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:180 | 参考:180 | 题:如果A=2×2×5，B=2×3×3，那么A和B的最小公倍数是______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知a与b互为相反数，且a≠b，那么(a+b)^2026 + (b/a)^2026 = ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:7/5 | 参考:7/5 | 题:用最简分数表示：84分钟=______小时.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:√6+1 | 参考:√6+1 | 题:如图，四边形ABCD中，AB∥CD，∠DCB的平分线交AB于点E，点F是边AB的中点，已知AB=2√2，BC=√3，则AE与EF的比值为__
+陈昊煜 | 数学 fill | review=- src=teacher_input | 学生:2∛2 | 参考:2∛2 | 题:∛256 的算术平方根是 ______．
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:2√5-4 | 参考:2√5-4 | 题:五角星是生活中常见的一种图形，如图，已知C、D为线段AB的黄金分割点，AB=2，那么线段CD的长为______.
+谭轶轩 | 数学 fill | review=correct src=recognized | 学生:8-√19 | 参考:8-√19 | 题:如图，点 B，C 在数轴上表示的数分别是 4，√19，若点 C 关于点 B 的对称点为 A，则数轴上点 A 表示的数是 ______.
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:5 | 参考:5 | 题:这个正方形的面积为______dm²
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:已知关于x的一元二次方程x²+3x-c=0的两根为2和m，则m+2的值为______
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:若x=3是方程x²-2x+k=0的一个根，则方程的另一根是______
+朱思诺 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:若方程2x²-4x-1=0的两根为m、n，则m+n-2mn的值为______
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:方程4x²+4x-1=0的两根之和为______
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:\frac{a-3}{3a-3} | 参考:\frac{a-3}{3a-3} | 题:不改变分式的值，将分式 \frac{1-\frac{1}{3}a}{1-a} 的分子与分母的最高次项的系数化为正整数，则所得结果为_____
+赵安迪 | 数学 fill | review=- src=recognized | 学生:等腰三角形 | 参考:等腰三角形 | 题:若x=1是方程的根，则△ABC 的形状为______
+赵安迪 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果关于x 的一元二次方程kx²-4x+2=0有两个相等的实数根，那么k=______
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:计算：-1^2024+(-1)^2025的结果是____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:计算：-4²+4²×(-1)²=____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2^2023 | 参考:2^2023 | 题:计算：(-2)^2023+(-2)^2024=____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-9 | 参考:-9 | 题:现定义一种新运算：a※b=b²-ab，如1※2=2²-1×2=2，则(-1)※2※3=____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:计算：15-(-4)²÷8=____.
+丁嘉炜 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:已知线段 a=4cm，b=9cm，则线段 a，b 的比例中项为______ cm.
+丁嘉炜 | 数学 fill | review=- src=recognized | 学生:2:3 | 参考:2:3 | 题:如图，点 D、E 分别位于△ABC 边 BC、AB 上，AD 与 CE 交于点 F. 已知 AF:FD=1:1，EF:FC=1:4，则 BD
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:已知方程3x^2 - (k-1)x + 2 = 0的一个根是1，则k=____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:大于 | 参考:大于 | 题:方程x²+5x+2=0的判别式的值___0. (填“大于”“小于”或“等于”)
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:已知 a = 3 + 2√2，b = 3 - 2√2，那么 a²b + ab + ab² = ___.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:A | 参考:A | 题:8. 设\(A = \sqrt{6} + \sqrt{2}\)，\(B = \sqrt{3} + \sqrt{5}\)，则\(A\)、\(B
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:26 | 参考:26 | 题:用配方法可将方程 2x²+12x=5 化为 2(x+c)²=b 的形式，则 b+c=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1/4 | 参考:-1/4 | 题:计算：(-7/8)+5/8=____
+候翔宇 | 数学 fill | review=- src=recognized | 学生:1<c<5 | 参考:1<c<5 | 题:已知三角形两边长是方程x²-5x+6=0的两个根，则三角形的第三边c的取值范围是______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:√6+1 | 参考:√6+1 | 题:如图，四边形ABCD中，AB∥CD，DCB的平分线交AB于点E，点F是边AB的中点，已知 AB=2√2，BC=√3，则AE与EF的比值为__
+候翔宇 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:已知方程3x²-(k-1)x+2=0的一个根是1，则k=______。
+候翔宇 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:已知 a=3+2√2，b=3-2√2，那么 a²b+ab+ab²= ___。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3/5 | 参考:3/5 | 题:用分数表示：3÷5=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:27 | 参考:27 | 题:在括号内填入适当的整数：2/9 = (2+4)/( )，括号内应填入：____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:18/5 | 参考:18/5 | 题:一个数的 \frac{2}{5} 是 1\frac{11}{25}，这个数是______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:4/3 | 参考:4/3 | 题:如图，长方形被分成4部分，A部分面积是B部分面积的1/6，B部分面积是D部分面积的2倍，则C部分面积是D部分面积的____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：|-5/7| ______ (+2/3)（填“>”、“<”或“=”符号）
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:《庄子》中记载：“一尺之捶，日取其半，万世不竭。”这句话的意思是一尺长的木棍，每天截取它的一半，永远也截不完。若按此方式截一根长为64米的木
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:①②④ | 参考:①②④ | 题:下列说法正确的有____。（填序号） ①已知a+b<0且a>0，b<0，则数a、b在数轴上距离原点较近的是a；②若一个数小于它的绝对值，则这
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:下降2/3米 | 参考:下降2/3米 | 题:2/3米表示上升2/3米，则-2/3米表示______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:①③⑤ | 参考:①③⑤ | 题:二次函数y=ax²+bx+c(a≠0)的图象如图所示.下列结论：①abc<0；②a-b+c<0；③2a+b=0；④(a+c)²>b²；⑤若m
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:若函数 y=(m-3)x^{|m|-1}+2x-1 是关于 x 的二次函数，则 m 的值为____.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:1<c<5 | 参考:1<c<5 | 题:已知三角形两边长是方程x²-5x+6=0的两个根，则三角形的第三边c的取值范围是______.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果最简二次根式√(t-1)与√8是同类二次根式，那么t=______.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:1.032×10^{-5} | 参考:1.032×10^{-5} | 题:用科学记数法把0.00001032表示为______.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:不能 | 参考:不能 | 题:客厅地面呈长方形，长与宽的比恰为√2:1，现要用同一大小的正方形地砖铺满地面，且正方形不能切割。有一家地砖厂商，能够生产任意边长的正方形，那
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:不能 | 参考:不能 | 题:客厅地面呈长方形，长与宽的比恰为√2:1，现要用同一大小的正方形地砖铺满地面，且正方形不能切割。有一家地砖厂商，能够生产任意边长的正方形，那
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:1.032×10^{-5} | 参考:1.032×10^{-5} | 题:用科学记数法把0.00001032表示为______
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果最简二次根式√(t-1)与√8是同类二次根式，那么t=______.
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:1<c<5 | 参考:1<c<5 | 题:已知三角形两边长是方程x²-5x+6=0的两个根，则三角形的第三边c的取值范围是______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:3b | 参考:3b | 题:计算：$3a^2b^3 \div (ab)^2 =$ ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:9900 | 参考:9900 | 题:若“!”是一种数学运算符号，并且1!=1，2!=2×1=2，3!=3×2×1=6，4!=4×3×2×1，…，则100!/98!的值为____
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:如果某一天的最高温度是+5℃，最低温度是-3℃，那么这一天的温差是______℃.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知甲数=2×2×a×3，乙数=2×2×a×5，如果甲和乙的最大公因数是20，那么a=____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-12 | 参考:-12 | 题:已知：|a|=7，b=5，且a+b<0，则a-b=____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:59 | 参考:59 | 题:王老师有一盒铅笔，如果平均分给2名同学余1支，如果平均分给3名同学余2支，如果平均分给4名同学余3支，如果平均分给5名同学余4支，王老师这盒
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：-(-2)______-|-2|．（填>、<或=）
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3√(6x)/(4x²) | 参考:3√(6x)/(4x²) | 题:化简：√(27/(8x³))(x>0)=______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:1<c<5 | 参考:1<c<5 | 题:已知三角形两边长是方程x²-5x+6=0的两个根，则三角形的第三边c的取值范围是______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-3m√(-3m) | 参考:-3m√(-3m) | 题:化简：√(-27m³)=______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-1/2025 | 参考:-1/2025 | 题:已知实数x，y满足y=√(x-2025)+√(2025-x)-1/2025，求x^2024 y^2025的值.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:不能 | 参考:不能 | 题:客厅地面呈长方形，长与宽的比恰为√2:1，现要用同一大小的正方形地砖铺满地面，且正方形不能切割。有一家地砖厂商，能够生产任意边长的正方形，那
+赵安迪 | 数学 fill | review=- src=recognized | 学生:b+c | 参考:b+c | 题:实数a、b、c在一条没有标明原点的数轴上对应的点A、B、C的位置如图所示，则√((a-b)²)+(√(a+c))²可化简为______
+赵安迪 | 数学 fill | review=- src=recognized | 学生:不能 | 参考:不能 | 题:客厅地面呈长方形，长与宽的比恰为√2:1，现要用同一大小的正方形地砖铺满地面，且正方形不能切割。有一家地砖厂商，能够生产任意边长的正方形，那
+赵安迪 | 数学 fill | review=- src=recognized | 学生:-3m√(-3m) | 参考:-3m√(-3m) | 题:化简：√(-27m³)=______
+赵安迪 | 数学 fill | review=- src=recognized | 学生:-1/2025 | 参考:-1/2025 | 题:已知实数x，y满足y=√(x-2025)+√(2025-x)-1/2025，求x^2024·y^2025的值.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果最简二次根式√(t-1)与√8是同类二次根式，那么t=______
+赵安迪 | 数学 fill | review=- src=recognized | 学生:1<c<5 | 参考:1<c<5 | 题:已知三角形两边长是方程x²-5x+6=0的两个根，则三角形的第三边c的取值范围是______
+赵安迪 | 数学 fill | review=- src=recognized | 学生:x>0 | 参考:x>0 | 题:不等式(√3-2)x<0的解集是______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:x>0 | 参考:x>0 | 题:不等式 (√3-2)x<0 的解集是______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果最简二次根式√(t-1)与√8是同类二次根式，那么t=______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:不能 | 参考:不能 | 题:客厅地面呈长方形，长与宽的比恰为√2:1，现要用同一大小的正方形地砖铺满地面，且正方形不能切割。有一家地砖厂商，能够生产任意边长的正方形，那
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:(x+2)²=9 | 参考:(x+2)²=9 | 题:我们知道，一元二次方程的解法有因式分解法、配方法、公式法.在各类方法中，配方法是核心，是公式法的引线.请把方程 x²+4x-5=0 配方成 
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:81 | 参考:81 | 题:定义：对于三个正整数，如果其中任意两个数乘积的算术平方根都是整数，则称这三个数为“LN数”，这三个算术平方根中最小的整数称为“最小算术平方根
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:1.4×10⁻⁸ | 参考:1.4×10⁻⁸ | 题:半导体制造领域，晶体管栅极宽度是一个至关重要的参数，它不仅影响着晶体管的性能，也是衡量制造工艺先进性的关键指标.某品牌手机自主研发了新型号芯
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-228.4 | 参考:-228.4 | 题:已知 √5.217 ≈ 2.284，√521.7 ≈ 22.84，那么 -√52170 ≈ ______.
+赵安迪 | 英语 fill | review=- src=recognized | 学生:surprising | 参考:surprising | 题:Here is a 3 ______ (surprise) fact: the air inside a house can be more
+赵安迪 | 英语 fill | review=- src=recognized | 学生:aware | 参考:aware | 题:People should be 4 ______ (awareness) of this risk.
+赵安迪 | 英语 fill | review=- src=recognized | 学生:inconvenience | 参考:inconvenience | 题:To reduce the 5 ______ (convenient) of opening windows on cold days, y
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:6 | 参考:6 | 题:如图，根据短除法计算，正整数 A、B 的最大公因数是 ______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:如果 2.6̇ 化为最简分数后是 a/b，那么 a + b =
+陈昊煜 | 数学 fill | review=correct src=recognized | 学生:x≤3/2 | 参考:x≤3/2 | 题:当x取何值时，式子\(\sqrt{-2x+3}\)有意义？
+陈昊煜 | 数学 fill | review=correct src=recognized | 学生:3 | 参考:3 | 题:已知在数轴上点A到原点的距离为√3，数轴上的点C到点A的距离也是√3，那么满足条件的点C共有____个。
+陈昊煜 | 数学 fill | review=correct src=recognized | 学生:-a | 参考:-a | 题:已知a<0，把a平方后，所得结果的算术平方根是______。
+蔡怡希 | 数学 fill | review=correct src=recognized | 学生:±4 | 参考:±4 | 题:已知√(a-1)+√(b-5)=0，那么(a-b)²的平方根是____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:±414.7 | 参考:±414.7 | 题:已知√1.7201≈1.31153，√17.201≈4.14741。利用这组数据，可以得到172010的平方根约为____（结果保留一位小数
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:《九章算术术注》中用不同颜色的算筹（小棍形状的记数工具）分别表示正数和负数（白色为正，黑色为负），如图①，表示 1+(-2)=-1，则图②所
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:15 | 参考:15 | 题:探究三：小智将纸面折叠，使得数轴上表示-1的点与表示11的点重合。 ⑤此时，表示3的点与表示____的点重合
+王艺博 | 数学 fill | review=- src=recognized | 学生:3/5 | 参考:3/5 | 题:如图，已知直线l₁//l₂//l₃，直线AC与DF相交于点H，如果AH=2,BH=1,BC=5，那么DE/EF的值为______.
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:① 如果MN=4，那么线段QR的长为____.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:1/2 | 参考:1/2 | 题:如图，在□ABCD中，E是BA延长线上一点，CE与边AD相交于点F. 如果AF/FD = 1/2，那么EA/AB =
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如图，AB // CD，AD与BC相交于点O. 如果AO=1 BO=1.2,OD=2.5，那么CO=
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如图，已知在△ABC中，DE // BC, EF // AC, BE=2AE BF=8，那么DE的长为
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:1/3 | 参考:1/3 | 题:如图，在△ABC中，点D、E分别在边AB、AC上，且DE//BC. 如果 AD=4, DB=2，那么CE/AC的值为
+陈施君 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如图，AB // CD，AD与BC相交于点O. 如果 AO=1, BO=1.2, OD=2.5，那么CO=____
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:AD·BC | 参考:AD·BC | 题:如图，已知在四边形ABCD中，∠BAC=∠ADC=90°，那么可以添加条件“AC²=______”，利用定理“斜边和一条直角边对应成比例的两
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:一定 | 参考:一定 | 题:已知一个直角三角形的一条直角边长和斜边长分别为8cm和15cm，另一个直角三角形的一条直角边长和斜边长分别是6cm和\frac{45}{4}
+赵安迪 | 数学 fill | review=correct src=recognized | 学生:±3/2 | 参考:±3/2 | 题:用符号"*"定义如下的新运算:对于任意数a,b,都有a*b=a²-b,如果x*(1/4)=2,那么x=____
+陈施君 | 数学 fill | review=- src=recognized | 学生:1/4 | 参考:1/4 | 题:如图，已知在△ABC中，AB=AC,AD⊥BC，垂足为D，点M在AD上，AM/MD = 2/3，且MN // AC，那么AN/NB的值为__
+赵安迪 | 数学 fill | review=correct src=recognized | 学生:±4 | 参考:±4 | 题:已知√(a-1)+√(b-5)=0,那么(a-b)²的平方根是____
+赵安迪 | 数学 fill | review=correct src=recognized | 学生:13 | 参考:13 | 题:如果一个正方形的面积是169，那么它的边长是
+程思豪 | 数学 fill | review=correct src=recognized | 学生:3 | 参考:3 | 题:在△ABC和△DEF中，∠B=∠E，AB=6，BC=8，EF=4，则当DE=____时，△ABC∽△DEF。
+周俊辰 | 数学 fill | review=correct src=recognized | 学生:①④⑤ | 参考:①④⑤ | 题:观察下列函数：① y=2x²-7x；② y=1/x²+1；③ y=(x+1)(x-1)-(x+2)²；④ y=(x+3)²-9；⑤ y=(k
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:不一定 | 参考:不一定 | 题:已知一个直角三角形的两条边长分别为4和8，另一个直角三角形的两条边长分别为3和6，那么这两个直角三角形______相似。（填“一定”、“不一
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:3/5 | 参考:3/5 | 题:如图，已知直线l₁//l₂//l₃，直线AC与DF相交于点H，如果AH=2,BH=1,BC=5，那么DE/EF的值为 ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:0.2872 | 参考:0.2872 | 题:利用规律解答，若∛2.37≈1.333，∛23.7≈2.872，则∛0.0237≈______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:√6 | 参考:√6 | 题:有一个圆的面积和边长为√(6π)的正方形的面积相同，则此圆的半径为______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:a≥-1 | 参考:a≥-1 | 题:要使式子√(a+1)有意义，则a的取值范围是______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3/20 | 参考:3/20 | 题:将0.15化成分数是______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:±3/2 | 参考:±3/2 | 题:9/4的平方根是______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:√17的整数部分是______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:关于x的方程(m+3)x^(m²-7)+x-1=0是一元二次方程，则m为______
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:45 | 参考:45 | 题:一包糖果不论平均分给 9 人还是 15 人，都能正好分完，这包糖果最少可能为 ______ 块。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:探究一：数轴上表示整数的点称为整点 ①在数轴上，表示-1.1和5.9的两个点之间有____个整点。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:15 | 参考:15 | 题:循环小数3.151515……的循环节是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:若 x，y 互为倒数，则 (-xy)^2025 = ______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-4 | 参考:-4 | 题:规定：(→3)表示向右移动3记作+3，则(←4)表示向左移动4记作
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2×2×3×3 | 参考:2×2×3×3 | 题:分解素因数：36=
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:-3, 5, -2 | 参考:-3, 5, -2 | 题:(2)如果|a|=3，|c|=2，表示数b的点到原点的距离为5，那么a=______，b=______，c=______．
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:a < c < b | 参考:a < c < b | 题:(1)请将有理数a，b，c按从小到大的顺序用“<”连接起来：______；
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1 1/4 | 参考:1 1/4 | 题:如果▲表示1，那▲（带阴影分割的三角形）的阴影部分用分数表示为____。
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:-2a-c | 参考:-2a-c | 题:已知 $a, b, c$ 三个实数在数轴上的位置如下图所示，则 $\sqrt{a^2} - \sqrt{(b-c)^2} + \sqrt{(
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:aware | 参考:aware | 题:People should be 4________ (awareness) of this risk.
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:surprising | 参考:surprising | 题:Here is a 3________ (surprise) fact: the air inside a house can be mor
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:warned | 参考:warned | 题:Scientists have 2________ (warning) that using too many of these produ
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:一个七位整数用科学记数法表示成 $a \times 10^n$，那么 n 的值是 ______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:用科学记数法表示的数 $1.27654 \times 10^3$ 有 ______ 个整数位；
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:用科学记数法表示的数 $3.142 \times 10^{-7}$ 左起第一个非零数字之间有 ______ 个 0；
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:$\sqrt{2}+1$ | 参考:$\sqrt{2}+1$ | 题:$\sqrt{2}-1$ 的倒数是 ____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:$a$ 是 9 的算术平方根，$b$ 是 8 的立方根，则 $a+b=$ ____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：-2√3 ___ -√13.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：-2√3 __ -√13.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√(x²-3) | 参考:√(x²-3) | 题:二次根式 √(9x)、√(x²-3)、√((x-y)/x)、√(3a²b) 中，最简二次根式是____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:a 是 9 的算术平方根，b 是 8 的立方根，则 a+b=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:-√(-2a) | 参考:-√(-2a) | 题:把 a√(-2/a) 的根号外的因式移到根号内等于 __
+范梓琪 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:已知 a=3+2√2, b=3-2√2, 那么 a²b+ab+ab²= __
+范梓琪 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:实数 a, b 在数轴上对应点的位置如图所示，化简 √((a-b)²)-(b-a-2) 的结果是 __
+朱思诺 | 数学 fill | review=- src=recognized | 学生:±3/2 | 参考:±3/2 | 题:9/4 的平方根是 ______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:0.2872 | 参考:0.2872 | 题:利用规律解答，若 $\sqrt[3]{2.37} \approx 1.333$，$\sqrt[3]{23.7} \approx 2.872$
+朱思诺 | 数学 fill | review=- src=recognized | 学生:a≥-1 | 参考:a≥-1 | 题:要使式子 √(a+1) 有意义，则a的取值范围是 ______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:5/33 | 参考:5/33 | 题:将 0.1̇5̇ 化成分数是 ______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:√17 的整数部分是 ______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:关于 $x$ 的方程 $(m+3)x^{m^2-7} + x - 1 = 0$ 是一元二次方程，则 $m$ 为 ______
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:14 | 参考:14 | 题:现定义两种运算“⊕”和“※”。对于任意两个整数，a⊕b=a+b-1，a※b=a×b-1，那么3※(2⊕4)=____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:40 | 参考:40 | 题:如图，这个量杯最多可装120毫升的水，那么现在量杯里的水有____毫升。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:32 | 参考:32 | 题:将一张纸对折1次可裁2张，对折2次可裁4张，对折5次可裁____张。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:12/25 | 参考:12/25 | 题:用最简分数表示：48厘米=____米。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:负数 | 参考:负数 | 题:负数的圈奇次方的结果是____（填“正数”或“负数”）．
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1/4 | 参考:1/4 | 题:如果a、b互为倒数，c是最大的负整数，那么-3/4 ab+c^2024的值为____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果数A=2×2×5,B=2×3×3，那么A和B的最大公因数是____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:某冷库的室温为-4℃，有一批食品需要在-19℃藏，如果每小时降3℃，那么____小时能降到所要求的温度。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2×3×5 | 参考:2×3×5 | 题:分解素因数30=____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:72 | 参考:72 | 题:求24和36的最小公倍数.（____）
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 1/12 | 参考:2 1/12 | 题:计算：2 1/3 - 1/4 =____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-350 | 参考:-350 | 题:小红在银行存入500元，记为+500元，那么支出350元，记为____元。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:对于最简真分数A，规定(A)表示分子与分母的最大公因数，[A]表示分子与分母的最小公倍数，若最简真分数9/m满足[9/m]+(9/m)=11
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:-2的相反数是____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：-3 4/5 ____ -3 3/4。（填“<”，“=”或“>”）。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:±2 3/4 | 参考:±2 3/4 | 题:绝对值为2 3/4的数是____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:将小数化成分数：0.\dot{6} = ____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:将1/21化成小数后，其小数点后第2025位上的数字是____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:0.\dot{1}\dot{2}\times 9 - 1/11 = ____。
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:inconvenience | 参考:inconvenience | 题:To reduce the 5 (convenient) of opening windows on cold days, you can 
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:aware | 参考:aware | 题:People should be 4 (awareness) of this risk.
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:surprising | 参考:surprising | 题:Here is a 3 (surprise) fact: the air inside a house can be more pollut
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:warned | 参考:warned | 题:Scientists have 2 (warning) that using too many of these products indo
+范梓琪 | 英语 fill | review=- src=recognized | 学生:surprising | 参考:surprising | 题:Here is a __3__ (surprise) fact: the air inside a house can be more po
+范梓琪 | 英语 fill | review=- src=recognized | 学生:warned | 参考:warned | 题:Scientists have __2__ (warning) that using too many of these products 
+范梓琪 | 英语 fill | review=- src=recognized | 学生:aware | 参考:aware | 题:People should be __4__ (awareness) of this risk.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:chemicals | 参考:chemicals | 题:Many cleaning products contain strong __1__ (chemistry).
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:若方程2x²-4x-1=0的两根为m、n，则m+n-2mn的值为
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:若x=3是方程x²-2x+k=0的一个根，则方程的另一根是
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:方程4x²+4x-1=0的两根之和为
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-12 | 参考:-12 | 题:若不论x取何值，等式x²+x+m=(x-3)(x+n)总成立，则方程x²+nx+m=0的两根之积为
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:已知关于x的一元二次方程x²+3x-c=0的两根为2和m，则m+2的值为
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:-\frac{3}{4}\div\frac{17}{18}______-\frac{3}{4}\div\frac{18}{17}。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-6, -90 | 参考:-6, -90 | 题:15\div\left(-\frac{1}{6}\right)=15\times(\underline{\quad})=\underline
+候翔宇 | 数学 fill | review=- src=recognized | 学生:大于 | 参考:大于 | 题:方程x²+5x+2=0 的判别式的值___0.（填“大于”“小于”或“等于”）
+候翔宇 | 数学 fill | review=- src=recognized | 学生:有 | 参考:有 | 题:方程x²+3x+1=0 ___实数根。（填“有”或“没有”）
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:有 | 参考:有 | 题:方程x²+3x+1=0 ___实数根. (填“有”或“没有”)
+赵安迪 | 数学 fill | review=- src=recognized | 学生:有 | 参考:有 | 题:方程x²+3x+1=0 ____实数根.（填“有”或“没有”）
+赵安迪 | 数学 fill | review=- src=recognized | 学生:大于 | 参考:大于 | 题:方程x²+5x+2=0 的判别式的值____0.（填“大于”“小于”或“等于”）
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:135 | 参考:135 | 题:某病人每天下午需测量血压，该病人上周日收缩压120mmHg，下表是该病人这周与前一天相比较收缩压的变化情况，则本周星期五的收缩压是_____
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:the only | 参考:the only | 题:The boy has no brothers or sisters in his family. （保持句意基本不变） The boy i
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:cooker | 参考:cooker | 题:We will buy a new ______ (cook) for our picnic this Saturday.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:photos | 参考:photos | 题:We collect many interesting ______ (photo) to make a video.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:40 | 参考:40 | 题:在-4、-2、0、1、3、5这六个数中，任意三个数之积的最大值是______。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知a、b是关于x的方程x²+(m+2)x+1=0的两个根，则 (a²+ma+1)(b²+mb+1) 的值为____
+朱思诺 | 数学 fill | review=- src=recognized | 学生:9 | 参考:9 | 题:设关于x 的方程x²-2x-m+1=0 的两个根分别为a、β，如果|a|+|β|=6，那么m 的值是 ____
+朱思诺 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:关于x 的方程x²+bx+c=0 的两个根互为倒数，则c= ____
+朱思诺 | 数学 fill | review=- src=recognized | 学生:16 | 参考:16 | 题:已知m、n 是方程x²+3x-1=0的两个根，则 (m²+3m+3)(n²+3n+3) 的值为____
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:（21-22七年级上·上海青浦·期中）计算：0.125^2021×(-8)^2021=______
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:m⁷ | 参考:m⁷ | 题:计算：(m²)³·m=______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-x⁵ | 参考:-x⁵ | 题:计算：x⁴·(-x)=______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:25/72 | 参考:25/72 | 题:若 3ᵃ=5，3ᵇ=2，则 3²ᵃ⁻³ᵇ⁻² 的值为______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-2/3 | 参考:-2/3 | 题:（24-25七年级上·上海·期中）计算：(2/3)^2025×1.5^2024×(-1)^2025=______
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:(x-y)^5 | 参考:(x-y)^5 | 题:计算：(x-y)³·(y-x)²=______（结果用幂的形式表示）
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:200 | 参考:200 | 题:（23-24七年级上·上海奉贤·期中）已知3^m=8，3^n=5，则3^(m+2n)=______
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:4/25 | 参考:4/25 | 题:已知x^a=4，x^b=5，则x^(a-2b)等于______
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:128 | 参考:128 | 题:计算：2^a=4，2^b=16，则2^(a+b+1)=______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:Max{-1,-3}=____.
+候翔宇 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:将一元二次方程2x²=4+3x化成一般形式后，若二次项的系数是2，则一次项系数为
+候翔宇 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若关于x的方程(x-2)(x-k)=0有两个相等的实数根，则k=
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:设 $a$、$b$ 都是有理数，如果规定 $a \oplus b = \sqrt{a} + \sqrt[3]{b}$，那么 $(4 \opl
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果 $a < \sqrt{12} < a+1$，那么整数 $a = \underline{\hspace{2cm}}$。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:$(-\frac{4}{15})\times(\frac{15}{4})\times(-2)=$ ______;
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-8 | 参考:-8 | 题:规定运算◎：$a◎b=ab+a+b+1$，则 $(-3)◎3=$ ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:绝对值不大于5的所有整数的积为 ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:乘法分配律 | 参考:乘法分配律 | 题:例1、例2都用到的运算律是______；
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:规定运算☆：$a☆b=ab+1$，则 $(-2)☆3=$ ______;
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-8 | 参考:-8 | 题:$(-\frac{4}{15})\times(-15)\times(-2)=$ ______.
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:√5 - 1 | 参考:√5 - 1 | 题:在矩形 ABCD 内作正方形 AEFD（如图所示），矩形的对角线 AC 交正方形的边 EF 于点 P．如果点 F 恰好是边 CD 的黄金分割
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:1/4 | 参考:1/4 | 题:如图，△ABC 的两条中线 AD 和 BE 相交于点 G，过点 E 作 EF∥BC 交 AD 于点 F，那么 FG/AG =
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:awareness | 参考:awareness | 题:We can put up signs or show videos to raise ________ of water protecti
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:treatment | 参考:treatment | 题:Chemicals are needed for wastewater ________, which costs a lot of mon
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:is there | 参考:is there | 题:There is little water in the glass on the table. (改为反意疑问句) There is li
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:When did | 参考:When did | 题:Ships and boats sank in the sea after the typhoon came. (就划线部分提问) ____
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:at once | 参考:at once | 题:Be quick! The football game will begin immediately. (保持句意基本不变) Be quic
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:How comfortable | 参考:How comfortable | 题:The air-conditioned classrooms are really comfortable. (改成感叹句) _______
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:rarely | 参考:rarely | 题:She ________ watches TV because she is busy with her study. (rare)
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:supported | 参考:supported | 题:His parents ________ him when he decided to do research on pollution. 
+陈昊煜 | 英语 fill | review=- src=recognized | 学生:chemicals | 参考:chemicals | 题:We should stop putting dangerous ________ into the ground. (chemical)
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若最简二次根式 √(2x+3) 和 √(9-x) 是同类二次根式，则 x = ___.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:实数 a，b 在数轴上对应点的位置如图所示，化简 √((a-b)²) - (b - a - 2) 的结果是 ___.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:x²√(xy)/3 | 参考:x²√(xy)/3 | 题:化简：√(x⁵y/9)(xy>0)=______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知：当 a 取某一范围内的实数时，代数式 √((2-a)²) + √((a-3)²) 的值是一个常数(确定值)，则这个常数是___.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：-2√3 ___ -√13.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:a是9的算术平方根，b是8的立方根，则a+b=______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-√(-2a) | 参考:-√(-2a) | 题:把 a√(-2/a) 的根号外的因式移到根号内等于___.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:√(x²-3) | 参考:√(x²-3) | 题:二次根式√(9x)、√(x²-3)、√((x-y)/x)、√(3a²b)中，最简二次根式是______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:y=3x² | 参考:y=3x² | 题:如果一个二次函数的图像的对称轴是 y 轴，且这个图像经过平移后能与 y=3x²+2x 重合，那么这个二次函数的解析式可以是______（只要
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:= | 参考:= | 题:如果 x₁ + x₂ = 0，那么 y₁ ___ y₂.（填“>”、“=”或“<”）
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较 p 和 q 的大小：p ____ q.（填“>”、“=”或“<”）
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:如果 0 < x₁ < x₂，那么 y₁ ___ y₂；（填“>”、“=”或“<”）
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:如果 x₂ > 1，那么 y₁ ___ y₂；（填“>”、“=”或“<”）
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:(-5, 9) | 参考:(-5, 9) | 题:如果点 A 与点 B 关于抛物线的对称轴对称，那么点 B 的坐标是 ___
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:16/3 | 参考:16/3 | 题:已知两个矩形相似，第一个矩形的两边长分别是 3 和 4，第二个矩形较短的一边长是 4，那么第二个矩形较长的一边长是______
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:9 | 参考:9 | 题:已知 G 是△ABC 的重心，过点 G 作 GD//AC 交边 AB 于点 D，作 GE//AB 交边 AC 于点 E，如果四边形 ADGE
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:已知△ABC 的三边长分别为 2、3、4，△DEF 与△ABC 相似，且△DEF 周长为 54，那么△DEF 的最短边的长是______
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:√5-1 | 参考:√5-1 | 题:设点P是线段AB的黄金分割点（AP>BP），AB=2，那么线段AP的长是____。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:12/13 | 参考:12/13 | 题:在直角坐标平面内有一点A(5,12)，点A与原点O的连线与x轴的正半轴的夹角为θ，那么sinθ的值为____。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4:9 | 参考:4:9 | 题:已知两个相似三角形的相似比为2:3，那么这两个三角形的面积之比为____。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:已知f(x)=x²+2x，那么f(1)的值为____。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如果a=3b(b≠0)，那么(a+b)/b=____。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:下降 | 参考:下降 | 题:抛物线y=2x²在对称轴的左侧部分是____的（填“上升”或“下降”）。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:已知点 A(-2,y₁)、B(-3,y₂) 为二次函数 y=(x+1)² 图像上的两点，那么 y₁___y₂（填“>”、“=”或“<”）
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:5/3 | 参考:5/3 | 题:如果 x/2=y/3 (x≠0)，那么 (x+y)/y =
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:(0,1) | 参考:(0,1) | 题:如果抛物线 y=2x²+1 的对称轴是 y 轴，那么它的顶点坐标为
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4:9 | 参考:4:9 | 题:如果两个相似三角形的周长之比是 4:9，那么它们的对应角平分线的比为
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:2/5 | 参考:2/5 | 题:已知 a:b = 2:3，那么 a/(a+b) 的值是____
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:(0, -1) | 参考:(0, -1) | 题:抛物线 y = (x+1)² - 2 与 y 轴的交点坐标是____
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:m<-1 | 参考:m<-1 | 题:已知抛物线y=(1+m)x²在y轴左侧的部分是上升的，那么m的取值范围是____.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:如图，AD∥BE∥CF，已知AB=5，DE=6，AC=15，那么EF的长等于____.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:1:3 | 参考:1:3 | 题:如果两个相似三角形的面积比为1:9，那么它们的周长之比为____.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:已知抛物线y=ax²-2ax+2(a>0)经过点(-1,y₁)，(2,y₂)，试比较y₁和y₂的大小：y₁____y₂（填“>”，“<”或“
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:24 | 参考:24 | 题:如图，在△ABC中，∠C=90°，正方形EFGH的边FG在△ABC的边AB上，顶点E、H分别在边AC、BC上，如果其面积为24，那么AF·B
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4/5 | 参考:4/5 | 题:已知a/b=1/4，那么b/(a+b)的值为____.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:important | 参考:important | 题:I think it is ______ (importantly) to share family chores.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:unlucky | 参考:unlucky | 题:In China, the number 4 is a(n) ______ (luck) number.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:Where is | 参考:Where is | 题:Mum is preparing dinner in the kitchen now. （对划线部分提问） ________ _______
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:herself | 参考:herself | 题:The little girl usually walks to school by ______ (her).
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:excited | 参考:excited | 题:Did you feel ______ (exciting) when you heard the news?
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:dishes | 参考:dishes | 题:There are many different kinds of ______ (dish) on the table.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:What else can you do for your family? | 参考:What else can you do for your family? | 题:your, what, can, for, you, else, do, family (?) (连词成句) _______________
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:isn't making | 参考:isn't making | 题:Mr. Wang is making dinner in the kitchen now. (改为否定句) Mr. Wang ______ 
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:celebration | 参考:celebration | 题:We have a family ______ (celebrate) in Chinese New Year.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:①②③ | 参考:①②③ | 题:给出下列说法：①1乘任何有理数都等于这个数本身；②0乘任何数的积均为0；③-1乘任何有理数都等于这个有理数的相反数，其中正确的是______
+候翔宇 | 数学 fill | review=- src=recognized | 学生:aₙ = 1/(√(2n-1)+√(2n+1)) = (√(2n+1)-√(2n-1))/2 | 参考:aₙ = 1/(√(2n-1)+√(2n+1)) = (√(2n+1)-√(2n-1))/2 | 题:请写出第n个等式：
+候翔宇 | 数学 fill | review=- src=recognized | 学生:√2+1 | 参考:√2+1 | 题:√2-1的倒数是______.
+候翔宇 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:a是9的算术平方根，b是8的立方根，则a+b=______.
+候翔宇 | 数学 fill | review=- src=recognized | 学生:√(x²-3) | 参考:√(x²-3) | 题:二次根式√(9x)、√(x²-3)、√((x-y)/x)、√(3a²b)中，最简二次根式是______.
+候翔宇 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：-2√3 ___ -√13。
+候翔宇 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若最简二次根式 √(2x+3) 和 √(9-x) 是同类二次根式，则 x= ___。
+候翔宇 | 数学 fill | review=- src=recognized | 学生:-√(-2a) | 参考:-√(-2a) | 题:把 a√(-2/a) 的根号外的因式移到根号内等于 ___。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x²√(xy)/3 | 参考:x²√(xy)/3 | 题:化简：√(x⁵y/9) (xy>0)=____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:17.已知：当a取某一范围内的实数时，代数式√(2-a)²+√(a-3)²的值是一个常数(确定值)，则这个常数是___.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:12.比较大小：-2√3 ___ -√13.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:14.已知a=3+2√2, b=3-2√2, 那么a²b+ab+ab²=___.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:15.若最简二次根式√(2x+3)和√(9-x)是同类二次根式，则x=___.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:18.对于任意的正数m、n定义运算※为：m※n = { √m-√n (m>n) ; √m+√n (m<n) }，计算(3※2)×(8※12)
+朱思诺 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:a 是 9 的算术平方根，b 是 8 的立方根，则 a+b=____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:16.实数a, b在数轴上对应点的位置如图所示，化简√(a-b)²-(b-a-2)的结果是___.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:√(x²-3) | 参考:√(x²-3) | 题:二次根式√(9x)、√(x²-3)、√((x-y)/x)、√(3a²b)中，最简二次根式是____。
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to ask | 参考:to ask | 题:So I leaned over and found out that she was trying (2) __2__ (ask) me 
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to search | 参考:to search | 题:Could you please tell me how I can search for the book online?（保持句义不变）
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to stay | 参考:to stay | 题:Later, after the test papers had been turned in, the teacher asked me 
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to stay | 参考:to stay | 题:Later, after the test papers had been turned in, the teacher asked me 
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to have | 参考:to have | 题:I happened (3) __3__ (have) an extra one, so I took it out of my pocke
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to join | 参考:to join | 题:This summer, Lily decided (2) __2__ (join) a painting camp.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:1/x + 1/y | 参考:1/x + 1/y | 题:用代数式表示“x的倒数与y的倒数的和”：______.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2mn√(15an)/a | 参考:2mn√(15an)/a | 题:√(60m²n³/a) = (m>0,a>0)
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-1/2 a^5 b^2 | 参考:-1/2 a^5 b^2 | 题:-8a^5 b^4 ÷ 16b^2 = ________.
+程思豪 | 数学 fill | review=- src=recognized | 学生:(8,-4) | 参考:(8,-4) | 题:如图，在平面直角坐标系中，五边形ABCDE与五边形A'B'C'D'E'关于原点位似。如果顶点A(-3,0)的对应点为A'(-6,0)，那么顶
+赵安迪 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:已知方程 3x^2-(k-1)x+2=0 的一个根是 1，则 k= ____。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若一元二次方程 (m-2)x^2+3(m^2+15)x+m^2-4=0 的常数项为零，则 m 的值为 ____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-√2 | 参考:-√2 | 题:m为____时，关于x的方程(m-√2)x^{m^2} - (m+3)x = 4m是一元二次方程。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若一元二次方程(m-2)x^2 + 3(m^2+15)x + m^2 - 4 = 0的常数项为零，则m的值为____。
+候翔宇 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若一元二次方程(m-2)x²+3(m²+15)x+m²-4=0的常数项为零，则m的值为______。
+候翔宇 | 数学 fill | review=- src=recognized | 学生:-√2 | 参考:-√2 | 题:m为______时，关于x的方程(m-√2)x^(m²)-(m+3)x=4m是一元二次方程。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-37 | 参考:-37 | 题:13 的相反数与 -24 的绝对值的差是____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:在数轴上表示数 2 的点与表示数 -5 的点之间的距离是____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1/3 | 参考:-1/3 | 题:-2/3 减去 -1/3 所得的差是____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1/10 | 参考:-1/10 | 题:比 -1/2 小 -2/5 的数是____.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:142 | 参考:142 | 题:如果甲、乙两地的海拔高度分别为 78 1/3 米和 -63 2/3 米，那么甲地比乙地高____米.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:drawing | 参考:drawing | 题:She spent hours (5) ______ (draw) the beautiful flowers and the small 
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to hold | 参考:to hold | 题:Now, Lily's parents wishes her daughter (8) ______ (hold) her own art 
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to see | 参考:to see | 题:After the camp, Lily's parents were surprised (6) ______ (see) her pro
+范梓琪 | 英语 fill | review=- src=recognized | 学生:doing | 参考:doing | 题:I found out one time that (1) __1__ (do) a favour for someone could ge
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to finish | 参考:to finish | 题:I expect that I shall finish my work by Sunday.（改为简单句）I expect __3__ m
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to carry | 参考:to carry | 题:The boy is so young that he can't carry the box himself.（保持句义不变）The bo
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to stop | 参考:to stop | 题:Dr Li advised Dad __9__ (stop) smoking immediately.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to lay | 参考:to lay | 题:At last the enemy soldiers had no choice but ______ (lay) down their g
+范梓琪 | 英语 fill | review=- src=recognized | 学生:wait | 参考:wait | 题:Tom made me ______ (wait) for a long time last night.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to help | 参考:to help | 题:The camp was designed (3) __3__ (help) young artists improve their ski
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to warm | 参考:to warm | 题:Oh, it's very cold here. Let's make a fire ______ (warm) ourselves up.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to play | 参考:to play | 题:We aren't allowed ______ (play) with balls in the corridor.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:having | 参考:having | 题:They told her that they were proud of (7) ______ (have) such a talente
+范梓琪 | 英语 fill | review=- src=recognized | 学生:wondering | 参考:wondering | 题:I walked out of the room, (7) __7__ (wonder) why she had chosen to tal
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to succeed | 参考:to succeed | 题:Don't stop trying. You'll be sure ______ (succeed).
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to share | 参考:to share | 题:It's an honor ______ (share) my opinion with all of you.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to protect | 参考:to protect | 题:Her father's job is ______ (protect) the endangered animals.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to pursue | 参考:to pursue | 题:They always encourage Lily (1) __1__ (pursue) her dreams.
+范梓琪 | 英语 fill | review=- src=recognized | 学生:to buy | 参考:to buy | 题:Tom decided that he would buy a digital camera online.（改为简单句）Tom decid
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to share | 参考:to share | 题:It's an honor ______ (share) my opinion with all of you.
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to play | 参考:to play | 题:We aren't allowed ______ (play) with balls in the corridor.
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to succeed | 参考:to succeed | 题:Don't stop trying. You'll be sure ______ (succeed).
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:doing | 参考:doing | 题:I found out one time that (1) ______ (do) a favour for someone could g
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to pursue | 参考:to pursue | 题:They always encourage Lily (1) ______ (pursue) her dreams.
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:wondering | 参考:wondering | 题:I walked out of the room, (7) ______ (wonder) why she had chosen to ta
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to buy | 参考:to buy | 题:Tom decided that he would buy a digital camera online. （改为简单句） Tom dec
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to carry | 参考:to carry | 题:The boy is so young that he can't carry the box himself. （保持句义不变） The 
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:wait | 参考:wait | 题:Tom made me ______ (wait) for a long time last night.
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to stand | 参考:to stand | 题:she mentioned how important it was (6) ______ (stand) on your own two 
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:having | 参考:having | 题:They told her that they were proud of (7) ______ (have) such a talente
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:not to be | 参考:not to be | 题:My class teacher warned me ______ (not be) late for class again.
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:to have | 参考:to have | 题:I happened (3) ______ (have) an extra one, so I took it out of my pock
+蔡怡希 | 英语 fill | review=- src=recognized | 学生:drawing | 参考:drawing | 题:She spent hours (5) ______ (draw) the beautiful flowers and the small 
+程思豪 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:如果 x_2>1，那么 y_1 ____ y_2；(填“>”、“=”或“<”)
+程思豪 | 数学 fill | review=- src=recognized | 学生:下降 | 参考:下降 | 题:抛物线y=2x²在对称轴的左侧部分是____的（填“上升”或“下降”）。
+程思豪 | 数学 fill | review=- src=recognized | 学生:√5-1 | 参考:√5-1 | 题:设点P是线段AB的黄金分割点（AP>BP），AB=2，那么线段AP的长是____。
+程思豪 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较 p 和 q 的大小：p ______ q. (填“>”、“=”或“<”)
+程思豪 | 数学 fill | review=- src=recognized | 学生:一次 | 参考:一次 | 题:当 $a=0$，$b \neq 0$ 时，$y$ 是 $x$ 的 ______ 函数；
+程思豪 | 数学 fill | review=- src=recognized | 学生:二次 | 参考:二次 | 题:当 $a \neq 0$ 时，$y$ 是 $x$ 的 ______ 函数.
+程思豪 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:如果 0<x_1<x_2，那么 y_1 ____ y_2；(填“>”、“=”或“<”)
+程思豪 | 数学 fill | review=- src=recognized | 学生:12/13 | 参考:12/13 | 题:在直角坐标平面内有一点A(5,12)，点A与原点O的连线与x轴的正半轴的夹角为θ，那么sinθ的值为____。
+程思豪 | 数学 fill | review=- src=recognized | 学生:4:9 | 参考:4:9 | 题:已知两个相似三角形的相似比为2:3，那么这两个三角形的面积之比为____。
+程思豪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:已知f(x)=x²+2x，那么f(1)的值为____。
+程思豪 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如果a=3b(b≠0)，那么(a+b)/b=____。
+程思豪 | 数学 fill | review=- src=recognized | 学生:-29 | 参考:-29 | 题:二次函数y=-2x²+3在-1≤x≤4内的最小值是____
+程思豪 | 数学 fill | review=- src=recognized | 学生:2或3 | 参考:2或3 | 题:如图，在四边形ABCD中，∠A=∠B=90°，AB=5 cm，AD=3 cm，BC=2cm，P是AB上一点，若以P、A、D为顶点的三角形与△
+程思豪 | 数学 fill | review=- src=recognized | 学生:x<-1或x>3 | 参考:x<-1或x>3 | 题:如图，函数y=ax²+c与y=mx+n的图像交于A(-1,p)、B(3,q)两点，则关于x的不等式ax²-mx+c>n的解集是____
+程思豪 | 数学 fill | review=- src=recognized | 学生:140/3 | 参考:140/3 | 题:如图，有长为24m的篱笆，一面利用墙（墙的最大可用长度为10m），围成中间隔有一道篱笆的矩形花圃ABCD，则花圃ABCD面积的最大值为___
+程思豪 | 数学 fill | review=- src=recognized | 学生:128/25 | 参考:128/25 | 题:如图，在平面直角坐标系中，已知点A(1,0)、B(0,2)，将△AOB沿直线AB翻折得到△ACB. 如果以原点为位似中心作△ACB的位似图形
+范梓琪 | 数学 fill | review=- src=recognized | 学生:y₁=3, y₂=4 | 参考:y₁=3, y₂=4 | 题:已知关于 x 的方程 9x²+bx+c=0 的解为 x₁=2，x₂=3，则关于 y 的方程 9(y-1)²+b(y-1)+c=0 的解为 _
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x₁=2√3, x₂=-√3 | 参考:x₁=2√3, x₂=-√3 | 题:方程x²-√3x-6=0的解为____
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x₁=0, x₂=-4 | 参考:x₁=0, x₂=-4 | 题:方程x²+4x=0的根为____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x₁=2, x₂=0 | 参考:x₁=2, x₂=0 | 题:方程(x-1)²=1的根为____。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:x₁=0, x₂=-4 | 参考:x₁=0, x₂=-4 | 题:方程x²+4x=0的根为
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:x₁=2, x₂=0 | 参考:x₁=2, x₂=0 | 题:方程(x-1)²=1的根为
+范梓琪 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:已知方程 3x²-(k-1)x+2=0 的一个根是 1，则 k= ____。
+范梓琪 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若一元二次方程 (m-2)x²+3(m²+15)x+m²-4=0 的常数项为零，则 m 的值为 ____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：\sqrt{80}______9.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:k < -1/4 | 参考:k < -1/4 | 题:若一元二次方程 2x² - x - 1/2 k = 0 没有实数解，则 k 的取值范围是 ______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:±4 | 参考:±4 | 题:16的平方根是______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-√(-a) | 参考:-√(-a) | 题:将根号外面的字母移入根号内，则有 a√(-1/a) = ______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:如果xy=2，x-y=1，那么-x²y+xy²的值为______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-5x⁴y⁸ | 参考:-5x⁴y⁸ | 题:计算：5xy²·(-xy²)³=______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:6a²b | 参考:6a²b | 题:如果3a³b²÷A=1/2ab，那么A=______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:±10 | 参考:±10 | 题:如果x²-mx+25可以用完全平方公式因式分解，那么m的值为______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:填空：√149 的整数部分的值为______
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:10或11 | 参考:10或11 | 题:一个等腰三角形的两条边长分别是方程 x²-7x+12=0 的两根，则该等腰三角形的周长是 ____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：√80 ___ 9.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:填空：√149 的整数部分的值为______；
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:449.9 | 参考:449.9 | 题:已知√20.24≈4.499，√202.4≈14.227，则√202400≈
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:√3+1 | 参考:√3+1 | 题:分母有理化：2/(√3-1) = ____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:±4 | 参考:±4 | 题:16的平方根是
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-√(-a) | 参考:-√(-a) | 题:将根号外面的字母移入根号内，则有 a√(-1/a) = ____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:若a+c=-2024,b+(-d)=2025,则a+b+c+(-d)=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:所有绝对值小于9.3的整数的和是______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:若a,b互为相反数，则-2025+a+2024+b=______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-50 | 参考:-50 | 题:有一组数:1,-2,3,-4,5,-6,\cdots,99,-100,则这100个数的和等于______.
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:a=-√3，b=7，c=-6 | 参考:a=-√3，b=7，c=-6 | 题:若a、b、c满足|a+√3|+(b+c)²=-√(b-7)，则a=____，b=____，c=____．
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:20 | 参考:20 | 题:已知a+b=5，a-b=4，则a²-b²=___。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:若二次三项式x²+kx+9是一个完全平方式，则k的值是___。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:50 | 参考:50 | 题:若(x+y)²=24，(x-y)²=76，则x²+y²=___。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:计算：2025²-2024×2026=____.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知(x+y)²=10，(x-y)²=2，则x²-xy+y²的值为____.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:√3+√5 | 参考:√3+√5 | 题:填上适当的数：√(8+2√15)=√((√3+√5)²)=____．
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:某公交车原坐有22人，经过4个站点时上、下车情况如下（上车为正，下车为负）：(+4，-8)，(-5，+6)，(-3，+2)，(+1，-7)，
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-3/2 | 参考:-3/2 | 题:计算：(-7/8)+(-5/8)=____
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:计算：-2.6+2 3/5=____
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:若a是最大的负整数，b是最小的正整数，c的相反数是它本身，则a+b+c=____
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:如图，将-3、-2、-1、0、1、2、3、4、5分别填入九个空格内，使每行、每列、每条对角线上的三个数之和相等，现在a、b、c分别表示其中的
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2026 | 参考:2026 | 题:已知$x$、$y$都是实数，若$\sqrt{x-2}+\sqrt{2-x}+y=2026$，则$\sqrt{1013xy}$的值为 ____
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:使 $\frac{\sqrt{4-x^2}}{x-2}$ 有意义的整数 $x$ 有 \_\_\_\_ 个.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:0.4147 | 参考:0.4147 | 题:已知$\sqrt{1.7201}\approx 1.312$，$\sqrt{17.201}\approx 4.147$，那么$\sqrt{0
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：$3\sqrt{2}$ \_\_\_\_ $2\sqrt{5}$ (填“>”“<”或“=”).
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:若$a$、$b$是2026的两个不同的平方根，则$a+b$的值为 ______ .
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:已知$a$、$b$都是实数，若$|a+2|+\sqrt{b-6}=0$，则$\sqrt{a+b}=$ ______ .
+范梓琪 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若关于x的方程(x-2)(x-k)=0有两个相等的实数根，则k=______
+范梓琪 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:将一元二次方程2x²=4+3x化成一般形式后，若二次项的系数是2，则一次项系数为______
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若关于x的方程(x-2)(x-k)=0有两个相等的实数根，则k=
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:将一元二次方程2x²=4+3x化成一般形式后，若二次项的系数是2，则一次项系数为
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:x₁=2027, x₂=-2023 | 参考:x₁=2027, x₂=-2023 | 题:已知方程x²-4100625=0的两根为x₁=2025, x₂=-2025，则方程x²-4x-4100621=0的两根为
+朱思诺 | 数学 fill | review=- src=recognized | 学生:x₁=2027, x₂=-2023 | 参考:x₁=2027, x₂=-2023 | 题:已知方程x²-4100625=0的两根为x₁=2025, x₂=-2025，则方程x²-4x-4100621=0的两根为____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:将一元二次方程2x²=4+3x化成一般形式后，若二次项的系数是2，则一次项系数为____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若关于x的方程(x-2)(x-k)=0有两个相等的实数根，则k=____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:Max{-1,-3}=____.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:$-a$ | 参考:$-a$ | 题:已知 $a<0$，把 $a$ 平方后，所得结果的算术平方根是 \_\_\_\_\_\_\_\_。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2√3/9 | 参考:2√3/9 | 题:√(4/27) =
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:(x²+y²)√(x²-y²) | 参考:(x²+y²)√(x²-y²) | 题:二次根式 √((x²+y²)²(x²-y²)) 的化简结果为
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:√(m²+1)/m² | 参考:√(m²+1)/m² | 题:√(1/m²+1/m⁴) =
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:√3/2 | 参考:√3/2 | 题:√0.75 =
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:3ab√(2bc) | 参考:3ab√(2bc) | 题:√(18a²b³c) = (a>0,b≥0)
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:4√2 | 参考:4√2 | 题:√32 =
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:0.9 | 参考:0.9 | 题:$(\sqrt{0.9})^2 =$ \_\_\_\_\_\_\_\_。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-√(-a) | 参考:-√(-a) | 题:a√(1/(-a)) =
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:若关于 x 的方程 x²+bx-1=0 的两个根互为相反数，则 b 的值为______。
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:tasty | 参考:tasty | 题:She tasted it and said it was very __5__ (taste).
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:pieces | 参考:pieces | 题:I got up early and went to the kitchen. I cut some fruit into small __
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:Finally | 参考:Finally | 题:__4__ (final), I put everything on the table and wrote a card.
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:added | 参考:added | 题:Then I fried an egg and some bread. I __3__ (add) some cheese and vege
+陆晨曦 | 英语 fill | review=- src=recognized | 学生:surprise | 参考:surprise | 题:Yesterday was my mother's birthday. I wanted to give her a big __1__ (
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果关于x的一元二次方程kx²-4x+2=0有两个相等的实数根，那么k=______
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果关于x 的一元二次方程kx²-4x+2=0有两个相等的实数根，那么k=______
+范梓琪 | 数学 fill | review=- src=recognized | 学生:大于 | 参考:大于 | 题:方程x²+5x+2=0 的判别式的值____0. (填“大于”“小于”或“等于”)
+范梓琪 | 数学 fill | review=- src=recognized | 学生:有两个不相等的实数根 | 参考:有两个不相等的实数根 | 题:关于x的一元二次方程x²+(m-1)x=1/2m的根的情况是：____.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:用配方法解关于 $x$ 的方程 $x^2-6x+q=0$ 时，可得 $x-3=\pm\sqrt{7}$，则 $q=$____.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程 $x^2-4x-7=0$ 化为 $(x-2)^2=m$ 的形式，则 $m$ 的值是____.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用配方法可将方程 $x^2-6x+1=0$ 化为 $(x-a)^2=b$ 的形式，则 $b$ 的值为____.
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:原点 | 参考:原点 | 题:在数轴上，表示数a的点与______之间的距离叫作a的绝对值。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:计算：|-2|+2=______。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:绝对值最小的数是______。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2021 | 参考:2021 | 题:若关于x的一元二次方程ax²+bx-3=0 的一个根是x=1，则代数式2024-a-b的值为____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:(x-3)(x+2) | 参考:(x-3)(x+2) | 题:若关于x的一元二次方程 x²+bx+c=0 的两个实数根分别为3和-2，则整式 x²+bx+c 可以因式分解为______
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:用因式分解法解关于x的一元二次方程x²+px-6=0, 若将等式左边分解后有一个因式是x-6, 则p的值是______
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:将一元二次方程2x²=4+3x化成一般形式之后，若二次项的系数是2，则一次项系数为____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:7. 用配方法解关于 x 的方程 x²-6x+q=0 时，可得 x-3=±√7，则 q= ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:5. 用配方法可将方程 x²-6x+1=0 化为 (x-a)²=b 的形式，则 b 的值为 ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:4. 用配方法可将方程 x²-4x-7=0 化为 (x-2)²=m 的形式，则 m 的值是 ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:(y-5)²=31 | 参考:(y-5)²=31 | 题:8. 将方程 y²-4y=6(y+1)化成 (y+a)²=k 的形式： ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:26 | 参考:26 | 题:6. 用配方法可将方程 2x²+12x=5 化为 2(x+c)²=b 的形式，则 b+c= ______.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:26 | 参考:26 | 题:用配方法可将方程 2x²+12x=5 化为 2(x+c)²=b 的形式，则 b+c=
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:0.1̇2̇×9 - 1/11 =
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:若实数x，y满足|x+2|+√(y-2)=0，则(x/y)^2019=______.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:如果2.6̇化为最简分数后是a/b，那么a+b=
+朱思诺 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:若关于 x 的方程 x²+bx-1=0 的两个根互为相反数，则 b 的值为____.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:关于 x 的一元二次方程 ax²-4x+c=0(a≠0) 的两根分别是 x₁=(4+√((-4)²-4×3))/2，x₂=(4-√((-4)
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:90° | 参考:90° | 题:如图，将三个全等的正方形拼成一个矩形ADHE，则∠ABE+∠ACE+∠ADE的度数为____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:数轴上表示−√2的点和表示√7的点之间的整数点有___个。
+范梓琪 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:如果 2.6̇ 化为最简分数后是 a/b，那么 a + b =
+赵安迪 | 数学 fill | review=- src=teacher_input | 学生:$\frac{4\sqrt{3}}{3}$ | 参考:$\frac{4\sqrt{3}}{3}$ | 题:方程$\sqrt{8}-2\sqrt{6}x=-2\sqrt{18}$的解是 \_\_\_\_\_\_.
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:2-√3 | 参考:2-√3 | 题:【实践探究】为探究tan15°的值，我们可以通过构造如图（1）所示的Rt△ABC，使∠C = 90°，∠ABC = 30°，延长CB至点D，
+王艺博 | 数学 fill | review=- src=recognized | 学生:2-√3 | 参考:2-√3 | 题:【实践探究】为探究tan15°的值，我们可以通过构造如图（1）所示的Rt△ABC，使∠C = 90°，∠ABC = 30°，延长CB至点D，
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:用配方法解关于 x 的方程 x²-6x+q=0 时，可得 x-3=±√7，则 q=
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程 x²-4x-7=0 化为 (x-2)²=m 的形式，则 m 的值是
+范梓琪 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用配方法可将方程 x²-6x+1=0 化为 (x-a)²=b 的形式，则 b 的值为 ______.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程 x²-4x-7=0 化为 (x-2)²=m 的形式，则 m 的值是 ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知等腰三角形的底和腰是方程x²-3x+2=0 的两个根，则该三角形的周长是______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:二 | 参考:二 | 题:小海的解答过程是从第____步开始出错的。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:(x-3)(x+2) | 参考:(x-3)(x+2) | 题:若关于x的一元二次方程 x²+bx+c=0 的两个实数根分别为3和-2，则整式 x²+bx+c 可以因式分解为______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:用因式分解法解关于x的一元二次方程x²+px-6=0，若将等式左边分解后有一个因式是x-6，则p的值是______.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:二 | 参考:二 | 题:移项，得 $x_1 = \frac{1}{12} + \sqrt{\frac{1}{2}}$，$x_2 = \frac{1}{12} - \
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程 x²-4x-7=0 化为 (x-2)²=m 的形式，则 m 的值是
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用配方法可将方程 x²-6x+1=0 化为 (x-a)²=b 的形式，则 b 的值为
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:下降2/3米 | 参考:下降2/3米 | 题:2/3米表示上升2/3米，则-2/3米表示______.
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:整数，分数 | 参考:整数，分数 | 题:______和______统称为有理数.
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:-1，1 | 参考:-1，1 | 题:最大的负整数是______，最小的正整数是______.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:用因式分解法解关于x的一元二次方程x²+px-6=0, 若将等式左边分解后有一个因式是x-6, 则p的值是______.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:A=0或B=0 | 参考:A=0或B=0 | 题:用因式分解法解一元二次方程的理论依据是：若A·B=0, 则______.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:二 | 参考:二 | 题:(1) 小海的解答过程是从第___步开始出错的。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知等腰三角形的底和腰是方程x²-3x+2=0 的两个根，则该三角形的周长是______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知等腰三角形的底和腰是方程x²-3x+2=0 的两个根，则该三角形的周长是______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:用因式分解法解关于x的一元二次方程x²+px-6=0, 若将等式左边分解后有一个因式是x-6, 则p的值是______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:二 | 参考:二 | 题:小海的解答过程是从第____步开始出错的。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:二次根式 $\sqrt{2x^2}$、$\sqrt{m^2-2m+1}$、$\sqrt{26xy}$、$\sqrt{\frac{1}{p-1
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：-3√(1/3)______-2√(1/2)
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:若 $y=\sqrt{x-2024}+\sqrt{2024-x}+2025$，则 $x-y$ 的值为
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-3a | 参考:-3a | 题:已知a<0，那么√(9a²)可化简为______.
+周俊辰 | 数学 fill | review=correct src=recognized | 学生:AC/AB | 参考:AC/AB | 题:如图，点D在△ABC的AB边上，当AD/AC = ____时，△ACD与△ABC相似．
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:AC/AB | 参考:AC/AB | 题:如图，点D在△ABC的AB边上，当AD/AC = ____时，△ACD与△ABC相似.
+李哲瀚 | 数学 fill | review=correct src=teacher_verified | 学生:√2/2 | 参考:√2/2 | 题:如图，△ABC的顶点都在格点上，那么sin∠ABC等于____。
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:12/5 | 参考:12/5 | 题:如图，已知直线 l₁ // l₂ // l₃，AC=6，DE=3，EF=2，那么BC的长为____
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:2/5 | 参考:2/5 | 题:如图，已知直线 l₁ // l₂ // l₃，AG/GB = 2/3，那么 (AG+CH)/(AB+CD) 的值为____
+赵安迪 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:将1/21化成小数后，其小数点后第2025位上的数字是
+范梓琪 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:将1/21化成小数后，其小数点后第2025位上的数字是
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:5/7 | 参考:5/7 | 题:6.将除法 5÷7 的商表示为分数：5÷7 = ______ .
+王艺博 | 数学 fill | review=- src=recognized | 学生:2sinα | 参考:2sinα | 题:在Rt△ABC中，已知∠C=90°，∠A=α，AB=2，那么BC的长为______（用含α的式子表示）
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:2sinα | 参考:2sinα | 题:在Rt△ABC中，已知∠C=90°，∠A=α，AB=2，那么BC的长为____（用含α的式子表示）
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:7/10 | 参考:7/10 | 题:12/5小时的7/24是______小时。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:25/30 | 参考:25/30 | 题:如果一个分数的分母是30，且与5/6相等，那么这个分数是______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如果2/3 = (2+( ))/9，那么括号内应填的数字为______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:5/12 | 参考:5/12 | 题:大于1/4小于1/2，且分母是12的最简分数是______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：4/7 ______ 5/11。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果一个数最大的因数是25,那么这个数的因数有__个。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:若关于x的方程(x-2)(x-k)=0有两个相等的实数根，则k=____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:已知a为一个实数，且满足a²-a-1=0，则a⁴-3a+5=____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:Max{-1,-3}=____.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:将一元二次方程2x²=4+3x化成一般形式后，若二次项的系数是2，则一次项系数为____
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:比较大小：$\frac{4}{7}$ ______ $\frac{5}{11}$。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如果 $\frac{2}{3} = \frac{2+(\quad)}{9}$，那么括号内应填的数字为______。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:5/7 | 参考:5/7 | 题:将除法5÷7的商表示为分数：5÷7=______.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:二 | 参考:二 | 题:(1) 小海的解答过程是从第____步开始出错的。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知等腰三角形的底和腰是方程x²-3x+2=0 的两个根，则该三角形的周长是___.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:(x-3)(x+2) | 参考:(x-3)(x+2) | 题:若关于x的一元二次方程 x²+bx+c=0 的两个实数根分别为3和-2，则整式 x²+bx+c 可以因式分解为___.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-5 | 参考:-5 | 题:用因式分解法解关于x的一元二次方程x²+px-6=0，若将等式左边分解后有一个因式是x-6，则p的值是___.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:A=0或B=0 | 参考:A=0或B=0 | 题:用因式分解法解一元二次方程的理论依据是：若A·B=0，则___.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:5x²-x-3=0 | 参考:5x²-x-3=0 | 题:一元二次方程(3x+1)(2x-1)=x²+2的一般形式为____.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2021 | 参考:2021 | 题:若关于x的一元二次方程ax²+bx-3=0的一个根是x=1，则代数式2024-a-b的值为____.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:将一元二次方程2x²=4+3x化成一般形式之后，若二次项的系数是2，则一次项系数为____.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:如图，测量小玻璃管口径的量具ABC上，AB的长为10 mm，AC被分为60等份.如果小管口DE正好对着量具上30份处(DE//AB)，那么小
+李哲瀚 | 数学 fill | review=correct src=recognized | 学生:0 | 参考:0 | 题:如果函数 y=(k-3)x^(k²-3k+2)+kx+1 是二次函数,那么 k 的值为
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:3 | 参考:3 | 题:如图，AB//CD，AD与BC相交于点O。如果AO=1，BO=1.2，OD=2.5，那么CO=
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:是负数 | 参考:是负数 | 题:1/2x√(4x) + 6x√(x/9) - 4x²√(1/x)的值必定______。（填“是正数”“是负数”或“等于零”）
+毛辰绮 | 数学 fill | review=correct src=recognized | 学生:159996 | 参考:159996 | 题:计算：402×398=
+范梓琪 | 数学 fill | review=correct src=teacher_input | 学生:> | 参考:> | 题:据记载，张衡推算出圆周率为√10，祖冲之提出以22/7作为圆周率的一种分数近似值。不使用计算器，比较大小：√10 ___ 22/7。（填“>
+陈昊煜 | 数学 fill | review=correct src=recognized | 学生:> | 参考:> | 题:据记载，张衡推算出圆周率为√10，祖冲之提出以22/7作为圆周率的一种分数近似值。不使用计算器，比较大小：√10 ___ 22/7。（填“＞
+赵安迪 | 数学 fill | review=correct src=recognized | 学生:4 | 参考:4 | 题:正数a的两个平方根恰好是二元一次方程3x+2y=2的一组解，则a=
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:5/8 | 参考:5/8 | 题:5/8 的算术平方根的平方是____
+程思豪 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:(3) 若抛物线 y = -2x² 与 y = ax² 关于 x 轴对称，其中 a 为常数，则 a = ____。
+虞晨熙 | 数学 fill | review=correct src=recognized | 学生:55 | 参考:55 | 题:分数$\frac{73}{136}$的分子和分母都减去同一个数，新的分数与$\frac{2}{9}$相等，减去的数是____。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:√2/2 | 参考:√2/2 | 题:如图，平行于BC的直线DE把△ABC分成的两部分面积相等，则AD/AB=______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:若 Rt△ABC∽Rt△DEF，∠C=∠F=90°，AB=5，BC=3，DE=15，EF=9，则 DF=______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:66 | 参考:66 | 题:△ABC 与 △DEF 是相似三角形，且 A 与 D，B 与 E 是对应顶点。若 ∠A=53°，∠B=61°，则 ∠F=______°.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:5/4 | 参考:5/4 | 题:已知 a/b = 2/3，则 (a+b)/(2a) 的值为______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:22 | 参考:22 | 题:有一个三角形的三边长为2、4、5，若另一个和它相似的三角形的最短边为4，则第二个三角形的周长为______.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用配方法可将方程x²-6x+1=0化为(x-a)²=b的形式，则b的值为
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:26 | 参考:26 | 题:用配方法可将方程2x²+12x=5化为2(x+c)²=b的形式，则b+c=
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程x²-4x-7=0化为(x-2)²=m的形式，则m的值是
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:若关于x的方程x²+bx-1=0 的两个根互为相反数，则b的值为____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:用配方法解关于x的方程x²-6x+q=0 时，可得 x-3=±√7，则 q=
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:用配方法解关于 x 的方程 x²-6x+q=0 时，可得 x-3=±√7，则 q=____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:若关于x的方程x²+bx-1=0的两个根互为相反数，则b的值为____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:x=(1±√5)/2 | 参考:x=(1±√5)/2 | 题:方程x²-x-1=0的根是____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程 x²-4x-7=0 化为 (x-2)²=m 的形式，则 m 的值是____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用配方法可将方程 x²+6x+1=0 化为 (x-a)²=b 的形式，则 b 的值为____
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:26 | 参考:26 | 题:用配方法可将方程 2x²+12x=5 化为 2(x+c)²=b 的形式，则 b+c=____
+朱思诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:用配方法解关于 $x$ 的方程 $x^2-6x+q=0$ 时，可得 $x-3=\pm\sqrt{7}$，则 $q=$____.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用配方法可将方程 $x^2-6x+1=0$ 化为 $(x-a)^2=b$ 的形式，则 $b$ 的值为____.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程 $x^2-4x-7=0$ 化为 $(x-2)^2=m$ 的形式，则 $m$ 的值是____.
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:5x²-x-3=0 | 参考:5x²-x-3=0 | 题:一元二次方程 (3x+1)(2x-1)=x²+2 的一般形式为______
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:要使三位数2□3能被3整除，那么□中最小可以填的数是____。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:a=2×3×5，则a的因数有____个。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:因数 | 参考:因数 | 题:如果72÷8=9，我们就说8是72的____
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:等于 | 参考:等于 | 题:【例1】自然数 b 的最小倍数______它的最大因数. (填大于、小于或等于)
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:15/16 | 参考:15/16 | 题:如图③，把正方形看作1，1/2 + 1/4 + 1/8 + 1/16 = ___;
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:3/4 | 参考:3/4 | 题:如图①，把正方形看作1，1/2 + 1/4 = 1 - 1/4 = ___;
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:7/8 | 参考:7/8 | 题:如图②，把正方形看作1，1/2 + 1/4 + 1/8 = 1 - 1/8 = ___;
+王艺博 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:如图，已知在△ABC中，D、E分别是边AB、AC上的点，∠AED=∠B，AD=2，AC=3，△ABC的角平分线AF交DE于点G，交BC于点F
+程思豪 | 数学 fill | review=- src=recognized | 学生:1/4 | 参考:1/4 | 题:如图，在△ABC中，点D、E分别在边AC、AB上，△ADE∽△ABC，M、N分别是DE、BC的中点。如果AM/AN=1/2，那么S△ADE/
+程思豪 | 数学 fill | review=- src=recognized | 学生:1/6 | 参考:1/6 | 题:如图，在△ABC中，M、N分别是AB、BC的中点，连接AN、CM交于点G，GF//AC，交BC于点F，那么S△NGF/S△GAC的值为___
+程思豪 | 数学 fill | review=- src=recognized | 学生:24 | 参考:24 | 题:如图，已知在△ABC中，DE//AB，BE/EC=2/5，S△CDE=25，那么S四边形ABED=______。
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:1/4 | 参考:1/4 | 题:如图，在△ABC中，点D、E分别在边AC、AB上，△ADE∽△ABC，M、N分别是DE、BC的中点. 如果AM/AN = 1/2，那么S△A
+王艺博 | 数学 fill | review=- src=recognized | 学生:18 | 参考:18 | 题:如图，已知直线l₁//l₂//l₃//l,AB:BC:CD=2:3:4, EG=10，那么EH的长为______.
+王艺博 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:①如果MN=4，那么线段QR的长为______.
+王艺博 | 数学 fill | review=- src=recognized | 学生:5/3 | 参考:5/3 | 题:如图，已知直线$l_1//l_2//l_3$，DE=2，EF=6，BC=5，那么AB的长为 ______
+王艺博 | 数学 fill | review=- src=recognized | 学生:12/5 | 参考:12/5 | 题:如图，已知直线$l_1 \parallel l_2 \parallel l_3$，AC=6，DE=3，EF=2，那么BC的长为 ______
+王艺博 | 数学 fill | review=- src=recognized | 学生:2/5 | 参考:2/5 | 题:如图，已知直线$l_1//l_2//l_3$，$\frac{AG}{GB} = \frac{2}{3}$，那么$\frac{AG+CH}{A
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:18 | 参考:18 | 题:如图，已知直线l₁//l₂//l₃//l,AB:BC:CD=2:3:4,EG=10，那么EH的长为 ______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:①②④ | 参考:①②④ | 题:如图，$F$是平行四边形$ABCD$的边$CD$上一点，直线$BF$交$AD$的延长线于点$E$，有下列结论：①$\frac{ED}{EA}
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如图，在$\square ABCD$中，对角线$AC$、$BD$交于点$O$，$E$为$OB$的中点，连接$AE$并延长交$DC$的延长线于
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:AC/AB | 参考:AC/AB | 题:如图，点D在△ABC的AB边上，当AD/AC=____时，△ACD与△ABC相似．
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知 $m = 2 \times 2 \times 3 \times k, n = 2 \times 3 \times 3 \times k
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:31/32 | 参考:31/32 | 题:计算：1/2 + 1/4 + 1/8 + 1/16 + 1/32 = ___;
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2x | 参考:2x | 题:若 $0 < x < 1$，则 $\sqrt{x^2+\frac{1}{x^2}+2} - \sqrt{(x+\frac{1}{x})^2-
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:28 | 参考:28 | 题:如果最简二次根式 $\sqrt[a-2]{3+b}$ 与 $2\sqrt{10}$ 是同类二次根式，那么 $ab$ 的值等于 ______.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:最简二次根式 $2\sqrt{x-1}$ 与 $\sqrt{11-2x}$ 是同类二次根式，则 $x=$ ______.
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:4,5,6 | 参考:4,5,6 | 题:要使 $\frac{x}{7}$ 是真分数，$\frac{x}{4}$ 是假分数，那么 $x$ 可以取的所有正整数是 \_\_\_\_\_\
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:5/3 | 参考:5/3 | 题:如图，已知直线l₁//l₂//l₃，DE=2，EF=6，BC=5，那么AB的长为______。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:小明跑一圈用时\(\frac{3}{5}\)分，他跑5圈用时______分。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知一节课的时间是\(\frac{2}{3}\)小时，那么6节课的时间是______小时。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：\(\frac{2020}{2021} \times \frac{2019}{2020}\) ______ \(\frac{202
+汤一诺 | 数学 fill | review=correct src=recognized | 学生:4 | 参考:4 | 题:如图，在数轴上，-\sqrt{2}与\sqrt{5}之间的整数的个数是____.
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:0.45 | 参考:0.45 | 题:(1)发球机出口点A的离地高度为____m；
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:1200-400√5 | 参考:1200-400√5 | 题:如图，以线段AB为边作正方形ABCD，取AD的中点E，连接BE，延长DA至点F，使EF=BE，以AF为边作正方形AFGH。已知AD=20，记
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:12/5 | 参考:12/5 | 题:如图，已知直线l₁∥l₂∥l₃，AC=6，DE=3，EF=2，那么BC的长为______。
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果新的运算符号“*”的运算规则为$a*b = \frac{a+1}{b}$，那么$\frac{1}{2} * \frac{3}{4} =$
+赵安迪 | 数学 fill | review=- src=recognized | 学生:\frac{\sqrt{2}}{5} | 参考:\frac{\sqrt{2}}{5} | 题:$\frac{2}{\sqrt{50}} = \underline{\hspace{2cm}}$
+赵安迪 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:计算：$(2-\sqrt{2})^2 \times (6+4\sqrt{2}) =$
+程思豪 | 数学 fill | review=- src=recognized | 学生:一定 | 参考:一定 | 题:已知一个直角三角形的两直角边长分别为3和6，另一个直角三角形的两直角边长分别为2和4，那么这两个直角三角形____相似.（填“一定”、“不一
+程思豪 | 数学 fill | review=- src=recognized | 学生:一定 | 参考:一定 | 题:已知一个直角三角形的一条直角边长和斜边长分别为8cm和15cm，另一个直角三角形的一条直角边长和斜边长分别是6cm和45/4cm，那么这两个
+程思豪 | 数学 fill | review=- src=recognized | 学生:①②④ | 参考:①②④ | 题:在Rt△ABC和Rt△DEF中，∠C=∠F=90°.下列各组条件中，能判定这两个三角形相似的是____（填序号） ①∠A=55°，∠D=35
+程思豪 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:如果两个相似三角形的面积之比为4/9，那么这两个三角形的对应中线之比为______。
+程思豪 | 数学 fill | review=- src=recognized | 学生:不一定 | 参考:不一定 | 题:已知一个直角三角形的两条边长分别为4和8，另一个直角三角形的两条边长分别为3和6，那么这两个直角三角形____相似.（填“一定”、“不一定”
+赵安迪 | 数学 fill | review=- src=recognized | 学生:\sqrt{3}>\sqrt{2}>\frac{\sqrt{2}}{2}>\frac{\sqrt{3}}{3} | 参考:\sqrt{3}>\sqrt{2}>\frac{\sqrt{2}}{2}>\frac{\sqrt{3}}{3} | 题:将 $\sqrt{2}$、$\sqrt{3}$、$\frac{\sqrt{2}}{2}$、$\frac{\sqrt{3}}{3}$ 按从大到
+赵安迪 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:已知$x=\frac{1}{2-\sqrt{5}}$，则$x^2+4x-4$的值为 \_\_\_\_\_\_.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√(-a)+√(-b) | 参考:√(-a)+√(-b) | 题:当a<0，b<0时，-a+2√(ab)-b=(____)²
+范梓琪 | 数学 fill | review=- src=recognized | 学生:(x+y)√(x-y) | 参考:(x+y)√(x-y) | 题:(x²-y²)/√(x-y)=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√(10xy)/(5x) | 参考:√(10xy)/(5x) | 题:√(2y)/√(5x)=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√(x²-y²)/(x+y) | 参考:√(x²-y²)/(x+y) | 题:√(x-y)/√(x+y)=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√x-√y | 参考:√x-√y | 题:(x-2√(xy)+y)/(√x-√y)=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:6√x | 参考:6√x | 题:计算：(2/3)√(9x)+2√(x/4)+3x√(1/x)=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√6/12 | 参考:√6/12 | 题:√3/(3√8)=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√2/2 | 参考:√2/2 | 题:1/√2=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√3+√2 | 参考:√3+√2 | 题:计算：(√12-4√(1/8))-(3√(1/3)-4√0.5)=____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:√(x-y) | 参考:√(x-y) | 题:(x-y)/√(x-y)=____
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果新的运算符号“*”的运算规则为 a*b = (a+1)/b，那么 1/2 * 3/4 = ____。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:59 | 参考:59 | 题:王老师有一盒铅笔，如果平均分给 2 名同学余 1 支，如果平均分给 3 名同学余 2 支，如果平均分给 4 名同学余 3 支，如果平均分给 
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:一定 | 参考:一定 | 题:已知一个直角三角形的两直角边长分别为3和6，另一个直角三角形的两直角边长分别为2和4，那么这两个直角三角形____相似.（填“一定”、“不一
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:①②④ | 参考:①②④ | 题:在Rt△ABC和Rt△DEF中，∠C=F=90°. 下列各组条件中，能判定这两个三角形相似的是____（填序号） ①∠A=55°，∠D=35
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:一定 | 参考:一定 | 题:已知一个直角三角形的一条直角边长和斜边长分别为8cm和15cm，另一个直角三角形的一条直角边长和斜边长分别是6cm和\frac{45}{4}
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:如果两个相似三角形的面积之比为4/9，那么这两个三角形的对应中线之比为____
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:不一定 | 参考:不一定 | 题:已知一个直角三角形的两条边长分别为4和8，另一个直角三角形的两条边长分别为3和6，那么这两个直角三角形____相似.（填“一定”、“不一定”
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:±3 | 参考:±3 | 题:若抛物线 y=a(x-1)² 与抛物线 y=-3x² 的形状相同，则 a 的值为 ______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:9 | 参考:9 | 题:已知函数 f(x) = 2x² + x - 1，那么 f(2) = ______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:2√5-2 | 参考:2√5-2 | 题:已知点 P 在线段 AB 上，如果 AP² = AB·BP，AB = 4，那么 AP 的长是 ______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:(-5,4) | 参考:(-5,4) | 题:在平面直角坐标系 xOy 中，点 A(1,4) 关于抛物线 y=a(x+2)² 的对称轴对称的点的坐标是 ______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:35° | 参考:35° | 题:如果两个三角形是相似三角形，其中一个三角形的两个内角分别为 65° 和 80°，那么另一个三角形中最小内角的度数为 ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:17/90 | 参考:17/90 | 题:我们将大于 1/6 且小于 1/5 的最简分数称为“可爱分数”，如：1/6 < 11/60 < 1/5，所以 11/60 是分母为 60 的
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:20 | 参考:20 | 题:2/5的分子加上8，要使分数的大小不变，分母应加上______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:M和N都是正整数，如果M=3×5×a，N=3×7×a，且M和N的最小公倍数是315，那么a的值是______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:已知 $x=\frac{\sqrt{5}+1}{\sqrt{5}-1}$ 可以表示为 $a+b$ 的形式，其中 $a$ 为整数，$0<b<1
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:M和N都是正整数，如果M=3×5×a，N=3×7×a且M和N的最小公倍数是315，那么a的值是______．
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:20 | 参考:20 | 题:2/5的分子加上8，要使分数的大小不变，分母应加上______．
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:6:3:4 | 参考:6:3:4 | 题:已知在△ABC中，三边长a=2,b=4,c=3,$h_a$、$h_b$、$h_c$分别为边a、b、c上的高，那么$h_a:h_b:h_c=$
+张诗蕊 | 数学 fill | review=correct src=recognized | 学生:3 | 参考:3 | 题:在△ABC和△DEF中，∠B=∠E，AB=6，BC=8，EF=4，则当DE=____时，△ABC∽△DEF.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:(x^2+y^2)\sqrt{x^2-y^2} | 参考:(x^2+y^2)\sqrt{x^2-y^2} | 题:二次根式 $\sqrt{(x^2+y^2)^2(x^2-y^2)}$ 的化简结果为
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:计算：√(1/(m+n)) · √(1/(m-n)) ÷ √(1/(m²-n²)) = ______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:15√14 | 参考:15√14 | 题:已知一个长方体的长为√6，宽为√15，高为√35，则这个长方体的体积是 ______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-2×10^6 | 参考:-2×10^6 | 题:4×10^9 ÷ (________) = -2×10^3.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:4a | 参考:4a | 题:16a^2 ÷ 4a = ________.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-2/3 y^6 | 参考:-2/3 y^6 | 题:y^18 ÷ (-3/2 y^12) = ________.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-2b^2 | 参考:-2b^2 | 题:10ab^3 ÷ (-5ab) = ________.
+陈施君 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如图，已知在△ABC中，DE // BC, EF // AC, BE=2AE, BF=8，那么DE的长为____
+虞晨熙 | 数学 fill | review=correct src=recognized | 学生:1/3 | 参考:1/3 | 题:三年前小杰12岁，他的妈妈42岁，那么现在小杰年龄是他妈妈年龄的____。（填“几分之几”）
+虞晨熙 | 数学 fill | review=correct src=recognized | 学生:1/49 | 参考:1/49 | 题:\frac{7}{8} \times (______) = \frac{1}{56}
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如图，在数轴上，-\sqrt{2}与\sqrt{5}之间的整数的个数是____.
+王艺博 | 数学 fill | review=correct src=recognized | 学生:3 | 参考:3 | 题:在△ABC和△DEF中，∠B=∠E，AB=6，BC=8，EF=4，则当DE=____时，△ABC∽△DEF.
+周俊辰 | 数学 fill | review=correct src=recognized | 学生:3 | 参考:3 | 题:在△ABC和△DEF中，∠B=∠E，AB=6，BC=8，EF=4，则当DE=____时，△ABC∽△DEF．
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知一节课的时间是$\frac{2}{3}$小时，那么6节课的时间是______小时。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:小明跑一圈用时$\frac{3}{5}$分，他跑5圈用时______分。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:4/9，3/4 | 参考:4/9，3/4 | 题:2 1/4 的倒数是______，______是 1 1/3 的倒数。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:18×4/9，18÷4/9 | 参考:18×4/9，18÷4/9 | 题:求 18 的 4/9，列出的算式是______，求几的 4/9 是 18，列出的算式是______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1/a，q/p | 参考:1/a，q/p | 题:a ≠ 0，a 的倒数是______，p ≠ 0，q ≠ 0，p/q 的倒数是______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1/2，15/13 | 参考:1/2，15/13 | 题:2 的倒数是______，______是 13/15 的倒数。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:16 | 参考:16 | 题:$(-2)^{14} \div (-2)^{10} = $______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:m^9 | 参考:m^9 | 题:$m^{15} \div m^6 = $______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:$-5^5 \div (-5)^4 \div 5 = $______.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:等腰三角形 | 参考:等腰三角形 | 题:若x=1是方程的根，则△ABC的形状为______
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果关于x的一元二次方程kx²-4x+2=0有两个相等的实数根，那么k=______
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:等腰三角形 | 参考:等腰三角形 | 题:若x=1是方程的根，则△ABC的形状为________
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果关于x的一元二次方程kx²-4x+2=0有两个相等的实数根，那么k=________
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:x^{m+n} | 参考:x^{m+n} | 题:x^{m} \cdot (\qquad) = x^{2m+n}
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:$5^{2m} \div 5^{2m} = $______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:x^2 | 参考:x^2 | 题:$x^{10} \div x^5 \div x^3 = $______.
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:△ABC的三边长分别为√5、√10、√15，△DEF的两条边的边长为√3、√6，当最长边为____时，△ABC与△DEF相似。
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:在△ABC和△DEF中，∠B=∠E，AB=6，BC=8，EF=4，则当DE=____时，△ABC∽△DEF．
+范梓琪 | 数学 fill | review=correct src=recognized | 学生:4 | 参考:4 | 题:√256的算术平方根是______．
+范梓琪 | 数学 fill | review=correct src=recognized | 学生:281/90 | 参考:281/90 | 题:将小数化成分数：3.12̇ =
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:21 | 参考:21 | 题:一个自然数,既是合数又是奇数,并且能被7整除,这个数最小是______。
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:13 | 参考:13 | 题:分数 \frac{29}{53} 的分子和分母同时减去同一个自然数后，所得的分数可以化为 \frac{2}{5}，那么减去的自然数为____
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:±3/2 | 参考:±3/2 | 题:用符号"*"定义如下的新运算：对于任意数a、b，都有a*b=a²-b，如果x*(1/4)=2，那么x=____
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:4 | 参考:4 | 题:正数 a 的两个平方根恰好是二元一次方程 3x+2y=2 的一组解，则 a=____
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:2,3,5,6,7,8,10 | 参考:2,3,5,6,7,8,10 | 题:a为不大于10的正整数，若√a为无理数，则a可以是（写出所有可能的结果）
+朱思诺 | 数学 fill | review=correct src=recognized | 学生:3 | 参考:3 | 题:已知$p=-\sqrt{5}$，$q=-1$，则二次根式$\sqrt{p^2-4q}$的值为______.
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:如果一个正方形的面积是169，那么它的边长是______．
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:990 | 参考:990 | 题:能同时被2、5整除的最大三位数是____。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:√3 | 参考:√3 | 题:√9的算术平方根是
+赵安迪 | 数学 fill | review=- src=recognized | 学生:∛5 | 参考:∛5 | 题:∛125 的立方根是
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:要制作一个体积为 64 dm³ 的正方体模型，那么它的棱长应为 ______ dm．
+范梓琪 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:要制作一个体积为64 dm³的正方体模型，那么它的棱长应为______ dm．
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-3x³y² | 参考:-3x³y² | 题:若关于x，y，z的单项式-mx³yⁿ与单项式-1/3xy²z²的次数相同，系数互为倒数，则该单项式是______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:若 (mx³) · (2xᵏ) = -8x¹⁸，则 m + k = ________。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:(y-5)²=31 | 参考:(y-5)²=31 | 题:将方程 y²-4y=6(y+1) 化成 (y+a)²=k 的形式：______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:x=0 | 参考:x=0 | 题:当x取何值时，式子\(\sqrt{-x^2}\)有意义？
+董承瑜 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如图，数轴上点 A 表示的数为 a，化简：a+√(a²-4a+4)=____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:√2/2 - √3/3 | 参考:√2/2 - √3/3 | 题:计算：2(√0.5 - 2√(1/3)) - 1/2(4√0.125 - √12) = ______
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:a≥3 | 参考:a≥3 | 题:若等式√((a-3)/(a-1)) = (√(a-3))/(√(a-1))成立，则实数a应满足______
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-2x | 参考:-2x | 题:若数轴上表示数x的点在原点的左边，则|3x+√(x²)|=______
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:1 | 参考:1 | 题:(黄浦·期末)已知2m与1-3m互为相反数,那么m的值是____.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:\(\pi - 3.14\); \(3\sqrt{2} - 2\sqrt{3}\) | 参考:\(\pi - 3.14\); \(3\sqrt{2} - 2\sqrt{3}\) | 题:2. \(|3.14 - \pi| =\)____; \(|2\sqrt{3} - 3\sqrt{2}| =\)____.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如图，已知在△ABC中，DE//BC，EF//AC，BE=2AE，BF=8，那么DE的长为
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:1/3 | 参考:1/3 | 题:如图，在△ABC中，点D、E分别在边AB、AC上，且DE//BC。如果AD=4，DB=2，那么CE/AC的值为
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:12, 6, 5, 3 | 参考:12, 6, 5, 3 | 题:(1) 2/3 = 8/( ) ; (2) 2/5 = ( )/15 ; (3) 15/25 = 3/( ) ; (4) ( )/2 = 2
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:7 | 参考:7 | 题:已知x为正整数，且6/x为最简真分数，10/x为假分数，那么x=______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:倍数，因数 | 参考:倍数，因数 | 题:a能被b整除，a就叫做b的______，b就叫做a的______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:0 | 参考:0 | 题:一个数的最小倍数减去它的最大因数，差是______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:4/11 | 参考:4/11 | 题:(2) 44/121
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1/4 | 参考:1/4 | 题:(3) 17/68
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:5/12 | 参考:5/12 | 题:计算：(1) 2/3 - 1/4 = ______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:(1) 30/45
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:11/8 | 参考:11/8 | 题:将带分数化为假分数：1 3/8 = ______；
+周俊辰 | 数学 fill | review=- src=recognized | 学生:y = -1/3x² + 3 | 参考:y = -1/3x² + 3 | 题:(1) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(0,3)的位置，求平移后所得的抛物线表达式；
+周俊辰 | 数学 fill | review=- src=recognized | 学生:y = -1/3x² - 3 | 参考:y = -1/3x² - 3 | 题:(2) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(0,-3)的位置，求平移后所得的抛物线表达式。
+胡传政 | 数学 fill | review=- src=recognized | 学生:y = -1/3x² - 3 | 参考:y = -1/3x² - 3 | 题:(2) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(0,-3)的位置，求平移后所得的抛物线表达式。
+胡传政 | 数学 fill | review=- src=recognized | 学生:y = -1/3x² + 3 | 参考:y = -1/3x² + 3 | 题:(1) 将抛物线 y=-1/3x² 平移，使它的顶点移到点(0,3)的位置，求平移后所得的抛物线表达式；
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:64 | 参考:64 | 题:(2) 已知x+3y=3，则4^x·8^2y的值为
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:若A的值与x的取值无关，则y的值为______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:x⁴ - 4y² | 参考:x⁴ - 4y² | 题:(x² - 2y)(2y + x²) =
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:9b² - a² | 参考:9b² - a² | 题:(-3b+a)(-3b-a) =
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:x²y² - 1/4 | 参考:x²y² - 1/4 | 题:(1/2 - xy)(-xy - 1/2) =
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:(4) 26/39 = ____
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:(1) 6/9 = ____
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:8/7 | 参考:8/7 | 题:(2) 48/42 = ____
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:1/8 | 参考:1/8 | 题:(3) 125/1000 = ____
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:12 | 参考:12 | 题:(3 + ( )) / (5 + 20) = 3/5
+朱思诺 | 数学 fill | review=- src=recognized | 学生:0.9 | 参考:0.9 | 题:(1) $(\sqrt{0.9})^2=$ ______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:\frac{3}{8} + \frac{5}{8} = ______
+虞晨熙 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:\frac{3}{8} + \frac{5}{8} = ______
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:0.9 | 参考:0.9 | 题:(1) \((\sqrt{0.9})^2 =\) ______
+范梓琪 | 数学 fill | review=- src=recognized | 学生:4-√3 | 参考:4-√3 | 题:(3) √(x²-4xy+4y²) = ______ (其中 x=√3, y=2)。
+范梓琪 | 数学 fill | review=- src=recognized | 学生:0.9 | 参考:0.9 | 题:(1) (√0.9)² = ______
+范梓琪 | 数学 fill | review=- src=recognized | 学生:4-√15 | 参考:4-√15 | 题:(2) √((√15-4)²) = ______
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:0.9 | 参考:0.9 | 题:(1) (√0.9)² = ______
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:4-√15 | 参考:4-√15 | 题:(2) √((√15-4)²) = ______
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:4-√3 | 参考:4-√3 | 题:(3) √(x²-4xy+4y²) = ______ (其中 x=√3, y=2)。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:9/10 | 参考:9/10 | 题:【规律发现】√(1-19/100) = ______；
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:k<9/8 | 参考:k<9/8 | 题:如果关于 x 的一元二次方程 2x²+3x+k=0 有两个不相等的实数根，那么 k 所满足的条件是______；
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:2/5 | 参考:2/5 | 题:如图，已知直线l₁//l₂//l₃，AG/GB = 2/3，那么(AG+CH)/(AB+CD)的值为______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:3/2 | 参考:3/2 | 题:如图，在△ABC中，点M、N分别在边AB、AC上，AD与MN交于点G，G为△ABC的重心。如果AM/AB=3/4，那么AN/NC的值为___
+陈施君 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如图，在平面直角坐标系 xOy 中，抛物线 y=x²-2x-3 与 x 轴交于点 A、B，与 y 轴交于点 C，顶点为 D，则△BCD 的面
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:1/4 | 参考:1/4 | 题:如图，已知在△ABC中，AB=AC,AD⊥BC，垂足为D，点M在AD上，AM/MD=2/3，且MN∥AC，那么AN/NB的值为____.
+汤一诺 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:小亮有一枚体积为125cm³的正方体玉石印章，可以放进一个体积为180cm³的长方体木匣中（不考虑木匣的厚度），木匣的宽与印章的棱长相等，木
+汤一诺 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:在实数：-\sqrt{7}，5，-\sqrt[3]{\frac{27}{64}}，\sqrt[3]{-15}，\sqrt{49}中，负无理数
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:√6 | 参考:√6 | 题:已知线段b是线段a、c的比例中项，如果a=2, c=3，那么b=______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:(√5+1)/2 | 参考:(√5+1)/2 | 题:如图，汉字"十"端庄稳重、舒展美观。其中竖笔画起点为点A，终点为点C，交接处点B可看作线段AC的黄金分割点(BC>AB)，若AB=1cm，那
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:4/5 | 参考:4/5 | 题:如果 x/y = 2/3，那么 2x/(x+y) = ______.
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:6:3:4 | 参考:6:3:4 | 题:已知在△ABC中，三边长a=2, b=4, c=3, h_a、h_b、h_c分别为边a、b、c上的高，那么h_a:h_b:h_c=_____
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:(-2, 4) | 参考:(-2, 4) | 题:若点 A(2,m) 在抛物线 y=x² 上，则点 A 关于 y 轴对称的点 A' 的坐标是□。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:9 | 参考:9 | 题:如果抛物线 y=x²-6x+m 的顶点在 x 轴上，那么 m=______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:y=-3(x-2)²+3 | 参考:y=-3(x-2)²+3 | 题:抛物线 y=3(x-2)²+3 绕顶点旋转 180° 得抛物线□。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:-8 | 参考:-8 | 题:若抛物线 y=x²+mx+9 的对称轴是直线 x=4，则 m 的值为______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:y=x²-6x+9 | 参考:y=x²-6x+9 | 题:二次函数y=(x-3)²的一般式为______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:(0,-4) | 参考:(0,-4) | 题:抛物线y=3x²-x-4与y轴的交点坐标为______。
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:y=x²+2x | 参考:y=x²+2x | 题:正方形的边长是1，若边长增加x，则面积增加y，y与x之间的关系式是______。
+宋传灏 | 数学 fill | review=- src=recognized | 学生:x-2 | 参考:x-2 | 题:化简：(√(x-2))² = ____。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知|a-2|+√(b-4)=0，则a²/b=
+朱思诺 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:已知在数轴上点A到原点的距离为√3，数轴上的点C到点A的距离也是√3，那么满足条件的点C共有____个。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:3-√5 | 参考:3-√5 | 题:√5-3的绝对值是
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:已知x³+1=-26，则实数x=
+朱思诺 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:若5.23×10^n=5230000，则n=
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:如图，在数轴上，-√2与√5之间的整数的个数是____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:小亮有一枚体积为125cm³的正方体玉石印章，可以放进一个体积为180cm³的长方体木匣中（不考虑木匣的厚度），木匣的宽与印章的棱长相等，木
+张诗蕊 | 数学 fill | review=- src=recognized | 学生:②③④ | 参考:②③④ | 题:下列命题中，真命题有（填序号） ①各有一个角是45°的两个等腰三角形是相似三角形； ②各有一个角是60°的两个等腰三角形是相似三角形； ③各
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:若单项式 7x³y²z 与单项式 xⁿy 相乘的结果是一个十次单项式，则 n 的值为
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:11 | 参考:11 | 题:用配方法可将方程 x²-4x-7=0 化为 (x-2)²=m 的形式，则 m 的值是______.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用配方法可将方程 x²-6x+1=0 化为 (x-a)²=b 的形式，则 b 的值为______.
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:不变，相加减，通分 | 参考:不变，相加减，通分 | 题:同分母分数相加减，分母______，分子______；异分母分数相加减，先______，再按同分母分数加减法的法则计算。
+范梓琪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:已知 p=-√5, q=-1，则二次根式√(p²-4q)的值为______。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知一个三角形三边的长分别为2、5、m，则√((m-3)²)+√((m-7)²)=______。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:已知p=-√5，q=-1，则二次根式√(p²-4q)的值为______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:已知\(p=-\sqrt{5}\)，\(q=-1\)，则二次根式\(\sqrt{p^2-4q}\)的值为______。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知一个三角形三边的长分别为2、5、m，则\(\sqrt{(m-3)^2} + \sqrt{(m-7)^2} =\) ______。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：\sqrt{7}____3。(填“<”或“>”)
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:已知$x^3+1=-26$，则实数$x=$______.
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知$|a-2|+\sqrt{b-4}=0$，则$\frac{a^2}{b}=$______.
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:若$5.23 \times 10^n = 5230000$，则$n=$______.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:25 | 参考:25 | 题:若 a-b=5，则 a²-b²-10b 的值是______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:已知一个三角形三边的长分别为2、5、$m$，则$\sqrt{(m-3)^2}+\sqrt{(m-7)^2}=$ ______.
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-a | 参考:-a | 题:已知$a<0$，把$a$平方后，所得结果的算术平方根是______.
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:在实数：-\sqrt{7}，5，-3\sqrt[3]{\frac{27}{64}}，\sqrt[3]{-15}，\sqrt{49}中，负无理
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:小亮有一枚体积为125cm³的正方体玉石印章，可以放进一个体积为180cm³的长方体木匣中（不考虑木匣的厚度），木匣的宽与印章的棱长相等，木
+范梓琪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:已知在数轴上点A到原点的距离为$\sqrt{3}$，数轴上的点C到点A的距离也是$\sqrt{3}$，那么满足条件的点C共有______个.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:已知$m$、$n$是两个连续的整数，且$m < -\sqrt{11} < n$，则$m-2n=$______.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:已知$x^3+1=-26$，则实数$x=$______.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：\sqrt{7} ____ 3. （填“<”或“>”）
+范梓琪 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知$|a-2| + \sqrt{b-4} = 0$，则$\frac{a^2}{b}=$______.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:若$5.23 \times 10^n = 5230000$，则$n=$______.
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:±10 | 参考:±10 | 题:已知x-2的平方根是±2，2x+y+7的立方根是3，则x^2+y^2的平方根是____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:已知x^3+1=-26，则实数x=____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:已知m、n是两个连续的整数，且m<−√11<n，则m−2n=____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知|a-2|+√(b-4)=0，则a^2/b=____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:已知x、y是实数，y=√(1-8x)+√(8x-1)+1/2，则代数式√(x/y+y/x+2)-√(y/x+x/y-2)的值为____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:若5.23×10^n=5230000，则n=____。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3-√5 | 参考:3-√5 | 题:√5-3的绝对值是____。
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:8 | 参考:8 | 题:用科学记数法表示的数 $5.17 \times 10^7$ 的整数位有______位.
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:7. 比较大小：\(-\sqrt{17}\)____\(-4\)(填“>”“=”或“<”).
+谭轶轩 | 数学 fill | review=- src=recognized | 学生:-1 | 参考:-1 | 题:5. 若实数\(a\)、\(b\)互为相反数，\(c\)、\(d\)互为负倒数，则式子\(-\sqrt{a+b} + \sqrt[3]{cd
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果一个数最大的因数是 25，那么这个数的因数有______个。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:据记载，张衡推算出圆周率为√10，祖冲之提出以22/7作为圆周率的一种分数近似值。不使用计算器，比较大小：√10 ___ 22/7。（填“>
+赵安迪 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知∛(1−2x)与∛(3y−2)互为相反数，则6y−4x+3的值是___。
+范梓琪 | 数学 fill | review=correct src=recognized | 学生:±3 | 参考:±3 | 题:√81的平方根是____
+范梓琪 | 数学 fill | review=correct src=recognized | 学生:±4 | 参考:±4 | 题:已知√(a-1)+√(b-5)=0，那么(a-b)²的平方根是____
+陈昊煜 | 数学 fill | review=correct src=recognized | 学生:1/a > a > a² | 参考:1/a > a > a² | 题:a是介于0和1之间的无理数，将a、a²、1/a按从大到小的顺序排列，得到___（用“＞”连接）
+朱思诺 | 数学 fill | review=- src=recognized | 学生:1/a > a > a² | 参考:1/a > a > a² | 题:a 是介于 0 和 1 之间的无理数，将 a、a²、1/a 按从大到小的顺序排列，得到______。（用“>”连接）
+朱思诺 | 数学 fill | review=- src=recognized | 学生:> | 参考:> | 题:据记载，张衡推算出圆周率为 √10，祖冲之提出以 22/7 作为圆周率的一种分数近似值。不使用计算器，比较大小：√10 ______ 22/
+朱思诺 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:数轴上表示 −√2 的点和表示 √7 的点之间的整数点有______个。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：−√5 ______ −√3。（填“>”或“<”）
+朱思诺 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知 ∛(1−2x) 与 ∛(3y−2) 互为相反数，则 6y−4x+3 的值是______。
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:科学家在实验室中检测出某种病毒，它的直径用科学记数法表示为1.03×10⁻⁷ m，则这个数据的小数点与左起第一个非零数字之间有______个
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:6.25×10⁵ | 参考:6.25×10⁵ | 题:我国水资源总量虽然较大，但人均水资源量只有世界平均水平的四分之一，所以我们倡导爱水、惜水、护水。若每人每天节约用水25 mL，那么2500万
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:6.25×10⁵ | 参考:6.25×10⁵ | 题:我国水资源总量虽然较大，但人均水资源量只有世界平均水平的四分之一，所以我们倡导爱水、惜水、护水。若每人每天节约用水25 mL，那么2500万
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:科学家在实验室中检测出某种病毒，它的直径用科学记数法表示为1.03×10⁻⁷ m，则这个数据的小数点与左起第一个非零数字之间有 个0。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:科学家在实验室中检测出某种病毒，它的直径用科学记数法表示为1.03 × 10⁻⁷ m，则这个数据的小数点与左起第一个非零数字之间有 个0.
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:若xy=1, 则(x+y)²-(x-y)²=
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:科学家在实验室中检测出某种病毒，它的直径用科学记数法表示为1.03 × 10⁻⁷ m，则这个数据的小数点与左起第一个非零数字之间有_____
+范梓琪 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:科学家在实验室中检测出某种病毒，它的直径用科学记数法表示为1.03×10⁻⁷ m，则这个数据的小数点与左起第一个非零数字之间有 个0。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:数轴上表示−√2的点和表示√7的点之间的整数点有______个。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若整数x满足-√5 < x < -√2，则x=______。
+余晨瑞 | 数学 fill | review=correct src=recognized | 学生:-2 | 参考:-2 | 题:若整数x满足-√5 < x < -√2，则x = ______
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:27的立方根为
+陆晨曦 | 数学 fill | review=correct src=recognized | 学生:12 | 参考:12 | 题:能被2、3整除的最小两位数是___.
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:27的立方根为______
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:100 | 参考:100 | 题:一个三位数能被5整除,这个三位数最小是____。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:3x²-8xy+5 | 参考:3x²-8xy+5 | 题:已知多项式A=2x²-3xy，B=x²+2xy-5，那么2A-B的化简结果为______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:整式-3a²b+5ab⁴-5的次数是______。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:9x | 参考:9x | 题:合并同类项：15x-(-4x)-10x=______。
+陈施君 | 数学 fill | review=- src=recognized | 学生:(-5, 9) | 参考:(-5, 9) | 题:（2）如果点 A 与点 B 关于抛物线的对称轴对称，那么点 B 的坐标是 ___
+程思豪 | 数学 fill | review=- src=recognized | 学生:= | 参考:= | 题:(2) 如果 x₁+x₂=0，那么 y₁ ___ y₂。（填“>”、“=”或“<”）
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:6x²y³ - 6xy³ | 参考:6x²y³ - 6xy³ | 题:计算：(3/5 xy - 3/5 y) · 10xy² =
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:-8a³ - 12a² + 4a | 参考:-8a³ - 12a² + 4a | 题:计算：-4a(2a² + 3a - 1) =
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:27 的立方根为 ______．
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:±3/4 | 参考:±3/4 | 题:9/16 的平方根是 ______．
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:580 | 参考:580 | 题:用0、5、8组成的三位数同时能被2、5整除，则最小的三位数是___.
+范梓琪 | 数学 fill | review=- src=recognized | 学生:±3/4 | 参考:±3/4 | 题:9/16的平方根是______．
+范梓琪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:27的立方根为______．
+李哲瀚 | 数学 fill | review=- src=recognized | 学生:a<1 | 参考:a<1 | 题:抛物线 y=(a-1)x²-2x+3 在对称轴左侧,y 随 x 的增大而增大,则 a 的取值范围是
+赵安迪 | 数学 fill | review=- src=recognized | 学生:实数 | 参考:实数 | 题:______与数轴上的点一一对应。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:√2 | 参考:√2 | 题:写出一个大于1且小于2的无理数：______。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若整数x满足-√5<x<-√2，则x=
+朱思诺 | 数学 fill | review=- src=recognized | 学生:√2 | 参考:√2 | 题:写出一个大于1且小于2的无理数：
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若整数x满足-√5<x<-√2，则x=
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:√2 | 参考:√2 | 题:写出一个大于1且小于2的无理数：
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若整数x满足-√5 < x < -√2，则x=
+余晨瑞 | 数学 fill | review=- src=recognized | 学生:实数 | 参考:实数 | 题:______与数轴上的点一一对应。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:√2 | 参考:√2 | 题:写出一个大于1且小于2的无理数：______。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:实数 | 参考:实数 | 题:______与数轴上的点一一对应。
+毛辰绮 | 数学 fill | review=- src=recognized | 学生:20 | 参考:20 | 题:已知x^m=4, x^n=5，则x^(m+n)=______。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:10月9日 | 参考:10月9日 | 题:妈妈在某网络平台订购的鲜花每间隔5天配送一次，订购的鲜奶每间隔3天配送一次。妈妈在9月24日同时收到鲜花和牛奶后，下一次能同时收到货的日期是
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：−√5 ______ −√3。（填“>”或“<”）
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:1/a > a > a² | 参考:1/a > a > a² | 题:a是介于0和1之间的无理数，将a、a²、1/a按从大到小的顺序排列，得到______。（用“>”连接）
+范梓琪 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：−√5 ___ −√3。（填“>”或“<”）
+范梓琪 | 数学 fill | review=- src=recognized | 学生:1/a > a > a² | 参考:1/a > a > a² | 题:a是介于0和1之间的无理数，将a、a²、1/a按从大到小的顺序排列，得到___。（用“>”连接）
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：−√5 ___ −√3。（填“＞”或“＜”）
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:数轴上表示−√2的点和表示√7的点之间的整数点有___个。
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:5 | 参考:5 | 题:已知∛(1−2x)与∛(3y−2)互为相反数，则6y−4x+3的值是
+赵安迪 | 数学 fill | review=- src=recognized | 学生:1/a > a > a² | 参考:1/a > a > a² | 题:a是介于0和1之间的无理数，将a、a²、1/a按从大到小的顺序排列，得到___。（用“>”连接）
+赵安迪 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:数轴上表示−√2的点和表示√7的点之间的整数点有___个。
+赵安迪 | 数学 fill | review=- src=recognized | 学生:< | 参考:< | 题:比较大小：−√5 ___ −√3。（填“>”或“<”）
+赵安迪 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:0.1̇2̇×9−1/11=
+赵安迪 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:将小数化成分数：0.6̇=
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:0.1̇2̇ × 9 - 1/11 =
+陈昊煜 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:将小数化成分数：0.6̇ =
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:将小数化成分数：0.6̇ =
+范梓琪 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:0.1̇2̇ × 9 - 1/11 =
+范梓琪 | 数学 fill | review=- src=recognized | 学生:2/3 | 参考:2/3 | 题:将小数化成分数：0.6̇ =
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-1.2 | 参考:-1.2 | 题:(浦东·期中)数轴上的点A、点B所对应的数分别是-6.5和4.1,数轴上另有一点C,且点C到点A的距离与点C到点B的距离相等,则点C所对应的
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:1 | 参考:1 | 题:(黄浦·期末)已知2m与1 - 3m互为相反数,那么m的值是__。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:要制作一个体积为64 dm³的正方体模型，那么它的棱长应为______ dm
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:±3/4 | 参考:±3/4 | 题:9/16的平方根是______
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:要制作一个体积为64 dm³的正方体模型，那么它的棱长应为______dm。
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:±3/4 | 参考:±3/4 | 题:9/16的平方根是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:x ≤ 1/3 | 参考:x ≤ 1/3 | 题:若1/3 - x有平方根，则x应满足的条件是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:6 | 参考:6 | 题:(虹口·期中)若x,y互为倒数,a、b互为相反数,则6×(xy)³+11(a+b)²=____.
+赵安迪 | 数学 fill | review=- src=recognized | 学生:4 | 参考:4 | 题:若 x³ = 64，则 x =
+赵安迪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果x+12是225的算术平方根，那么x=
+赵安迪 | 数学 fill | review=- src=recognized | 学生:5/8 | 参考:5/8 | 题:5/8 的算术平方根的平方是
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:2 | 参考:2 | 题:如果个位上的数字是偶数,那么这个数一定能被____整除。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果 x+12 是 225 的算术平方根，那么 x=______．
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:5/8 | 参考:5/8 | 题:5/8 的算术平方根的平方是______．
+范梓琪 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果x+12是225的算术平方根，那么x=
+范梓琪 | 数学 fill | review=- src=recognized | 学生:5/8 | 参考:5/8 | 题:5/8的算术平方根的平方是
+范梓琪 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:如果一个正方形的面积是169，那么它的边长是
+范梓琪 | 数学 fill | review=- src=recognized | 学生:算术平方根 | 参考:算术平方根 | 题:√5表示5的____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:如果一个正方形的面积是 169，那么它的边长是____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:√9 的算术平方根是____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果 x+12 是 225 的算术平方根，那么 x = ____
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:如果一个正方形的面积是169，那么它的边长是______。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果x+12是225的算术平方根，那么x=______。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:5/8 | 参考:5/8 | 题:5/8的算术平方根的平方是______。
+蔡怡希 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:√9的算术平方根是______。
+王艺博 | 数学 fill | review=- src=recognized | 学生:a>2 | 参考:a>2 | 题:若抛物线 y=(a-2)x²(a≠2) 的开口向上，则 a 的取值范围是______．
+朱思诺 | 数学 fill | review=- src=recognized | 学生:算术平方根 | 参考:算术平方根 | 题:√5表示5的______。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:13 | 参考:13 | 题:如果一个正方形的面积是169，那么它的边长是______。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:3 | 参考:3 | 题:如果x+12是225的算术平方根，那么x=______。
+朱思诺 | 数学 fill | review=- src=recognized | 学生:5/8 | 参考:5/8 | 题:5/8的算术平方根的平方是______。
+陈施君 | 数学 fill | review=- src=recognized | 学生:下, (0,0), y轴, 增大, 减小, 0, 大, 0 | 参考:下, (0,0), y轴, 增大, 减小, 0, 大, 0 | 题:二次函数 y = -2x² 图像的开口向____，顶点坐标为____，对称轴是____；在对称轴左侧，y 随着 x 的增大而____，在对称
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-2025 | 参考:-2025 | 题:若m的相反数是2025,则m的值为
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-3 | 参考:-3 | 题:若a、b互为倒数,则2ab-5=
+陆晨曦 | 数学 fill | review=- src=recognized | 学生:-155 | 参考:-155 | 题:(学科融合)在地形图上,通常以正数表示高于海平面的海拔高度,已知吐鲁番盆地低于海平面155米,那么吐鲁番盆地的海拔高度应记作___米.
+程思豪 | 数学 fill | review=- src=recognized | 学生:a > 2 | 参考:a > 2 | 题:若抛物线 y=(a-2)x²(a≠2)的开口向上,则 a 的取值范围是
+程思豪 | 数学 fill | review=- src=recognized | 学生:-2 | 参考:-2 | 题:若y=(m-2)x^(m²-2)+3x是关于x的二次函数，则m的值为
