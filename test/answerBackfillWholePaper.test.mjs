@@ -26,3 +26,8 @@ console.log('✅ 自检诊断 + 配额按模型跳过 + 无全局熔断误伤')
 assert.ok(/RECONCILE_FAILED_TASKS_SQL/.test(sweepSrc), '题目补齐后 failed 任务必须对账转 done，不得挂等待恢复')
 assert.ok(/reconcileFailedTasks\(\)/.test(sweepSrc), '每轮补扫后必须跑任务状态对账')
 console.log('✅ failed 任务题目补齐后对账转 done')
+// 2026-12-17：尝试耗尽/缺图等待出池积压须在 health 可见，scanned=0 不得假清零
+assert.ok(/BACKLOG_SQL/.test(sweepSrc), '须有出池积压计数 SQL')
+assert.ok(/exhausted/.test(sweepSrc) && /missingFigureWaiting/.test(sweepSrc), '积压须分尝试耗尽与缺图等待')
+assert.ok(/backlog/.test(sweepSrc.slice(sweepSrc.indexOf('_lastRun = {'))), 'health 诊断须带 backlog')
+console.log('✅ 出池积压计数暴露')

@@ -91,6 +91,36 @@ export const CANDIDATE_SQL = `
    LIMIT $2`
 
 /**
+ * 出池积压计数（2026-12-17）：尝试耗尽（终态 3 次）与缺图等待的题被
+ * 候选 SQL 排除，health scanned=0 看起来像清零，实际是留人工的积压
+ * 没人看见（同 blockedException 假清零形态）。口径与 CANDIDATE_SQL
+ * 同基底，只把两条排除改成计数；只出聚合数，不下发题目内容。
+ */
+export const BACKLOG_SQL = `
+  SELECT
+    COUNT(*) FILTER (WHERE a.attempts >= ${MAX_BACKFILL_ATTEMPTS})::int AS exhausted,
+    COUNT(*) FILTER (WHERE q.answer_exception = TRUE
+                       AND q.answer_exception_reason = $1::text
+                       AND q.geometry_image_url IS NULL)::int AS missing_figure_waiting
+    FROM ${TABLES.QUESTIONS} q
+    JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+    LEFT JOIN question_backfill_attempts a ON a.question_id = q.id
+   WHERE q.deleted_at IS NULL
+     AND q.review_status IS NULL
+     AND t.deleted_at IS NULL
+     AND t.status IN ('done', 'failed')
+     AND q.is_correct IS NULL
+     AND (
+       q.answer IS NULL OR btrim(q.answer) = '' OR q.answer = '待人工补充'
+       OR q.answer_exception = TRUE
+     )
+     AND NOT (
+       q.answer IS NOT NULL AND btrim(q.answer) <> ''
+       AND btrim(q.answer) NOT IN ('待人工补充', '-')
+       AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
+     )`
+
+/**
  * 哪些 outcome 消耗尝试预算：只有题目自身终态（AI 明确 decline / 缺图 /
  * 作图 / 题干为空 / 配图不可用）——这类题重试多少次都一样，3 次后出池留人工。
  * 基础设施失败（engine-unavailable 含配额耗尽、error、aborted、blocked-model）
@@ -266,13 +296,21 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
     }
     await Promise.all([runOne(), runOne(), runOne()])
     const reconciled = await reconcileFailedTasks()
+    let backlog = null
+    try {
+      const { rows: backlogRows } = await query(BACKLOG_SQL, [MISSING_FIGURE_SKIP_REASON])
+      backlog = {
+        exhausted: Number(backlogRows[0]?.exhausted) || 0,
+        missingFigureWaiting: Number(backlogRows[0]?.missing_figure_waiting) || 0,
+      }
+    } catch (e) { console.error(`[${logTag}] 出池积压计数失败:`, e.message) }
     _progress = null
     if (attempted > 0 || rows.length > 0) {
       console.log(`  🔁 [${logTag}] 答案自动补扫：候选池 ${rows.length}，本轮处理 ${attempted}，补出答案 ${answered}，结果分布 ${JSON.stringify(outcomes)}`)
     }
     _lastRun = {
       at: new Date().toISOString(), trigger: logTag,
-      scanned: rows.length, attempted, answered, outcomes, reconciled,
+      scanned: rows.length, attempted, answered, outcomes, reconciled, backlog,
       durationMs: Date.now() - startedAt,
     }
     return { scanned: rows.length, attempted, answered, outcomes }
