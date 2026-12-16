@@ -2429,11 +2429,28 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   //   · 两序列**支数相等**且能一一配对：归一化后逐字相等或 isMathEquivalent。
   //     两个判据都带符号（"-10" 配不上 "10"），只差负号的分支配不上 ⇒ 不判对。
   //   · 支数不相等（少写一支 / 多写一支）不判对 —— 分类讨论题缺一支即不完整。
+  //   · 整句参考（2026-12-16）：AI 生成的参考常是「底角的余弦值等于 3/4 或 1/3」，
+  //     第一段带叙述前缀进不了本通道，学生逆序写「1/3或3/4」被误判错（同序靠
+  //     数字集合通道判对、纯数学「3/4或1/3」逆序本通道判对，唯独整句逆序假阴性）。
+  //     允许参考段以「等于/为/是」收尾的叙述前缀抽尾值，护栏：前缀不得含数字
+  //     （防「当x=1时值为 2」这类条件值被抽走条件）、等号/比较符号、否定
+  //     （不等于/不是/不为）、比较词（大于/小于/超过/至少/至多）、「约」
+  //     （约为/约等于是近似值，不得抽尾当精确值配对）。抽出的尾值仍须纯数学。
   {
     const refOrSegs = String(referenceAnswer ?? '').split('或').map(t => t.trim()).filter(Boolean)
     if (refOrSegs.length >= 2) {
       const canon = (v) => normalizeAnswer(v)
-      const refVals = refOrSegs.map(canon)
+      const refSegValue = (seg) => {
+        const v = canon(seg)
+        if (v && isPureMathFragment(v) && !v.includes('=')) return v
+        const m = seg.match(/^(.+(?:等于|为|是))\s*(.+)$/)
+        if (!m) return v
+        const prefix = m[1]
+        if (/[0-9=<>≤≥≠]/.test(prefix)) return v
+        if (/不等于|不是|不为|大于|小于|超过|至少|至多|约/.test(prefix)) return v
+        return canon(m[2])
+      }
+      const refVals = refOrSegs.map(refSegValue)
       // 归一化后仍是纯数学片段才认：汉字叙述段（"综上" 等）不构成多值参考
       if (refVals.every(v => v && isPureMathFragment(v) && !v.includes('='))) {
         const stuOrBranches = String(studentAnswer ?? '').split('或').map(t => t.trim()).filter(Boolean)
