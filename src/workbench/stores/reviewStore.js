@@ -2191,7 +2191,7 @@ export const useReviewStore = defineStore('review', () => {
       refineStatus.value = error ? 'error' : 'done'
       // 量框失败自动重试（2026-12-16 框选消失）：通道降级/段数不符多为瞬时，
       // 旧逻辑失败后同页不再请求，老师整页看不到框。6 秒后重试，最多 2 次。
-      if (error && (ensureRefinedBoxes._retries = (ensureRefinedBoxes._retries || 0) + 1) <= 5) {
+      if (error && (ensureRefinedBoxes._retries = (ensureRefinedBoxes._retries || 0) + 1) <= 20) {
         setTimeout(() => { if (refinedPageKey.value === key) ensureRefinedBoxes() }, 15000)
       } else if (!error) ensureRefinedBoxes._retries = 0
     } catch {
