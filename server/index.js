@@ -3888,7 +3888,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // WORKBOOK_OCR_VENDOR_CHAIN：deepseek-flash@SenseNova 主（免费、1.7-2.1s、场景三第一）
     // + qwen3.8-flash@Bailian 兜（qwen 系坐标基准好）。依据：_视觉模型最强阵容-全供应商矩阵评测-20260922.md §7/§9。
     // 量框双测投票（2026-12-16）：单测框位方差大（偏一题/漏选项），测两次取中位，不一致再测第三次
-    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [{ vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, ...WORKBOOK_OCR_VENDOR_CHAIN] })
+    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [{ vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
+    })
     const runs = []
     const r1 = await measureOnce(); if (!r1.error && Object.keys(r1.boxes).length) runs.push(r1)
     const r2 = await measureOnce(); if (!r2.error && Object.keys(r2.boxes).length) runs.push(r2)
