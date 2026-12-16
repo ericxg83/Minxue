@@ -119,6 +119,7 @@ import { scheduleAnswerBackfillSweep, getAnswerBackfillDiagnostics } from './ser
 import { snapshot as quotaSnapshot } from './services/quotaSentinel.js'
 import { getTaskRecoveryDiagnostics } from './pendingTaskRecovery.js'
 import { scheduleChoiceAnswerLetterSweep } from './services/choiceAnswerLetterSweep.js'
+import { scheduleUnjudgedRejudgeSweep, getUnjudgedRejudgeDiagnostics } from './services/unjudgedRejudgeSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
 import { recordManualPaper, flipManualVerdict } from './services/manualRecordService.js'
@@ -329,6 +330,7 @@ app.get('/api/health', async (req, res) => {
     answerBackfill: getAnswerBackfillDiagnostics(),
     taskRecovery: getTaskRecoveryDiagnostics(),
     refineBoxes: getRefineBoxesDiagnostics(),
+    unjudgedRejudge: getUnjudgedRejudgeDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
@@ -5840,6 +5842,13 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleChoiceAnswerLetterSweep()
     } catch (err) {
       console.error('选择题参考答案字母化清扫定时器启动失败:', err.message)
+    }
+
+    // 有答案未判定重判清扫（2026-12-16）：双答案齐全却 AI未判定 的题自动判
+    try {
+      scheduleUnjudgedRejudgeSweep()
+    } catch (err) {
+      console.error('有答案未判定重判清扫定时器启动失败:', err.message)
     }
 
     // 文字条配图修复清扫（2026-12-15）：配图裁成下一题题干文字条的存量题，
