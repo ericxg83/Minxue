@@ -3823,7 +3823,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV10' : 'refinedBoxesV5'
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV11' : 'refinedBoxesV5'
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
@@ -3911,7 +3911,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       const orig = ordered.map(b => ({ y: b.y, bottom: b.y + b.height }))
       for (let i = 0; i < ordered.length; i++) {
         const top = i > 0 ? Math.round((orig[i - 1].bottom + orig[i].y) / 2) : orig[i].y
-        const bottom = i < ordered.length - 1 ? Math.round((orig[i].bottom + orig[i + 1].y) / 2) : orig[i].bottom
+        const bottom = i < ordered.length - 1 ? orig[i + 1].y - 2 : orig[i].bottom // 下沿贴下一题上沿，选项行不漏
         ordered[i].y = Math.max(0, top - 6); ordered[i].height = Math.max(12, bottom - top + 18) // 上下各扩一点防漏行
       }
       r = { boxes, error: null }
