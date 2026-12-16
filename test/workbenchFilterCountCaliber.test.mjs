@@ -80,3 +80,7 @@ test('已完成有待定：沉底未判定题有筛选入口且卡片不清零',
   const server = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
   assert.ok(server.includes('AS unjudged_count'), '任务列表须下发实时 unjudged_count')
 })
+
+test('重练卡待定数扣除老师排除题', () => {
+  assert.ok(source.includes('exam.excluded_count'), '待定数须扣 excluded_count，排除题不是待办')
+})

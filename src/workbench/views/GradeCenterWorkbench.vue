@@ -619,7 +619,9 @@ const retry = (exam, student, pages = []) => {
   // 与移动端「X 正确 · Y 错误 · Z 未判定」、复习课分数完全同源，前端只展示不重算）。
   const correctCount = Number(exam.correct_count || 0)
   const wrongCount = Number(exam.wrong_count || 0)
-  const unjudgedCount = Number(exam.not_answered_count || 0)
+  // not_answered_count 语义=未判定且含老师排除题（questionResultCaliber）；
+  // 排除题老师已拍板不用再定，待定数须扣掉，否则「已完成有待定」混入假待办。
+  const unjudgedCount = Math.max(0, Number(exam.not_answered_count || 0) - Number(exam.excluded_count || 0))
   // 结果可见的条件：学生已交卷、AI 不在处理中/没失败。
   // [2026-09-17 产品口径] 出结果**不等老师确认**（结算已提前到 AI 批完时）。
   const resultVisible = hasAnswerSheet(reviewState)
