@@ -3854,7 +3854,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV14' : 'refinedBoxesV6' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV15' : 'refinedBoxesV7' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedAll[pageNumber]).length, cached: true })
@@ -3894,6 +3894,15 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         if (lab === undefined || lab === null || lab === '') return q
         return { ...q, question_number: lab, sub_no: null }
       }).filter(Boolean)
+      // 卷面顺序排序（2026-12-16 晚实测）：调用方传的题序是 question_ids 顺序，
+      // 不等于卷面顺序（陆晨曦Day08 传序标签 4,5,1,2,6,3）；模型按题号升序切段，
+      // 段按清单下标配题 → 框与题号整体错位配对。量框前按卷面编号排序，
+      // boxes 以 questionId 为键，排序不影响回传配对。
+      qs.sort((a, b) => {
+        const na = parseFloat(String(a.question_number).replace(/[^0-9.]/g, '')) || 0
+        const nb = parseFloat(String(b.question_number).replace(/[^0-9.]/g, '')) || 0
+        return na - nb
+      })
     } else {
       const { rows } = await query(
         `SELECT id, question_number, sub_no, page_number, content, block_coordinates
