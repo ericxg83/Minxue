@@ -3854,7 +3854,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV13' : 'refinedBoxesV5'
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV14' : 'refinedBoxesV6' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedAll[pageNumber]).length, cached: true })
@@ -3938,13 +3938,16 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         const y = med(got.map(b => b.y)), bottom = med(got.map(b => b.y + b.height))
         boxes[q.id] = { x: got[0].x, y, width: got[0].width, height: Math.max(12, bottom - y) }
       }
-      // 框纵向平铺到邻题中点（2026-12-16）：模型框常偏矮漏选项/上下漂移，平铺后每题区域完整相接
+      // 边界共识平铺（2026-12-16 晚）：相邻两题的共同边界取「上题下沿中位」与
+      // 「下题上沿中位」的平均——旧口径下沿直接贴下题上沿，下题上沿量偏（如切到
+      // 上题手写末行）会把上题末行切走、下题成薄条。共识边界两边各让一半。
       const ordered = qs.map(q => boxes[q.id]).filter(Boolean).sort((a, b) => a.y - b.y)
       const orig = ordered.map(b => ({ y: b.y, bottom: b.y + b.height }))
+      const bounds = orig.slice(0, -1).map((o, i) => Math.round((o.bottom + orig[i + 1].y) / 2))
       for (let i = 0; i < ordered.length; i++) {
-        const top = i > 0 ? Math.round((orig[i - 1].bottom + orig[i].y) / 2) : orig[i].y
-        const bottom = i < ordered.length - 1 ? orig[i + 1].y - 2 : orig[i].bottom // 下沿贴下一题上沿，选项行不漏
-        ordered[i].y = Math.max(0, top - 6); ordered[i].height = Math.max(12, bottom - top + 18) // 上下各扩一点防漏行
+        const top = i > 0 ? bounds[i - 1] : orig[i].y
+        const bottom = i < ordered.length - 1 ? bounds[i] : orig[i].bottom
+        ordered[i].y = Math.max(0, top - 4); ordered[i].height = Math.max(12, bottom - top + 8)
       }
       r = { boxes, error: null }
     }
