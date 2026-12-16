@@ -107,20 +107,30 @@ assert.ok(
 assert.equal(/isSubjectiveUnverifiable|SUBJECTIVE_MANUAL_REASON/.test(workerSrc), false, 'worker.js 不得残留旧的 subjective 命名')
 
 {
+  // 2026-12-16：重算核心已抽到 services/recomputeAnswerCore.js（与自动补扫共用），
+  // 作图闸在核心里、路由只映射 outcome。旧锁在路由体内找闸，属找错文件（闸完好）。
   const start = indexSrc.indexOf("app.post('/api/questions/:id/recompute-answer'")
   assert.ok(start >= 0, '未找到 recompute-answer 路由')
   const rest = indexSrc.slice(start + 1)
   const next = rest.search(/\napp\.(post|get|put|patch|delete|use)\(/)
   const body = next < 0 ? indexSrc.slice(start) : indexSrc.slice(start, start + 1 + next)
-  assert.ok(/hasFigure && isConstructionQuestion\(q\)/.test(body), '重解析接口必须对带配图的作图题预判跳过视觉')
-  const gateAt = body.indexOf('isConstructionQuestion(q)')
-  const loopAt = body.indexOf('for (const ch of solveChain)')
-  assert.ok(gateAt >= 0 && loopAt >= 0 && gateAt < loopAt, '作图闸必须位于求解循环之前，避免仍发起视觉调用')
+  assert.ok(/recomputeQuestionAnswer\(/.test(body), '重解析路由必须走共享核心 recomputeQuestionAnswer')
   assert.ok(
-    /error:\s*'ai-declined'/.test(body.slice(gateAt, gateAt + 600)),
-    '作图闸必须返回 ai-declined 终态码（前端按 warning 处理，不误导重试）'
+    /case 'construction':[\s\S]{0,300}error:\s*'ai-declined'/.test(body),
+    '作图闸 outcome 必须映射 ai-declined 终态码（前端按 warning 处理，不误导重试）'
   )
   assert.equal(/isSubjectiveUnverifiable/.test(body), false, 'index 路由体不得残留旧的 isSubjectiveUnverifiable 命名')
+
+  const coreSrc = read('services/recomputeAnswerCore.js')
+  assert.ok(/hasFigure && isConstructionQuestion\(q\)/.test(coreSrc), '重算核心必须对带配图的作图题预判跳过视觉')
+  const gateAt = coreSrc.indexOf('isConstructionQuestion(q)')
+  const loopAt = coreSrc.indexOf('for (let chainIdx = 0; chainIdx < solveChain.length')
+  assert.ok(gateAt >= 0 && loopAt >= 0 && gateAt < loopAt, '作图闸必须位于求解循环之前，避免仍发起视觉调用')
+  assert.ok(
+    /outcome: 'construction'/.test(coreSrc.slice(gateAt, gateAt + 300)),
+    '作图闸必须返回 construction outcome 供路由映射终态'
+  )
+  assert.equal(/isSubjectiveUnverifiable/.test(coreSrc), false, '重算核心不得残留旧的 isSubjectiveUnverifiable 命名')
 }
 
 console.log('✓ constructionQuestionGuard: 全部通过（只拦作图题；证明/作文/#24/统计/混合题放行；两入口接线；循环前拦截）')

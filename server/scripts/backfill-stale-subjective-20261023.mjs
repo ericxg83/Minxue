@@ -41,7 +41,9 @@ const BAK = 'questions_bak_20261023_subjective'
 const OLD_TEXT = '主观题需人工判定'
 const NEW_TEXT = UNJUDGED_REASONS.subjective
 
-const pool = getPool()
+// 2026-12-16：pool 懒初始化——顶层 getPool() 让 test 仅 import triviallyEqual 就因
+// 缺 NEON_DATABASE_URL 崩（文件级假红）。只在真正以脚本运行时建池，判据可独立测。
+let pool = null
 const q = async (sql, params) => (await pool.query(sql, params)).rows
 
 /** 归一化：只做写法归一（LaTeX/全角/空白），不做数学等价 */
@@ -246,9 +248,10 @@ async function main() {
 const isMain = Boolean(process.argv[1]) && pathToFileURL(process.argv[1]).href === import.meta.url
 
 if (isMain) {
+  pool = getPool()
   main().catch(async (e) => {
     console.error('[fatal]', e)
-    try { await pool.end() } catch {}
+    try { await pool?.end() } catch {}
     process.exitCode = 1
   })
 }
