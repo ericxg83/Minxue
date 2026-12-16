@@ -1,0 +1,25 @@
+// 2026-12-16：exception 标记+真实参考答案+学生已答+未判定的题，
+// 重判清扫因参考可靠性排除、答案补扫因已有答案排除，两边都不判，
+// health 曾完全看不见（unjudged scanned=0 假清零，补扫 scanned=2
+// 全 already-has-answer 无限重捞）。锁：只计数暴露 blockedException，
+// 不得自动判 exception 题（参考答案准确底线）。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const src = readFileSync(join(root, 'server/services/unjudgedRejudgeSweep.js'), 'utf8')
+
+test('blockedException 计数暴露且不自动判 exception 题', () => {
+  assert.ok(src.includes('blockedException'), '诊断须带 blockedException')
+  assert.ok(src.includes('COALESCE(q.answer_exception, FALSE) = TRUE'),
+    '计数口径须只数 exception 题')
+  // 主候选仍排除 exception（不许顺手放行自动判）
+  const candidate = src.slice(src.indexOf('CANDIDATE_SQL'), src.indexOf('let _running'))
+  assert.ok(candidate.includes('COALESCE(q.answer_exception, FALSE) = FALSE'),
+    '主候选仍须排除 exception 题')
+  // 计数失败不阻断清扫（null 而非抛错假清零）
+  assert.ok(src.includes('blockedException = null'), '计数失败须为 null 可见')
+})

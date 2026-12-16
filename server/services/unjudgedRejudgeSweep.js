@@ -50,7 +50,24 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         console.error(`[${logTag}] 结算失败 q=${String(q.id).slice(0, 8)}:`, e.message)
       }
     }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged }
+    // 2026-12-16：exception 标记+真实参考答案+学生已答+未判定这类题，
+    // 本清扫因参考可靠性排除、答案补扫因已有答案排除，两边都不判，
+    // 此前 health 完全看不见（unjudged scanned=0 假清零）。只计数暴露
+    // 给人工，不自动判（参考答案准确底线，exception 题不猜）。
+    let blockedException = null
+    try {
+      const { rows: blocked } = await query(`
+        SELECT COUNT(*)::int AS n FROM ${TABLES.QUESTIONS} q
+         WHERE q.deleted_at IS NULL AND q.review_status IS NULL
+           AND q.is_correct IS NULL
+           AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
+           AND btrim(q.student_answer) <> '未作答'
+           AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
+           AND btrim(q.answer) NOT IN ('待人工补充', '-')
+           AND COALESCE(q.answer_exception, FALSE) = TRUE`)
+      blockedException = blocked[0]?.n ?? null
+    } catch (e) { console.error(`[${logTag}] blockedException 计数失败:`, e.message) }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException }
     if (judged > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }

@@ -72,6 +72,16 @@ export const CANDIDATE_SQL = `
        q.answer IS NULL OR btrim(q.answer) = '' OR q.answer = '待人工补充'
        OR q.answer_exception = TRUE
      )
+     -- 2026-12-16：exception 标记但 answer 已是真实文本的题，核心必回
+     -- already-has-answer 且不消耗预算，补扫每轮无限重捞（health 实测
+     -- scanned=2 全 already-has-answer）。真实答案在场即非补扫职责，
+     -- 与 recomputeAnswerCore 的 hasRealAnswer 口径对齐排除；这类题
+     -- 未判定由 unjudgedRejudge 的 blockedException 计数暴露给人工。
+     AND NOT (
+       q.answer IS NOT NULL AND btrim(q.answer) <> ''
+       AND btrim(q.answer) NOT IN ('待人工补充', '-')
+       AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
+     )
      AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $1::text AND q.geometry_image_url IS NULL)
      AND (a.attempts IS NULL OR a.attempts < ${MAX_BACKFILL_ATTEMPTS})
    ORDER BY (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q2
@@ -87,7 +97,9 @@ export const CANDIDATE_SQL = `
  * 不计数：故障恢复后题目必须能重新入池，只受 10 分钟冷却约束防 hammering。
  */
 export const countsTowardBackfillBudget = (outcome) =>
-  ['ai-declined', 'figure-missing', 'construction', 'empty-content', 'figure-unusable']
+  // already-has-answer：候选 SQL 已排除真实答案在场，此为竞态兜底，
+  // 否则不消耗预算会每轮无限重捞同一题（2026-12-16 health 实测）。
+  ['ai-declined', 'figure-missing', 'construction', 'empty-content', 'figure-unusable', 'already-has-answer']
     .includes(String(outcome || ''))
 
 /**
@@ -182,6 +194,11 @@ export const RECONCILE_FAILED_TASKS_SQL = `
                         AND q.is_correct IS NULL
                         AND (q.answer IS NULL OR btrim(q.answer) = ''
                              OR q.answer = '待人工补充' OR q.answer_exception = TRUE)
+                        AND NOT (
+                          q.answer IS NOT NULL AND btrim(q.answer) <> ''
+                          AND btrim(q.answer) NOT IN ('待人工补充', '-')
+                          AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
+                        )
                         AND NOT (q.answer_exception = TRUE
                                  AND q.answer_exception_reason = $1::text
                                  AND q.geometry_image_url IS NULL))

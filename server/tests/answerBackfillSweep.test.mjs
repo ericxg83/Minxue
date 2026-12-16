@@ -49,6 +49,12 @@ test('CANDIDATE_SQL: 选题硬条件齐全（done/failed/未判定/未删除/例
   assert.ok(!CANDIDATE_SQL.includes('此为主观题'), '主观题终态占位不捞')
   // 预算用尽的题在 SQL 层就排除，否则它们占满候选池 LIMIT 名额、后面的题永远捞不到
   assert.ok(CANDIDATE_SQL.includes('a.attempts < 3'), '尝试预算用尽的题应在 SQL 层排除')
+  // 2026-12-16：exception+真实答案题核心必回 already-has-answer 且不耗预算，
+  // 候选 SQL 必须排除真实答案在场（与 hasRealAnswer 口径对齐），防无限重捞
+  assert.ok(CANDIDATE_SQL.includes("btrim(q.answer) NOT IN ('待人工补充', '-')"),
+    '真实答案在场的题不得入补扫池')
+  assert.ok(CANDIDATE_SQL.includes('answer_exception_reason'),
+    'answer 等于 exception 占位原因时仍须入池')
 })
 
 test('countsTowardBackfillBudget: 基础设施失败不消耗尝试预算', () => {
@@ -57,7 +63,7 @@ test('countsTowardBackfillBudget: 基础设施失败不消耗尝试预算', () =
   for (const o of ['engine-unavailable', 'error', 'aborted', 'blocked-model', 'answered', 'answered-bank']) {
     assert.equal(countsTowardBackfillBudget(o), false, `${o} 不应消耗预算`)
   }
-  for (const o of ['ai-declined', 'figure-missing', 'construction', 'empty-content', 'figure-unusable']) {
+  for (const o of ['ai-declined', 'figure-missing', 'construction', 'empty-content', 'figure-unusable', 'already-has-answer']) {
     assert.equal(countsTowardBackfillBudget(o), true, `${o} 是题目终态，应消耗预算`)
   }
   // 存量修复接线：旧口径误扣满的题预算清零重新入池
