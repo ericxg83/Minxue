@@ -3854,7 +3854,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV20' : 'refinedBoxesV12' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV21' : 'refinedBoxesV13' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedAll[pageNumber]).length, cached: true })
@@ -3930,11 +3930,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // + qwen3.8-flash@Bailian 兜（qwen 系坐标基准好）。依据：_视觉模型最强阵容-全供应商矩阵评测-20260922.md §7/§9。
     // 量框双测投票（2026-12-16）：单测框位方差大（偏一题/漏选项），测两次取中位，不一致再测第三次
     // gemini先行A/B：kimi量框解答题段上沿屡切到题干下方（2026-12-16陆晨曦Day08五测）
-    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
+    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, maxAttempts: 2, vendorChain: [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
     })
     // 五测并行取中位（2026-12-16 晚）：三测中位仍有整行级抖动（末行时进时出），
     // 五测压方差；并行不拉长总耗时。
-    const settled = await Promise.all([measureOnce(), measureOnce(), measureOnce(), measureOnce(), measureOnce()])
+    const settled = await Promise.all([measureOnce(), measureOnce(), measureOnce()]) // 三测并行：五测并行触发限流排队>11分钟未完成（2026-12-16实测）
     const runs = settled.filter(r => !r.error && Object.keys(r.boxes || {}).length)
     const r1 = settled[0]
     let r = runs[0] || r1
