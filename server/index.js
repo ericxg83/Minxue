@@ -3834,6 +3834,12 @@ app.post('/api/wrong-questions/figure-relocate', async (req, res) => {
  */
 let _lastRefineBoxes = null
 export const getRefineBoxesDiagnostics = () => _lastRefineBoxes
+// 诊断须覆盖每条出口（2026-12-16）：此前只有真量框写诊断，命中缓存/无图/无题/
+// 下载失败/异常都不写，health.refineBoxes=null 分不清「没请求」还是「请求了没量成」，
+// 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
+const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, error = null, cached = false } = {}) => {
+  _lastRefineBoxes = { at: new Date().toISOString(), page, outcome, cached, questions, boxes, error }
+}
 app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
   const { taskId } = req.params
   const pageNumber = Number(req.body?.pageNumber || 1)
@@ -3851,6 +3857,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const cacheKey = pageNumber === 1 ? 'refinedBoxesV13' : 'refinedBoxesV5'
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
+      recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedAll[pageNumber]).length, cached: true })
       return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
     }
 
@@ -3859,7 +3866,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       ? task.images
       : (task.image_url ? [{ image_url: task.image_url, page_number: 1 }] : [])
     const pageImg = imgs.find(i => Number(i.page_number || 1) === pageNumber) || imgs[0]
-    if (!pageImg?.image_url) return res.json({ success: true, cached: false, boxes: {}, error: '该页没有图片' })
+    if (!pageImg?.image_url) { recordRefineBoxesDiag(pageNumber, 'no-image', { error: '该页没有图片' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有图片' }) }
 
     // [2026-10-09] 错题重练（paper）模式：重练卷的题目记录挂在【原始作业 task】上，
     // 按 task_id 查本任务必然为空（实测返回「该页没有题目」→ 前端退回占位/对位框）。
@@ -3901,10 +3908,10 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         return String(a.sub_no || '').localeCompare(String(b.sub_no || ''), undefined, { numeric: true })
       })
     }
-    if (!qs.length) return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' })
+    if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
 
     const resp = await fetch(pageImg.image_url)
-    if (!resp.ok) return res.json({ success: true, cached: false, boxes: {}, error: '页图下载失败 ' + resp.status })
+    if (!resp.ok) { recordRefineBoxesDiag(pageNumber, 'image-download-failed', { questions: qs.length, error: '页图下载失败 ' + resp.status }); return res.json({ success: true, cached: false, boxes: {}, error: '页图下载失败 ' + resp.status }) }
     const buf = Buffer.from(await resp.arrayBuffer())
 
     const { measurePageQuestionBoxes } = await import('./services/questionBoxMeasure.js')
@@ -3941,7 +3948,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       }
       r = { boxes, error: null }
     }
-    _lastRefineBoxes = { at: new Date().toISOString(), page: pageNumber, questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null }
+    recordRefineBoxesDiag(pageNumber, r.error || !Object.keys(r.boxes || {}).length ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null })
     if (r.error || !Object.keys(r.boxes).length) {
       const old = result.refinedBoxesV4?.[pageNumber] || result.refinedBoxesV3?.[pageNumber]
       if (old && Object.keys(old).length) return res.json({ success: true, cached: true, boxes: old, error: r.error || '未量到框' })
@@ -3953,6 +3960,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
   } catch (error) {
     console.error('实测题目定位框失败:', error)
+    recordRefineBoxesDiag(pageNumber, 'exception', { error: error.message })
     res.json({ success: false, boxes: {}, error: error.message })
   }
 })
