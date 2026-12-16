@@ -544,7 +544,7 @@ class PendingTaskRecovery {
       )
 
       if (rows.length === 0) {
-        _recoveryDiagnostics = { at: new Date().toISOString(), scanned: 0, recovered: 0, skipped: 0 }
+        _recoveryDiagnostics = { at: new Date().toISOString(), scanned: 0, recovered: 0, skipped: 0, skipReasons: {}, inFlight: 0 }
         console.log('[PendingTaskRecovery] ✅ 没有可自动重试的 failed 任务')
         return
       }
@@ -566,10 +566,17 @@ class PendingTaskRecovery {
 
       let recoveredCount = 0
       let skippedCount = 0
+      // 2026-12-16 诊断可见性：health 只报 skipped 计数时，分不清「配额等待
+      // （预期、自动推进）」与「永久黑名单/真卡住」。skipReasons 按类计数，
+      // 只记状态不改重试行为；inFlight 单列（不计入 skipped，保持旧口径）。
+      const skipReasons = {}
+      let inFlightCount = 0
+      const noteSkip = (reason) => { skipReasons[reason] = (skipReasons[reason] || 0) + 1 }
       for (const task of rows) {
         try {
           if (inFlightTaskIds.has(task.id)) {
             console.log(`[PendingTaskRecovery] ⏭️ ${task.original_name} 已在队列中`)
+            inFlightCount++
             continue
           }
 
@@ -584,6 +591,7 @@ class PendingTaskRecovery {
           if (verdict.skip && !quotaCrossedDay) {
             console.log(`[PendingTaskRecovery] 🚫 跳过 ${task.original_name}: ${verdict.reason}; last_error="${String(task.last_error || '').substring(0, 80)}"`)
             skippedCount++
+            noteSkip(verdict.kind === 'quota' ? 'quota-waiting' : verdict.kind)
             continue
           }
           if (quotaCrossedDay) {
@@ -598,6 +606,7 @@ class PendingTaskRecovery {
             if (sinceMs < TRANSIENT_RETRY_COOLDOWN_MS) {
               console.log(`[PendingTaskRecovery] ⏳ 冷却中，跳过 ${task.original_name}: ${verdict.reason}; 距上次失败 ${Math.round(sinceMs / 1000)}s < ${TRANSIENT_RETRY_COOLDOWN_MS / 1000}s`)
               skippedCount++
+              noteSkip('transient-cooldown')
               continue
             }
           }
@@ -644,6 +653,7 @@ class PendingTaskRecovery {
       _recoveryDiagnostics = {
         at: new Date().toISOString(), scanned: rows.length,
         recovered: recoveredCount, skipped: skippedCount,
+        skipReasons, inFlight: inFlightCount,
       }
       console.log(`[PendingTaskRecovery] ✅ failed 任务恢复完成: ${recoveredCount}/${rows.length}（跳过 ${skippedCount}）`)
     } catch (err) {
