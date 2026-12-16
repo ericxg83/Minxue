@@ -3854,7 +3854,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV18' : 'refinedBoxesV10' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV19' : 'refinedBoxesV11' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedAll[pageNumber]).length, cached: true })
@@ -3953,7 +3953,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 上题手写末行）会把上题末行切走、下题成薄条。共识边界两边各让一半。
       const ordered = qs.map(q => boxes[q.id]).filter(Boolean).sort((a, b) => a.y - b.y)
       const orig = ordered.map(b => ({ y: b.y, bottom: b.y + b.height }))
-      const bounds = orig.slice(0, -1).map((o, i) => Math.round((o.bottom + orig[i + 1].y * 2) / 3)) // 下题上沿权重2:1，防上题下沿偏低吞下题题干
+      const bounds = orig.slice(0, -1).map((o, i) => Math.round((o.bottom + orig[i + 1].y) / 2)) // gemini先行后边界回到1:1共识（2:1是kimi偏低时的补偿，gemini下会偏高切走上题末行）
       for (let i = 0; i < ordered.length; i++) {
         const top = i > 0 ? bounds[i - 1] : orig[i].y
         const bottom = i < ordered.length - 1 ? bounds[i] : orig[i].bottom
