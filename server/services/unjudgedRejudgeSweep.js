@@ -50,6 +50,41 @@ export function decideBlockedClear({ reason, questionType, confidence, judgment,
   return judgment?.isCorrect === false ? false : null
 }
 
+// 2026-12-17：blocked 只知道总数还不够——老师能不能在待复核列表里
+// 找到这批题，取决于所在卷状态（已确认/已删的卷不在待办里，题就
+// 沉底没人点）。只出聚合计数：卷数、按卷状态分布、落在已删/缺失
+// 卷上的题数、低置信题数；判对题再分清是卡在刻意转人工原因还是
+// 低置信，避免下一轮对着总数猜。
+export function summarizeBlocked(rows = []) {
+  const byTaskStatus = {}
+  const papers = new Set()
+  let deletedOrMissingTask = 0
+  let lowConfidence = 0
+  const judge = { decisiveTrue: 0, decisiveFalse: 0, undecided: 0 }
+  const trueBreakdown = { clearableReason: 0, manualReason: 0, lowConfidence: 0 }
+  for (const b of rows) {
+    if (b.task_id) papers.add(b.task_id)
+    const status = b.task_deleted_at ? '(已删卷)' : String(b.task_status || '(无任务)')
+    byTaskStatus[status] = (byTaskStatus[status] || 0) + 1
+    if (b.task_deleted_at || !b.task_status) deletedOrMissingTask++
+    const low = !(Number(b.confidence) >= 0.8)
+    if (low) lowConfidence++
+    if (b.isCorrect === true) {
+      judge.decisiveTrue++
+      if (CLEARABLE_REASONS.has(String(b.reason || '').trim())) {
+        trueBreakdown.clearableReason++
+        if (low) trueBreakdown.lowConfidence++
+      } else trueBreakdown.manualReason++
+    } else if (b.isCorrect === false) judge.decisiveFalse++
+    else judge.undecided++
+  }
+  return {
+    visibility: { papers: papers.size, byTaskStatus, deletedOrMissingTask, lowConfidence },
+    judge,
+    trueBreakdown,
+  }
+}
+
 let _running = false
 let _lastRun = null
 export const getUnjudgedRejudgeDiagnostics = () => _lastRun
@@ -81,13 +116,17 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     let blockedException = null
     let blockedReasons = null
     let blockedJudge = null
+    let blockedVisibility = null
+    let blockedTrueBreakdown = null
     let blockedCleared = 0
     try {
       const { rows: blockedAll } = await query(`
         SELECT q.id, q.student_id, q.task_id, q.content, q.options, q.answer,
                q.student_answer, q.question_type, q.is_correct, q.review_status,
-               q.confidence, q.status, q.subject, q.answer_exception_reason
+               q.confidence, q.status, q.subject, q.answer_exception_reason,
+               t.status AS task_status, t.deleted_at AS task_deleted_at
           FROM ${TABLES.QUESTIONS} q
+          LEFT JOIN ${TABLES.TASKS} t ON t.id = q.task_id
          WHERE q.deleted_at IS NULL AND q.review_status IS NULL
            AND q.is_correct IS NULL
            AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
@@ -133,21 +172,26 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
       // （低置信/防空题补全/位置对位/参考不匹配）；没有分布就分不清
       // 哪些能安全自动清、哪些必须留人工，积压只能干等老师逐题点。
       const reasonCounts = new Map()
-      blockedJudge = { decisiveTrue: 0, decisiveFalse: 0, undecided: 0 }
+      const summaryRows = []
       for (const b of blocked) {
         const reason = String(b.answer_exception_reason || '(无原因)').trim().slice(0, 60) || '(无原因)'
         reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1)
         const j = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options)
-        if (j.isCorrect === true) blockedJudge.decisiveTrue++
-        else if (j.isCorrect === false) blockedJudge.decisiveFalse++
-        else blockedJudge.undecided++
+        summaryRows.push({
+          task_id: b.task_id, task_status: b.task_status, task_deleted_at: b.task_deleted_at,
+          confidence: b.confidence, reason: b.answer_exception_reason, isCorrect: j.isCorrect,
+        })
       }
+      const summary = summarizeBlocked(summaryRows)
+      blockedJudge = summary.judge
+      blockedVisibility = summary.visibility
+      blockedTrueBreakdown = summary.trueBreakdown
       blockedReasons = [...reasonCounts.entries()]
         .map(([reason, n]) => ({ reason, n }))
         .sort((a, b) => b.n - a.n)
         .slice(0, 15)
     } catch (e) { console.error(`[${logTag}] blockedException 计数失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown }
     if (judged > 0 || blockedCleared > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}，blocked 清扫 ${blockedCleared}，剩余 blocked ${blockedException}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }

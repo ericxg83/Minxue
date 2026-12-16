@@ -53,3 +53,22 @@ test('blocked 诊断只出聚合计数，不下发答案内容', () => {
   assert.ok(!diag.includes('student_answer'), '诊断不得带学生答案内容')
   assert.ok(!diag.includes('b.answer'), '诊断不得带参考答案内容')
 })
+
+test('summarizeBlocked：卷状态分布/已删卷/低置信/判对卡点', async () => {
+  const { summarizeBlocked } = await import('../server/services/unjudgedRejudgeSweep.js')
+  const { UNJUDGED_REASONS } = await import('../server/services/judgeService.js')
+  const s = summarizeBlocked([
+    { task_id: 'a', task_status: 'done', confidence: 0.95, reason: UNJUDGED_REASONS.subjective, isCorrect: false },
+    { task_id: 'a', task_status: 'done', confidence: 0.5, reason: UNJUDGED_REASONS.subjective, isCorrect: true },
+    { task_id: 'b', task_status: 'reviewed', confidence: 0.9, reason: UNJUDGED_REASONS.position_match, isCorrect: true },
+    { task_id: 'c', task_status: 'done', task_deleted_at: '2026-12-01', confidence: null, reason: '', isCorrect: null },
+    { task_id: null, task_status: null, confidence: 0.9, reason: '', isCorrect: false },
+  ])
+  assert.equal(s.visibility.papers, 3)
+  assert.deepEqual(s.visibility.byTaskStatus, { done: 2, reviewed: 1, '(已删卷)': 1, '(无任务)': 1 })
+  assert.equal(s.visibility.deletedOrMissingTask, 2)
+  assert.equal(s.visibility.lowConfidence, 2)
+  assert.deepEqual(s.judge, { decisiveTrue: 2, decisiveFalse: 2, undecided: 1 })
+  assert.deepEqual(s.trueBreakdown, { clearableReason: 1, manualReason: 1, lowConfidence: 1 })
+  assert.ok(src.includes('blockedVisibility'), 'health 诊断须带 blockedVisibility')
+})
