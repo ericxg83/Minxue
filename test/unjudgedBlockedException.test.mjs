@@ -72,3 +72,32 @@ test('summarizeBlocked：卷状态分布/已删卷/低置信/判对卡点', asyn
   assert.deepEqual(s.trueBreakdown, { clearableReason: 1, manualReason: 1, lowConfidence: 1 })
   assert.ok(src.includes('blockedVisibility'), 'health 诊断须带 blockedVisibility')
 })
+
+test('重判候选排除占位参考（- / 主观题占位 / exception 原因串），防拿占位判题误判', () => {
+  const candidate = src.slice(src.indexOf('CANDIDATE_SQL'), src.indexOf('let _running'))
+  assert.ok(candidate.includes("btrim(q.answer) NOT IN ('待人工补充', '-', '此为主观题，无唯一标准答案')"),
+    '候选须排除全部占位参考串')
+  assert.ok(candidate.includes('answer_exception_reason'), 'answer 等于 exception 原因串时不得判')
+})
+
+test('classifyUnjudgedCoverage：各池分桶与 orphan 原因', async () => {
+  const { classifyUnjudgedCoverage } = await import('../server/services/unjudgedRejudgeSweep.js')
+  const c = classifyUnjudgedCoverage([
+    { task_status: 'done', student_answer: 'x=2', answer: 'x=2', answer_exception: false },
+    { task_status: 'reviewed', student_answer: 'x=2', answer: 'x=3', answer_exception: true },
+    { task_status: 'done', student_answer: 'x=2', answer: '-', answer_exception: false },
+    { task_status: 'done', student_answer: '', answer: 'x=2', answer_exception: false },
+    { task_status: 'reviewed', student_answer: 'x=2', answer: '-', answer_exception: false },
+    { task_status: null, student_answer: 'x=2', answer: 'x=2', answer_exception: false },
+    { task_status: 'done', student_answer: '未作答', answer: null, answer_exception: false },
+  ])
+  assert.equal(c.total, 7)
+  assert.equal(c.autoJudgeCandidate, 1)
+  assert.equal(c.blockedException, 1)
+  assert.equal(c.backfillPool, 2) // '-' 占位入补扫池 + 无学生答案但无参考入补扫池
+  assert.equal(c.deletedOrMissingTask, 1)
+  assert.equal(c.orphan, 2)
+  assert.equal(c.orphanReasons.noStudentAnswer, 1)
+  assert.equal(c.orphanReasons['placeholderRef/taskStatus=reviewed'], 1)
+  assert.ok(src.includes('coverage'), 'health 诊断须带 coverage')
+})

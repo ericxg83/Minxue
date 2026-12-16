@@ -55,7 +55,7 @@ const POOL_LIMIT = 80
  * 候选池 SQL：只管 DB 侧硬条件（任务已完成 / 未判定 / 无可用答案 / 未删除 /
  * 缺图未补先行排除）；尝试预算、冷却、单轮上限由 selectBackfillBatch 在 JS 侧
  * 统一裁决 —— 策略只写一处，SQL 不复制一份（防漂移，与 AUTO_RETRY_ILIKE 同理）。
- * 「无可用答案」= answer 为空、或占位串「待人工补充」、或 answer_exception=true
+ * 「无可用答案」= answer 为空、或占位串「待人工补充」/「-」（2026-12-17 补：'-' 此前既不入补扫池、又会被重判清扫拿来判题误判）、或 answer_exception=true
  * （与 worker 批改链路对占位答案的口径一致；主观题占位「此为主观题…」是终态，不捞）。
  */
 export const CANDIDATE_SQL = `
@@ -69,7 +69,7 @@ export const CANDIDATE_SQL = `
      AND t.status IN ('done', 'failed')
      AND q.is_correct IS NULL
      AND (
-       q.answer IS NULL OR btrim(q.answer) = '' OR q.answer = '待人工补充'
+       q.answer IS NULL OR btrim(q.answer) = '' OR btrim(q.answer) IN ('待人工补充', '-')
        OR q.answer_exception = TRUE
      )
      -- 2026-12-16：exception 标记但 answer 已是真实文本的题，核心必回
@@ -111,7 +111,7 @@ export const BACKLOG_SQL = `
      AND t.status IN ('done', 'failed')
      AND q.is_correct IS NULL
      AND (
-       q.answer IS NULL OR btrim(q.answer) = '' OR q.answer = '待人工补充'
+       q.answer IS NULL OR btrim(q.answer) = '' OR btrim(q.answer) IN ('待人工补充', '-')
        OR q.answer_exception = TRUE
      )
      AND NOT (
@@ -223,7 +223,7 @@ export const RECONCILE_FAILED_TASKS_SQL = `
                         AND q.review_status IS NULL
                         AND q.is_correct IS NULL
                         AND (q.answer IS NULL OR btrim(q.answer) = ''
-                             OR q.answer = '待人工补充' OR q.answer_exception = TRUE)
+                             OR btrim(q.answer) IN ('待人工补充', '-') OR q.answer_exception = TRUE)
                         AND NOT (
                           q.answer IS NOT NULL AND btrim(q.answer) <> ''
                           AND btrim(q.answer) NOT IN ('待人工补充', '-')

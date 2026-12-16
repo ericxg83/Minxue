@@ -43,7 +43,7 @@ test('CANDIDATE_SQL: 选题硬条件齐全（done/failed/未判定/未删除/例
   assert.ok(CANDIDATE_SQL.includes('q.deleted_at IS NULL'), '排除已删除题')
   assert.ok(CANDIDATE_SQL.includes('t.deleted_at IS NULL'), '排除已删除任务')
   assert.ok(CANDIDATE_SQL.includes('q.answer_exception = TRUE'), '含答案异常题')
-  assert.ok(CANDIDATE_SQL.includes("q.answer = '待人工补充'"), '含占位答案题')
+  assert.ok(CANDIDATE_SQL.includes("btrim(q.answer) IN ('待人工补充', '-')"), '含占位答案题（2026-12-17 补「-」：此前不入池又会被拿来判题）')
   assert.ok(CANDIDATE_SQL.includes('LEFT JOIN question_backfill_attempts'), '带尝试记账')
   assert.ok(CANDIDATE_SQL.includes('LIMIT $2'), '池量有上限')
   assert.ok(!CANDIDATE_SQL.includes('此为主观题'), '主观题终态占位不捞')

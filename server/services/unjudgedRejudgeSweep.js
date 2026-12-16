@@ -22,7 +22,11 @@ export const CANDIDATE_SQL = `
      AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
      AND btrim(q.student_answer) <> '未作答'
      AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
-     AND q.answer <> '待人工补充'
+     -- 2026-12-17：占位串不是参考答案，拿它判题会误判（实测 judgeAnswer
+     -- 学生 x=2 对 '-' 判错、学生 '-' 对 '-' 判对）。与 recomputeAnswerCore
+     -- PLACEHOLDER_ANSWERS 同口径排除；这类题归答案补扫补参考，不自动判。
+     AND btrim(q.answer) NOT IN ('待人工补充', '-', '此为主观题，无唯一标准答案')
+     AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
      AND COALESCE(q.answer_exception, FALSE) = FALSE
    ORDER BY q.updated_at DESC
    LIMIT $1`
@@ -83,6 +87,43 @@ export function summarizeBlocked(rows = []) {
     judge,
     trueBreakdown,
   }
+}
+
+// 2026-12-17：未判定全覆盖诊断。此前 health 只数各清扫自己的池子，
+// 池子之外的未判定题（学生答案没转录出来、参考是占位串、卷状态
+// 不在补扫范围等）任何一处都看不见，同 blockedException 假清零形态。
+// 把全部未判定（无人工结论、AI 无结论、非空题终态）按现行各池口径
+// 分桶，剩下的 orphan 带原因计数暴露；只出聚合数，不下发答案内容。
+const PLACEHOLDER_REFS = new Set(['待人工补充', '-', '此为主观题，无唯一标准答案'])
+export function classifyUnjudgedCoverage(rows = []) {
+  const out = {
+    total: 0, autoJudgeCandidate: 0, blockedException: 0,
+    backfillPool: 0, deletedOrMissingTask: 0, orphan: 0, orphanReasons: {},
+  }
+  for (const q of rows) {
+    out.total++
+    if (!q.task_status || q.task_deleted_at) { out.deletedOrMissingTask++; continue }
+    const student = String(q.student_answer || '').trim()
+    const studentPresent = student !== '' && student !== '未作答'
+    const ref = String(q.answer || '').trim()
+    const refReal = ref !== '' && !PLACEHOLDER_REFS.has(ref)
+      && ref !== String(q.answer_exception_reason || '').trim()
+    const exception = q.answer_exception === true
+    if (studentPresent && refReal && !exception) { out.autoJudgeCandidate++; continue }
+    if (studentPresent && refReal && exception) { out.blockedException++; continue }
+    // 答案补扫池基底（候选+出池积压同口径）：done/failed 卷、无可用参考
+    // 或 exception、且非真实答案在场。尝试耗尽/缺图等待另有 backlog 计数。
+    const backfillBase = ['done', 'failed'].includes(q.task_status)
+      && (ref === '' || ref === '待人工补充' || ref === '-' || exception)
+      && !refReal
+    if (backfillBase) { out.backfillPool++; continue }
+    out.orphan++
+    const reason = !studentPresent ? 'noStudentAnswer'
+      : !refReal ? `placeholderRef/taskStatus=${q.task_status}`
+      : `other/taskStatus=${q.task_status}`
+    out.orphanReasons[reason] = (out.orphanReasons[reason] || 0) + 1
+  }
+  return out
 }
 
 let _running = false
@@ -191,7 +232,26 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         .sort((a, b) => b.n - a.n)
         .slice(0, 15)
     } catch (e) { console.error(`[${logTag}] blockedException 计数失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown }
+    // 未判定全覆盖分桶（见 classifyUnjudgedCoverage）：orphan 非零即
+    // 有题不在任何自动池子里，须下一轮查原因，不许 health 假清零。
+    let coverage = null
+    try {
+      const { rows: allUnjudged } = await query(`
+        SELECT q.student_answer, q.answer, q.answer_exception,
+               q.answer_exception_reason, q.confidence,
+               t.status AS task_status, t.deleted_at AS task_deleted_at
+          FROM ${TABLES.QUESTIONS} q
+          LEFT JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+         WHERE q.deleted_at IS NULL AND q.review_status IS NULL
+           AND q.is_correct IS NULL
+           AND q.answer_source IS DISTINCT FROM 'blank'
+         LIMIT 5001`)
+      coverage = {
+        ...classifyUnjudgedCoverage(allUnjudged.slice(0, 5000)),
+        truncated: allUnjudged.length > 5000,
+      }
+    } catch (e) { console.error(`[${logTag}] 未判定覆盖诊断失败:`, e.message) }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage }
     if (judged > 0 || blockedCleared > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}，blocked 清扫 ${blockedCleared}，剩余 blocked ${blockedException}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }
