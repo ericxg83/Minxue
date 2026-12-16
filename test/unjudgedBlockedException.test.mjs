@@ -23,3 +23,11 @@ test('blockedException 计数暴露且不自动判 exception 题', () => {
   // 计数失败不阻断清扫（null 而非抛错假清零）
   assert.ok(src.includes('blockedException = null'), '计数失败须为 null 可见')
 })
+
+test('blocked 诊断只出聚合计数，不下发答案内容', () => {
+  assert.ok(src.includes('blockedReasons'), '须暴露原因分布')
+  assert.ok(src.includes('blockedJudge'), '须暴露现行判题可判性计数')
+  const diag = src.slice(src.indexOf('_lastRun = {'))
+  assert.ok(!diag.includes('student_answer'), '诊断不得带学生答案内容')
+  assert.ok(!diag.includes('b.answer'), '诊断不得带参考答案内容')
+})

@@ -55,19 +55,43 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     // 此前 health 完全看不见（unjudged scanned=0 假清零）。只计数暴露
     // 给人工，不自动判（参考答案准确底线，exception 题不猜）。
     let blockedException = null
+    let blockedReasons = null
+    let blockedJudge = null
     try {
       const { rows: blocked } = await query(`
-        SELECT COUNT(*)::int AS n FROM ${TABLES.QUESTIONS} q
+        SELECT q.answer, q.student_answer, q.question_type, q.options,
+               q.answer_exception_reason
+          FROM ${TABLES.QUESTIONS} q
          WHERE q.deleted_at IS NULL AND q.review_status IS NULL
            AND q.is_correct IS NULL
            AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
            AND btrim(q.student_answer) <> '未作答'
            AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
            AND btrim(q.answer) NOT IN ('待人工补充', '-')
-           AND COALESCE(q.answer_exception, FALSE) = TRUE`)
-      blockedException = blocked[0]?.n ?? null
+           AND COALESCE(q.answer_exception, FALSE) = TRUE
+         LIMIT 1000`)
+      blockedException = blocked.length
+      // 2026-12-17：只暴露聚合计数（原因分布 + 现行 judgeAnswer 可判性），
+      // 不下发任何学生/参考答案内容。exception 原因有的是「当时判不出」
+      // 的历史快照（参考后补、判题规则已升级），有的是必须人工的
+      // （低置信/防空题补全/位置对位/参考不匹配）；没有分布就分不清
+      // 哪些能安全自动清、哪些必须留人工，积压只能干等老师逐题点。
+      const reasonCounts = new Map()
+      blockedJudge = { decisiveTrue: 0, decisiveFalse: 0, undecided: 0 }
+      for (const b of blocked) {
+        const reason = String(b.answer_exception_reason || '(无原因)').trim().slice(0, 60) || '(无原因)'
+        reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1)
+        const j = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options)
+        if (j.isCorrect === true) blockedJudge.decisiveTrue++
+        else if (j.isCorrect === false) blockedJudge.decisiveFalse++
+        else blockedJudge.undecided++
+      }
+      blockedReasons = [...reasonCounts.entries()]
+        .map(([reason, n]) => ({ reason, n }))
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 15)
     } catch (e) { console.error(`[${logTag}] blockedException 计数失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedReasons, blockedJudge }
     if (judged > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }
