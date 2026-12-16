@@ -3823,7 +3823,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cachedAll = result.refinedBoxesV4 && typeof result.refinedBoxesV4 === 'object' ? result.refinedBoxesV4 : {}
+    const cachedAll = result.refinedBoxesV5 && typeof result.refinedBoxesV5 === 'object' ? result.refinedBoxesV5 : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
     }
@@ -3886,15 +3886,38 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 在魔搭欠费禁用后只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家。改为显式链
     // WORKBOOK_OCR_VENDOR_CHAIN：deepseek-flash@SenseNova 主（免费、1.7-2.1s、场景三第一）
     // + qwen3.8-flash@Bailian 兜（qwen 系坐标基准好）。依据：_视觉模型最强阵容-全供应商矩阵评测-20260922.md §7/§9。
-    const r = await measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [{ vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, ...WORKBOOK_OCR_VENDOR_CHAIN] })
+    // 量框双测投票（2026-12-16）：单测框位方差大（偏一题/漏选项），测两次取中位，不一致再测第三次
+    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [{ vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, ...WORKBOOK_OCR_VENDOR_CHAIN] })
+    const runs = []
+    const r1 = await measureOnce(); if (!r1.error && Object.keys(r1.boxes).length) runs.push(r1)
+    const r2 = await measureOnce(); if (!r2.error && Object.keys(r2.boxes).length) runs.push(r2)
+    if (runs.length === 2) {
+      const ids = Object.keys(runs[0].boxes).filter(id => runs[1].boxes[id])
+      const agree = ids.filter(id => Math.abs(runs[0].boxes[id].y - runs[1].boxes[id].y) <= 25).length
+      if (ids.length && agree / ids.length < 0.8) {
+        const r3 = await measureOnce(); if (!r3.error && Object.keys(r3.boxes).length) runs.push(r3)
+      }
+    }
+    let r = runs[0] || r1
+    if (runs.length >= 2) {
+      const med = (arr) => { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] }
+      const boxes = {}
+      for (const q of qs) {
+        const got = runs.map(run => run.boxes[q.id]).filter(Boolean)
+        if (!got.length) continue
+        const y = med(got.map(b => b.y)), bottom = med(got.map(b => b.y + b.height))
+        boxes[q.id] = { x: got[0].x, y, width: got[0].width, height: Math.max(12, bottom - y) }
+      }
+      r = { boxes, error: null }
+    }
     _lastRefineBoxes = { at: new Date().toISOString(), page: pageNumber, questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null }
     if (r.error || !Object.keys(r.boxes).length) {
-      const old = result.refinedBoxesV3?.[pageNumber] || result.refinedBoxesV2?.[pageNumber]
+      const old = result.refinedBoxesV4?.[pageNumber] || result.refinedBoxesV3?.[pageNumber]
       if (old && Object.keys(old).length) return res.json({ success: true, cached: true, boxes: old, error: r.error || '未量到框' })
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框' })
     }
 
-    const nextResult = { ...result, refinedBoxesV4: { ...cachedAll, [pageNumber]: r.boxes } }
+    const nextResult = { ...result, refinedBoxesV5: { ...cachedAll, [pageNumber]: r.boxes } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
   } catch (error) {
