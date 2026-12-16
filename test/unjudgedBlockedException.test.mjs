@@ -24,6 +24,28 @@ test('blockedException 计数暴露且不自动判 exception 题', () => {
   assert.ok(src.includes('blockedException = null'), '计数失败须为 null 可见')
 })
 
+test('decideBlockedClear 闸：只清历史快照类确凿可判题', async () => {
+  const { decideBlockedClear } = await import('../server/services/unjudgedRejudgeSweep.js')
+  const { UNJUDGED_REASONS } = await import('../server/services/judgeService.js')
+  const base = { reason: UNJUDGED_REASONS.subjective, questionType: 'answer', confidence: 0.95 }
+  // 主观题判对放行；判错只认解集确凿不等，普通判错不放行（防假红叉）
+  assert.equal(decideBlockedClear({ ...base, judgment: { isCorrect: true } }), true)
+  assert.equal(decideBlockedClear({ ...base, judgment: { isCorrect: false } }), null)
+  assert.equal(decideBlockedClear({ ...base, judgment: { isCorrect: false }, decisiveMismatch: true }), false)
+  assert.equal(decideBlockedClear({ ...base, judgment: { isCorrect: null } }), null)
+  // 低置信不放行
+  assert.equal(decideBlockedClear({ ...base, confidence: 0.5, judgment: { isCorrect: true } }), null)
+  assert.equal(decideBlockedClear({ ...base, confidence: null, judgment: { isCorrect: true } }), null)
+  // 刻意转人工类永不自动判
+  for (const reason of [UNJUDGED_REASONS.position_match, UNJUDGED_REASONS.exact_match_suspect,
+    UNJUDGED_REASONS.low_confidence, UNJUDGED_REASONS.reference_mismatch,
+    UNJUDGED_REASONS.unverifiable_reference, '', null]) {
+    assert.equal(decideBlockedClear({ ...base, reason, judgment: { isCorrect: true } }), null, `reason=${reason}`)
+  }
+  // 参考后补类客观题确凿判定可清
+  assert.equal(decideBlockedClear({ reason: UNJUDGED_REASONS.no_reference_answer, questionType: 'fill', confidence: 0.9, judgment: { isCorrect: false } }), false)
+})
+
 test('blocked 诊断只出聚合计数，不下发答案内容', () => {
   assert.ok(src.includes('blockedReasons'), '须暴露原因分布')
   assert.ok(src.includes('blockedJudge'), '须暴露现行判题可判性计数')
