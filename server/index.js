@@ -3822,7 +3822,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     let result = task.result
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
-    const cachedAll = result.refinedBoxes && typeof result.refinedBoxes === 'object' ? result.refinedBoxes : {}
+    // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
+    const cachedAll = result.refinedBoxesV2 && typeof result.refinedBoxesV2 === 'object' ? result.refinedBoxesV2 : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
     }
@@ -3867,7 +3868,12 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
          WHERE task_id = $1 AND COALESCE(page_number, 1) = $2
          ORDER BY created_at`,
         [taskId, pageNumber])
-      qs = rows
+      qs = rows.sort((a, b) => {
+        const na = parseFloat(String(a.question_number).replace(/[^0-9.]/g, '')) || 0
+        const nb = parseFloat(String(b.question_number).replace(/[^0-9.]/g, '')) || 0
+        if (na !== nb) return na - nb
+        return String(a.sub_no || '').localeCompare(String(b.sub_no || ''), undefined, { numeric: true })
+      })
     }
     if (!qs.length) return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' })
 
@@ -3886,7 +3892,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框' })
     }
 
-    const nextResult = { ...result, refinedBoxes: { ...cachedAll, [pageNumber]: r.boxes } }
+    const nextResult = { ...result, refinedBoxesV2: { ...cachedAll, [pageNumber]: r.boxes } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
   } catch (error) {
