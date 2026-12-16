@@ -11,11 +11,15 @@
 /** npm test 脚本里，除主目录 glob 外的 server 侧测试文件（单一实现，勿在别处抄一份） */
 export const MUST_COVER = [
   'server/tests/aiParseSelfCheck.test.mjs',
+  'server/tests/answerBackfillSweep.test.mjs',
   'server/tests/figureBboxSemantics.test.mjs',
   'server/tests/figureRegionRefiner.test.mjs',
   'server/tests/judgeChoiceAnswer.test.mjs',
+  'server/tests/judgementsHistoryCoverage.test.mjs',
+  'server/tests/manualRecord.test.mjs',
   'server/tests/normalizeBlockBoxSemantics.test.mjs',
   'server/tests/repairAIJson.test.mjs',
+  'server/tests/taskReassign.test.mjs',
   'server/tests/uploadValidatorHeic.test.mjs',
   'server/utils/aiParseSelfCheck.test.js',
   'server/utils/answerConsensus.test.js'

@@ -7,7 +7,7 @@
 //   · 选题 SQL 硬条件：任务 done / is_correct 为空 / 未删除 / 例外标记 /
 //     占位答案 / 记账表 LEFT JOIN / LIMIT，且不捞主观题终态占位；
 //   · 重试上限：attempts>=3 出池、冷却期内出池、冷却过可进、单轮 limit 截断；
-// 另静态断言接线不漂移：熔断共用 checkVisionQuotaExhausted、补扫与端点共用
+// 另静态断言接线不漂移：无全局熔断整轮跳过、补扫与端点共用
 // recomputeQuestionAnswer（origin 分别为 auto_backfill / pc）、审计来源标记、
 // worker 任务内重试的 _retryPass 防递归与两处瞬时失败收集点。
 import { test } from 'node:test'
@@ -21,7 +21,6 @@ const sweepSrc = readFileSync(join(serverDir, 'services', 'answerBackfillSweep.j
 const coreSrc = readFileSync(join(serverDir, 'services', 'recomputeAnswerCore.js'), 'utf8')
 const indexSrc = readFileSync(join(serverDir, 'index.js'), 'utf8')
 const workerSrc = readFileSync(join(serverDir, 'worker.js'), 'utf8')
-const recoverySrc = readFileSync(join(serverDir, 'pendingTaskRecovery.js'), 'utf8')
 
 function loadSweepPureParts() {
   const start = sweepSrc.indexOf('export const MAX_BACKFILL_ATTEMPTS')
@@ -34,9 +33,12 @@ function loadSweepPureParts() {
   )(TABLES)
 }
 
-test('CANDIDATE_SQL: 选题硬条件齐全（done/未判定/未删除/例外/占位/记账 JOIN）', () => {
+test('CANDIDATE_SQL: 选题硬条件齐全（done/failed/未判定/未删除/例外/占位/记账 JOIN）', () => {
   const { CANDIDATE_SQL } = loadSweepPureParts()
-  assert.ok(CANDIDATE_SQL.includes("t.status = 'done'"), '只捞已完成任务的题')
+  // 2026-12-15 617e301：failed 任务的未判定题也要入池（整卷挂 failed 时旧口径永远捞不到）
+  assert.ok(CANDIDATE_SQL.includes("t.status IN ('done', 'failed')"), '只捞 done/failed 任务的题')
+  assert.ok(!CANDIDATE_SQL.includes("'pending'") && !CANDIDATE_SQL.includes("'processing'"),
+    '进行中任务不捞（批改主流程自己会处理）')
   assert.ok(CANDIDATE_SQL.includes('q.is_correct IS NULL'), '只捞未判定题')
   assert.ok(CANDIDATE_SQL.includes('q.deleted_at IS NULL'), '排除已删除题')
   assert.ok(CANDIDATE_SQL.includes('t.deleted_at IS NULL'), '排除已删除任务')
@@ -81,11 +83,12 @@ test('selectBackfillBatch: 尝试上限 3 次出池', () => {
 
 test('selectBackfillBatch: 冷却期内出池、冷却过可进、单轮 limit 截断', () => {
   const { selectBackfillBatch, BACKFILL_COOLDOWN_MS } = loadSweepPureParts()
-  assert.equal(BACKFILL_COOLDOWN_MS, 10 * 60 * 1000)
+  // 2026-12-15 d5a37bc：冷却 10 分钟降到 2 分钟，残题不等整轮
+  assert.equal(BACKFILL_COOLDOWN_MS, 2 * 60 * 1000)
   const now = Date.parse('2026-12-10T10:00:00Z')
   const rows = [
-    { id: 'cooling', attempts: 1, last_attempt_at: '2026-12-10T09:55:00Z' },
-    { id: 'ready', attempts: 2, last_attempt_at: '2026-12-10T09:49:00Z' },
+    { id: 'cooling', attempts: 1, last_attempt_at: '2026-12-10T09:59:00Z' },
+    { id: 'ready', attempts: 2, last_attempt_at: '2026-12-10T09:57:00Z' },
     { id: 'fresh', attempts: 0, last_attempt_at: null }
   ]
   assert.deepEqual(
@@ -98,11 +101,11 @@ test('selectBackfillBatch: 冷却期内出池、冷却过可进、单轮 limit �
   )
 })
 
-test('接线不漂移：熔断共用、核心共用、来源标记齐全', () => {
-  // 熔断：pendingTaskRecovery 导出模块级判据，补扫 import 同一函数
-  assert.ok(recoverySrc.includes('export async function checkVisionQuotaExhausted'), '熔断判据应为模块级导出')
-  assert.ok(sweepSrc.includes('checkVisionQuotaExhausted()'), '补扫应调用共用熔断判据')
-  assert.ok(sweepSrc.includes('quotaBlocked'), '熔断时应整轮跳过并留痕')
+test('接线不漂移：无全局熔断、核心共用、来源标记齐全', () => {
+  // 2026-12-15 617e301：去全局熔断误伤——旧口径 SenseNova 配额跳过连带挡住
+  // deepseek 等可用通道、整轮不补；现配额按模型粒度跳过（核心链内），
+  // 补扫不得再被 checkVisionQuotaExhausted 整轮挡住（与 answerBackfillWholePaper 同口径）
+  assert.ok(!sweepSrc.includes('checkVisionQuotaExhausted()'), '补扫不得调用全局熔断判据整轮跳过')
   // 核心共用：端点与补扫都走 recomputeQuestionAnswer，只以 origin 区分
   assert.ok(indexSrc.includes("recomputeQuestionAnswer(id, { force, origin: 'pc'"), '端点应以 origin=pc 调用共享核心')
   assert.ok(sweepSrc.includes("recomputeQuestionAnswer(row.id, { origin: 'auto_backfill' })"), '补扫应以 origin=auto_backfill 调用共享核心')
