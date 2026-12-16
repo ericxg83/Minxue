@@ -3823,7 +3823,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV9' : 'refinedBoxesV5'
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV10' : 'refinedBoxesV5'
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
@@ -3893,12 +3893,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const runs = []
     const r1 = await measureOnce(); if (!r1.error && Object.keys(r1.boxes).length) runs.push(r1)
     const r2 = await measureOnce(); if (!r2.error && Object.keys(r2.boxes).length) runs.push(r2)
-    if (runs.length === 2) {
-      const ids = Object.keys(runs[0].boxes).filter(id => runs[1].boxes[id])
-      const agree = ids.filter(id => Math.abs(runs[0].boxes[id].y - runs[1].boxes[id].y) <= 25).length
-      if (ids.length && agree / ids.length < 0.8) {
-        const r3 = await measureOnce(); if (!r3.error && Object.keys(r3.boxes).length) runs.push(r3)
-      }
+    if (runs.length === 2) { // 恒测三次取真中位，两次中位会偏向一侧（2026-12-16 第9题反复偏一题）
+      const r3 = await measureOnce(); if (!r3.error && Object.keys(r3.boxes).length) runs.push(r3)
     }
     let r = runs[0] || r1
     if (runs.length >= 2) {
