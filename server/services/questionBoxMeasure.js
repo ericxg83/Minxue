@@ -223,7 +223,8 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
   // 一次「返回不可解析」、一次完全正常。因此**失败重试一次**（两次封顶，防接口无限翻倍）。
   // 重试失败的原始文本保留在 rawText 里，便于线上归因。
   let lastErr = ''
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    if (attempt > 1) await new Promise(r => setTimeout(r, 8000 * (attempt - 1))) // 限流冷却等待（2026-12-16 第1页13题量框全通道限流）
     const r = await callOnce()
     if (r.error) { lastErr = r.error; continue }
     const { obj, rawText } = r
