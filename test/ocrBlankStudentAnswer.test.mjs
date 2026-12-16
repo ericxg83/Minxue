@@ -18,7 +18,7 @@ const ROOT = resolve(__dirname, '..')
 const RULE_MARKER = 'student_answer 空题与草稿隔离'
 const BLANK_CLAUSE = '答题位置空着'
 const NO_DERIVE_CLAUSE = '绝不能根据草稿推导出结果填进去'
-const SCRATCH_CLAUSE = '草稿/演算过程（代入、列式、中间结果）不是学生答案'
+const SCRATCH_CLAUSE = '客观题（选择/填空/判断）的草稿/演算过程不是学生答案'
 
 test('buildOCRPrompt 含空题与草稿隔离规则', async () => {
   const { buildOCRPrompt } = await import(pathToFileURL(resolve(ROOT, 'server/config/ai.js')).href)
@@ -26,7 +26,9 @@ test('buildOCRPrompt 含空题与草稿隔离规则', async () => {
   assert.ok(prompt.includes(RULE_MARKER), 'buildOCRPrompt 应包含空题与草稿隔离规则')
   assert.ok(prompt.includes(BLANK_CLAUSE), '应写明答题位置空着填 null')
   assert.ok(prompt.includes(NO_DERIVE_CLAUSE), '应禁止根据草稿推导补全 student_answer')
-  assert.ok(prompt.includes(SCRATCH_CLAUSE), '应写明草稿/演算过程不是学生答案')
+  assert.ok(prompt.includes(SCRATCH_CLAUSE), '应写明客观题草稿不是学生答案')
+  assert.ok(prompt.includes('答题区里的演算'), '解答题过程必须转录，不得填 null')
+  assert.ok(prompt.includes('没有最终结论'), '解答题没写完也要转录过程')
 })
 
 test('worker.js workbookPrompt 含同一条空题规则', () => {
