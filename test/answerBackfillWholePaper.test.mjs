@@ -23,3 +23,6 @@ assert.equal(/checkVisionQuotaExhausted\(\)/.test(sweepSrc), false, '补扫不�
 assert.ok(/t\.status IN \('done', 'failed'\)/.test(sweepSrc), 'failed 任务的未判定题也要入池')
 assert.ok(/getAnswerBackfillDiagnostics/.test(indexSrc), 'health 必须暴露补扫自检诊断')
 console.log('✅ 自检诊断 + 配额按模型跳过 + 无全局熔断误伤')
+assert.ok(/RECONCILE_FAILED_TASKS_SQL/.test(sweepSrc), '题目补齐后 failed 任务必须对账转 done，不得挂等待恢复')
+assert.ok(/reconcileFailedTasks\(\)/.test(sweepSrc), '每轮补扫后必须跑任务状态对账')
+console.log('✅ failed 任务题目补齐后对账转 done')

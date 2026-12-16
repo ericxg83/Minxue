@@ -163,6 +163,40 @@ const recordAttempt = async (questionId, outcome) => {
   }
 }
 
+/**
+ * 任务状态对账（2026-12-16 陈昊煜整卷）：整任务因配额 failed 后，题目已被
+ * 补扫逐题补出答案/判定，任务行却仍挂 failed+quota-wait，界面显示「等待
+ * AI 服务恢复」像没批完，恢复扫描还会整卷重跑 OCR。题目已齐且没有
+ * 「无答案未判定」候选时，任务即已完成（剩人工复核题走 review 队列），
+ * 对账为 done 并清 last_error。
+ */
+export const RECONCILE_FAILED_TASKS_SQL = `
+  UPDATE ${TABLES.TASKS} t
+     SET status = 'done', last_error = NULL, updated_at = NOW()
+   WHERE t.status = 'failed' AND t.deleted_at IS NULL
+     AND EXISTS (SELECT 1 FROM ${TABLES.QUESTIONS} q
+                  WHERE q.task_id = t.id AND q.deleted_at IS NULL)
+     AND NOT EXISTS (SELECT 1 FROM ${TABLES.QUESTIONS} q
+                      WHERE q.task_id = t.id AND q.deleted_at IS NULL
+                        AND q.review_status IS NULL
+                        AND q.is_correct IS NULL
+                        AND (q.answer IS NULL OR btrim(q.answer) = ''
+                             OR q.answer = '待人工补充' OR q.answer_exception = TRUE)
+                        AND NOT (q.answer_exception = TRUE
+                                 AND q.answer_exception_reason = $1::text
+                                 AND q.geometry_image_url IS NULL))
+  RETURNING t.id`
+export async function reconcileFailedTasks() {
+  try {
+    const { rows } = await query(RECONCILE_FAILED_TASKS_SQL, [MISSING_FIGURE_SKIP_REASON])
+    if (rows.length) console.log(`  🔁 [答案补扫] 任务状态对账：${rows.length} 个 failed 任务题目已齐，转 done`)
+    return rows.length
+  } catch (e) {
+    console.error('[答案补扫] 任务状态对账失败:', e.message)
+    return 0
+  }
+}
+
 let _running = false
 // 自检诊断（2026-12-15）：最近一轮补扫结果，供 /api/health 暴露——
 // 整卷未判定到底是没扫到、被挡住还是引擎全失败，外部一次 curl 就能看清。
@@ -214,13 +248,14 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
       }
     }
     await Promise.all([runOne(), runOne(), runOne()])
+    const reconciled = await reconcileFailedTasks()
     _progress = null
     if (attempted > 0 || rows.length > 0) {
       console.log(`  🔁 [${logTag}] 答案自动补扫：候选池 ${rows.length}，本轮处理 ${attempted}，补出答案 ${answered}，结果分布 ${JSON.stringify(outcomes)}`)
     }
     _lastRun = {
       at: new Date().toISOString(), trigger: logTag,
-      scanned: rows.length, attempted, answered, outcomes,
+      scanned: rows.length, attempted, answered, outcomes, reconciled,
       durationMs: Date.now() - startedAt,
     }
     return { scanned: rows.length, attempted, answered, outcomes }
