@@ -328,6 +328,7 @@ app.get('/api/health', async (req, res) => {
     // （只给供应商/类型/时长，不带 detail 里的 Key 尾号）。
     answerBackfill: getAnswerBackfillDiagnostics(),
     taskRecovery: getTaskRecoveryDiagnostics(),
+    refineBoxes: getRefineBoxesDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
@@ -3806,6 +3807,8 @@ app.post('/api/wrong-questions/figure-relocate', async (req, res) => {
  * 本接口按页做一次「只为量框」的轻量视觉调用，结果缓存进 tasks.result.refinedBoxes[page]，
  * 同一页只量一次（想重量传 force=true）。前端复核页拿到后优先用它画框。
  */
+let _lastRefineBoxes = null
+export const getRefineBoxesDiagnostics = () => _lastRefineBoxes
 app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
   const { taskId } = req.params
   const pageNumber = Number(req.body?.pageNumber || 1)
@@ -3862,7 +3865,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         `SELECT id, question_number, sub_no, page_number, content, block_coordinates
          FROM ${TABLES.QUESTIONS}
          WHERE task_id = $1 AND COALESCE(page_number, 1) = $2
-         ORDER BY COALESCE((block_coordinates->>'y')::float, 99999), created_at`,
+         ORDER BY created_at`,
         [taskId, pageNumber])
       qs = rows
     }
@@ -3877,7 +3880,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 在魔搭欠费禁用后只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家。改为显式链
     // WORKBOOK_OCR_VENDOR_CHAIN：deepseek-flash@SenseNova 主（免费、1.7-2.1s、场景三第一）
     // + qwen3.8-flash@Bailian 兜（qwen 系坐标基准好）。依据：_视觉模型最强阵容-全供应商矩阵评测-20260922.md §7/§9。
-    const r = await measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: WORKBOOK_OCR_VENDOR_CHAIN })
+    const r = await measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [...WORKBOOK_OCR_VENDOR_CHAIN, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }] })
+    _lastRefineBoxes = { at: new Date().toISOString(), page: pageNumber, questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null }
     if (r.error || !Object.keys(r.boxes).length) {
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框' })
     }
