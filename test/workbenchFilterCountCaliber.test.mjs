@@ -79,6 +79,12 @@ test('已完成有待定：沉底未判定题有筛选入口且卡片不清零',
   assert.ok(!source.includes("state.workflowStatus === 'completed' ? 0 :"), '已完成卷待处理数不得清零藏积压')
   const server = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
   assert.ok(server.includes('AS unjudged_count'), '任务列表须下发实时 unjudged_count')
+  // 2026-12-17 coverage 实测 orphan 2 道被 confidence/学生答案门槛挡在 chip 外：
+  // 未判定口径与 questionResultCaliber 对齐，只排除空题终态
+  const sql = server.slice(server.indexOf('AS unjudged_count') - 600, server.indexOf('AS unjudged_count'))
+  assert.ok(sql.includes("answer_source IS DISTINCT FROM 'blank'"), '只排除空题终态')
+  assert.ok(!sql.includes('confidence IS NOT NULL'), '不得要求 confidence 非空藏题')
+  assert.ok(!sql.includes('student_answer IS NOT NULL'), '不得要求学生答案非空藏题')
 })
 
 test('重练卡待定数扣除老师排除题', () => {

@@ -1260,16 +1260,17 @@ app.get('/api/tasks/student/:studentId', async (req, res) => {
       `SELECT id, student_id, status, original_name, image_url, images, result,
               created_at, updated_at, task_type, worksheet_id, subject, generated_exam_id,
               started_at, last_error, retry_count,
-              -- 2026-12-17：实时未判定题数（学生已答、AI 未给结论、未人工复核）。
+              -- 2026-12-17：实时未判定题数（AI 未给结论、未人工复核、非空题终态）。
               -- result.pendingCount 是批改时快照且已完成卷前端清零，25 道
               -- blocked 题全沉在已确认卷里、待复核列表找不到；列表须带活数，
               -- 批改中心据此给「已完成有待定」入口。只读派生，不落库。
+              -- 同日 coverage 诊断实测另有 orphan 2 道（无学生答案转录/占位
+              -- 参考）被旧口径（要求 confidence+学生答案非空）挡在 chip 外，
+              -- 口径与 questionResultCaliber 未判定桶对齐：只排除空题终态。
               (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
                 WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL
                   AND q.is_correct IS NULL AND q.review_status IS NULL
-                  AND q.confidence IS NOT NULL
-                  AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
-                  AND btrim(q.student_answer) <> '未作答') AS unjudged_count
+                  AND q.answer_source IS DISTINCT FROM 'blank') AS unjudged_count
        FROM ${TABLES.TASKS} WHERE student_id = $1 AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
       [studentId, limit, offset]
