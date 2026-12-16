@@ -13,9 +13,13 @@
  *   2. 已删文件不得回来（aiService / paperBankAIService / taggingService /
  *      recognitionStorage / qrContent / config/ai / features/PaperBank）。
  *
- * 反向自检：collectFailures 套在 r102 旧树上（_r103_old/，git archive 导出）必须判红。
+ * 反向自检：collectFailures 套在旧形态树上必须判红。
+ * 2026-12-16 口径变更：原反向自检读 _r103_old/（r102 git archive 导出树），
+ * 该目录未入库、干净 checkout 上不存在，锁恒红且与判据本身无关。改在测试内
+ * mkdtemp 现造含禁语与已删文件的合成旧树做反向自检（不 skip、判据照验）。
  */
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
@@ -61,7 +65,12 @@ export function collectFailures(dir) {
   }
   walk(dir)
   for (const f of FORBIDDEN_FILES) {
-    if (existsSync(join(dir, f))) fails.push(`${f}: 已删除的前端 AI 文件不得回来`)
+    // 2026-12-16 修：调用方传的是 src/ 根，FORBIDDEN_FILES 带 src/ 前缀，
+    // 原 join(dir, f) 拼成 src/src/... 恒不存在，已删文件检查从未生效。
+    // 两种根（仓库根 / src 根）都查，任一命中即报。
+    if (existsSync(join(dir, f)) || existsSync(join(dir, f.replace(/^src\//, '')))) {
+      fails.push(`${f}: 已删除的前端 AI 文件不得回来`)
+    }
   }
   return fails
 }
@@ -77,8 +86,37 @@ test('⛔ src/ 下禁止前端直调 AI（端点/配置/已删文件全部不得
 })
 
 test('锁健全性：判据确实存在且服务端 AI 配置未误伤', () => {
-  const probe = collectFailures(join(ROOT, '_r103_old', 'src'))
-  assert.ok(probe.length >= 5, `判据套 r102 旧树应报 ≥5 处，实际 ${probe.length} —— 锁可能被掏空`)
+  // 2026-12-16：合成旧树现造（_r103_old 未入库，见文件头）——
+  // 含全部 6 处禁语 + 全部已删文件，判据必须逐项报红，证明锁没被掏空。
+  const oldTree = mkdtempSync(join(tmpdir(), 'no-client-direct-ai-'))
+  try {
+    const srcDir = join(oldTree, 'src')
+    mkdirSync(join(srcDir, 'config'), { recursive: true })
+    mkdirSync(join(srcDir, 'services'), { recursive: true })
+    mkdirSync(join(srcDir, 'features', 'PaperBank'), { recursive: true })
+    // 已删文件全部复活（其中 config/ai.js 同时塞满禁语，模拟 r102 旧形态）
+    writeFileSync(join(srcDir, 'config', 'ai.js'), [
+      "export const AI_CONFIG = { endpoint: 'https://api-inference.modelscope.cn/v1' }",
+      'const key = import.meta.env.VITE_AI_API_KEY',
+      'const endpoint = import.meta.env.VITE_AI_ENDPOINT',
+      'const model = import.meta.env.VITE_AI_MODEL',
+      'export function buildOCRPrompt() {}',
+    ].join('\n'))
+    for (const f of FORBIDDEN_FILES.slice(1)) {
+      writeFileSync(join(oldTree, f), 'export {}\n')
+    }
+    const probe = collectFailures(srcDir)
+    assert.ok(probe.length >= 5, `判据套合成旧树应报 ≥5 处，实际 ${probe.length} —— 锁可能被掏空`)
+    // 逐项核对：每条禁语与每个已删文件都必须被点名（防判据被悄悄删掉几条）
+    for (const [needle] of BANNED_SNIPPETS) {
+      assert.ok(probe.some((f) => f.includes(`"${needle}"`)), `合成旧树的禁语 ${needle} 未被检出`)
+    }
+    for (const f of FORBIDDEN_FILES) {
+      assert.ok(probe.some((x) => x.startsWith(`${f}:`)), `合成旧树的已删文件 ${f} 未被检出`)
+    }
+  } finally {
+    rmSync(oldTree, { recursive: true, force: true })
+  }
   const serverAI = readFileSync(join(ROOT, 'server/config/ai.js'), 'utf8')
   assert.ok(serverAI.length > 500, '服务端 AI 配置（server/config/ai.js）必须仍在 —— 删的是前端，不是服务端')
 })

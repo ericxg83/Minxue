@@ -32,6 +32,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+// 2026-12-16 锁迁移：processTask 的 confidence 已改走 judgeService 的
+// synthesizeConfidence 确定性合成（blank:true → 1），不再是内联三元字面量，
+// 本锁改行为断言 + 源码锁调用点（口径不变：blank 恒 1.0）。
+import { synthesizeConfidence } from '../server/services/judgeService.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const WORKER = readFileSync(resolve(ROOT, 'server/worker.js'), 'utf8')
@@ -49,9 +53,17 @@ const FINALIZER_CODE = stripComments(FINALIZER)
 // ── 主 OCR 管线（processTask）────────────────────────────
 
 test('L1-a：processTask 的 blank 必须写 1.0', () => {
-  const m = WORKER_CODE.match(/confidence:\s*answerSource === 'blank' \? ([\d.]+)/)
-  assert.ok(m, "processTask 建题段必须显式判 answerSource === 'blank'")
-  assert.equal(m[1], '1.0', 'blank 的 confidence 必须是 1.0')
+  // 行为：synthesizeConfidence 对 blank 恒返回 1，与自报值无关
+  assert.equal(synthesizeConfidence({ blank: true }), 1, 'blank 的 confidence 必须是 1.0')
+  assert.equal(synthesizeConfidence({ blank: true, selfReported: 0 }), 1,
+    'blank 不得被自报 0 拖低（否则命中入册闸 low_confidence）')
+  assert.equal(synthesizeConfidence({ blank: true, selfReported: 0.95 }), 1,
+    'blank 不得停在自报 0.95（否则被前端当判题置信度合并）')
+  // 源码锁：processTask 建题段必须把 blank 信号喂给 synthesizeConfidence
+  assert.match(
+    WORKER_CODE,
+    /confidence:\s*synthesizeConfidence\(\{[\s\S]{0,200}?blank:\s*answerSource === 'blank'/,
+    "processTask 建题段必须走 synthesizeConfidence 且显式传 blank: answerSource === 'blank'")
 })
 
 // ── 练习册答案库管线（workbook）───────────────────────────

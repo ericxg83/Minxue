@@ -13,8 +13,12 @@
 // 本测试锁定：
 //   A. worker.js：figureRequired 题的下载失败必须在「回退纯文字」之前快速抛
 //      FIGURE_UNUSABLE；外层 catch 短路该错误为 source='figure-unusable'（不进网络重试）。
-//   B. index.js：hasFigure 分支必须把 vendorOverride/modelOverride/strictPrimary
-//      透传给引擎（回退纯文字时保持严格单通道），并处理 figure-unusable 给 400 可行动文案。
+//   B. 重算核心：hasFigure 分支必须把 vendorOverride/modelOverride/strictPrimary
+//      透传给引擎（回退纯文字时保持严格单通道）；index.js 处理 figure-unusable
+//      给 400 可行动文案。
+// 2026-12-16 锁迁移：重算核心已抽到 server/services/recomputeAnswerCore.js，
+// hasFigure 分支随之迁走，本锁改读 core；不再切 index.js 整段（index 里还有
+// ensure-analysis 的同形分支，切整段会误命中它、把缺口测成通过）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -30,16 +34,19 @@ function fnBody(src, startMarker, opts = {}) {
   return src.slice(start, end > 0 ? end : src.length)
 }
 
-test('worker.js: figureRequired 题下载失败 → 快速抛 FIGURE_UNUSABLE，先于「回退纯文字」', () => {
+test('worker.js: figureRequired 题下载失败 → 直接 return figure-unusable，先于「回退纯文字」', () => {
+  // 2026-12-16：下载段在外层 try 之外，原 throw FIGURE_UNUSABLE 穿出函数被端点
+  // 500 抢先、外层 catch 短路接不到。改直接 return 同形结果，锁同步。
   const body = fnBody(read('server/worker.js'), 'export const generateAnswerForQuestion')
   const catchIdx = body.indexOf('配图下载失败，本题回退纯文字求解')
   assert.ok(catchIdx > 0, '未找到下载失败的回退分支')
-  // figureRequired 检查必须出现在回退置空（imageDataURL = null）之前
   const requiredIdx = body.indexOf('if (opts.figureRequired)')
   assert.ok(requiredIdx > 0 && requiredIdx < catchIdx,
     'figureRequired 快速失败闸必须在回退纯文字之前；放后面等于没做，老师仍会白等 150s+')
-  const errThrow = body.slice(requiredIdx, catchIdx)
-  assert.ok(errThrow.includes("err.code = 'FIGURE_UNUSABLE'"), '快速失败必须带 FIGURE_UNUSABLE 错误码')
+  const gate = body.slice(requiredIdx, catchIdx)
+  assert.ok(gate.includes("source: 'figure-unusable'"), '快速失败必须直接 return figure-unusable')
+  assert.ok(gate.includes('figureError'), '快速失败必须带 figureError 供前端文案使用')
+  assert.ok(!/^\s*throw /m.test(gate), '下载段在外层 try 之外，throw 会穿出函数被 500 抢先')
 })
 
 test('worker.js: 外层 catch 短路 FIGURE_UNUSABLE → source=figure-unusable，不进网络重试', () => {
@@ -57,12 +64,10 @@ test('worker.js: 外层 catch 短路 FIGURE_UNUSABLE → source=figure-unusable�
   assert.ok(retryIdx > shortIdx, 'FIGURE_UNUSABLE 短路必须先于网络重试判定（它不是网络错，绝不重试）')
 })
 
-test('index.js: hasFigure 分支必须透传 vendorOverride/modelOverride/strictPrimary', () => {
-  const body = fnBody(
-    read('server/index.js'),
-    "app.post('/api/questions/:id/recompute-answer'",
-    { endMarker: "app.get('/api/questions/:id/recompute-answer/status'" }
-  )
+test('recomputeAnswerCore.js: hasFigure 分支必须透传 vendorOverride/modelOverride/strictPrimary', () => {
+  // 2026-12-16：改读 core 的 hasFigure 分支（四字段齐全才算数），
+  // 不切 index.js 整段，避免误命中 ensure-analysis 的同形分支。
+  const body = read('server/services/recomputeAnswerCore.js')
   const hasFigureIdx = body.indexOf('hasFigure ? {')
   assert.ok(hasFigureIdx > 0, '未找到 hasFigure 引擎调用分支')
   const branch = body.slice(hasFigureIdx, body.indexOf("} : {", hasFigureIdx))

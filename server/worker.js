@@ -2564,9 +2564,10 @@ export const generateAnswerForQuestion = async (questionContent, retryCount = 0,
       // 抢配额。2026-10-30 实测：数轴配图 433×93 被下载闸拒收后回退文字，撞上补裁清扫
       // 抢通道，老师对着「AI 计算中」白等 210s 被 503 强杀（q=32c286f1）。
       if (opts.figureRequired) {
-        const err = new Error(`配图不可用：${e.message}`)
-        err.code = 'FIGURE_UNUSABLE'
-        throw err
+        // 2026-12-16：此处直接 return 而非 throw——下载段在外层 try（solveOnce）之外，
+        // throw 会穿出 generateAnswerForQuestion 被端点 500 抢先，外层 catch 的
+        // FIGURE_UNUSABLE 短路永远接不到，figure-unusable 的 400 文案落不了地。
+        return { success: true, answer: '', analysis: '', source: 'figure-unusable', figureError: `配图不可用：${e.message}` }
       }
       console.warn(`   [视觉求解] 配图下载失败，本题回退纯文字求解：${e.message}`)
       imageDataURL = null

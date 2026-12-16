@@ -127,7 +127,13 @@ test('IV 答案必须是单空单词（禁止并列多词）', () => {
   const ivBlock = aiSrc.slice(aiSrc.indexOf('IV 词形填空'), aiSrc.indexOf('3. 必跳过'))
   assert.ok(ivBlock.length > 0, '未能定位 IV 词形填空规则块')
   assert.match(ivBlock, /仅该空/)
-  assert.match(ivBlock, /绝不可把同一短文其它空的答案一起输出/)
+  // 2026-12-16 口径变更：IV 提示词已改为「只抄卷面印出的仅该空变形词；
+  // 没印填 null，不要自己做词形变形（答案引擎按空独立求解）」——
+  // 识别同调用解题会污染空空位的 student_answer（朱思诺 Day04 同类事故），
+  // 旧「绝不可把同一短文其它空的答案一起输出」字面已退役，单空口径由
+  // 「仅该空 + 没印填 null + 不自己变形」三件套继续锁定。
+  assert.match(ivBlock, /没印填 null/)
+  assert.match(ivBlock, /不要自己做词形变形/)
 })
 
 // ── 反向自检：判据本身要能被验红（否则锁可能空转）──────────────────────────

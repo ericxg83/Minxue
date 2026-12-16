@@ -102,8 +102,10 @@ test('心跳高峰分化：默认 tick 60s + 低峰 30min；env 可覆盖；门�
     assert.equal(typeof m1.shouldRunHealthCheck, 'function', '门控方法必须存在（旧版无 ⇒ 反向判红）')
 
     // 门控行为：默认窗 1-5 15:00-21:30（北京时间）
-    const peakNow = new Date(2026, 9, 19, 18, 0)   // 周一 18:00 绝对峰值段
-    const offNow = new Date(2026, 9, 19, 3, 0)     // 周一凌晨
+    // 2026-12-16：时刻一律带 +08:00 绝对构造（isPeak 时区无关化；
+    // 本地构造在 UTC 机器上会错位 8h，高峰断言假红/低峰碰巧过）
+    const peakNow = new Date('2026-10-19T18:00:00+08:00')   // 周一 18:00 绝对峰值段
+    const offNow = new Date('2026-10-19T03:00:00+08:00')     // 周一凌晨
     assert.equal(m1.shouldRunHealthCheck(peakNow, 1), true, '高峰：任何 tick 都必须检查')
     assert.equal(m1.shouldRunHealthCheck(peakNow, 7), true, '高峰：与 tick 计数无关')
     assert.equal(m1.shouldRunHealthCheck(offNow, 1), false, '低峰第 1 tick：不到抽检间隔 ⇒ 跳过（旧版固定间隔恒查，此处判红区分）')
@@ -137,13 +139,14 @@ test('结构性锚点：自愈方法族必须存在（旧版无此方法族，�
   assert.equal(typeof m.stopBreakerProbe, 'function')
 })
 
+// 2026-12-16：下方 Date mock 同样改带 +08:00 的绝对时刻，避免 UTC 机器上日期漂移碰巧过。
 // 2026-10-20 r305-P-C 闭环：修复 ensureResetAfterMonthlyBoundary 的「整月每次启动都清」bug。
 // 反向自检：旧版用 `now >= 当月1号` 判据 → 非 1 号也会清空 → 本用例判红。
 test('月度熔断兜底：非 1 号冷启动禁止清空熔断（保持粘性）', () => {
   const RealDate = global.Date
   global.Date = class extends RealDate {
-    constructor(...a) { if (a.length) { super(...a); return } super(2026, 9, 20, 12, 0, 0) }
-    static now() { return new RealDate(2026, 9, 20, 12, 0, 0).getTime() }
+    constructor(...a) { if (a.length) { super(...a); return } super('2026-10-20T12:00:00+08:00') }
+    static now() { return new RealDate('2026-10-20T12:00:00+08:00').getTime() }
   }
   try {
     const m = new RedisManager()
@@ -158,8 +161,8 @@ test('月度熔断兜底：非 1 号冷启动禁止清空熔断（保持粘性�
 test('月度熔断兜底：仅每月 1 号冷启动解除，且同进程同月幂等', () => {
   const RealDate = global.Date
   global.Date = class extends RealDate {
-    constructor(...a) { if (a.length) { super(...a); return } super(2026, 9, 1, 12, 0, 0) }
-    static now() { return new RealDate(2026, 9, 1, 12, 0, 0).getTime() }
+    constructor(...a) { if (a.length) { super(...a); return } super('2026-10-01T12:00:00+08:00') }
+    static now() { return new RealDate('2026-10-01T12:00:00+08:00').getTime() }
   }
   try {
     const m = new RedisManager()

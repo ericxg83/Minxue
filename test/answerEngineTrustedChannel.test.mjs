@@ -120,10 +120,12 @@ test('⑤ 源码锁：投票闸走 needsConsensusSampling，标注闸走 isDegra
   assert.deepEqual(fails, [], fails.join('\n'))
 })
 
-test('⑥ 源码锁：重解析路由仍按「本次点名通道」当标尺', () => {
-  const idx = read('server/index.js')
+test('⑥ 源码锁：重解析仍按「本次点名通道」当标尺', () => {
+  // 2026-12-16 锁迁移：重算核心已抽到 recomputeAnswerCore.js，
+  // 降级标尺判定随之迁走，锁改查 core（口径不变）。
+  const core = read('server/services/recomputeAnswerCore.js')
   assert.ok(
-    /isDegradedAnswerEngine\(result\?\.engine,\s*result\?\.expectedProvider\)/.test(idx),
+    /isDegradedAnswerEngine\(result\?\.engine,\s*result\?\.expectedProvider\)/.test(core),
     '重解析的降级标尺必须用本次点名的通道，否则一次成功的点名调用会被误判成降级'
   )
 })

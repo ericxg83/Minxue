@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import Redis from 'ioredis'
 import { recordDegraded } from './services/quotaSentinel.js'
-import { parseWindows, isPeak, DEFAULT_PEAK_WINDOWS_SPEC } from './lib/peakWindows.mjs'
+import { parseWindows, isPeak, DEFAULT_PEAK_WINDOWS_SPEC, DEFAULT_TZ_OFFSET_MIN } from './lib/peakWindows.mjs'
 
 // Upstash 业务级错误关键字（ping 不会触发，只在实际命令时返回）
 const QUOTA_EXHAUSTED_PATTERNS = [
@@ -28,6 +28,16 @@ const REDIS_BREAKER_PROBE_KEY = '__redis_breaker_selfheal_probe__'
 //    （回归锁 test/redisReconnectStorm.test.mjs 需要按用例隔离状态文件）。
 const quotaStateFilePath = () => process.env.REDIS_QUOTA_STATE_FILE
   || path.join(import.meta.dirname, '_redis_quota_exhausted.json')
+
+// 月初重置的钟面口径（与 peakWindows.isPeak 同法）：生产机（Render）时区是 UTC，
+// 而「每月 1 号解除熔断」的语义是北京时间。⛔ 禁止直接读本机
+// getDate()/getMonth()/getFullYear()——UTC 机上北京 11-01 00:05 仍是本机
+// 10-31 16:05，解除会整整晚 8 小时（test/redisMonthlyReset.test.mjs ① 锁此）。
+// 统一把绝对时刻平移 DEFAULT_TZ_OFFSET_MIN（默认 +480 = UTC+8）后读 UTC 字段，
+// 得到的即北京钟面；本文件四处月份判定（_currentMonthKey / resetQuotaExhausted /
+// scheduleMonthlyReset / ensureResetAfterMonthlyBoundary）必须共用这一换算。
+const beijingClock = (date = new Date()) =>
+  new Date(date.getTime() + DEFAULT_TZ_OFFSET_MIN * 60000)
 
 class RedisManager {
   constructor() {
@@ -148,10 +158,10 @@ class RedisManager {
     }
   }
 
-  /** 当前月份键（YYYY-M），用于熔断标记的跨月失效判定 */
-  _currentMonthKey() {
-    const now = new Date()
-    return `${now.getFullYear()}-${now.getMonth()}`
+  /** 当前月份键（YYYY-M，北京钟面），用于熔断标记的跨月失效判定 */
+  _currentMonthKey(now = new Date()) {
+    const bj = beijingClock(now)
+    return `${bj.getUTCFullYear()}-${bj.getUTCMonth()}`
   }
 
   /**
@@ -232,7 +242,7 @@ class RedisManager {
       // 退避表同步清空：解除熔断意味着允许重新尝试这些实例
       this._connectBackoff.clear()
       // 与 ensureResetAfterMonthlyBoundary 同口径：记录已清月份，避免 1 号当天重复清
-      this._lastResetMonth = `${new Date().getFullYear()}-${new Date().getMonth()}`
+      this._lastResetMonth = this._currentMonthKey()
       return
     }
     if (this.quotaExhaustedSet.delete(id)) {
@@ -378,7 +388,7 @@ class RedisManager {
   }
 
   /**
-   * 安排每月 1 号 00:01（本地时区）自动解除所有熔断。
+   * 安排每月 1 号 00:01（北京时间）自动解除所有熔断。
    * 与 Upstash 免费额度「每月重置」周期对齐。
    *
    * 注意：Render 免费层会 sleep 实例，setTimeout 在 sleep 期间不会触发。
@@ -391,10 +401,16 @@ class RedisManager {
     const MAX_TIMEOUT_MS = 0x7fffffff
     const tick = () => {
       const now = new Date()
-      // 下个月 1 号 00:01
-      const next = new Date(now.getFullYear(), now.getMonth() + 1, 1, 0, 1, 0, 0)
-      const ms = Math.min(next.getTime() - now.getTime(), MAX_TIMEOUT_MS)
+      // 下个月 1 号 00:01（北京钟面）对应的绝对时刻：先在平移后的北京钟面上
+      // 用 Date.UTC 拼出目标钟面，再减回偏移还原为绝对毫秒。
+      const bj = beijingClock(now)
+      const nextMs = Date.UTC(bj.getUTCFullYear(), bj.getUTCMonth() + 1, 1, 0, 1, 0, 0)
+        - DEFAULT_TZ_OFFSET_MIN * 60000
+      const ms = Math.min(nextMs - now.getTime(), MAX_TIMEOUT_MS)
       setTimeout(() => {
+        // 被 MAX_TIMEOUT_MS 裁剪时会在月初之前先醒一次：没到点只重排、
+        // 绝不解除（否则距月初 >24.8 天排的定时器会提前清掉月中熔断）。
+        if (Date.now() < nextMs) { tick(); return }
         this.resetQuotaExhausted()
         tick() // 排定下一个月
       }, ms)
@@ -413,8 +429,9 @@ class RedisManager {
    * 已恢复实例由 startBreakerProbe 的真实数据命令回探负责归队，无需冷启动兜底抢跑。
    */
   ensureResetAfterMonthlyBoundary(now = new Date()) {
-    if (now.getDate() !== 1) return
-    const thisMonthKey = `${now.getFullYear()}-${now.getMonth()}`
+    // 「每月 1 号」按北京钟面判（生产机 UTC 本机日期晚 8 小时，见 beijingClock 注释）
+    if (beijingClock(now).getUTCDate() !== 1) return
+    const thisMonthKey = this._currentMonthKey(now)
     // 同进程同月已清过 ⇒ 幂等跳过（避免 1 号当天多次冷启动反复清空）
     if (this._lastResetMonth === thisMonthKey) return
     if (this.quotaExhaustedSet.size === 0) {

@@ -3305,6 +3305,7 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
     let result = null
     let solvedAnswer = ''
     let rejectReason = null
+    let figureUnusableReason = null
     const chainStartedAt = Date.now()
     for (const ch of solveChain) {
       if (finished) break // 已经超时了，别再烧额度
@@ -3317,7 +3318,16 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
         imageUrl: q.geometry_image_url,
         visionVendorChain: [{ vendor: ch.vendor, model: ch.model }],
         timeoutMs: channelTimeoutMs,
-        maxRetries: 0
+        maxRetries: 0,
+        // ⚠️ 与 recomputeAnswerCore 逐字同口径：引擎内部「配图下载失败 → 回退
+        //    纯文字」时，文字分支读的就是下面三个字段。不传 ⇒ 回退丢掉「严格
+        //    单通道」纪律，改跑默认引擎全链（每级最长 150s），必然撞穿 210s
+        //    总兜底（2026-10-30 q=32c286f1 实测，见 recomputeAnswerCore 注释）。
+        vendorOverride: ch.vendor,
+        modelOverride: ch.model,
+        strictPrimary: true,
+        // 题干明示引图的题，图不可用 ⇒ 引擎内快速失败、不再烧文字链（同缺配图预判闸口径）
+        figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q)
       } : {
         vendorOverride: ch.vendor,
         modelOverride: ch.model,
@@ -3328,6 +3338,9 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
       result = r
       // 题干为空是终态：换哪个模型都一样，别再往下试第二级。
       if (r.source === 'empty-input') break
+      // 题干明示引图但配图不可用（下载失败/分辨率过小）：换哪个模型都同样无图可读，
+      // 终态（与 recomputeAnswerCore 同口径，落点映射见下方 figure-unusable 400）。
+      if (r.source === 'figure-unusable') { figureUnusableReason = r.figureError; break }
       const rawAnswer = extractAnswerFromAnalysis(r.answer || '', r.analysis || '', options)
       const normalized = normalizeGeneratedAnswer({ question_type: q.question_type, options }, rawAnswer || '')
       const check = normalized && normalized.trim()
@@ -3347,6 +3360,16 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
         return done(() => res.status(400).json({
           error: 'empty-question-content',
           message: '这道题的题干内容为空，AI 无法生成解析，请先补齐题干'
+        }))
+      }
+      // 与 recompute-answer 的 figure-unusable 映射同口径：400 + 可行动文案，
+      // 不是引擎忙（503）——无图可读重试多少次都一样，别让老师白等。
+      if (figureUnusableReason) {
+        return done(() => res.status(400).json({
+          error: 'figure-unusable',
+          message: `这道题的题干要求看图作答，但配图不可用（${figureUnusableReason}）。请重新补一张清晰的配图（或人工填写答案），补图后可直接重试`,
+          reason: 'figure-unusable',
+          has_figure: hasFigure
         }))
       }
       if (rejectReason === 'AI标记需要人工补充') {

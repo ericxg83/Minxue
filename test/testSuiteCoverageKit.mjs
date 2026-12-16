@@ -8,7 +8,11 @@
  * ⛔ 判据只有一份，输入才有意义。
  */
 
-/** npm test 脚本里，除主目录 glob 外的 server 侧测试文件（单一实现，勿在别处抄一份） */
+/**
+ * npm test 脚本里必须显式列出的测试文件（单一实现，勿在别处抄一份）。
+ * 主体是主目录 glob 之外的 server 侧测试；末尾 ensureAnalysisFigureGuard 虽在
+ * test/ 下（glob 已罩到），仍显式登记点名锁定，scripts.test 同序同步。
+ */
 export const MUST_COVER = [
   'server/tests/aiParseSelfCheck.test.mjs',
   'server/tests/answerBackfillSweep.test.mjs',
@@ -22,7 +26,8 @@ export const MUST_COVER = [
   'server/tests/taskReassign.test.mjs',
   'server/tests/uploadValidatorHeic.test.mjs',
   'server/utils/aiParseSelfCheck.test.js',
-  'server/utils/answerConsensus.test.js'
+  'server/utils/answerConsensus.test.js',
+  'test/ensureAnalysisFigureGuard.test.mjs'
 ]
 
 /**

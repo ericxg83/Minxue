@@ -44,21 +44,22 @@ test('parseWindows：多窗口与非法输入', () => {
 
 test('isPeak：边界判定（结束分钟开区间；周末默认非高峰）', () => {
   const w = parseWindows(DEFAULT_PEAK_WINDOWS_SPEC)
-  // 2026-10-19 是周一；用本地时间构造，机器时区即北京
-  assert.equal(isPeak(new Date(2026, 9, 19, 16, 0), w), true, '周一 16:00 → 高峰')
-  assert.equal(isPeak(new Date(2026, 9, 19, 15, 0), w), true, '周一 15:00 整 → 高峰')
-  assert.equal(isPeak(new Date(2026, 9, 19, 14, 59), w), false, '周一 14:59 → 低峰')
-  assert.equal(isPeak(new Date(2026, 9, 19, 21, 29), w), true, '周一 21:29 → 高峰')
-  assert.equal(isPeak(new Date(2026, 9, 19, 21, 30), w), false, '周一 21:30 整 → 低峰（结束开区间）')
-  assert.equal(isPeak(new Date(2026, 9, 24, 18, 0), w), false, '周六 18:00 → 默认非高峰')
-  assert.equal(isPeak(new Date(2026, 9, 25, 18, 0), w), false, '周日 18:00 → 默认非高峰')
-  assert.equal(isPeak(new Date(2026, 9, 20, 3, 0), w), false, '周二凌晨 → 低峰')
+  // 2026-10-19 是周一；2026-12-16 起一律用带 +08:00 的绝对时刻构造
+  // （isPeak 已时区无关化，按北京时间判定；本地构造在 UTC 机器上会整体错位 8h）
+  assert.equal(isPeak(new Date('2026-10-19T16:00:00+08:00'), w), true, '周一 16:00 → 高峰')
+  assert.equal(isPeak(new Date('2026-10-19T15:00:00+08:00'), w), true, '周一 15:00 整 → 高峰')
+  assert.equal(isPeak(new Date('2026-10-19T14:59:00+08:00'), w), false, '周一 14:59 → 低峰')
+  assert.equal(isPeak(new Date('2026-10-19T21:29:00+08:00'), w), true, '周一 21:29 → 高峰')
+  assert.equal(isPeak(new Date('2026-10-19T21:30:00+08:00'), w), false, '周一 21:30 整 → 低峰（结束开区间）')
+  assert.equal(isPeak(new Date('2026-10-24T18:00:00+08:00'), w), false, '周六 18:00 → 默认非高峰')
+  assert.equal(isPeak(new Date('2026-10-25T18:00:00+08:00'), w), false, '周日 18:00 → 默认非高峰')
+  assert.equal(isPeak(new Date('2026-10-20T03:00:00+08:00'), w), false, '周二凌晨 → 低峰')
 })
 
 test('pickIntervalMs：高峰 15s / 低峰 600s / 拉起加速期覆盖低峰', () => {
   const w = parseWindows(DEFAULT_PEAK_WINDOWS_SPEC)
-  const peakNow = new Date(2026, 9, 19, 18, 0) // 周一 18:00（绝对峰值段）
-  const offPeakNow = new Date(2026, 9, 19, 3, 0) // 周一 03:00
+  const peakNow = new Date('2026-10-19T18:00:00+08:00') // 周一 18:00（绝对峰值段）
+  const offPeakNow = new Date('2026-10-19T03:00:00+08:00') // 周一 03:00
   assert.equal(
     pickIntervalMs({ now: peakNow, windows: w, peakMs: DEFAULT_PEAK_INTERVAL_MS, offPeakMs: DEFAULT_OFFPEAK_INTERVAL_MS }),
     15_000,
@@ -95,7 +96,7 @@ test('pickIntervalMs：高峰 15s / 低峰 600s / 拉起加速期覆盖低峰', 
 
 test('pickIntervalMs：服务未全健康（pendingRecovery）时低峰也快探 —— 2026-10-28 冷启动白等 10 分钟修复', () => {
   const w = parseWindows(DEFAULT_PEAK_WINDOWS_SPEC)
-  const offPeakNow = new Date(2026, 9, 19, 3, 0)
+  const offPeakNow = new Date('2026-10-19T03:00:00+08:00')
   assert.equal(
     pickIntervalMs({ now: offPeakNow, windows: w, peakMs: 15_000, offPeakMs: 600_000, pendingRecovery: true }),
     15_000,
@@ -124,7 +125,7 @@ test('pickIntervalMs：服务未全健康（pendingRecovery）时低峰也快探
 test('反向自检：旧固定节奏（合成样本）在低峰与新策略结果可区分 ⇒ 回退常数 15s 必判红', () => {
   const oldPolicyFixed15s = () => 15_000 // 旧版：固定 15s，不看时间
   const w = parseWindows(DEFAULT_PEAK_WINDOWS_SPEC)
-  const offPeakNow = new Date(2026, 9, 19, 3, 0)
+  const offPeakNow = new Date('2026-10-19T03:00:00+08:00')
   assert.equal(oldPolicyFixed15s(), 15_000)
   assert.equal(
     pickIntervalMs({ now: offPeakNow, windows: w, peakMs: 15_000, offPeakMs: 600_000 }),

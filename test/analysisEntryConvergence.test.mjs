@@ -26,6 +26,9 @@ const strip = (src) => src
 const PANEL = read('src/workbench/components/review/QuestionDetailPanel.vue')
 const SOURCE = read('src/workbench/components/review/AnalysisSource.vue')
 const INDEX = read('server/index.js')
+// 2026-12-16 锁迁移：直查逻辑已随重算核心抽取迁到 recomputeAnswerCore.js
+// （index.js 端点只剩 HTTP 映射），本锁改读 core，口径不变。
+const CORE = read('server/services/recomputeAnswerCore.js')
 const STORE = read('src/workbench/stores/reviewStore.js')
 
 test('常驻「AI 重解析」按钮已撤，重算事件交给解析入口', () => {
@@ -68,17 +71,29 @@ test('解析主入口按状态变形，弹窗内提供低频次级重算', () =>
 })
 
 test('答案库直查提前到答案为空也生效', () => {
-  const start = INDEX.indexOf("app.post('/api/questions/:id/recompute-answer'")
-  assert.ok(start > 0, '未找到重解析端点')
-  const end = INDEX.indexOf('\napp.', start + 1)
-  assert.ok(end > start, '未找到重解析端点的结束位置')
-  const body = INDEX.slice(start, end)
-  const guard = 'if (force || !String(q.answer'
-  assert.ok(body.includes(guard), '直查条件必须覆盖「答案为空」，不能只剩 force')
-  assert.equal(body.includes('if (force) {'), false, '旧的「仅 force 才查库」不得复辟')
-  const guardPos = body.indexOf(guard)
-  const bankPos = body.indexOf('lookupWorksheetAnswerForRecompute(id)')
-  assert.ok(bankPos > guardPos, '答案库直查必须仍在条件体内、且在引擎求解之前')
+  // 2026-12-16：直查已迁 recomputeAnswerCore.js，guard 改为
+  // `if (force || !hasRealAnswer)`；hasRealAnswer 含占位串排除
+  // （「待人工补充」等占位不算真答案，同样触发直查）。
+  assert.ok(INDEX.includes("app.post('/api/questions/:id/recompute-answer'"),
+    '重解析端点本身仍须在 index.js（迁走的只是核心逻辑）')
+  const guard = 'if (force || !hasRealAnswer) {'
+  assert.ok(CORE.includes(guard), '直查条件必须覆盖「无真答案」，不能只剩 force')
+  assert.equal(CORE.includes('if (force) {'), false, '旧的「仅 force 才查库」不得复辟')
+  // hasRealAnswer 定义必须含占位排除，否则占位串会挡住直查
+  const defStart = CORE.indexOf('const hasRealAnswer')
+  assert.ok(defStart > 0, '未找到 hasRealAnswer 定义')
+  const def = CORE.slice(defStart, CORE.indexOf('\n', CORE.indexOf('answer_exception_reason', defStart)))
+  assert.ok(def.includes('!PLACEHOLDER_ANSWERS.has(existingAnswerText)'),
+    'hasRealAnswer 必须排除占位串（待人工补充/缺配图跳过原因等）')
+  assert.ok(def.includes("existingAnswerText !== String(q.answer_exception_reason || '').trim()"),
+    'hasRealAnswer 必须排除与 answer_exception_reason 相同的占位文本')
+  assert.ok(CORE.includes("'待人工补充'") && CORE.includes('MISSING_FIGURE_SKIP_REASON'),
+    'PLACEHOLDER_ANSWERS 必须含「待人工补充」与缺配图跳过原因')
+  const guardPos = CORE.indexOf(guard)
+  const bankPos = CORE.indexOf('lookupWorksheetAnswerForRecompute(id)')
+  const solvePos = CORE.indexOf('generateAnswerForQuestion(fullContent')
+  assert.ok(bankPos > guardPos, '答案库直查必须仍在条件体内')
+  assert.ok(solvePos > bankPos, '答案库直查必须在引擎求解之前（命中即返回、不烧额度）')
 })
 
 test('反向自检：入口改回两个常驻按钮 / 直查改回仅 force 都能被检出', () => {
@@ -91,8 +106,12 @@ test('反向自检：入口改回两个常驻按钮 / 直查改回仅 force 都�
     false,
     '合成「没接事件」的旧形态应被检出'
   )
-  const brokenIndex = INDEX.replace("if (force || !String(q.answer || '').trim()) {", 'if (force) {')
-  assert.ok(brokenIndex.includes('if (force) {'), '合成「仅 force 才查库」的旧写法应被检出')
+  // 2026-12-16：反向自检源串同步新 guard（core 的 force || !hasRealAnswer）
+  const brokenCore = CORE.replace('if (force || !hasRealAnswer) {', 'if (force) {')
+  assert.notEqual(brokenCore, CORE, '合成样本前提：新 guard 必须真实存在于 core，否则 replace 空转')
+  assert.ok(brokenCore.includes('if (force) {'), '合成「仅 force 才查库」的旧写法应被检出')
+  assert.equal(brokenCore.includes('if (force || !hasRealAnswer) {'), false,
+    '合成旧写法下新 guard 应消失（上一条断言在该样本上必红）')
 })
 
 test('答案库直查命中时来源标签不得误标成 AI 解答', () => {
