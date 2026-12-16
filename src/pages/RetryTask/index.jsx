@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { motion } from 'motion/react'
 import {  Camera,  Image as ImageIcon,  Loader2,  Upload,  ClipboardList,  CheckCircle2,  Clock  } from 'lucide-react'
 import { Toast } from 'antd-mobile'
 import { getRetryTask, linkRetryTask } from '../../services/apiService'
+// 批改详情逐题卡片（懒加载，KaTeX 不进任务入口首屏）
+const GradingDetailSheet = lazy(() => import('../../components/GradingDetailSheet'))
 
 // HEIC 预览格：浏览器解不开 HEIC 时 onError 切占位（不白屏）。
 // HEIC 上传由后端 fixFileIfNeeded needsHeicTranscode 用 heic-decode 转 jpg。
@@ -64,6 +66,7 @@ export default function RetryTask({ taskId, onBack }) {
   const [uploading, setUploading] = useState(false)
   const [pendingFiles, setPendingFiles] = useState([]) // 已选未上传的本地文件预览
   const [pickerBusy, setPickerBusy] = useState(false) // 原生相机/相册打开中
+  const [showGrading, setShowGrading] = useState(false) // 本页内看批改结果（不跳后台）
   const cameraInputRef = useRef(null)
   const albumInputRef = useRef(null)
   const pendingRef = useRef(null)
@@ -360,13 +363,26 @@ export default function RetryTask({ taskId, onBack }) {
                 本次错题重练已完成批改。
               </div>
               <button
-                onClick={goToWorkbench}
+                onClick={() => setShowGrading(true)}
                 className="w-full mt-3 py-3 rounded-xl text-[14px] font-semibold"
                 style={{ background: 'var(--primary-hover)', color: '#fff' }}
               >
                 查看批改结果
               </button>
+              <button
+                onClick={goToWorkbench}
+                className="w-full mt-1 py-2 text-[12px]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                需要改判？去电脑端工作台复核
+              </button>
             </div>
+          )}
+
+          {showGrading && (
+            <Suspense fallback={null}>
+              <GradingDetailSheet exam={{ id: taskId }} onClose={() => setShowGrading(false)} />
+            </Suspense>
           )}
 
           {/* 批改中：提示等待 */}
