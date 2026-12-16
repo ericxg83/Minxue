@@ -3854,7 +3854,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV21' : 'refinedBoxesV13' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV22' : 'refinedBoxesV14' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedAll[pageNumber]).length, cached: true })
@@ -3958,7 +3958,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       const bounds = orig.slice(0, -1).map((o, i) => {
         const perRun = runs.map(run => {
           const a = run.boxes[orderedQs[i].id], b = run.boxes[orderedQs[i + 1].id]
-          return a && b ? Math.round(((a.y + a.height) + b.y) / 2) : null
+          return a && b ? Math.round(((a.y + a.height + 28) + b.y) / 2) : null // 上题下沿+一行再共识：模型下沿屡切掉手写末行（x=-4/x=15/4实测）
         }).filter(v => v != null)
         return perRun.length ? med(perRun) : Math.round((o.bottom + orig[i + 1].y) / 2)
       })
