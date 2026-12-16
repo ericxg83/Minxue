@@ -3886,7 +3886,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 在魔搭欠费禁用后只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家。改为显式链
     // WORKBOOK_OCR_VENDOR_CHAIN：deepseek-flash@SenseNova 主（免费、1.7-2.1s、场景三第一）
     // + qwen3.8-flash@Bailian 兜（qwen 系坐标基准好）。依据：_视觉模型最强阵容-全供应商矩阵评测-20260922.md §7/§9。
-    const r = await measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [...WORKBOOK_OCR_VENDOR_CHAIN, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }] })
+    const r = await measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [{ vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, ...WORKBOOK_OCR_VENDOR_CHAIN] })
     _lastRefineBoxes = { at: new Date().toISOString(), page: pageNumber, questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null }
     if (r.error || !Object.keys(r.boxes).length) {
       const old = result.refinedBoxesV2?.[pageNumber]
