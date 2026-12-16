@@ -3823,7 +3823,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV7' : 'refinedBoxesV5'
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV8' : 'refinedBoxesV5'
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
@@ -3911,11 +3911,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       }
       // 框纵向平铺到邻题中点（2026-12-16）：模型框常偏矮漏选项/上下漂移，平铺后每题区域完整相接
       const ordered = qs.map(q => boxes[q.id]).filter(Boolean).sort((a, b) => a.y - b.y)
+      const orig = ordered.map(b => ({ y: b.y, bottom: b.y + b.height }))
       for (let i = 0; i < ordered.length; i++) {
-        const prev = ordered[i - 1], next = ordered[i + 1], cur = ordered[i]
-        const top = prev ? Math.round((prev.y + prev.height + cur.y) / 2) : cur.y
-        const bottom = next ? Math.round((cur.y + cur.height + next.y) / 2) : cur.y + cur.height
-        cur.y = top; cur.height = Math.max(12, bottom - top)
+        const top = i > 0 ? Math.round((orig[i - 1].bottom + orig[i].y) / 2) : orig[i].y
+        const bottom = i < ordered.length - 1 ? Math.round((orig[i].bottom + orig[i + 1].y) / 2) : orig[i].bottom
+        ordered[i].y = top; ordered[i].height = Math.max(12, bottom - top)
       }
       r = { boxes, error: null }
     }
