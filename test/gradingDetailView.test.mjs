@@ -52,8 +52,8 @@ test('单行多图：images 按序展开成全局页序', () => {
   ], null)]
   const { pages } = buildGradingDetailView(['a'], rows, () => 'unjudged')
   assert.deepEqual(pages, [
-    { page: 1, imageUrl: 'u1' },
-    { page: 2, imageUrl: 'u2' },
+    { page: 1, imageUrl: 'u1', taskId: 't1', pageInTask: 1 },
+    { page: 2, imageUrl: 'u2', taskId: 't1', pageInTask: 2 },
   ])
 })
 
@@ -63,7 +63,7 @@ test('无 images 回退行 image_url；images/image_url 双缺的行不产页', 
     ROW('t2', null, null, null),
   ]
   const { pages } = buildGradingDetailView([], rows, () => 'unjudged')
-  assert.deepEqual(pages, [{ page: 1, imageUrl: 'solo.jpg' }])
+  assert.deepEqual(pages, [{ page: 1, imageUrl: 'solo.jpg', taskId: 't1', pageInTask: 1 }])
 })
 
 // ── 行内 pageNumber → 全局页号 ──

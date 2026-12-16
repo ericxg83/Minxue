@@ -3,7 +3,7 @@ import { AlertTriangle, Check, ChevronDown, ChevronUp, Eye, HelpCircle, Loader2,
 import BottomSheet from './BottomSheet'
 import MathText from './MathText'
 import ImagePreview from './ImagePreview'
-import { getExamGradingDetail } from '../services/apiService'
+import { getExamGradingDetail, refineQuestionBoxes } from '../services/apiService'
 import { normalizeOptions } from '../utils/optionText'
 import { hasUsableAnalysis } from '../utils/reviewDecision'
 
@@ -383,6 +383,7 @@ export default function GradingDetailSheet({ exam, onClose }) {
   const [popupQid, setPopupQid] = useState(null)       // 原卷模式下点框弹出的题卡片
   const [currentIndex, setCurrentIndex] = useState(0)  // 逐题模式的当前题
   const [dragX, setDragX] = useState(0)
+  const [refinedBoxes, setRefinedBoxes] = useState({}) // 实测切段框 {qid: bbox}，覆盖 retryAlign 答案行框
 
   const load = () => {
     setState({ loading: true, error: null, detail: null })
@@ -399,8 +400,39 @@ export default function GradingDetailSheet({ exam, onClose }) {
   useEffect(() => { load() }, [exam?.id])
 
   const detail = state.detail
-  const marks = detail?.marks || []
   const pages = detail?.pages || []
+  // retryAlign 框是学生答案行位置，选择题答案在括号里会整体偏移对不准
+  // （2026-12-16 老师实测）；与 PC 复核台同口径：按页调 refine-boxes 实测
+  // 切段覆盖，实测不到才回退原框。失败自动重试等通道恢复。
+  const marks = (detail?.marks || []).map(m =>
+    refinedBoxes[m.questionId] ? { ...m, bbox: refinedBoxes[m.questionId] } : m)
+  useEffect(() => {
+    if (!detail?.pages?.length) return
+    let cancelled = false
+    let timer = null
+    const attempt = async (tries) => {
+      let anyError = false
+      for (const pg of detail.pages) {
+        if (!pg.taskId) continue
+        const onPage = (detail.marks || []).filter(m => m.page === pg.page)
+        if (!onPage.length) continue
+        const { boxes, error } = await refineQuestionBoxes(pg.taskId, pg.pageInTask || 1, {
+          questionIds: onPage.map(m => m.questionId),
+          questionLabels: onPage.map(m => m.label),
+        })
+        if (cancelled) return
+        if (boxes && Object.keys(boxes).length) {
+          setRefinedBoxes(prev => ({ ...prev, ...boxes }))
+        }
+        if (error) anyError = true
+      }
+      if (anyError && tries < 8 && !cancelled) {
+        timer = setTimeout(() => attempt(tries + 1), 15000)
+      }
+    }
+    attempt(0)
+    return () => { cancelled = true; if (timer) clearTimeout(timer) }
+  }, [detail])
   const hasPages = pages.length > 0
   // 实际生效模式：没有页图时原卷无从谈起，强制逐题
   const effMode = hasPages ? mode : 'cards'

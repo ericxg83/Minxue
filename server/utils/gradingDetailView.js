@@ -8,7 +8,10 @@
  *   · 页图：答卷行（tasks.generated_exam_id = exam.id，按 created_at 升序传入）
  *     行内 images JSONB 展开成全局页序 —— 与 reviewStore.currentPaperPages 的
  *     展开规则一致（多图行 page_number 1..n；无 images 回退行 image_url）。
- *   · 定位框：只认 task.result.retryAlign 的【答卷图坐标系】框；取框优先级 =
+ *   · 定位框：retryAlign 框只是学生答案行位置（选择题答案在括号里会整体偏移，
+ *     2026-12-16 老师实测对不准）；移动端与 PC 同口径，打开详情后按页调
+ *     refine-boxes 实测切段覆盖（pages 带 taskId/pageInTask 供调用），
+ *     实测失败才回退 retryAlign 框。取框优先级 =
  *     text_bbox ∪ image_bbox 并集 → 回退 block_coordinates → 无框不画。
  *     绝不回退题目行自身坐标（那是原作业图，画到答卷图上必然错位）。
  *     旧记录缺 pageNumber 视为该行第 1 页（旧管线只 OCR 首页）。
@@ -73,11 +76,11 @@ export function buildGradingDetailView(questionIds, sheetRows, verdictOf, questi
     if (list.length > 0) {
       for (const img of list) {
         if (!img?.image_url) continue
-        pages.push({ page: pages.length + 1, imageUrl: img.image_url })
+        pages.push({ page: pages.length + 1, imageUrl: img.image_url, taskId: row.id, pageInTask: count + 1 })
         count++
       }
     } else if (row?.image_url) {
-      pages.push({ page: pages.length + 1, imageUrl: row.image_url })
+      pages.push({ page: pages.length + 1, imageUrl: row.image_url, taskId: row.id, pageInTask: 1 })
       count++
     }
     if (count > 0) rowSpans.push({ taskId: row.id, startPage, count })
