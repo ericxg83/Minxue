@@ -736,6 +736,7 @@ export const useReviewStore = defineStore('review', () => {
     if (idx >= 0 && idx < allQuestions.value.length) {
       currentReviewIndex.value = idx
       syncPageForCurrentQuestion()
+      ensureRefinedBoxes() // 点题时若量框曾失败，重新触发（2026-12-16 框消失）
     }
   }
 

@@ -3889,6 +3889,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const r = await measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, vendorChain: [...WORKBOOK_OCR_VENDOR_CHAIN, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }] })
     _lastRefineBoxes = { at: new Date().toISOString(), page: pageNumber, questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null }
     if (r.error || !Object.keys(r.boxes).length) {
+      const old = result.refinedBoxesV2?.[pageNumber]
+      if (old && Object.keys(old).length) return res.json({ success: true, cached: true, boxes: old, error: r.error || '未量到框' })
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框' })
     }
 
