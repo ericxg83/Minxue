@@ -70,3 +70,13 @@ test('matchesStatusFilter 覆盖全部 statusTabs 的 key', () => {
     'matchesStatusFilter 缺少「全部」兜底分支 return true'
   )
 })
+
+test('已完成有待定：沉底未判定题有筛选入口且卡片不清零', () => {
+  // 2026-12-17 实测 25 道 blocked 全在已确认卷，待处理列表找不到
+  assert.ok(source.includes("statusFilter.value === 'unjudged'"), '须有 unjudged 筛选分支')
+  assert.ok(source.includes('completedUnjudgedCount'), '须有已完成有待定计数 chip')
+  assert.ok(source.includes('task.unjudged_count'), '作业卡须读服务端实时未判定数')
+  assert.ok(!source.includes("state.workflowStatus === 'completed' ? 0 :"), '已完成卷待处理数不得清零藏积压')
+  const server = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
+  assert.ok(server.includes('AS unjudged_count'), '任务列表须下发实时 unjudged_count')
+})
