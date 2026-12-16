@@ -3823,7 +3823,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cachedAll = result.refinedBoxesV2 && typeof result.refinedBoxesV2 === 'object' ? result.refinedBoxesV2 : {}
+    const cachedAll = result.refinedBoxesV3 && typeof result.refinedBoxesV3 === 'object' ? result.refinedBoxesV3 : {}
     if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
       return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
     }
@@ -3892,7 +3892,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框' })
     }
 
-    const nextResult = { ...result, refinedBoxesV2: { ...cachedAll, [pageNumber]: r.boxes } }
+    const nextResult = { ...result, refinedBoxesV3: { ...cachedAll, [pageNumber]: r.boxes } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
   } catch (error) {
