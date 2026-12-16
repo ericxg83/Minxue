@@ -386,7 +386,7 @@ const onThumbError = (event) => {
 }
 
 const allowedSource = ['homework', 'retry']
-const allowedStatus = ['active', 'issued', 'failed', 'all', 'completed', 'unjudged']
+const allowedStatus = ['active', 'issued', 'failed', 'all', 'completed']
 const studentId = ref(route.query.studentId || '')
 const sourceFilter = ref(allowedSource.includes(route.query.source) ? route.query.source : 'all')
 const statusFilter = ref(allowedStatus.includes(route.query.status) ? route.query.status : 'active')
@@ -406,9 +406,6 @@ const retryPendingCount = computed(() =>
 // 单列一格是为了让「数量守恒」对老师可见：修复后「重练待验证」会从 24 掉到 1，
 // 如果不把另外 23 份显式表达出来，老师会以为待办丢了（已与产品确认保留此计数）。
 const retryIssuedCount = computed(() => allTasks.value.filter(isAwaitingStudent).length)
-const completedUnjudgedCount = computed(() =>
-  allTasks.value.filter(item => completedStatuses.has(item.workflowStatus) && Number(item.unjudgedCount || 0) > 0).length
-)
 const weekCompletedCount = computed(() => {
   const now = new Date()
   const weekStart = new Date(now)
@@ -430,9 +427,6 @@ const matchesStatusFilter = item => {
   if (statusFilter.value === 'issued') return isAwaitingStudent(item)
   if (statusFilter.value === 'failed') return failedStatuses.has(item.workflowStatus)
   if (statusFilter.value === 'completed') return completedStatuses.has(item.workflowStatus)
-  // 2026-12-17：已完成卷里沉底的未判定题（实测 25 道/21 卷全在已确认卷，
-  // 待处理列表找不到）。单独筛选入口，不改待人工复核口径与侧栏徽标。
-  if (statusFilter.value === 'unjudged') return completedStatuses.has(item.workflowStatus) && Number(item.unjudgedCount || 0) > 0
   return true
 }
 
@@ -472,8 +466,7 @@ const statusTabs = [
   { key: 'issued', label: '待学生作答' },
   { key: 'failed', label: '识别异常' },
   { key: 'all', label: '全部' },
-  { key: 'completed', label: '已完成' },
-  { key: 'unjudged', label: '已完成有待定' }
+  { key: 'completed', label: '已完成' }
 ]
 
 // 本页任务分布：4 chip 点击切换 statusFilter（替代原 KpiStrip 4 KPI 行）
@@ -494,14 +487,6 @@ const taskDistribution = computed(() => [
     tone: 'danger',
     active: statusFilter.value === 'failed',
     action: () => { statusFilter.value = 'failed' }
-  },
-  {
-    key: 'unjudged',
-    label: '已完成有待定',
-    count: completedUnjudgedCount.value,
-    tone: 'warning',
-    active: statusFilter.value === 'unjudged',
-    action: () => { statusFilter.value = 'unjudged'; sourceFilter.value = 'all' }
   },
   {
     key: 'retry',
@@ -589,15 +574,9 @@ const homework = (task, student) => {
     questionCount,
     // ⛔ 2026-12-15：待处理 = 真正等老师定的题数（task.result.pendingCount，
     // computeTaskStats 分桶），旧实现拿整卷题数顶替误导工作量；无值不显示假数。
-    // 已完成卷若还有实时未判定题，待处理数就是它（不再清零藏积压）
-    pendingCount: state.workflowStatus === 'completed'
-      ? Number(task.unjudged_count || 0)
-      : Number(task.result?.pendingCount ?? task.pending_count ?? 0),
-    unjudgedCount: Number(task.unjudged_count || 0),
+    pendingCount: state.workflowStatus === 'completed' ? 0 : Number(task.result?.pendingCount ?? task.pending_count ?? 0),
     wrongCount: Number(task.result?.wrongCount || task.wrong_count || 0),
-    actionLabel: state.workflowStatus === 'completed'
-      ? (Number(task.unjudged_count || 0) > 0 ? '处理待定题' : '查看结果')
-      : state.workflowStatus === 'processing' ? '查看进度' : '进入复核',
+    actionLabel: state.workflowStatus === 'completed' ? '查看结果' : state.workflowStatus === 'processing' ? '查看进度' : '进入复核',
     // 作业批改的场景口径不在本次收敛范围内，保持原有跳转行为
     canEnterReview: true,
     retryState: null,
