@@ -34,7 +34,7 @@ import sharp from 'sharp'
 import { analyzePageLayout } from './pageLayout.js'
 
 /** 送模型前降采样：量框只需要版面结构，不需要看清字，压到 1000px 省 token */
-const MEASURE_WIDTH = Number(process.env.BBOX_MEASURE_WIDTH) || 1000
+const MEASURE_WIDTH = Number(process.env.BBOX_MEASURE_WIDTH) || 1400 // 1000px下解答题题干行与手写过程分不清，段上沿常落到题干下方（2026-12-16）
 
 export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试卷的照片（含手写笔迹、批改痕迹、装订阴影）。
 页面正文被分成若干道题，题目自上而下排列。
@@ -193,7 +193,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
   const imageDataURL = 'data:image/jpeg;base64,' + jpeg.toString('base64')
 
   const hint = list.map((q, i) => `${i + 1}. 题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
-  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。`
+  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')
