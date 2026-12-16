@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { buildHandout } from '../server/lib/weekendHandout.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8')
@@ -263,21 +264,59 @@ test('跨天去重必须按「题目身份键」兜底合并，否则同题出�
   )
 })
 
-test('锚点唯一性的功能验证必须有探针兜住（离线断言只能防源码回退）', (t) => {
-  // 2026-12-16：探针 server/_verify_teaching_marks.mjs 被 .gitignore 忽略、
-  // 从未入库，干净 checkout 上本锁恒红且与锚点逻辑无关。文件缺失时 skip
-  // 并写明：探针未入库、锁暂失效、待探针入库后自动恢复原断言。
-  if (!existsSync(resolve(ROOT, 'server/_verify_teaching_marks.mjs'))) {
-    t.skip('探针 server/_verify_teaching_marks.mjs 未入库（被 .gitignore 忽略），锁暂失效，待探针入库恢复')
-    return
+test('锚点在题单内唯一（假 pool 功能验证，替代未入库探针）', async () => {
+  // 2026-12-16：原探针 server/_verify_teaching_marks.mjs 被 .gitignore 的
+  // server/_* 约定排除、从未入库，锁只能 skip。改用假 pool 直接驱动
+  // buildHandout 做功能断言：同题跨天合并成一条、不同题锚点不撞、
+  // 短题面 self: 兜底同题号也不乱并。撞锚点组数量化输出在断言信息里。
+  const row = (id, sid, name, day, stem, ans, qno = null) => ({
+    wq_id: id, student_id: sid, question_id: null,
+    added_at: new Date(`${day}T10:00:00+08:00`),
+    error_count: 1, lifecycle_status: 'new', is_blank: false,
+    error_type: null, error_reason: null,
+    wq_student_answer: 'x', wq_correct_answer: ans, wq_content: stem,
+    question_no: qno, wq_page_number: null, wq_block_coordinates: null,
+    source_type: 'test', last_wrong_task_id: null, worksheet_id: null,
+    student_name: name, q_id: null, content: stem, q_answer: ans,
+    options: null, q_qtype: 'fill', answer_source: null, q_subject: '数学',
+    difficulty: 2, question_number: qno, q_page_number: null, q_task_id: null,
+    geometry_image_url: null, clean_geometry_image_url: null, q_image_url: null,
+    parent_stem: null, sub_no: null, ai_answer_risk_reason: null,
+    ai_tags: null, analysis: '', answer_exception: null,
+    review_status: null, is_complete: true, t_subject: '数学',
+  })
+  const dupStem = '已知直角三角形两直角边长分别为3和4，求斜边长。'
+  const rows = [
+    row('w1', 's1', '甲', '2026-12-14', dupStem, '5'),
+    row('w2', 's2', '乙', '2026-12-15', dupStem, '5'),
+    row('w3', 's1', '甲', '2026-12-15', '解方程 x^2-5x+6=0，求方程的两个根。', '2或3'),
+    // 短题面 + 同题号 + 无任务号：self: 兜底必须按行区分，不得并成一条
+    row('w4', 's1', '甲', '2026-12-15', '求x的值。', '1', 8),
+    row('w5', 's2', '乙', '2026-12-15', '求y的值。', '2', 8),
+  ]
+  const pool = {
+    async query(sql) {
+      if (sql.includes('FROM students WHERE grade')) {
+        return { rows: [
+          { id: 's1', name: '甲', enrollment_status: 'active' },
+          { id: 's2', name: '乙', enrollment_status: 'active' },
+        ] }
+      }
+      if (sql.includes('FROM wrong_questions')) return { rows }
+      if (sql.includes('FROM teaching_marks')) return { rows: [] }
+      throw new Error(`假 pool 未预期的 SQL: ${sql.slice(0, 80)}`)
+    },
   }
-  const probe = read('server/_verify_teaching_marks.mjs')
-  assert.ok(
-    probe.includes('锚点在题单内唯一'),
-    '探针必须断言题单内锚点唯一'
-  )
-  assert.ok(
-    probe.includes('锚点重复：'),
-    '探针必须量化输出撞锚点组数，否则回归时会静默通过'
-  )
+  const out = await buildHandout({ pool, grade: '初三', from: '2026-12-14', to: '2026-12-15' })
+  const qs = out.slides.filter(s => s.kind === 'question')
+  const anchors = qs.map(q => q.anchorKey)
+  const dupAnchors = anchors.filter((a, i) => anchors.indexOf(a) !== i)
+  assert.equal(dupAnchors.length, 0, `锚点重复：${dupAnchors.length} 组 ${JSON.stringify(dupAnchors)}`)
+  assert.equal(qs.length, 4, '同题跨天合并 1 条 + 不同题 1 条 + 短题面 2 条 = 4 条')
+  const dup = qs.find(q => q.stem === dupStem)
+  assert.ok(dup, '同题跨天应合并成一条 slide')
+  assert.deepEqual(dup.students.map(s => s.name).sort(), ['乙', '甲'], '合并后两名学生都在')
+  assert.ok(dup.anchorKey.startsWith('topic:'), '长题面锚点走 topic: 身份键')
+  const shorts = qs.filter(q => q.anchorKey.startsWith('self:'))
+  assert.equal(shorts.length, 2, '短题面同题号两行各自 self: 锚点，不乱并')
 })
