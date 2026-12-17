@@ -1867,10 +1867,12 @@ const SPECIAL_TRIG_VALUES = {
 }
 function canonicalTrigValue(raw) {
   const t = String(raw ?? '').trim().replace(/[\s$]/g, '').toLowerCase()
-  const m = t.match(/^(sin|cos|tan)\(?(\d+(?:\.\d+)?)(?:°|度)\)?$/)
+  const m = t.match(/^(sin|cos|tan)(²|\^2)?\(?(\d+(?:\.\d+)?)(?:°|度)\)?$/)
   if (!m) return null
-  const v = SPECIAL_TRIG_VALUES[m[1]][Number(m[2])]
-  return v == null ? null : Math.round(v * 1e9) / 1e9
+  const v = SPECIAL_TRIG_VALUES[m[1]][Number(m[3])]
+  if (v == null) return null
+  const val = m[2] ? v * v : v
+  return Math.round(val * 1e9) / 1e9
 }
 function canonicalNumericValue(raw) {
   const t = String(raw ?? '').trim()
@@ -1944,12 +1946,34 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         (rTrig != null && rTrig === canonicalNumericValue(studentAnswer))) {
       return { isCorrect: true, unrecognized: false }
     }
+    // 两侧都是三角式：确切值都可算且不等 → 确凿不等（sin30° 对 cos30°/tan30°
+    // 此前只剩角度数字相同被数字袋放行判对，2026-12-18 06:00 轮实测）。
+    // 非特殊角同函数不同角（0–90° 单调）、同角不同函数（45° 除外 sin=cos）亦确凿不等。
+    {
+      const trigForm = (v) => {
+        const m = String(v ?? '').trim().replace(/[\s$]/g, '').toLowerCase()
+          .match(/^(sin|cos|tan)(²|\^2)?\(?(\d+(?:\.\d+)?)(?:°|度)\)?$/)
+        return m ? { fn: m[1], sq: !!m[2], ang: Number(m[3]) } : null
+      }
+      const sTf = trigForm(studentAnswer); const rTf = trigForm(referenceAnswer)
+      if (sTf && rTf) {
+        if (sTrig != null && rTrig != null && sTrig !== rTrig) {
+          return { isCorrect: false, unrecognized: false }
+        }
+        const inRange = (f) => f.ang > 0 && f.ang < 90
+        if (inRange(sTf) && inRange(rTf) && sTf.sq === rTf.sq &&
+            ((sTf.fn === rTf.fn && sTf.ang !== rTf.ang) ||
+             (sTf.ang === rTf.ang && sTf.fn !== rTf.fn && sTf.ang !== 45))) {
+          return { isCorrect: false, unrecognized: false }
+        }
+      }
+    }
     // 既有假判对（2026-12-17 实测）：sin30° 对 30、√2 对 2 被数字袋兜底放行。
     // 三角式对角度数、根式对被开方数是确凿不等，窄拦不放行。
     {
       const trigAngle = (v) => {
         const m = String(v ?? '').trim().replace(/[\s$]/g, '').toLowerCase()
-          .match(/^(?:sin|cos|tan)\(?(\d+(?:\.\d+)?)(?:°|度)\)?$/)
+          .match(/^(?:sin|cos|tan)(?:²|\^2)?\(?(\d+(?:\.\d+)?)(?:°|度)\)?$/)
         return m ? Number(m[1]) : null
       }
       const bareAngleNum = (v) => {
@@ -2260,7 +2284,11 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         const t = clean(v)
         let m = t.match(/^(直线|线段)([A-Z])([A-Z])$/)
         if (m) return `${m[1]}${seg(m[2] + m[3])}`
-        m = t.match(/^([A-Z]{2})(∥|⊥|=)([A-Z]{2})$/)
+        m = t.match(/^△([A-Z]{3})(≌|∽)△([A-Z]{3})$/)
+        if (m) return [m[1], m[3]].sort().join(m[2])
+        m = t.match(/^([A-Z]{2}|[a-z])(∥|⊥)([A-Z]{2}|[a-z])$/)
+        if (m) return [seg(m[1]), seg(m[3])].sort().join(m[2])
+        m = t.match(/^([A-Z]{2})(=)([A-Z]{2})$/)
         if (m) return [seg(m[1]), seg(m[3])].sort().join(m[2])
         m = t.match(/^([A-Z]{2})([<≤≥>])([A-Z]{2})$/)
         if (m) {
@@ -2310,6 +2338,104 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         const rNum = canonicalOperand(clean(referenceAnswer).replace(/[·•]/g, '×'))
         if (sNum && rNum && sNum.startsWith('n:') && rNum.startsWith('n:')) {
           return { isCorrect: sNum === rNum, unrecognized: false }
+        }
+      }
+      // 且连接/链式不等式/或并等号与单项式、角和换序等价（2026-12-18 06:00 轮实测假判错）：
+      //   x>1且x<3 对 x<3且x>1 / 1<x<3、x≥2 对 x>2或x=2、xy 对 yx、a·b 对 ba、
+      //   x·x 对 x²、∠A+∠B=90° 对 ∠B+∠A=90° 此前判错。整串窄形态，规范形相等才判对。
+      {
+        const normOps = (v) => clean(v).replace(/<=/g, '≤').replace(/>=/g, '≥')
+          .replace(/＜/g, '<').replace(/＞/g, '>')
+        const clauseCanon = (v) => {
+          const t = normOps(v)
+          if (t.includes('且')) {
+            const cs = t.split('且').map(canonicalInequality)
+            return cs.length >= 2 && cs.every(Boolean) ? [...cs].sort().join('&') : null
+          }
+          if (t.includes('或')) {
+            const parts = t.split('或')
+            if (parts.length !== 2) return null
+            const parsed = parts.map(x => x.match(/^([a-zA-Z])(>|<|=)(.+)$/))
+            if (parsed.some(x => !x)) return null
+            const [a, b] = parsed
+            if (a[1] !== b[1]) return null
+            const boundA = canonicalOperand(a[3]); const boundB = canonicalOperand(b[3])
+            if (!boundA || boundA !== boundB) return null
+            const ops = [a[2], b[2]].sort().join('')
+            if (ops === '=>') return canonicalInequality(`${a[1]}≥${a[3]}`)
+            if (ops === '<=') return canonicalInequality(`${a[1]}≤${a[3]}`)
+            return null
+          }
+          const parts = t.split(/([<>≤≥])/)
+          if (parts.length === 5) {
+            const lt = ['<', '≤'].includes(parts[1]) && ['<', '≤'].includes(parts[3])
+            const gt = ['>', '≥'].includes(parts[1]) && ['>', '≥'].includes(parts[3])
+            if (!lt && !gt) return null
+            const c1 = canonicalInequality(parts[0] + parts[1] + parts[2])
+            const c2 = canonicalInequality(parts[2] + parts[3] + parts[4])
+            return c1 && c2 ? [c1, c2].sort().join('&') : null
+          }
+          return null
+        }
+        const sClause = clauseCanon(studentAnswer); const rClause = clauseCanon(referenceAnswer)
+        const sIneq1 = canonicalInequality(studentAnswer); const rIneq1 = canonicalInequality(referenceAnswer)
+        if ((sClause && (sClause === rClause || sClause === rIneq1)) ||
+            (rClause && rClause === sIneq1)) {
+          return { isCorrect: true, unrecognized: false }
+        }
+        // 单项式：系数+单字母因素（· 可有可无、上标指数），因素换序/同字母合并同义；
+        // 单位串（cm/kg 等）与函数名不进此通道，防 cm 对 mc 之类误认。
+        const UNITS = new Set(['cm', 'mm', 'km', 'dm', 'kg', 'mg', 'ml', 'sin', 'cos', 'tan', 'log'])
+        const SUPD = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+        const monomialCanon = (v) => {
+          const t = clean(v)
+          const m = t.match(/^(-?\d+(?:\.\d+)?(?:\/\d+)?)?((?:[a-zA-Z](?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\^\d+)?[·•]?)+)$/)
+          if (!m) return null
+          const lettersOnly = m[2].replace(/[^a-zA-Z]/g, '')
+          if (UNITS.has(lettersOnly.toLowerCase())) return null
+          const factors = [...m[2].matchAll(/([a-zA-Z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+|\^(\d+))?/g)]
+          if (!factors.length) return null
+          const hasExp = factors.some(f => f[2])
+          if (factors.length < 2 && !hasExp && !/[·•]/.test(t)) return null
+          const expOf = (f) => !f[2] ? 1 : (f[3] ? Number(f[3])
+            : Number([...f[2]].map(c => SUPD.indexOf(c)).join('')))
+          const merged = {}
+          for (const f of factors) merged[f[1]] = (merged[f[1]] || 0) + expOf(f)
+          const coeff = m[1] ? canonicalOperand(m[1]) : 'n:1'
+          if (!coeff) return null
+          const body = Object.keys(merged).sort()
+            .map(k => merged[k] === 1 ? k : `${k}^${merged[k]}`).join('')
+          return `${coeff}|${body}`
+        }
+        const sMono = monomialCanon(studentAnswer); const rMono = monomialCanon(referenceAnswer)
+        if (sMono && sMono === rMono) {
+          return { isCorrect: true, unrecognized: false }
+        }
+        // 角/线段和换序：∠A+∠B、AB+CD 各项可换序，等式两侧可换；
+        // ∠XYZ 顶点居中、两边排序（∠ABC 与 ∠CBA 同角）。
+        const sumCanon = (v) => {
+          const t = clean(v)
+          if (!t.includes('+')) return null
+          const termCanon = (term) => {
+            let m = term.match(/^∠([A-Z])([A-Z])([A-Z])$/)
+            if (m) return `∠${[m[1], m[3]].sort().join('')}${m[2]}`
+            if (/^∠[A-Z]$/.test(term)) return term
+            if (/^[A-Z]{2}$/.test(term)) return seg(term)
+            return canonicalOperand(term)
+          }
+          const sideCanon = (side) => {
+            const terms = side.split('+').map(termCanon)
+            return terms.every(Boolean) ? [...terms].sort().join('+') : null
+          }
+          const sides = t.split('=')
+          if (sides.length > 2) return null
+          if (!/[∠]/.test(t) && !/[A-Z]{2}/.test(t)) return null
+          const cs = sides.map(sideCanon)
+          return cs.every(Boolean) ? [...cs].sort().join('=') : null
+        }
+        const sSum = sumCanon(studentAnswer); const rSum = sumCanon(referenceAnswer)
+        if (sSum && sSum === rSum) {
+          return { isCorrect: true, unrecognized: false }
         }
       }
     }
