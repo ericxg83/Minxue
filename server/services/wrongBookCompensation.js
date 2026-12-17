@@ -25,7 +25,7 @@ import { addWrongQuestions } from './neonService.js'
 const TERMINAL_REVIEW_STATUS = new Set(['correct', 'exclude', 'wrong_no_book'])
 
 /** 占位答案不算「参考答案可用」 */
-const PLACEHOLDER_ANSWERS = new Set(['待人工补充', '此为主观题，无唯一标准答案'])
+const PLACEHOLDER_ANSWERS = new Set(['待人工补充', '此为主观题，无唯一标准答案', '-'])
 
 const EMPTY_RESULT = { candidates: 0, added: 0, skipped: 0, ids: [] }
 
@@ -39,7 +39,7 @@ const hasAnswerRisk = (q) => !!(q.ai_answer_risk_reason && String(q.ai_answer_ri
 
 const hasUsableAnswer = (q) => {
   const answer = q.answer
-  return !!answer && String(answer).trim() !== '' && !PLACEHOLDER_ANSWERS.has(answer)
+  return !!answer && String(answer).trim() !== '' && !PLACEHOLDER_ANSWERS.has(String(answer).trim())
 }
 
 /**

@@ -3248,7 +3248,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
       if (fingerprint) {
         const cached = await findCachedQuestionByFingerprint(fingerprint, PARSER_VERSION)
 
-        if (cached && cached.answer && cached.answer !== '待人工补充' && cached.answer !== '此为主观题，无唯一标准答案') {
+        if (cached && cached.answer && cached.answer !== '待人工补充' && cached.answer !== '此为主观题，无唯一标准答案' && String(cached.answer).trim() !== '-') {
           cacheHitCount++
           console.log(`     题目 ${q.id.substring(0, 8)}: ✅ 缓存命中 - 复用AI解析结果`)
 
@@ -3460,7 +3460,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
         return
       }
 
-      if (result.answer && result.answer !== '待人工补充' && result.answer !== '此为主观题，无唯一标准答案') {
+      if (result.answer && result.answer !== '待人工补充' && result.answer !== '此为主观题，无唯一标准答案' && String(result.answer).trim() !== '-') {
         const oldAnswer = q.answer
         let finalAnswer = extractAnswerFromAnalysis(result.answer, result.analysis, q.options)
         finalAnswer = normalizeGeneratedAnswer(q, finalAnswer)
@@ -3573,7 +3573,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
                 fireForget(() => updateQuestionCacheId(q.id, claim.id), `cacheId q=${q.id.substring(0, 8)}`)
               }
               if (claim && claim.adopted && claim.answer
-                  && claim.answer !== '待人工补充' && claim.answer !== '此为主观题，无唯一标准答案') {
+                  && claim.answer !== '待人工补充' && claim.answer !== '此为主观题，无唯一标准答案' && String(claim.answer).trim() !== '-') {
                 console.log(`     题目 ${q.id.substring(0, 8)}: ⚡ 本次为占位答案，但缓存已有并发任务写入的有效答案，采用之`)
                 finalAnswer = claim.answer
                 answerAnalysis = claim.analysis || answerAnalysis
@@ -3582,7 +3582,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
               console.warn(`     题目 ${q.id.substring(0, 8)}: 缓存占坑失败（不影响批改）: ${err.message}`)
             }
           }
-          if (finalAnswer === '待人工补充' || finalAnswer === '此为主观题，无唯一标准答案') {
+          if (finalAnswer === '待人工补充' || finalAnswer === '此为主观题，无唯一标准答案' || String(finalAnswer).trim() === '-') {
             placeholderCount++
           }
           await updateQuestionAnswer(q.id, finalAnswer, answerAnalysis)
@@ -7993,7 +7993,7 @@ await job.updateProgress(80)
       // 始终执行重判定，确保 OCR 阶段错误的 is_correct 可以被纠正
       // 批量查询所有人工复核判定，避免逐题 N+1 DB 查询
       const judgementableQuestions = questions.filter(q =>
-        q.answer && q.answer.trim() && q.answer !== '待人工补充' && q.answer !== '此为主观题，无唯一标准答案'
+        q.answer && q.answer.trim() && q.answer !== '待人工补充' && q.answer !== '此为主观题，无唯一标准答案' && q.answer.trim() !== '-'
       )
       let manualJudgementMap = new Map()
       if (judgementableQuestions.length > 0) {
@@ -8237,6 +8237,7 @@ try {
       q.answer && String(q.answer).trim()
         && q.answer !== '待人工补充'
         && q.answer !== '此为主观题，无唯一标准答案'
+        && String(q.answer).trim() !== '-'
     )
     if (sedimentable.length === 0) {
       console.log(`ℹ️  [Auto-sediment] 无可用答案，跳过沉淀`)

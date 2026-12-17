@@ -1,0 +1,39 @@
+/**
+ * 回归锁（2026-12-17 08:00 轮）：占位参考「-」不得被当真实答案。
+ * 06:00 轮已修重判/补扫清扫口径，但主链路仍有只认两串占位的闸：
+ * 缓存命中「-」写回题目→进重判池拿「-」判学生、沉淀进答案库、
+ * 缓存坑位永不被好答案覆盖、错题本对账把「-」当可用参考。
+ * 「-3」等真实负数答案不得误伤。
+ */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+
+const { __candidateRules } = await import('../server/services/wrongBookCompensation.js')
+const { hasUsableAnswer, PLACEHOLDER_ANSWERS } = __candidateRules
+
+test('错题本对账：「-」不是可用参考，真实负数是', () => {
+  assert.equal(PLACEHOLDER_ANSWERS.has('-'), true)
+  assert.equal(hasUsableAnswer({ answer: '-' }), false)
+  assert.equal(hasUsableAnswer({ answer: ' - ' }), false)
+  assert.equal(hasUsableAnswer({ answer: '-3' }), true)
+  assert.equal(hasUsableAnswer({ answer: 'x=-3' }), true)
+})
+
+test('主链路各闸均排除「-」占位', () => {
+  const worker = readFileSync(new URL('../server/worker.js', import.meta.url), 'utf8')
+  const neon = readFileSync(new URL('../server/services/neonService.js', import.meta.url), 'utf8')
+  // 缓存命中 / 引擎结果 / 缓存占坑采用 / 占位计数 / 重判池 / 答案库沉淀
+  for (const frag of [
+    "String(cached.answer).trim() !== '-'",
+    "String(result.answer).trim() !== '-'",
+    "String(claim.answer).trim() !== '-'",
+    "String(finalAnswer).trim() === '-'",
+    "q.answer.trim() !== '-'",
+    "String(q.answer).trim() !== '-'",
+  ]) assert.ok(worker.includes(frag), `worker 缺闸: ${frag}`)
+  assert.ok(
+    neon.includes("btrim(${TABLES.QUESTION_CACHE}.answer) IN ('待人工补充', '此为主观题，无唯一标准答案', '-')"),
+    '缓存坑位覆盖闸须含「-」，否则好答案救不回坑位',
+  )
+})
