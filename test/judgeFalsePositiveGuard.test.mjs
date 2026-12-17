@@ -42,3 +42,11 @@ test('真对仍判对：等价写法不误伤', () => {
   assert.equal(j('1/2', '0.5'), true)
   assert.equal(j('(x-3)(x+2)', '(x+2)(x-3)'), true)
 })
+
+test('上下标字符与^/_写法等价（2026-12-17截图：(y-5)²=31对(y-5)^2=31判错）', () => {
+  assert.equal(j('(y-5)²=31', '(y-5)^2=31'), true)
+  assert.equal(j('(y-5)^2=31', '(y-5)²=31'), true)
+  assert.equal(j('x₁=3', 'x_1=3'), true)
+  assert.notEqual(j('(y-5)²=31', '(y-6)^2=31'), true)
+  assert.notEqual(j('(y-5)³=31', '(y-5)^2=31'), true)
+})

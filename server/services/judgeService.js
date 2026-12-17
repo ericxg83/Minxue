@@ -1736,6 +1736,17 @@ export function sanitizeReferenceAnswer(value) {
  * Compare student answer against reference answer with tolerance.
  * Returns { isCorrect: boolean, unrecognized: boolean }
  */
+
+// 上下标字符与 ^/_ 写法等价归一（2026-12-17 用户截图：学生 (y-5)²=31、
+// 参考 (y-5)^2=31 显示完全一致却判错——LHS 形态闸把 ² 与 ^2 当不同左侧）。
+const SUPERSCRIPT_MAP = { '⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁻':'-','⁺':'+' }
+const SUBSCRIPT_MAP = { '₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9','₋':'-','₊':'+' }
+export function normalizeMathScripts(t) {
+  return String(t ?? '')
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+/g, run => '^' + [...run].map(c => SUPERSCRIPT_MAP[c]).join(''))
+    .replace(/[₀₁₂₃₄₅₆₇₈₉₋₊]+/g, run => '_' + [...run].map(c => SUBSCRIPT_MAP[c]).join(''))
+}
+
 export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options) {
   const rawAnswer = String(studentAnswer || '').trim()
   const hasAnswer = rawAnswer !== '' && rawAnswer !== '未作答'
@@ -1793,7 +1804,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     const rRaw = String(referenceAnswer).replace(/\\pm/gi, '±')
     const singleEq = (t) => !/[,，;；]|或/.test(t) && (t.match(/=/g) || []).length === 1 && !/[<≤≥≠]/.test(t)
     if (singleEq(sRaw) && singleEq(rRaw)) {
-      const lhs = (t) => t.slice(0, t.indexOf('=')).replace(/[\s$]/g, '').toLowerCase()
+      const lhs = (t) => normalizeMathScripts(t.slice(0, t.indexOf('='))).replace(/[\s$]/g, '').toLowerCase()
       const l1 = lhs(sRaw); const l2 = lhs(rRaw)
       const fnNames = new Set(['y', 'f(x)'])
       if (l1 && l2 && l1 !== l2 && !(fnNames.has(l1) && fnNames.has(l2))) {
@@ -1877,7 +1888,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   //    2 段的情况不放行（"3.5" 与 "3,5" 语义不同，必须留在原路径判断）。
   {
     const LITERAL_MEANINGFUL_RE = /[0-9A-Z√∛±><=≥≤≠≈+\-*/^()\[\]{}①-⑳]/
-    const lightLiteral = (v) => String(v ?? '')
+    const lightLiteral = (v) => normalizeMathScripts(String(v ?? ''))
       .replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
       .replace(/["'“”‘’「」『』]/g, '')
       .replace(/\s+/g, '')
