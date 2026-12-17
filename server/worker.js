@@ -3971,7 +3971,9 @@ export const processSlimGrading = async (job) => {
       // 两者从文本上分不开，置信度又是自报模板值 —— 不自动判对，
       // 转人工看一眼原图确认。代价：真写对的填空题多一次人工确认；
       // 收益：空题幻觉永远进不了自动结算、推不动掌握档位。
-      if (judgment.isCorrect === true
+      // 2026-12-17 用户拍板放宽：识别置信度 ≥0.9 的逐字相同自动判对，
+      // 只拦 0.8–0.9 的可疑段（空题补全多发生在低置信）。
+      if (judgment.isCorrect === true && confidence < 0.9
         && (stored.question_type || '').toLowerCase() === 'fill'
         && isSameAnswerText(studentAnswer, stored.answer)) {
         results.push({ questionId: stored.id, isCorrect: null, source: 'manual', reason: 'exact_match_suspect', confidence, studentAnswer })
@@ -8037,7 +8039,7 @@ await job.updateProgress(80)
               questionType: q.question_type,
               options: q.options
             })
-            if (q._exactMatchSuspect && gradingResult.isCorrect === true &&
+            if (q._exactMatchSuspect && gradingResult.isCorrect === true && !(Number(q.confidence) >= 0.9) &&
                 ['fill', 'answer'].includes(String(q.question_type || '').toLowerCase())) {
               gradingResult = { isCorrect: null, unjudgedReason: '学生答案与参考答案逐字相同，请人工确认是学生写的（防空题识别补全）' }
             }

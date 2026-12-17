@@ -54,10 +54,14 @@ const CLEARABLE_REASONS = new Set([
   UNJUDGED_REASONS.subjective,
   UNJUDGED_REASONS.no_reference_answer,
   UNJUDGED_REASONS.task_unfinished,
+  // 2026-12-17 用户拍板放宽逐字相同闸：置信度≥0.9 自动判对
+  // （decideBlockedClear 已有 confidence≥0.8 闸，这里再抬到 0.9）。
+  UNJUDGED_REASONS.exact_match_suspect,
 ])
 export function decideBlockedClear({ reason, questionType, confidence, judgment, decisiveMismatch } = {}) {
   if (!CLEARABLE_REASONS.has(String(reason || '').trim())) return null
-  if (!(Number(confidence) >= 0.8)) return null
+  const confFloor = String(reason || '').trim() === UNJUDGED_REASONS.exact_match_suspect ? 0.9 : 0.8
+  if (!(Number(confidence) >= confFloor)) return null
   if (judgment?.isCorrect === true) return true
   if (SUBJECTIVE_TYPES.has(String(questionType || '').toLowerCase())) {
     return decisiveMismatch ? false : null

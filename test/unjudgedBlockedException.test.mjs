@@ -37,11 +37,14 @@ test('decideBlockedClear 闸：只清历史快照类确凿可判题', async () =
   assert.equal(decideBlockedClear({ ...base, confidence: 0.5, judgment: { isCorrect: true } }), null)
   assert.equal(decideBlockedClear({ ...base, confidence: null, judgment: { isCorrect: true } }), null)
   // 刻意转人工类永不自动判
-  for (const reason of [UNJUDGED_REASONS.position_match, UNJUDGED_REASONS.exact_match_suspect,
+  for (const reason of [UNJUDGED_REASONS.position_match,
     UNJUDGED_REASONS.low_confidence, UNJUDGED_REASONS.reference_mismatch,
     UNJUDGED_REASONS.unverifiable_reference, '', null]) {
     assert.equal(decideBlockedClear({ ...base, reason, judgment: { isCorrect: true } }), null, `reason=${reason}`)
   }
+  // 逐字相同闸放宽（2026-12-17 用户拍板）：置信度≥0.9 判对放行，<0.9 仍转人工
+  assert.equal(decideBlockedClear({ reason: UNJUDGED_REASONS.exact_match_suspect, questionType: 'fill', confidence: 0.95, judgment: { isCorrect: true } }), true)
+  assert.equal(decideBlockedClear({ reason: UNJUDGED_REASONS.exact_match_suspect, questionType: 'fill', confidence: 0.85, judgment: { isCorrect: true } }), null)
   // 参考后补类客观题确凿判定可清
   assert.equal(decideBlockedClear({ reason: UNJUDGED_REASONS.no_reference_answer, questionType: 'fill', confidence: 0.9, judgment: { isCorrect: false } }), false)
 })
