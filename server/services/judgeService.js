@@ -2087,13 +2087,16 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       const withUnit = (v) => {
         const t = String(v ?? '').trim().replace(/[\s$]/g, '')
           .replace(/\^2/g, '²').replace(/\^3/g, '³')
-        const m = t.match(/^(-?\d+(?:\.\d+)?)([a-zA-Z°′″²³\u4e00-\u9fa5]+)$/)
+        const m = t.match(/^(-?\d+(?:\.\d+)?)?([a-zA-Z°′″²³\u4e00-\u9fa5]+)$/)
         if (!m) return null
         const u = UNITS[m[2].toLowerCase()] || UNITS[m[2]]
-        return u ? { dim: u[0], base: Number(m[1]) * u[1] } : null
+        // 裸单位（cm² 对 平方厘米）按 1 个单位裁决；单位须在已知表内，
+        // 普通字母答案（x、y）不在表内不受影响
+        return u ? { dim: u[0], base: Number(m[1] ?? 1) * u[1], bare: m[1] == null } : null
       }
       const sU = withUnit(studentAnswer); const rU = withUnit(referenceAnswer)
-      if (sU && rU) {
+      // 一侧裸单位一侧带数值（cm 对 1cm）不裁决，避免把漏写数值放行
+      if (sU && rU && sU.bare === rU.bare) {
         const eq = sU.dim === rU.dim && Math.abs(sU.base - rU.base) < 1e-9
         return { isCorrect: eq, unrecognized: false }
       }
@@ -2114,6 +2117,101 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       const glued = (mix, f) => mix && f && f[0] === mix[1] + mix[2] && f[1] === mix[3] &&
         Math.abs((Number(mix[1]) + Number(mix[2]) / Number(mix[3])) - Number(f[0]) / Number(f[1])) > 1e-9
       if (glued(mixed(studentAnswer), rF) || glued(mixed(referenceAnswer), sF)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    // 负指数/立方根/点标号假判对与角名反写/度分秒假判错（2026-12-18 02:00 轮实测）：
+    //   10⁻¹ 对 10、³√8 对 8 与 √8、A(2,3) 对 B(2,3) 此前判对；
+    //   ∠ABC 对 ∠CBA、1°30′ 对 1.5°、³√8 对 2 此前判错。
+    // 全部整串窄形态：能算出确切值/确切记号才裁决，不同形态不短路。
+    {
+      const clean = (v) => String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+      const SUPD = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+      // 负指数纯数值幂：10⁻¹、2^-2、(1/2)⁻¹、(-2)⁻¹
+      const negPow = (v) => {
+        const t = clean(v)
+        let m = t.match(/^\((-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)\)(?:⁻([⁰¹²³⁴⁵⁶⁷⁸⁹]+)|\^-(\d+))$/) ||
+          t.match(/^(-?\d+(?:\.\d+)?)(?:⁻([⁰¹²³⁴⁵⁶⁷⁸⁹]+)|\^-(\d+))$/)
+        if (!m) return null
+        const [a, b] = m[1].split('/')
+        const base = b ? Number(a) / Number(b) : Number(a)
+        const exp = m[2] ? Number([...m[2]].map(c => SUPD.indexOf(c)).join('')) : Number(m[3])
+        if (!base || !exp) return null
+        const val = Math.pow(base, -exp)
+        return isFinite(val) ? Math.round(val * 1e9) / 1e9 : null
+      }
+      // 立方根纯数值：³√8、∛8、2∛8（系数只认 ∛ 写法，2³√8 有歧义不进）
+      const cubeRoot = (v) => {
+        const t = clean(v)
+        const m = t.match(/^(?:³√|∛)(-?\d+(?:\.\d+)?)$/) ||
+          t.match(/^(-?\d+(?:\.\d+)?)∛(-?\d+(?:\.\d+)?)$/)
+        if (!m) return null
+        const coeff = m[2] != null ? Number(m[1]) : 1
+        const rad = Number(m[2] != null ? m[2] : m[1])
+        return Math.round(coeff * Math.cbrt(rad) * 1e9) / 1e9
+      }
+      const sqrtVal = (v) => {
+        const m = clean(v).match(/^√(\d+(?:\.\d+)?)$/)
+        return m ? Math.round(Math.sqrt(Number(m[1])) * 1e9) / 1e9 : null
+      }
+      for (const [mine, other] of [[studentAnswer, referenceAnswer], [referenceAnswer, studentAnswer]]) {
+        const exact = negPow(mine) ?? cubeRoot(mine)
+        if (exact == null) continue
+        const otherVal = canonicalNumericValue(other) ?? cubeRoot(other) ?? sqrtVal(other) ?? negPow(other)
+        if (otherVal != null) {
+          return { isCorrect: exact === otherVal, unrecognized: false }
+        }
+      }
+      // 角名反写：∠ABC 与 ∠CBA 是同一个角（顶点居中、两边可换）；
+      // ∠ACB 顶点不同，不在此放行。带 =数值 后缀时数值须规范相等。
+      const angleName = (v) => {
+        const m = clean(v).match(/^∠([A-Z])([A-Z])([A-Z])(?:=(.+))?$/)
+        if (!m) return null
+        const outer = [m[1], m[3]].sort().join('')
+        const suffix = m[4] ? canonicalOperand(m[4]) : ''
+        return suffix === null ? null : `∠${outer[0]}${m[2]}${outer[1]}${suffix}`
+      }
+      const sAngName = angleName(studentAnswer); const rAngName = angleName(referenceAnswer)
+      if (sAngName && sAngName === rAngName) {
+        return { isCorrect: true, unrecognized: false }
+      }
+      // 度分秒：1°30′ 与 1.5°/90′。只在带角度标记的两侧之间裁决，
+      // 裸数一侧（90 对 1°30′）含义不明不拦。
+      const dms = (v) => {
+        const m = clean(v).match(/^(-?\d+(?:\.\d+)?)°(?:(\d+(?:\.\d+)?)[′'])?(?:(\d+(?:\.\d+)?)[″"])?$/)
+        if (!m || (m[2] == null && m[3] == null)) return null
+        const sign = Number(m[1]) < 0 ? -1 : 1
+        const deg = Math.abs(Number(m[1])) + Number(m[2] || 0) / 60 + Number(m[3] || 0) / 3600
+        return Math.round(sign * deg * 1e9) / 1e9
+      }
+      const markedDeg = (v) => {
+        const t = clean(v)
+        let m = t.match(/^(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(?:°|度)$/)
+        if (m) {
+          const [a, b] = m[1].split('/')
+          return Math.round((b ? Number(a) / Number(b) : Number(a)) * 1e9) / 1e9
+        }
+        m = t.match(/^(-?\d+(?:\.\d+)?)[′']$/)
+        if (m) return Math.round(Number(m[1]) / 60 * 1e9) / 1e9
+        m = t.match(/^(-?\d+(?:\.\d+)?)[″"]$/)
+        if (m) return Math.round(Number(m[1]) / 3600 * 1e9) / 1e9
+        return dms(v)
+      }
+      const sDms = dms(studentAnswer); const rDms = dms(referenceAnswer)
+      if (sDms != null || rDms != null || /[′″]/.test(clean(studentAnswer)) || /[′″]/.test(clean(referenceAnswer))) {
+        const sDeg = markedDeg(studentAnswer); const rDeg = markedDeg(referenceAnswer)
+        if (sDeg != null && rDeg != null) {
+          return { isCorrect: Math.abs(sDeg - rDeg) < 1e-9, unrecognized: false }
+        }
+      }
+      // 点标号不同是确凿不等：A(2,3) 对 B(2,3) 此前判对（坐标相同掩盖标号）。
+      // 只认大写单字母+纯数值坐标；一侧无标号（(2,3)）维持既有宽容。
+      const pointLabel = (v) => {
+        const m = clean(v).match(/^([A-Z])\((-?\d+(?:\.\d+)?(?:\/\d+)?)[,，](-?\d+(?:\.\d+)?(?:\/\d+)?)\)$/)
+        return m ? m[1] : null
+      }
+      const sPt = pointLabel(studentAnswer); const rPt = pointLabel(referenceAnswer)
+      if (sPt && rPt && sPt !== rPt) {
         return { isCorrect: false, unrecognized: false }
       }
     }
