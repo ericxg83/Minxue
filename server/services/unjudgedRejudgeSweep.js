@@ -283,6 +283,22 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
          LIMIT 2000`)
       const normId = (v) => normalizeMathScripts(String(v)).replace(/[\s$]/g, '').toLowerCase()
       for (const q of fw) {
+        // 参考明确「答案不唯一」等无法自动比对却判错（2026-12-17 截图）：
+        // 判错无依据，撤判定转人工（不自动判对，学生答案是否满足条件
+        // 须人工核），错题本行一并移除。
+        if (detectUnverifiableReference(q.answer)) {
+          try {
+            await query(`UPDATE ${TABLES.QUESTIONS}
+                SET is_correct = NULL, review_status = NULL, status = 'pending',
+                    answer_exception = TRUE,
+                    answer_exception_reason = '参考答案不唯一/无法自动比对，请人工核对学生答案是否满足条件',
+                    updated_at = NOW()
+              WHERE id = $1 AND is_correct IS FALSE`, [q.id])
+            await query(`DELETE FROM ${TABLES.WRONG_QUESTIONS} WHERE student_id = $1 AND question_id = $2`, [q.student_id, q.id])
+            falseWrongFlipped++
+          } catch (e) { console.error(`[${logTag}] 不唯一判错撤判定失败 q=${String(q.id).slice(0,8)}:`, e.message) }
+          continue
+        }
         const identical = normId(q.student_answer) === normId(q.answer)
         const labeledRoots = judgeAnswer(String(q.student_answer).trim(), q.answer, q.question_type, q.options).isCorrect === true
           && /[xX][₁₂₃₄_]/u.test(String(q.student_answer))
