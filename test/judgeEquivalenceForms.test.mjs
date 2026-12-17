@@ -88,3 +88,32 @@ test('纯数值绝对值与千分位等价判对', () => {
   assert.equal(j('1,2', '12'), false)
   assert.equal(j('12,34', '1234'), false)
 })
+
+test('等式反写等价（2026-12-18 轮）', () => {
+  assert.equal(j('x=2', '2=x'), true)
+  assert.equal(j('AB=5', '5=AB'), true)
+  assert.equal(j('x+1=3', '3=x+1'), true)
+  assert.equal(j('a=b', 'b=a'), true)
+  assert.equal(j('x=2', '2=y'), false)
+  assert.equal(j('x=2', 'y=2'), false)
+})
+
+test('单位量纲与换算（2026-12-18 轮）', () => {
+  assert.equal(j('5平方米', '5米'), false)
+  assert.equal(j('5cm³', '5cm²'), false)
+  assert.equal(j('30°', '30′'), false)
+  assert.equal(j('5元', '5角'), false)
+  assert.equal(j('50角', '5元'), true)
+  assert.equal(j('500cm', '5m'), true)
+  assert.equal(j('5cm²', '5平方厘米'), true)
+  assert.equal(j('5平方厘米', '5cm'), false)
+  assert.equal(j('2小时', '120分钟'), true)
+})
+
+test('带分数粘连窄拦（2026-12-18 轮）', () => {
+  assert.equal(j('4:6', '2:3'), true)
+  assert.equal(j('1 1/2', '11/2'), false)
+  assert.equal(j('11/2', '1 1/2'), false)
+  assert.equal(j('1 1/2', '3/2'), true)
+  assert.equal(j('2 1/3', '7/3'), true)
+})

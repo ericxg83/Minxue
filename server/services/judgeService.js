@@ -2024,6 +2024,22 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         return { isCorrect: true, unrecognized: false }
       }
     }
+    // 等式反写等价（2026-12-18 轮实测假判错）：x=2 与 2=x、AB=5 与 5=AB、
+    // x+1=3 与 3=x+1 此前被单等式左侧闸判错。两侧都是单等式且交换左右后
+    // 逐侧规范形相等才判对（x=2 对 2=y 不放行）；不同不短路。
+    {
+      const eqSides = (v) => {
+        const t = String(v ?? '').trim()
+        if (/[,，;；]|或|且/.test(t) || (t.match(/=/g) || []).length !== 1 || /[<≤≥≠]/.test(t)) return null
+        const [l, r] = t.split('=')
+        const cl = canonicalOperand(l); const cr = canonicalOperand(r)
+        return cl && cr ? [cl, cr] : null
+      }
+      const sEq = eqSides(studentAnswer); const rEq = eqSides(referenceAnswer)
+      if (sEq && rEq && sEq[0] === rEq[1] && sEq[1] === rEq[0] && sEq[0] !== sEq[1]) {
+        return { isCorrect: true, unrecognized: false }
+      }
+    }
     // 带标号等式组左侧变量不同是确凿不等（x=2或x=-2 对 y=2或y=-2 此前判对）：
     // 两侧每段都带单字母标号且标号集合不同 → 判错；裸值一侧不拦。
     {
@@ -2044,6 +2060,61 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         .replace(/[\s$]/g, '').replace(/_(?=\d)/g, '')
       if (cleanSub(studentAnswer) && cleanSub(studentAnswer) === cleanSub(referenceAnswer)) {
         return { isCorrect: true, unrecognized: false }
+      }
+    }
+    // 单位量纲假判对（2026-12-18 轮实测）：5平方米 对 5米、5cm³ 对 5cm²、
+    // 30° 对 30′、5元 对 5角 此前判对（剥字通道只剩数字）；50角 对 5元 判错。
+    // 两侧都是「纯数值+已知单位」整串时按量纲+换算裁决：同量纲换算相等判对，
+    // 否则判错。一侧裸数（5cm 对 5）不拦，维持既有宽容口径。
+    {
+      const UNITS = {
+        mm: ['len', 0.1], '毫米': ['len', 0.1], cm: ['len', 1], '厘米': ['len', 1],
+        dm: ['len', 10], '分米': ['len', 10], m: ['len', 100], '米': ['len', 100],
+        km: ['len', 100000], '千米': ['len', 100000], '公里': ['len', 100000],
+        'mm²': ['area', 0.01], '平方毫米': ['area', 0.01], 'cm²': ['area', 1], '平方厘米': ['area', 1],
+        'dm²': ['area', 100], '平方分米': ['area', 100], 'm²': ['area', 10000], '平方米': ['area', 10000],
+        'km²': ['area', 1e10], '平方千米': ['area', 1e10], '平方公里': ['area', 1e10],
+        'mm³': ['vol', 0.001], '立方毫米': ['vol', 0.001], 'cm³': ['vol', 1], '立方厘米': ['vol', 1],
+        ml: ['vol', 1], '毫升': ['vol', 1], 'dm³': ['vol', 1000], '立方分米': ['vol', 1000],
+        l: ['vol', 1000], '升': ['vol', 1000], 'm³': ['vol', 1e6], '立方米': ['vol', 1e6],
+        g: ['mass', 1], '克': ['mass', 1], kg: ['mass', 1000], '千克': ['mass', 1000],
+        t: ['mass', 1e6], '吨': ['mass', 1e6],
+        '秒': ['time', 1], s: ['time', 1], '分钟': ['time', 60], min: ['time', 60],
+        '小时': ['time', 3600], h: ['time', 3600],
+        '元': ['money', 1], '角': ['money', 0.1],
+        '°': ['angle', 1], '度': ['angle', 1], '′': ['angle', 1 / 60], '″': ['angle', 1 / 3600],
+      }
+      const withUnit = (v) => {
+        const t = String(v ?? '').trim().replace(/[\s$]/g, '')
+          .replace(/\^2/g, '²').replace(/\^3/g, '³')
+        const m = t.match(/^(-?\d+(?:\.\d+)?)([a-zA-Z°′″²³\u4e00-\u9fa5]+)$/)
+        if (!m) return null
+        const u = UNITS[m[2].toLowerCase()] || UNITS[m[2]]
+        return u ? { dim: u[0], base: Number(m[1]) * u[1] } : null
+      }
+      const sU = withUnit(studentAnswer); const rU = withUnit(referenceAnswer)
+      if (sU && rU) {
+        const eq = sU.dim === rU.dim && Math.abs(sU.base - rU.base) < 1e-9
+        return { isCorrect: eq, unrecognized: false }
+      }
+    }
+    // 带分数粘连假判对（2026-12-18 轮实测）：1 1/2 对 11/2（带分数空格
+    // 被剥字通道粘连）。注：2:3 对 2/3 是 2026-10-23 用户截图定的既有口径
+    // （a:b 的比值即 a/b 算对），不在此拦。
+    {
+      const frac = (v) => {
+        const m = String(v ?? '').trim().replace(/[\s$]/g, '').match(/^(-?\d+)\/(-?\d+)$/)
+        return m ? [m[1], m[2]] : null
+      }
+      const sF = frac(studentAnswer); const rF = frac(referenceAnswer)
+      const mixed = (v) => {
+        const m = String(v ?? '').trim().match(/^(-?\d+)\s+(\d+)\/(\d+)$/)
+        return m ? m : null
+      }
+      const glued = (mix, f) => mix && f && f[0] === mix[1] + mix[2] && f[1] === mix[3] &&
+        Math.abs((Number(mix[1]) + Number(mix[2]) / Number(mix[3])) - Number(f[0]) / Number(f[1])) > 1e-9
+      if (glued(mixed(studentAnswer), rF) || glued(mixed(referenceAnswer), sF)) {
+        return { isCorrect: false, unrecognized: false }
       }
     }
   }
