@@ -83,3 +83,28 @@ test('占位口径全对齐：「不确定/无法确定/无法判断」进补扫
     assert.equal(cov.orphan, 0, ref)
   }
 })
+
+test('无法比对参考（略/见解析/不唯一）不进重判池、coverage 单列不冒充自动候选', async () => {
+  const { classifyUnjudgedCoverage, CANDIDATE_SQL: rejudgeSql } =
+    await import('../server/services/unjudgedRejudgeSweep.js')
+  for (const frag of ['略', '见(解析|答案|课本|详解|教材|上文|下文)', '不唯一', '证明[:：]']) {
+    assert.ok(rejudgeSql.includes(frag), `重判候选须排除无法比对参考: ${frag}`)
+  }
+  for (const ref of ['略', '证明略', '见解析', '答案不唯一', '(1)证明略；(2)70°']) {
+    const cov = classifyUnjudgedCoverage([{
+      task_status: 'done', task_deleted_at: null, student_answer: 'x=2',
+      answer: ref, answer_exception: false, answer_exception_reason: null,
+    }])
+    assert.equal(cov.unverifiableRef, 1, ref)
+    assert.equal(cov.autoJudgeCandidate, 0, ref)
+    assert.equal(cov.orphan, 0, ref)
+  }
+  // 真实可比对参考不受影响；带 exception 的仍归 blocked 桶
+  const ok = classifyUnjudgedCoverage([
+    { task_status: 'done', student_answer: 'x=2', answer: 'x=2', answer_exception: false },
+    { task_status: 'reviewed', student_answer: 'x=2', answer: '证明略', answer_exception: true },
+  ])
+  assert.equal(ok.autoJudgeCandidate, 1)
+  assert.equal(ok.blockedException, 1)
+  assert.equal(ok.unverifiableRef, 0)
+})

@@ -6,7 +6,7 @@
  * finalize 结算；判不出（null）留人工，不猜。人工结论不推翻。
  */
 import { query, TABLES } from '../config/neon.js'
-import { judgeAnswer, isDecisiveSolutionSetMismatch, UNJUDGED_REASONS } from './judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, detectUnverifiableReference, UNJUDGED_REASONS } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 
 export const UNJUDGED_REJUDGE_LIMIT = 200
@@ -26,6 +26,17 @@ export const CANDIDATE_SQL = `
      -- 学生 x=2 对 '-' 判错、学生 '-' 对 '-' 判对）。与 recomputeAnswerCore
      -- PLACEHOLDER_ANSWERS 同口径排除；这类题归答案补扫补参考，不自动判。
      AND btrim(q.answer) NOT IN ('待人工补充', '-', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断')
+     -- 2026-12-17：无法自动比对的参考（略/见解析/答案不唯一/证明过程等，
+     -- judgeService.detectUnverifiableReference 同口径）judgeAnswer 恒判不出，
+     -- 入池只会每轮反复捞、占 LIMIT 饿死真候选，且 coverage 冒充
+     -- autoJudgeCandidate。排除后由 coverage.unverifiableRef 计数暴露转人工。
+     AND q.answer !~ '(过程|证明|解答|步骤|作图|画图|推导|说明|计算)略'
+     AND q.answer !~ '^\\s*略\\s*[。.；;]?\\s*$'
+     AND q.answer !~ '见(解析|答案|课本|详解|教材|上文|下文)'
+     AND q.answer !~ '不唯一'
+     AND q.answer !~ '(^|[；;，,])\\s*证明[:：]'
+     AND q.answer !~ '[（(]\\s*(即|也就是|也就是说)\\s*[一-龥A-Za-z]'
+     AND q.answer !~ '^\\s*(线段)?\\s*[A-Za-z]{1,3}\\s*是\\s*线段'
      AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
      AND COALESCE(q.answer_exception, FALSE) = FALSE
    ORDER BY q.updated_at DESC
@@ -97,7 +108,7 @@ export function summarizeBlocked(rows = []) {
 const PLACEHOLDER_REFS = new Set(['待人工补充', '-', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断'])
 export function classifyUnjudgedCoverage(rows = []) {
   const out = {
-    total: 0, autoJudgeCandidate: 0, blockedException: 0,
+    total: 0, autoJudgeCandidate: 0, blockedException: 0, unverifiableRef: 0,
     backfillPool: 0, deletedOrMissingTask: 0, orphan: 0, orphanReasons: {},
   }
   for (const q of rows) {
@@ -109,6 +120,9 @@ export function classifyUnjudgedCoverage(rows = []) {
     const refReal = ref !== '' && !PLACEHOLDER_REFS.has(ref)
       && ref !== String(q.answer_exception_reason || '').trim()
     const exception = q.answer_exception === true
+    // 参考无法自动比对（略/见解析等）且无 exception 标记：judgeAnswer 恒
+    // 判不出，不算自动候选，单列计数暴露、转人工（与 CANDIDATE_SQL 同口径）。
+    if (studentPresent && refReal && !exception && detectUnverifiableReference(ref)) { out.unverifiableRef++; continue }
     if (studentPresent && refReal && !exception) { out.autoJudgeCandidate++; continue }
     if (studentPresent && refReal && exception) { out.blockedException++; continue }
     // 答案补扫池基底（候选+出池积压同口径）：done/failed 卷、无可用参考
