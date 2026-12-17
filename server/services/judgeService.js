@@ -1005,7 +1005,7 @@ function isSymbolicAnswer(value) {
     const prev = chars[i - 1] ?? ''
     const next = chars[i + 1] ?? ''
     if (/[A-Za-z]/.test(prev) || /[A-Za-z]/.test(next)) continue
-    const mathNeighbor = (c) => c === '' || /[0-9+\-−–—*\/^()（）\[\]【】{}｛｝|=<>≤≥√·.．,，。:：;；\s%°]/.test(c)
+    const mathNeighbor = (c) => c === '' || /[0-9+\-−–—*\/^()（）\[\]【】{}｛｝|=<>≤≥√·.．,，。:：;；\s%°⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉π]/.test(c)
     if (!mathNeighbor(prev) || !mathNeighbor(next)) continue
     const prevOfPrev = chars[i - 2] ?? ''
     const unitAfterNumber = UNIT_SINGLE_LETTERS.has(ch.toLowerCase()) &&
@@ -1969,6 +1969,59 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       if ((sRad != null && bareAngleNum(referenceAnswer) === sRad && Math.sqrt(sRad) !== sRad) ||
           (rRad != null && bareAngleNum(studentAnswer) === rRad && Math.sqrt(rRad) !== rRad)) {
         return { isCorrect: false, unrecognized: false }
+      }
+      // 同类假判对（2026-12-17 22:00 轮实测）：数字袋/剥字通道丢掉上标、π、√ 的语义，
+      // 2³ 对 2、(-3)² 对 -3、5⁰ 对 5、2π 对 2、2√2 对 2 全判对。
+      // 纯幂式/系数·π/系数·√n 对裸底数/裸系数且实际值不等 → 确凿不等，窄拦。
+      const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+      const supVal = (v) => {
+        const t = String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+        let m = t.match(/^\((-?\d+(?:\.\d+)?)\)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/) ||
+          t.match(/^(-?\d+(?:\.\d+)?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/)
+        if (m) {
+          const base = Number(m[1])
+          const exp = Number([...m[2]].map(c => SUP.indexOf(c)).join(''))
+          return { bare: base, actual: Math.pow(base, exp) }
+        }
+        m = t.match(/^(-?\d+(?:\.\d+)?)(π|√(\d+(?:\.\d+)?))$/)
+        if (m) {
+          const coeff = Number(m[1])
+          const actual = m[2] === 'π' ? coeff * Math.PI : coeff * Math.sqrt(Number(m[3]))
+          return { bare: coeff, actual }
+        }
+        return null
+      }
+      const sSup = supVal(studentAnswer); const rSup = supVal(referenceAnswer)
+      const bareEq = (sup, other) => {
+        const m = String(other ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+          .match(/^(-?\d+(?:\.\d+)?)$/)
+        const o = m ? Number(m[1]) : null
+        return sup && o != null && o === sup.bare && Math.abs(sup.actual - o) > 1e-9
+      }
+      if (bareEq(sSup, referenceAnswer) || bareEq(rSup, studentAnswer)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    // 纯数值绝对值与千分位写法等价（2026-12-17 22:00 轮实测假判错）：
+    // |-2| 对 2、|-1/2| 对 1/2、1,000 对 1000。此前数字袋把 1,000 拆成两段、
+    // 绝对值符号两侧不一致被拦。只认整串纯数值形态，规范值相等才判对。
+    {
+      const canonPlain = (v) => {
+        const t = String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+        let m = t.match(/^\|(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)\|$/)
+        if (m) {
+          const [a, b] = m[1].split('/')
+          const n = b ? Number(a) / Number(b) : Number(a)
+          return isFinite(n) ? Math.round(Math.abs(n) * 1e9) / 1e9 : null
+        }
+        m = t.match(/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/)
+        if (m) return Math.round(Number(t.replace(/,/g, '')) * 1e9) / 1e9
+        return null
+      }
+      const sPlain = canonPlain(studentAnswer); const rPlain = canonPlain(referenceAnswer)
+      if ((sPlain != null && (sPlain === rPlain || sPlain === canonicalNumericValue(referenceAnswer))) ||
+          (rPlain != null && rPlain === canonicalNumericValue(studentAnswer))) {
+        return { isCorrect: true, unrecognized: false }
       }
     }
     // 带标号等式组左侧变量不同是确凿不等（x=2或x=-2 对 y=2或y=-2 此前判对）：
