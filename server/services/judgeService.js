@@ -1839,6 +1839,18 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 多行过程答案：末行结论与参考等价即判对（2026-12-17 截图：配方法
+  // 全过程末行 x=(2±√10)/2 与参考 x₁=1+√10/2,x₂=1-√10/2 等价，
+  // 整串判等被过程行干扰判 false→主观题闸转未判定）。只认末行判对，
+  // 末行判不出/判错不短路，仍走原通道。
+  {
+    const lines = String(studentAnswer).split(/\r?\n/).map(v => v.trim()).filter(Boolean)
+    if (lines.length >= 2) {
+      const last = judgeAnswer(lines[lines.length - 1], referenceAnswer, questionType, options)
+      if (last.isCorrect === true) return { isCorrect: true, unrecognized: false }
+    }
+  }
+
   const normalizedType = normalizeQuestionType(questionType)
   const studentChoice = normalizeChoiceAnswer(studentAnswer)
   const referenceChoice = normalizeChoiceAnswer(referenceAnswer)
