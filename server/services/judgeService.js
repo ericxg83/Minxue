@@ -1747,6 +1747,79 @@ export function normalizeMathScripts(t) {
     .replace(/[₀₁₂₃₄₅₆₇₈₉₋₊]+/g, run => '_' + [...run].map(c => SUBSCRIPT_MAP[c]).join(''))
 }
 
+// 不等式反写与集合换序的等价规范形（2026-12-17 排查）：
+//   x>2 与 2<x、-2<x<5 与 5>x>-2、{1,2} 与 {2,1} 此前一律判错——
+//   关系符号/花括号让数值与数学等价通道都无判据力，只剩字面比对。
+// 只做「规范形相等 → 判对」一条窄通道：规范形不同不短路判错，
+// 仍走原通道。操作数纯数值时按值归一（x>0.5 与 1/2<x 同形），
+// 含变量时只做轻清理字面比（x+1>3 与 3<1+x 不在此通道放行）。
+function canonicalOperand(raw) {
+  let t = normalizeMathScripts(String(raw ?? ''))
+    .replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/−/g, '-')
+    .replace(/[\s$]/g, '')
+    .replace(/度$/, '°')
+  if (!t) return null
+  // 纯数值操作数（无字母）按值归一；带 ° 的先剥角度符再求值、保留标记
+  const deg = t.endsWith('°')
+  const core = deg ? t.slice(0, -1) : t
+  if (!/[a-zA-Zπ]/.test(core)) {
+    const v = evalMathValue(core)
+    if (v != null) return `n:${Math.round(v * 1e9) / 1e9}${deg ? '°' : ''}`
+  }
+  return `s:${t}`
+}
+
+function canonicalInequality(raw) {
+  let t = String(raw ?? '').trim()
+    .replace(/<=/g, '≤').replace(/>=/g, '≥')
+    .replace(/＜/g, '<').replace(/＞/g, '>')
+  // 含等号/不等号/分隔/连接词/中文叙述（「度」除外）一律不进此通道
+  if (!/[<>≤≥]/.test(t) || /[=≠,，;；]|或|且/.test(t)) return null
+  if (/[\u4e00-\u9fa5]/.test(t.replace(/度/g, ''))) return null
+  const parts = t.split(/([<>≤≥])/)
+  if (parts.length < 3 || parts.length % 2 === 0) return null
+  const operands = []
+  const ops = []
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 0) {
+      const c = canonicalOperand(parts[i])
+      if (!c) return null
+      operands.push(c)
+    } else ops.push(parts[i])
+  }
+  const ltFamily = ops.every(op => op === '<' || op === '≤')
+  const gtFamily = ops.every(op => op === '>' || op === '≥')
+  if (!ltFamily && !gtFamily) return null
+  if (gtFamily) {
+    operands.reverse()
+    const flip = { '>': '<', '≥': '≤' }
+    const flipped = ops.reverse().map(op => flip[op])
+    return operands.map((o, i) => (i === 0 ? o : flipped[i - 1] + o)).join('')
+  }
+  return operands.map((o, i) => (i === 0 ? o : ops[i - 1] + o)).join('')
+}
+
+function canonicalSet(raw) {
+  let t = String(raw ?? '').trim().replace(/[\s$]/g, '')
+  let prefix = ''
+  const prefixMatch = t.match(/^([a-zA-Z])(=|∈)/)
+  if (prefixMatch) {
+    prefix = prefixMatch[1] + prefixMatch[2]
+    t = t.slice(prefixMatch[0].length)
+  }
+  if (t === '∅') return `${prefix}{}`
+  const m = t.match(/^\{([^{}]*)\}$/) || t.match(/^｛([^{}｛｝]*)｝$/)
+  if (!m) return null
+  const inner = m[1].trim()
+  if (!inner) return `${prefix}{}`
+  // 元素含括号（有序对等）时逗号切分不可靠，不进此通道
+  if (/[()（）]/.test(inner)) return null
+  const elems = inner.split(/[,，]/).map(canonicalOperand)
+  if (elems.some(e => !e)) return null
+  return `${prefix}{${[...new Set(elems)].sort().join(',')}}`
+}
+
 export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options) {
   const rawAnswer = String(studentAnswer || '').trim()
   const hasAnswer = rawAnswer !== '' && rawAnswer !== '未作答'
@@ -1782,6 +1855,19 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   // 缺任一条都不生效；学生若写纯等式（与参考逐字相同）仍走原通道判对。
   if (isProseConclusionAgainstEquation(studentAnswer, referenceAnswer)) {
     return { isCorrect: null, unrecognized: true }
+  }
+
+  // 不等式反写 / 集合换序等价（规范形见 canonicalInequality/canonicalSet）：
+  // 只认规范形相等判对，不同不短路，仍走原通道决定判错或转人工。
+  {
+    const sIneq = canonicalInequality(studentAnswer)
+    if (sIneq && sIneq === canonicalInequality(referenceAnswer)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    const sSet = canonicalSet(studentAnswer)
+    if (sSet && sSet === canonicalSet(referenceAnswer)) {
+      return { isCorrect: true, unrecognized: false }
+    }
   }
 
   // 干净解集数值对不上 = 算出来的不等（判据见 isDecisiveSolutionSetMismatch）。
@@ -1843,11 +1929,19 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   // 全过程末行 x=(2±√10)/2 与参考 x₁=1+√10/2,x₂=1-√10/2 等价，
   // 整串判等被过程行干扰判 false→主观题闸转未判定）。只认末行判对，
   // 末行判不出/判错不短路，仍走原通道。
+  // 末行须是干净数学结论（剥 ∴/答：/解： 壳后无中文叙述）：中文叙述末行
+  // （「答：面积为√5 cm²」对参考「半径√5 cm」）会被数字兜底放水假判对，
+  // 量纲/语义区分在整串通道才有，末行通道不得绕过（2026-12-17 全量红项）。
   {
     const lines = String(studentAnswer).split(/\r?\n/).map(v => v.trim()).filter(Boolean)
     if (lines.length >= 2) {
-      const last = judgeAnswer(lines[lines.length - 1], referenceAnswer, questionType, options)
-      if (last.isCorrect === true) return { isCorrect: true, unrecognized: false }
+      const lastLine = lines[lines.length - 1]
+        .replace(/^[∴∵]\s*/, '')
+        .replace(/^(?:答|解|结果)\s*[:：]\s*/, '')
+      if (!/[\u4e00-\u9fa5]/.test(lastLine)) {
+        const last = judgeAnswer(lastLine, referenceAnswer, questionType, options)
+        if (last.isCorrect === true) return { isCorrect: true, unrecognized: false }
+      }
     }
   }
 
