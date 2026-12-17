@@ -1826,6 +1826,19 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 带标号的根 x₁=2023, x₂=1 对裸列参考 1，2023（2026-12-17 谭轶轩Day03第2题）：
+  // 根的标号顺序不构成对错，按值集合比；裸列对裸列仍按空位顺序（3，5≠5，3）。
+  {
+    const labeled = [...normalizeMathScripts(String(studentAnswer)).matchAll(/[xX]_\d+\s*=\s*(-?\d+(?:\.\d+)?(?:\/\d+)?)/g)].map(m => m[1])
+    const bareRef = String(referenceAnswer).trim().split(/[,，;；]/).map(v => v.trim()).filter(Boolean)
+    if (labeled.length >= 2 && bareRef.length === labeled.length &&
+        bareRef.every(v => /^-?\d+(?:\.\d+)?(?:\/\d+)?$/.test(v))) {
+      const norm = (v) => { const [a,b] = v.split('/'); return b ? String(Number(a)/Number(b)) : String(Number(v)) }
+      const setEq = [...labeled].map(norm).sort().join('|') === [...bareRef].map(norm).sort().join('|')
+      return { isCorrect: setEq, unrecognized: false }
+    }
+  }
+
   const normalizedType = normalizeQuestionType(questionType)
   const studentChoice = normalizeChoiceAnswer(studentAnswer)
   const referenceChoice = normalizeChoiceAnswer(referenceAnswer)

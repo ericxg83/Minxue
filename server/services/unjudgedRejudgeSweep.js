@@ -6,7 +6,7 @@
  * finalize 结算；判不出（null）留人工，不猜。人工结论不推翻。
  */
 import { query, TABLES } from '../config/neon.js'
-import { judgeAnswer, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, UNJUDGED_REASONS } from './judgeService.js'
+import { judgeAnswer, normalizeMathScripts, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, UNJUDGED_REASONS } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 
 export const UNJUDGED_REJUDGE_LIMIT = 200
@@ -265,7 +265,38 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         truncated: allUnjudged.length > 5000,
       }
     } catch (e) { console.error(`[${logTag}] 未判定覆盖诊断失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage }
+    // 假判错翻正（2026-12-17 用户截图令修）：学生与参考归一后逐字相同
+    // （含上下标写法差异）却判错的，按用户指令翻正，含人工标记错——
+    // 逐字相同无自由裁量空间。只翻这一类，不做泛化自动翻案。
+    let falseWrongFlipped = 0
+    try {
+      const { rows: fw } = await query(`
+        SELECT q.id, q.student_id, q.task_id, q.content, q.options, q.answer,
+               q.student_answer, q.question_type, q.is_correct, q.review_status,
+               q.confidence, q.status, q.subject
+          FROM ${TABLES.QUESTIONS} q
+          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+         WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
+           AND q.is_correct IS FALSE
+           AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
+           AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
+         LIMIT 2000`)
+      const normId = (v) => normalizeMathScripts(String(v)).replace(/[\s$]/g, '').toLowerCase()
+      for (const q of fw) {
+        const identical = normId(q.student_answer) === normId(q.answer)
+        const labeledRoots = judgeAnswer(String(q.student_answer).trim(), q.answer, q.question_type, q.options).isCorrect === true
+          && /[xX][₁₂₃₄_]/u.test(String(q.student_answer))
+        if (!identical && !labeledRoots) continue
+        try {
+          await finalizeRejudgeResult({
+            question: q, isCorrect: true, oldIsCorrect: false,
+            source: 'auto_backfill', manualOverride: true, confidence: q.confidence,
+          })
+          falseWrongFlipped++
+        } catch (e) { console.error(`[${logTag}] 假判错翻正失败 q=${String(q.id).slice(0,8)}:`, e.message) }
+      }
+    } catch (e) { console.error(`[${logTag}] 假判错翻正失败:`, e.message) }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped }
     if (judged > 0 || blockedCleared > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}，blocked 清扫 ${blockedCleared}，剩余 blocked ${blockedException}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }

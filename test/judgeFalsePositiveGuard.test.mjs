@@ -50,3 +50,9 @@ test('上下标字符与^/_写法等价（2026-12-17截图：(y-5)²=31对(y-5)^
   assert.notEqual(j('(y-5)²=31', '(y-6)^2=31'), true)
   assert.notEqual(j('(y-5)³=31', '(y-5)^2=31'), true)
 })
+
+test('带标号根顺序不构成对错（2026-12-17谭轶轩Day03第2题）', () => {
+  assert.equal(j('x₁=2023, x₂=1', '1，2023'), true)
+  assert.notEqual(j('x₁=2023, x₂=2', '1，2023'), true)
+  assert.notEqual(j('3，5', '5，3'), true)
+})
