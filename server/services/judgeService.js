@@ -2215,6 +2215,104 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         return { isCorrect: false, unrecognized: false }
       }
     }
+    // 括号类型/负被开方数假判对与线段名反写/·乘号假判错（2026-12-18 04:00 轮实测）：
+    //   [1,2] 对 (1,2)、{1,2} 对 (1,2)、x∈[1,2] 对 x∈(1,2)、-√2 对 √-2 此前判对；
+    //   AB=5 对 BA=5、AB∥CD 对 BA∥DC/CD∥AB、直线AB 对 直线BA、2·3 对 6、
+    //   a·b 对 ab、AD²=AF·AB 对 AD²=AB·AF 此前判错。
+    // 全部整串窄形态：括号只在元素集合相同（即否则会被判对）时因类型不同判错，
+    // 元素不同不短路；射线AB 与 射线BA 方向不同，绝不互认。
+    {
+      const clean = (v) => String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+      // 负被开方数在实数内无意义：学生写 √-2 对 -√2 是确凿错误；
+      // 参考写成 √-2 是参考本身坏了，转人工不判学生错。两侧逐字相同不拦。
+      const negRadicand = (v) => /^√(?:-\d+(?:\.\d+)?|\(-\d+(?:\.\d+)?\))$/.test(clean(v))
+      if (clean(studentAnswer) !== clean(referenceAnswer)) {
+        if (negRadicand(referenceAnswer)) return { isCorrect: null, unrecognized: true }
+        if (negRadicand(studentAnswer)) return { isCorrect: false, unrecognized: false }
+      }
+      // 括号列举：集合 {} 无序、区间/有序对 []/() 有序，括号类型本身是语义
+      const bracketList = (v) => {
+        const t = clean(v)
+        const m = t.match(/^([a-zA-Z](?:=|∈))?([\(\[\{（【｛])([^\(\)\[\]\{\}（）【】｛｝]+)([\)\]\}）】｝])$/)
+        if (!m || !/[,，]/.test(m[3])) return null
+        const open = { '(': '(', '（': '(', '[': '[', '【': '[', '{': '{', '｛': '{' }[m[2]]
+        const close = { ')': ')', '）': ')', ']': ']', '】': ']', '}': '}', '｝': '}' }[m[4]]
+        if (!open || !close) return null
+        const elems = m[3].split(/[,，]/).map(canonicalOperand)
+        if (elems.some(e => !e)) return null
+        return { prefix: m[1] || '', pair: open + close, elems }
+      }
+      const sBr = bracketList(studentAnswer); const rBr = bracketList(referenceAnswer)
+      if (sBr && rBr && sBr.prefix === rBr.prefix) {
+        const setEq = [...sBr.elems].sort().join(',') === [...rBr.elems].sort().join(',')
+        const orderedEq = sBr.elems.join(',') === rBr.elems.join(',')
+        if (sBr.pair !== rBr.pair && setEq) {
+          return { isCorrect: false, unrecognized: false }
+        }
+        if (sBr.pair === rBr.pair && (sBr.pair === '{}' ? setEq : orderedEq)) {
+          return { isCorrect: true, unrecognized: false }
+        }
+      }
+      // 线段名反写与平行/垂直/等长对称：AB 与 BA 是同一条线段，
+      // AB∥CD 与 CD∥AB、BA∥DC 同义；射线方向不可换，不进此通道。
+      const seg = (s) => [...s].sort().join('')
+      const geoCanon = (v) => {
+        const t = clean(v)
+        let m = t.match(/^(直线|线段)([A-Z])([A-Z])$/)
+        if (m) return `${m[1]}${seg(m[2] + m[3])}`
+        m = t.match(/^([A-Z]{2})(∥|⊥|=)([A-Z]{2})$/)
+        if (m) return [seg(m[1]), seg(m[3])].sort().join(m[2])
+        m = t.match(/^([A-Z]{2})([<≤≥>])([A-Z]{2})$/)
+        if (m) {
+          const flip = { '>': '<', '≥': '≤' }
+          return flip[m[2]]
+            ? `${seg(m[3])}${flip[m[2]]}${seg(m[1])}`
+            : `${seg(m[1])}${m[2]}${seg(m[3])}`
+        }
+        m = t.match(/^([A-Z]{2})=(.+)$/)
+        if (m) {
+          const suffix = canonicalOperand(m[2])
+          return suffix ? `${seg(m[1])}=${suffix}` : null
+        }
+        return null
+      }
+      const sGeo = geoCanon(studentAnswer); const rGeo = geoCanon(referenceAnswer)
+      if (sGeo && sGeo === rGeo) {
+        return { isCorrect: true, unrecognized: false }
+      }
+      // ·/• 是乘号：2·3 与 6、a·b 与 ab、AF·AB 与 AB·AF 同义。
+      // 只认整串/等式两侧的纯乘积形态，因素可换序；其余不短路。
+      if (/[·•]/.test(clean(studentAnswer)) || /[·•]/.test(clean(referenceAnswer))) {
+        const dotCanon = (v) => {
+          const t = clean(v).replace(/[·•]/g, '×')
+          const sides = t.split('=')
+          if (sides.length > 2) return null
+          const canonSide = (side) => {
+            if (!side.includes('×')) return side
+            const factors = side.split('×')
+            if (factors.some(f => !/^(?:[A-Za-z]{1,2}|\d+(?:\.\d+)?)$/.test(f))) return null
+            return [...factors].sort().join('×')
+          }
+          const cs = sides.map(canonSide)
+          return cs.some(c => c == null) ? null : cs.join('=')
+        }
+        const sDot = dotCanon(studentAnswer); const rDot = dotCanon(referenceAnswer)
+        // 去乘号比对只认字母因素/系数乘字母（a·b 与 ab、2·x 与 2x），
+        // 防 2·3 粘连成 23（数字×数字不去乘号）
+        const stripDotOk = (t) => t && !/\d×\d/.test(t) &&
+          (/^[A-Za-z×=]+$/.test(t) || /^\d+×[A-Za-z]/.test(t) || /^\d+[A-Za-z]/.test(t))
+        if (sDot && rDot && (sDot === rDot ||
+            (stripDotOk(sDot) && stripDotOk(rDot) &&
+             sDot.replace(/×/g, '') === rDot.replace(/×/g, '')))) {
+          return { isCorrect: true, unrecognized: false }
+        }
+        const sNum = canonicalOperand(clean(studentAnswer).replace(/[·•]/g, '×'))
+        const rNum = canonicalOperand(clean(referenceAnswer).replace(/[·•]/g, '×'))
+        if (sNum && rNum && sNum.startsWith('n:') && rNum.startsWith('n:')) {
+          return { isCorrect: sNum === rNum, unrecognized: false }
+        }
+      }
+    }
   }
 
   // 干净解集数值对不上 = 算出来的不等（判据见 isDecisiveSolutionSetMismatch）。
