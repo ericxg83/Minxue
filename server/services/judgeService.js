@@ -1820,6 +1820,67 @@ function canonicalSet(raw) {
   return `${prefix}{${[...new Set(elems)].sort().join(',')}}`
 }
 
+
+// ± 形态与「A或B」列举、特殊角三角比、下标写法等价（2026-12-17 排查）：
+//   ±2 对 2或-2、sin30° 对 1/2、x₁=2 对 x1=2 此前一律判错。
+// 同为「规范形相等 → 判对」窄通道：不同不短路，仍走原通道。
+// ±/或通道只认纯数值操作数（百分号除外，50% 对 50 的形态闸不得绕过）；
+// 三角比只认 0/30/45/60/90° 确切值且须带角度标记（无标记可能是弧度，不猜）。
+function canonicalValueSet(raw) {
+  let t = String(raw ?? '').trim().replace(/\\pm/gi, '±').replace(/[\s$]/g, '')
+  if (!t || t.includes('%')) return null
+  const prefixOf = (v) => (v.match(/^([a-zA-Z])(?:_?\d+)?=/) || [])[1] || ''
+  const stripPrefix = (v) => v.replace(/^[a-zA-Z](?:_?\d+)?=/, '')
+  const numOf = (v) => {
+    const c = canonicalOperand(stripPrefix(v))
+    if (!c || !c.startsWith('n:')) return null
+    return c.slice(2)
+  }
+  const prefix = prefixOf(t)
+  t = stripPrefix(t)
+  if (t.startsWith('±')) {
+    const v = numOf(t.slice(1).replace(/^\((.*)\)$/, '$1'))
+    if (v == null) return null
+    const deg = v.endsWith('°') ? '°' : ''
+    const n = parseFloat(v)
+    if (!isFinite(n)) return null
+    const fmt = (x) => `${Math.round(x * 1e9) / 1e9}${deg}`
+    return { prefix, vals: [...new Set([fmt(n), fmt(-n)])].sort().join('|') }
+  }
+  if (/或|和/.test(t)) {
+    const parts = t.split(/或|和/)
+    if (parts.length !== 2) return null
+    const vals = parts.map(numOf)
+    if (vals.some(v => v == null)) return null
+    const prefixes = [...new Set(parts.map(prefixOf).filter(Boolean))]
+    if (prefixes.length > 1) return null
+    return { prefix: prefixes[0] || '', vals: [...new Set(vals)].sort().join('|') }
+  }
+  const v = numOf(t)
+  return v == null ? null : { prefix, vals: v }
+}
+
+const SPECIAL_TRIG_VALUES = {
+  sin: { 0: 0, 30: 1 / 2, 45: Math.SQRT1_2, 60: Math.sqrt(3) / 2, 90: 1 },
+  cos: { 0: 1, 30: Math.sqrt(3) / 2, 45: Math.SQRT1_2, 60: 1 / 2, 90: 0 },
+  tan: { 0: 0, 30: Math.sqrt(3) / 3, 45: 1, 60: Math.sqrt(3) },
+}
+function canonicalTrigValue(raw) {
+  const t = String(raw ?? '').trim().replace(/[\s$]/g, '').toLowerCase()
+  const m = t.match(/^(sin|cos|tan)\(?(\d+(?:\.\d+)?)(?:°|度)\)?$/)
+  if (!m) return null
+  const v = SPECIAL_TRIG_VALUES[m[1]][Number(m[2])]
+  return v == null ? null : Math.round(v * 1e9) / 1e9
+}
+function canonicalNumericValue(raw) {
+  const t = String(raw ?? '').trim()
+  if (!t || t.includes('%') || t.includes('°')) return null
+  const c = canonicalOperand(t.replace(/^[a-zA-Z]=/, ''))
+  if (!c || !c.startsWith('n:')) return null
+  const n = parseFloat(c.slice(2))
+  return isFinite(n) ? Math.round(n * 1e9) / 1e9 : null
+}
+
 export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options) {
   const rawAnswer = String(studentAnswer || '').trim()
   const hasAnswer = rawAnswer !== '' && rawAnswer !== '未作答'
@@ -1868,6 +1929,70 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     if (sSet && sSet === canonicalSet(referenceAnswer)) {
       return { isCorrect: true, unrecognized: false }
     }
+    // ±2 与 2或-2 是同一组值；纯数值单值也走同一规范形（±0 与 0）
+    const sVals = canonicalValueSet(studentAnswer)
+    const rVals = canonicalValueSet(referenceAnswer)
+    if (sVals && rVals && sVals.vals === rVals.vals &&
+        (!sVals.prefix || !rVals.prefix || sVals.prefix === rVals.prefix) &&
+        (/±|或|和/.test(String(studentAnswer)) || /±|或|和/.test(String(referenceAnswer)))) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    // 特殊角三角比与确切值互认（sin30° 与 1/2、tan60° 与 √3）
+    const sTrig = canonicalTrigValue(studentAnswer)
+    const rTrig = canonicalTrigValue(referenceAnswer)
+    if ((sTrig != null && (sTrig === rTrig || sTrig === canonicalNumericValue(referenceAnswer))) ||
+        (rTrig != null && rTrig === canonicalNumericValue(studentAnswer))) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    // 既有假判对（2026-12-17 实测）：sin30° 对 30、√2 对 2 被数字袋兜底放行。
+    // 三角式对角度数、根式对被开方数是确凿不等，窄拦不放行。
+    {
+      const trigAngle = (v) => {
+        const m = String(v ?? '').trim().replace(/[\s$]/g, '').toLowerCase()
+          .match(/^(?:sin|cos|tan)\(?(\d+(?:\.\d+)?)(?:°|度)\)?$/)
+        return m ? Number(m[1]) : null
+      }
+      const bareAngleNum = (v) => {
+        const m = String(v ?? '').trim().replace(/[\s$]/g, '').match(/^(\d+(?:\.\d+)?)(?:°|度)?$/)
+        return m ? Number(m[1]) : null
+      }
+      const sAng = trigAngle(studentAnswer); const rAng = trigAngle(referenceAnswer)
+      if ((sAng != null && sTrig !== bareAngleNum(referenceAnswer) && bareAngleNum(referenceAnswer) === sAng) ||
+          (rAng != null && rTrig !== bareAngleNum(studentAnswer) && bareAngleNum(studentAnswer) === rAng)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+      const radicand = (v) => {
+        const m = String(v ?? '').trim().replace(/[\s$]/g, '').match(/^√(\d+(?:\.\d+)?)$/)
+        return m ? Number(m[1]) : null
+      }
+      const sRad = radicand(studentAnswer); const rRad = radicand(referenceAnswer)
+      if ((sRad != null && bareAngleNum(referenceAnswer) === sRad && Math.sqrt(sRad) !== sRad) ||
+          (rRad != null && bareAngleNum(studentAnswer) === rRad && Math.sqrt(rRad) !== rRad)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    // 带标号等式组左侧变量不同是确凿不等（x=2或x=-2 对 y=2或y=-2 此前判对）：
+    // 两侧每段都带单字母标号且标号集合不同 → 判错；裸值一侧不拦。
+    {
+      const labelSet = (v) => {
+        const segs = String(v ?? '').split(/[,，;；]|或/).map(x => x.trim()).filter(Boolean)
+        if (!segs.length) return null
+        const labels = segs.map(seg => (seg.match(/^([a-zA-Z])(?:_?\d+|[₀-₉]+)?\s*=/) || [])[1])
+        return labels.some(l => !l) ? null : [...new Set(labels)].sort().join('')
+      }
+      const sLabels = labelSet(studentAnswer); const rLabels = labelSet(referenceAnswer)
+      if (sLabels && rLabels && sLabels !== rLabels) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    // 下标写法互认：x₁=2 与 x1=2、H₂O 与 H2O 是同一个记号
+    if (/[₀-₉]|_\d/.test(String(studentAnswer)) || /[₀-₉]|_\d/.test(String(referenceAnswer))) {
+      const cleanSub = (v) => normalizeMathScripts(String(v ?? ''))
+        .replace(/[\s$]/g, '').replace(/_(?=\d)/g, '')
+      if (cleanSub(studentAnswer) && cleanSub(studentAnswer) === cleanSub(referenceAnswer)) {
+        return { isCorrect: true, unrecognized: false }
+      }
+    }
   }
 
   // 干净解集数值对不上 = 算出来的不等（判据见 isDecisiveSolutionSetMismatch）。
@@ -1906,8 +2031,10 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     const bareNum = (t) => /^\s*-?\d+(?:\.\d+)?\s*$/.test(t)
     const pctNum = (t) => /^\s*-?\d+(?:\.\d+)?\s*%\s*$/.test(t)
     // 只拦「数字相同仅差 %」（50% 对 50）；0.25 对 25% 是真等价，放行数值通道
-    if ((pctNum(sRaw) && bareNum(rRaw) && parseFloat(sRaw) === parseFloat(rRaw)) ||
-        (bareNum(sRaw) && pctNum(rRaw) && parseFloat(sRaw) === parseFloat(rRaw))) {
+    // 0 是例外：0% 与 0 本就是同一个值，不得误拦（2026-12-17 排查）
+    if (parseFloat(sRaw) !== 0 &&
+        ((pctNum(sRaw) && bareNum(rRaw) && parseFloat(sRaw) === parseFloat(rRaw)) ||
+        (bareNum(sRaw) && pctNum(rRaw) && parseFloat(sRaw) === parseFloat(rRaw)))) {
       return { isCorrect: false, unrecognized: false }
     }
   }

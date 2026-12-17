@@ -1,0 +1,55 @@
+// 等价写法假判错 + 数字袋假判对（2026-12-17 20:00 轮排查）：
+// ±2 对 2或-2、sin30° 对 1/2、x₁=2 对 x1=2、0% 对 0 此前判错；
+// sin30° 对 30、√2 对 2、x=2或x=-2 对 y=2或y=-2 此前判对。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { judgeAnswer } from '../server/services/judgeService.js'
+
+const j = (a, b) => judgeAnswer(a, b, 'fill').isCorrect
+
+test('± 与或列举互认', () => {
+  assert.equal(j('±2', '2或-2'), true)
+  assert.equal(j('-2或2', '±2'), true)
+  assert.equal(j('±√2', '√2或-√2'), true)
+  assert.equal(j('±1/2', '1/2或-1/2'), true)
+  assert.equal(j('x=±2', 'x=2或x=-2'), true)
+  assert.equal(j('±0', '0'), true)
+  assert.equal(j('±2', '2或2'), false)
+  assert.equal(j('±2', '2'), false)
+  assert.equal(j('±2', '2或-3'), false)
+})
+
+test('特殊角三角比与确切值互认', () => {
+  assert.equal(j('sin30°', '1/2'), true)
+  assert.equal(j('1/2', 'cos60°'), true)
+  assert.equal(j('sin45°', '√2/2'), true)
+  assert.equal(j('tan60°', '√3'), true)
+  assert.equal(j('tan30°', '√3/3'), true)
+  assert.equal(j('sin30°', 'cos60°'), true)
+  assert.equal(j('sin30°', '1/3'), false)
+  assert.equal(j('sin45°', '1/2'), false)
+  assert.equal(j('sin30', '1/2'), false) // 无角度标记不猜弧度/角度
+})
+
+test('下标写法互认、0% 等于 0', () => {
+  assert.equal(j('x₁=2', 'x1=2'), true)
+  assert.equal(j('x_1=2', 'x1=2'), true)
+  assert.equal(j('H₂O', 'H2O'), true)
+  assert.equal(j('x₁=2', 'x₂=2'), false)
+  assert.equal(j('0%', '0'), true)
+  assert.equal(j('0', '0.0%'), true)
+  assert.equal(j('50%', '50'), false)
+  assert.equal(j('1%', '1'), false)
+})
+
+test('数字袋假判对窄拦', () => {
+  assert.equal(j('sin30°', '30'), false)
+  assert.equal(j('30', 'sin30°'), false)
+  assert.equal(j('cos60°', '60'), false)
+  assert.equal(j('√2', '2'), false)
+  assert.equal(j('2', '√2'), false)
+  assert.equal(j('√4', '2'), true)
+  assert.equal(j('x=2或x=-2', 'y=2或y=-2'), false)
+  assert.equal(j('x₁=2,x₂=-2', 'y₁=2,y₂=-2'), false)
+  assert.equal(j('x=2,y=3', 'y=3,x=2'), true)
+})
