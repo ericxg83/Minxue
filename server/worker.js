@@ -28,7 +28,7 @@ import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAss
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
 // 上一行原先还导了 TEXT_SIMILARITY_THRESHOLD（worker 内零引用，已删）：
 // 当前产品口径是「错题按身份键精确匹配」，相似度阈值不得用于自动合并错题。
-import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, isPlaceholderReference, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
 import { aiJudgeAnswer, selectJudgeCandidates, AI_JUDGE_ENABLED } from './services/aiJudgeService.js'
 import { normalizeSectionName, splitOcrQuestionsBySubNo, isSubRowConsistentWithWhole, mergeCrossPageContinuation, buildCrossPageHint } from './services/answerParseService.js'
 import { classifyQuestionLocally } from './utils/localTagger.js'
@@ -2790,7 +2790,7 @@ export function validateAIAnswer(answer, analysis) {
     return { isValid: false, reason: '答案为空' }
   }
   const trimmed = answer.trim()
-  if (trimmed === '待人工补充' || trimmed === '此为主观题，无唯一标准答案' || trimmed === '-') {
+  if (isPlaceholderReference(trimmed)) {
     return { isValid: false, reason: 'AI标记需要人工补充' }
   }
   if (analysis && analysis.length < 10 && answer.length > 100) {
@@ -3248,7 +3248,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
       if (fingerprint) {
         const cached = await findCachedQuestionByFingerprint(fingerprint, PARSER_VERSION)
 
-        if (cached && cached.answer && cached.answer !== '待人工补充' && cached.answer !== '此为主观题，无唯一标准答案' && String(cached.answer).trim() !== '-') {
+        if (cached && cached.answer && !isPlaceholderReference(cached.answer)) {
           cacheHitCount++
           console.log(`     题目 ${q.id.substring(0, 8)}: ✅ 缓存命中 - 复用AI解析结果`)
 
@@ -3389,9 +3389,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
       //   后者会让本步骤从"补缺口"变成"推翻已有结论"，风险性质完全不同。
       const engineCameBackEmpty = !result.answer
         || !String(result.answer).trim()
-        || String(result.answer).trim() === '待人工补充'
-        || String(result.answer).trim() === '此为主观题，无唯一标准答案'
-        || String(result.answer).trim() === '-'
+        || isPlaceholderReference(result.answer)
       let resolvedAtL1c = false
       if (engineCameBackEmpty) {
         console.warn(`     [L1-c] q=${q.id.substring(0, 8)} 答案引擎未给出可用答案 → 纯题干定向重解`)
@@ -3460,7 +3458,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
         return
       }
 
-      if (result.answer && result.answer !== '待人工补充' && result.answer !== '此为主观题，无唯一标准答案' && String(result.answer).trim() !== '-') {
+      if (result.answer && !isPlaceholderReference(result.answer)) {
         const oldAnswer = q.answer
         let finalAnswer = extractAnswerFromAnalysis(result.answer, result.analysis, q.options)
         finalAnswer = normalizeGeneratedAnswer(q, finalAnswer)
@@ -3573,7 +3571,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
                 fireForget(() => updateQuestionCacheId(q.id, claim.id), `cacheId q=${q.id.substring(0, 8)}`)
               }
               if (claim && claim.adopted && claim.answer
-                  && claim.answer !== '待人工补充' && claim.answer !== '此为主观题，无唯一标准答案' && String(claim.answer).trim() !== '-') {
+                  && !isPlaceholderReference(claim.answer)) {
                 console.log(`     题目 ${q.id.substring(0, 8)}: ⚡ 本次为占位答案，但缓存已有并发任务写入的有效答案，采用之`)
                 finalAnswer = claim.answer
                 answerAnalysis = claim.analysis || answerAnalysis
@@ -3582,7 +3580,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
               console.warn(`     题目 ${q.id.substring(0, 8)}: 缓存占坑失败（不影响批改）: ${err.message}`)
             }
           }
-          if (finalAnswer === '待人工补充' || finalAnswer === '此为主观题，无唯一标准答案' || String(finalAnswer).trim() === '-') {
+          if (isPlaceholderReference(finalAnswer)) {
             placeholderCount++
           }
           await updateQuestionAnswer(q.id, finalAnswer, answerAnalysis)
@@ -7993,7 +7991,7 @@ await job.updateProgress(80)
       // 始终执行重判定，确保 OCR 阶段错误的 is_correct 可以被纠正
       // 批量查询所有人工复核判定，避免逐题 N+1 DB 查询
       const judgementableQuestions = questions.filter(q =>
-        q.answer && q.answer.trim() && q.answer !== '待人工补充' && q.answer !== '此为主观题，无唯一标准答案' && q.answer.trim() !== '-'
+        q.answer && q.answer.trim() && !isPlaceholderReference(q.answer)
       )
       let manualJudgementMap = new Map()
       if (judgementableQuestions.length > 0) {
@@ -8235,9 +8233,7 @@ try {
   } else {
     const sedimentable = questions.filter(q =>
       q.answer && String(q.answer).trim()
-        && q.answer !== '待人工补充'
-        && q.answer !== '此为主观题，无唯一标准答案'
-        && String(q.answer).trim() !== '-'
+        && !isPlaceholderReference(q.answer)
     )
     if (sedimentable.length === 0) {
       console.log(`ℹ️  [Auto-sediment] 无可用答案，跳过沉淀`)

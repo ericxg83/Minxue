@@ -24,17 +24,19 @@ test('主链路各闸均排除「-」占位', () => {
   const worker = readFileSync(new URL('../server/worker.js', import.meta.url), 'utf8')
   const neon = readFileSync(new URL('../server/services/neonService.js', import.meta.url), 'utf8')
   // 缓存命中 / 引擎结果 / 缓存占坑采用 / 占位计数 / 重判池 / 答案库沉淀
+  // 2026-12-17 12:00 轮：各闸统一走 isPlaceholderReference（判题入口同一判定），
+  // 不再各写一份占位清单——清单漂移正是「-」/「不确定」漏闸的根源。
   for (const frag of [
-    "String(cached.answer).trim() !== '-'",
-    "String(result.answer).trim() !== '-'",
-    "String(claim.answer).trim() !== '-'",
-    "String(finalAnswer).trim() === '-'",
-    "q.answer.trim() !== '-'",
-    "String(q.answer).trim() !== '-'",
+    '!isPlaceholderReference(cached.answer)',
+    '!isPlaceholderReference(result.answer)',
+    '!isPlaceholderReference(claim.answer)',
+    'isPlaceholderReference(finalAnswer)',
+    '!isPlaceholderReference(q.answer)',
+    'isPlaceholderReference(trimmed)',
   ]) assert.ok(worker.includes(frag), `worker 缺闸: ${frag}`)
   assert.ok(
-    neon.includes("btrim(${TABLES.QUESTION_CACHE}.answer) IN ('待人工补充', '此为主观题，无唯一标准答案', '-')"),
-    '缓存坑位覆盖闸须含「-」，否则好答案救不回坑位',
+    neon.includes("btrim(${TABLES.QUESTION_CACHE}.answer) IN ('待人工补充', '此为主观题，无唯一标准答案', '-', '不确定', '无法确定', '无法判断')"),
+    '缓存坑位覆盖闸须含全部占位串，否则好答案救不回坑位',
   )
 })
 
@@ -56,4 +58,28 @@ test('判题入口：真实答案不误伤（负数、无解、正常值）', ()
   assert.equal(judgeAnswer('x=-3', 'x=-3', 'fill').isCorrect, true)
   assert.equal(judgeAnswer('无解', '无解', 'fill').isCorrect, true)
   assert.equal(judgeAnswer('x=2', 'x=3', 'fill').isCorrect, false)
+})
+
+test('占位口径全对齐：「不确定/无法确定/无法判断」进补扫池、不进重判池、不算可用参考', async () => {
+  for (const ref of ['不确定', '无法确定', '无法判断']) {
+    assert.equal(hasUsableAnswer({ answer: ref }), false, ref)
+  }
+  const { classifyUnjudgedCoverage, CANDIDATE_SQL: rejudgeSql } =
+    await import('../server/services/unjudgedRejudgeSweep.js')
+  const { CANDIDATE_SQL: backfillSql, BACKLOG_SQL, RECONCILE_FAILED_TASKS_SQL } =
+    await import('../server/services/answerBackfillSweep.js')
+  for (const ref of ['不确定', '无法确定', '无法判断']) {
+    assert.ok(rejudgeSql.includes(`'${ref}'`), `重判候选须排除 ${ref}`)
+    for (const [name, sql] of [['补扫候选', backfillSql], ['出池积压', BACKLOG_SQL], ['任务对账', RECONCILE_FAILED_TASKS_SQL]]) {
+      assert.ok(sql.includes(`'${ref}'`), `${name} 须认 ${ref} 为无可用参考`)
+    }
+    // done 卷 + 学生已答 + 占位参考：归补扫池补真答案，不冒充可自动判
+    const cov = classifyUnjudgedCoverage([{
+      task_status: 'done', task_deleted_at: null, student_answer: 'x=2',
+      answer: ref, answer_exception: false, answer_exception_reason: null,
+    }])
+    assert.equal(cov.backfillPool, 1, ref)
+    assert.equal(cov.autoJudgeCandidate, 0, ref)
+    assert.equal(cov.orphan, 0, ref)
+  }
 })

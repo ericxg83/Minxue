@@ -43,7 +43,7 @@ test('CANDIDATE_SQL: 选题硬条件齐全（done/failed/未判定/未删除/例
   assert.ok(CANDIDATE_SQL.includes('q.deleted_at IS NULL'), '排除已删除题')
   assert.ok(CANDIDATE_SQL.includes('t.deleted_at IS NULL'), '排除已删除任务')
   assert.ok(CANDIDATE_SQL.includes('q.answer_exception = TRUE'), '含答案异常题')
-  assert.ok(CANDIDATE_SQL.includes("btrim(q.answer) IN ('待人工补充', '-')"), '含占位答案题（2026-12-17 补「-」：此前不入池又会被拿来判题）')
+  assert.ok(CANDIDATE_SQL.includes("btrim(q.answer) IN ('待人工补充', '-', '不确定', '无法确定', '无法判断')"), '含占位答案题（2026-12-17 补「-」与「不确定」三串：此前不入池又会被重判反复捞却判不出）')
   assert.ok(CANDIDATE_SQL.includes('LEFT JOIN question_backfill_attempts'), '带尝试记账')
   assert.ok(CANDIDATE_SQL.includes('LIMIT $2'), '池量有上限')
   assert.ok(!CANDIDATE_SQL.includes('此为主观题'), '主观题终态占位不捞')
@@ -51,7 +51,7 @@ test('CANDIDATE_SQL: 选题硬条件齐全（done/failed/未判定/未删除/例
   assert.ok(CANDIDATE_SQL.includes('a.attempts < 3'), '尝试预算用尽的题应在 SQL 层排除')
   // 2026-12-16：exception+真实答案题核心必回 already-has-answer 且不耗预算，
   // 候选 SQL 必须排除真实答案在场（与 hasRealAnswer 口径对齐），防无限重捞
-  assert.ok(CANDIDATE_SQL.includes("btrim(q.answer) NOT IN ('待人工补充', '-')"),
+  assert.ok(CANDIDATE_SQL.includes("btrim(q.answer) NOT IN ('待人工补充', '-', '不确定', '无法确定', '无法判断')"),
     '真实答案在场的题不得入补扫池')
   assert.ok(CANDIDATE_SQL.includes('answer_exception_reason'),
     'answer 等于 exception 占位原因时仍须入池')

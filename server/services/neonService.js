@@ -823,7 +823,7 @@ export const cacheQuestion = async (questionData, fingerprint, phash = null, par
          updated_at = NOW()
        WHERE ${TABLES.QUESTION_CACHE}.answer IS NULL
           OR btrim(${TABLES.QUESTION_CACHE}.answer) = ''
-          OR btrim(${TABLES.QUESTION_CACHE}.answer) IN ('待人工补充', '此为主观题，无唯一标准答案', '-')
+          OR btrim(${TABLES.QUESTION_CACHE}.answer) IN ('待人工补充', '此为主观题，无唯一标准答案', '-', '不确定', '无法确定', '无法判断')
        RETURNING id`,
       [
         fingerprint,

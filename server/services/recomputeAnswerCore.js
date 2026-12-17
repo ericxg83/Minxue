@@ -272,7 +272,7 @@ const oldIsCorrect = q.is_correct
 // 缺配图跳过原因这类系统占位时，页面显示为空、重算却报 already-has-answer，
 // 老师被一句 force=true 挡在门外。占位一律按无答案处理，直接重算覆盖。
 const PLACEHOLDER_ANSWERS = new Set([
-  '待人工补充', '此为主观题，无唯一标准答案', '-', MISSING_FIGURE_SKIP_REASON,
+  '待人工补充', '此为主观题，无唯一标准答案', '-', '不确定', '无法确定', '无法判断', MISSING_FIGURE_SKIP_REASON,
 ])
 const existingAnswerText = String(q.answer || '').trim()
 const hasRealAnswer = existingAnswerText

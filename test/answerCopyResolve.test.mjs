@@ -108,12 +108,14 @@ test('★ 红线：只在引擎空手而归时触发（避免"补缺口"变成"�
     /if \(engineCameBackEmpty\) \{/,
     '重解必须以该判据为门'
   )
-  // 空答案的四种形态都要覆盖
-  for (const marker of ['待人工补充', '此为主观题，无唯一标准答案']) {
-    assert.ok(
-      WORKER_CODE.includes(marker),
-      `空手而归判据必须包含「${marker}」这种形态`
-    )
+  // 空答案的各种形态都要覆盖：2026-12-17 12:00 轮起判据统一走
+  // isPlaceholderReference（与判题入口同一判定），占位清单只在 judgeService 一处。
+  assert.ok(
+    WORKER_CODE.includes('isPlaceholderReference(result.answer)'),
+    '空手而归判据必须走统一占位判定 isPlaceholderReference'
+  )
+  for (const marker of ['待人工补充', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断']) {
+    assert.ok(JUDGE.includes(marker), `占位清单必须包含「${marker}」这种形态`)
   }
 })
 

@@ -25,7 +25,7 @@ export const CANDIDATE_SQL = `
      -- 2026-12-17：占位串不是参考答案，拿它判题会误判（实测 judgeAnswer
      -- 学生 x=2 对 '-' 判错、学生 '-' 对 '-' 判对）。与 recomputeAnswerCore
      -- PLACEHOLDER_ANSWERS 同口径排除；这类题归答案补扫补参考，不自动判。
-     AND btrim(q.answer) NOT IN ('待人工补充', '-', '此为主观题，无唯一标准答案')
+     AND btrim(q.answer) NOT IN ('待人工补充', '-', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断')
      AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
      AND COALESCE(q.answer_exception, FALSE) = FALSE
    ORDER BY q.updated_at DESC
@@ -94,7 +94,7 @@ export function summarizeBlocked(rows = []) {
 // 不在补扫范围等）任何一处都看不见，同 blockedException 假清零形态。
 // 把全部未判定（无人工结论、AI 无结论、非空题终态）按现行各池口径
 // 分桶，剩下的 orphan 带原因计数暴露；只出聚合数，不下发答案内容。
-const PLACEHOLDER_REFS = new Set(['待人工补充', '-', '此为主观题，无唯一标准答案'])
+const PLACEHOLDER_REFS = new Set(['待人工补充', '-', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断'])
 export function classifyUnjudgedCoverage(rows = []) {
   const out = {
     total: 0, autoJudgeCandidate: 0, blockedException: 0,
@@ -114,7 +114,7 @@ export function classifyUnjudgedCoverage(rows = []) {
     // 答案补扫池基底（候选+出池积压同口径）：done/failed 卷、无可用参考
     // 或 exception、且非真实答案在场。尝试耗尽/缺图等待另有 backlog 计数。
     const backfillBase = ['done', 'failed'].includes(q.task_status)
-      && (ref === '' || ref === '待人工补充' || ref === '-' || exception)
+      && (ref === '' || ref === '待人工补充' || ref === '-' || ref === '不确定' || ref === '无法确定' || ref === '无法判断' || exception)
       && !refReal
     if (backfillBase) { out.backfillPool++; continue }
     out.orphan++
