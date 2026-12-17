@@ -37,3 +37,23 @@ test('主链路各闸均排除「-」占位', () => {
     '缓存坑位覆盖闸须含「-」，否则好答案救不回坑位',
   )
 })
+
+const { judgeAnswer, isPlaceholderReference } = await import('../server/services/judgeService.js')
+
+test('判题入口：占位参考一律判不出，不判对也不判错', () => {
+  for (const ref of ['-', ' 待人工补充 ', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断']) {
+    assert.equal(isPlaceholderReference(ref), true, ref)
+    for (const stu of ['x=2', 'A', ref.trim()]) {
+      assert.deepEqual(judgeAnswer(stu, ref, 'fill'), { isCorrect: null, unrecognized: true }, `${stu} vs ${ref}`)
+      assert.deepEqual(judgeAnswer(stu, ref, 'choice'), { isCorrect: null, unrecognized: true }, `${stu} vs ${ref} choice`)
+    }
+  }
+})
+
+test('判题入口：真实答案不误伤（负数、无解、正常值）', () => {
+  assert.equal(isPlaceholderReference('-3'), false)
+  assert.equal(judgeAnswer('-3', '-3', 'fill').isCorrect, true)
+  assert.equal(judgeAnswer('x=-3', 'x=-3', 'fill').isCorrect, true)
+  assert.equal(judgeAnswer('无解', '无解', 'fill').isCorrect, true)
+  assert.equal(judgeAnswer('x=2', 'x=3', 'fill').isCorrect, false)
+})

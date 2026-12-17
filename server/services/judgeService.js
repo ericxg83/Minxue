@@ -149,6 +149,20 @@ function isProseConclusionAgainstEquation(studentAnswer, referenceAnswer) {
   return /(?:线段)?\s*[A-Za-z]{1,3}\s*是\s*线段\s*[A-Za-z]{1,3}/.test(stu)
 }
 
+/**
+ * AI 自述不会的占位参考（2026-12-17）：整串就是这些 = 没有参考答案，
+ * 不是可比对的值。此前各调用点逐个加闸仍有漏（judgeAnswer 本身不拦，
+ * 实测学生 x=2 对「-」判错、学生写「待人工补充」对同串判对）。
+ * 在判题入口统一拦：判不出转人工，宁可留空不猜（优先级1）。
+ * 「无解」是合法数学答案，不在此列；真实负数「-3」不受影响。
+ */
+const PLACEHOLDER_REFERENCE_ANSWERS = new Set([
+  '-', '待人工补充', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断',
+])
+export function isPlaceholderReference(referenceAnswer) {
+  return PLACEHOLDER_REFERENCE_ANSWERS.has(String(referenceAnswer ?? '').trim())
+}
+
 export function detectUnverifiableReference(referenceAnswer) {
   const raw = String(referenceAnswer ?? '').trim()
   if (!raw) return null
@@ -1713,6 +1727,9 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
 
   // 参考答案本身无法自动核对（"证明略""见解析""答案不唯一"…）→ 判不出，交人工。
   // 必须在任何比对之前拦下：往下走只会得到一个没有依据的 true/false。
+  if (isPlaceholderReference(referenceAnswer)) {
+    return { isCorrect: null, unrecognized: true }
+  }
   if (detectUnverifiableReference(referenceAnswer)) {
     return { isCorrect: null, unrecognized: true }
   }
