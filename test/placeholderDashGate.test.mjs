@@ -35,8 +35,8 @@ test('主链路各闸均排除「-」占位', () => {
     'isPlaceholderReference(trimmed)',
   ]) assert.ok(worker.includes(frag), `worker 缺闸: ${frag}`)
   assert.ok(
-    neon.includes("btrim(${TABLES.QUESTION_CACHE}.answer) IN ('待人工补充', '此为主观题，无唯一标准答案', '-', '不确定', '无法确定', '无法判断')"),
-    '缓存坑位覆盖闸须含全部占位串，否则好答案救不回坑位',
+    neon.includes('placeholderReferenceSql(`${TABLES.QUESTION_CACHE}.answer`)'),
+    '缓存坑位覆盖闸须走统一占位口径，否则好答案救不回坑位',
   )
 })
 
@@ -107,4 +107,33 @@ test('无法比对参考（略/见解析/不唯一）不进重判池、coverage 
   assert.equal(ok.autoJudgeCandidate, 1)
   assert.equal(ok.blockedException, 1)
   assert.equal(ok.unverifiableRef, 0)
+})
+
+test('占位变体与元话语整句：判不出、进补扫池、不算可用参考，合法结论不误伤', async () => {
+  const variants = ['待补充', '无法唯一确定', '不能确定', '无法作答', '暂无答案', '未知', '待定', 'N/A', 'null',
+    '缺少条件', '题目不完整', '信息不足', '待人工补充。', '-。', '—',
+    '无法确定，需人工补充题目内容后再作答', '需依据具体图形确定，故此处标记为待人工补充']
+  const { classifyUnjudgedCoverage, CANDIDATE_SQL: rejudgeSql } =
+    await import('../server/services/unjudgedRejudgeSweep.js')
+  const { CANDIDATE_SQL: backfillSql } = await import('../server/services/answerBackfillSweep.js')
+  for (const ref of variants) {
+    assert.equal(isPlaceholderReference(ref), true, ref)
+    assert.equal(judgeAnswer('x=2', ref, 'fill').isCorrect, null, ref)
+    assert.equal(judgeAnswer(ref, ref, 'fill').isCorrect, null, ref)
+    assert.equal(hasUsableAnswer({ answer: ref }), false, ref)
+    const cov = classifyUnjudgedCoverage([{
+      task_status: 'done', student_answer: 'x=2', answer: ref, answer_exception: false,
+    }])
+    assert.equal(cov.backfillPool, 1, ref)
+    assert.equal(cov.autoJudgeCandidate, 0, ref)
+  }
+  for (const frag of ['无法唯一确定', '缺少条件', '题目不完整']) {
+    assert.ok(rejudgeSql.includes(frag), `重判候选须排除 ${frag}`)
+    assert.ok(backfillSql.includes(frag), `补扫候选须认 ${frag} 为无可用参考`)
+  }
+  assert.ok(!backfillSql.includes('此为主观题'), '主观题终态占位不进补扫')
+  for (const ref of ['无解', '无实数根', '暂无实根', '未知数x=2', '-3']) {
+    assert.equal(isPlaceholderReference(ref), false, ref)
+    assert.equal(judgeAnswer(ref, ref, 'fill').isCorrect, true, ref)
+  }
 })

@@ -6,7 +6,7 @@
  * finalize 结算；判不出（null）留人工，不猜。人工结论不推翻。
  */
 import { query, TABLES } from '../config/neon.js'
-import { judgeAnswer, isDecisiveSolutionSetMismatch, detectUnverifiableReference, UNJUDGED_REASONS } from './judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, UNJUDGED_REASONS } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 
 export const UNJUDGED_REJUDGE_LIMIT = 200
@@ -25,7 +25,7 @@ export const CANDIDATE_SQL = `
      -- 2026-12-17：占位串不是参考答案，拿它判题会误判（实测 judgeAnswer
      -- 学生 x=2 对 '-' 判错、学生 '-' 对 '-' 判对）。与 recomputeAnswerCore
      -- PLACEHOLDER_ANSWERS 同口径排除；这类题归答案补扫补参考，不自动判。
-     AND btrim(q.answer) NOT IN ('待人工补充', '-', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断')
+     AND NOT ${placeholderReferenceSql('q.answer')}
      -- 2026-12-17：无法自动比对的参考（略/见解析/答案不唯一/证明过程等，
      -- judgeService.detectUnverifiableReference 同口径）judgeAnswer 恒判不出，
      -- 入池只会每轮反复捞、占 LIMIT 饿死真候选，且 coverage 冒充
@@ -105,7 +105,6 @@ export function summarizeBlocked(rows = []) {
 // 不在补扫范围等）任何一处都看不见，同 blockedException 假清零形态。
 // 把全部未判定（无人工结论、AI 无结论、非空题终态）按现行各池口径
 // 分桶，剩下的 orphan 带原因计数暴露；只出聚合数，不下发答案内容。
-const PLACEHOLDER_REFS = new Set(['待人工补充', '-', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断'])
 export function classifyUnjudgedCoverage(rows = []) {
   const out = {
     total: 0, autoJudgeCandidate: 0, blockedException: 0, unverifiableRef: 0,
@@ -117,7 +116,7 @@ export function classifyUnjudgedCoverage(rows = []) {
     const student = String(q.student_answer || '').trim()
     const studentPresent = student !== '' && student !== '未作答'
     const ref = String(q.answer || '').trim()
-    const refReal = ref !== '' && !PLACEHOLDER_REFS.has(ref)
+    const refReal = ref !== '' && !isPlaceholderReference(ref)
       && ref !== String(q.answer_exception_reason || '').trim()
     const exception = q.answer_exception === true
     // 参考无法自动比对（略/见解析等）且无 exception 标记：judgeAnswer 恒
@@ -128,7 +127,8 @@ export function classifyUnjudgedCoverage(rows = []) {
     // 答案补扫池基底（候选+出池积压同口径）：done/failed 卷、无可用参考
     // 或 exception、且非真实答案在场。尝试耗尽/缺图等待另有 backlog 计数。
     const backfillBase = ['done', 'failed'].includes(q.task_status)
-      && (ref === '' || ref === '待人工补充' || ref === '-' || ref === '不确定' || ref === '无法确定' || ref === '无法判断' || exception)
+      && ref !== '此为主观题，无唯一标准答案'
+      && (ref === '' || isPlaceholderReference(ref) || exception)
       && !refReal
     if (backfillBase) { out.backfillPool++; continue }
     out.orphan++
@@ -187,7 +187,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
            AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
            AND btrim(q.student_answer) <> '未作答'
            AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
-           AND btrim(q.answer) NOT IN ('待人工补充', '-')
+           AND NOT ${placeholderReferenceSql('q.answer')}
            AND COALESCE(q.answer_exception, FALSE) = TRUE
          LIMIT 1000`)
       // 先按 decideBlockedClear 的闸清掉确凿可判的（见上方注释），

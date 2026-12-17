@@ -156,11 +156,35 @@ function isProseConclusionAgainstEquation(studentAnswer, referenceAnswer) {
  * 在判题入口统一拦：判不出转人工，宁可留空不猜（优先级1）。
  * 「无解」是合法数学答案，不在此列；真实负数「-3」不受影响。
  */
-const PLACEHOLDER_REFERENCE_ANSWERS = new Set([
-  '-', '待人工补充', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断',
+export const PLACEHOLDER_REFERENCE_ANSWERS = new Set([
+  '-', '—', '–', '--', '待人工补充', '待补充', '人工补充', '需人工补充',
+  '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法唯一确定',
+  '无法判断', '不能确定', '无法给出', '无法作答', '暂无答案', '无答案',
+  '未知', '待定', 'n/a', 'null', 'undefined',
 ])
+// 2026-12-17 16:00 轮：引擎自述不会不止六种写法。存量脚本实测见过
+// 「无法唯一确定，填待人工补充」「无法确定，需人工补充题目内容后再作答」
+// 「需依据具体图形确定，故此处标记为待人工补充」等整句元话语；此前整串
+// 精确匹配全漏，学生 x=2 对它们判错、学生写同串判对，且不进补扫池。
+// 元话语子串命中即占位（转人工/补扫，宁可多人工不误判）；合法结论
+// 「无解/无实数根/暂无实根/未知数x=2」不含下列子串，不误伤。
+export const PLACEHOLDER_REFERENCE_META_PATTERN =
+  '待人工补充|需人工|人工补充|待补充|无法唯一确定|无法确定|无法判断|无法作答|无法给出|不能确定|缺少条件|题目不完整|信息不足'
+const PLACEHOLDER_REFERENCE_META_RE = new RegExp(PLACEHOLDER_REFERENCE_META_PATTERN)
 export function isPlaceholderReference(referenceAnswer) {
-  return PLACEHOLDER_REFERENCE_ANSWERS.has(String(referenceAnswer ?? '').trim())
+  const raw = String(referenceAnswer ?? '').trim()
+  if (!raw) return false
+  const bare = raw.replace(/[。.；;，,、\s]+$/u, '').toLowerCase()
+  return PLACEHOLDER_REFERENCE_ANSWERS.has(bare) || PLACEHOLDER_REFERENCE_META_RE.test(raw)
+}
+// SQL 侧同一口径（补扫/重判/缓存坑位共用，禁止各写一份清单漂移）：
+// 去尾标点后整串在占位集内，或含元话语子串。includeSubjective=false
+// 用于补扫池（主观题占位是终态，不捞去重算）。
+export function placeholderReferenceSql(column, { includeSubjective = true } = {}) {
+  const values = [...PLACEHOLDER_REFERENCE_ANSWERS]
+    .filter(v => includeSubjective || v !== '此为主观题，无唯一标准答案')
+    .map(v => `'${v.replace(/'/g, "''")}'`).join(', ')
+  return `(lower(regexp_replace(btrim(${column}), '[。.；;，,、[:space:]]+$', '')) IN (${values}) OR ${column} ~ '${PLACEHOLDER_REFERENCE_META_PATTERN}')`
 }
 
 export function detectUnverifiableReference(referenceAnswer) {

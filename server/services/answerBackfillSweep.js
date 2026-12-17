@@ -39,6 +39,7 @@
 import { query, TABLES } from '../config/neon.js'
 import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
 import { MISSING_FIGURE_SKIP_REASON } from '../utils/figureRequirementGuard.js'
+import { placeholderReferenceSql } from './judgeService.js'
 
 /** 每题跨扫描周期的最大自动尝试次数（用尽后出池，留人工） */
 export const MAX_BACKFILL_ATTEMPTS = 3
@@ -50,6 +51,9 @@ export const BACKFILL_ROUND_LIMIT = 25
 export const BACKFILL_ROUND_BUDGET_MS = 10 * 60 * 1000
 /** 候选池一次捞取量（JS 侧再按尝试预算/冷却/单轮上限精选，策略只有一处） */
 const POOL_LIMIT = 80
+
+// 占位口径与 judgeService.isPlaceholderReference 同一实现（2026-12-17 变体/元话语补齐）
+const PLACEHOLDER_SQL = placeholderReferenceSql('q.answer', { includeSubjective: false })
 
 /**
  * 候选池 SQL：只管 DB 侧硬条件（任务已完成 / 未判定 / 无可用答案 / 未删除 /
@@ -69,7 +73,7 @@ export const CANDIDATE_SQL = `
      AND t.status IN ('done', 'failed')
      AND q.is_correct IS NULL
      AND (
-       q.answer IS NULL OR btrim(q.answer) = '' OR btrim(q.answer) IN ('待人工补充', '-', '不确定', '无法确定', '无法判断')
+       q.answer IS NULL OR btrim(q.answer) = '' OR ${PLACEHOLDER_SQL}
        OR q.answer_exception = TRUE
      )
      -- 2026-12-16：exception 标记但 answer 已是真实文本的题，核心必回
@@ -79,7 +83,7 @@ export const CANDIDATE_SQL = `
      -- 未判定由 unjudgedRejudge 的 blockedException 计数暴露给人工。
      AND NOT (
        q.answer IS NOT NULL AND btrim(q.answer) <> ''
-       AND btrim(q.answer) NOT IN ('待人工补充', '-', '不确定', '无法确定', '无法判断')
+       AND NOT ${PLACEHOLDER_SQL}
        AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
      )
      AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $1::text AND q.geometry_image_url IS NULL)
@@ -111,12 +115,12 @@ export const BACKLOG_SQL = `
      AND t.status IN ('done', 'failed')
      AND q.is_correct IS NULL
      AND (
-       q.answer IS NULL OR btrim(q.answer) = '' OR btrim(q.answer) IN ('待人工补充', '-', '不确定', '无法确定', '无法判断')
+       q.answer IS NULL OR btrim(q.answer) = '' OR ${PLACEHOLDER_SQL}
        OR q.answer_exception = TRUE
      )
      AND NOT (
        q.answer IS NOT NULL AND btrim(q.answer) <> ''
-       AND btrim(q.answer) NOT IN ('待人工补充', '-', '不确定', '无法确定', '无法判断')
+       AND NOT ${PLACEHOLDER_SQL}
        AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
      )`
 
@@ -223,10 +227,10 @@ export const RECONCILE_FAILED_TASKS_SQL = `
                         AND q.review_status IS NULL
                         AND q.is_correct IS NULL
                         AND (q.answer IS NULL OR btrim(q.answer) = ''
-                             OR btrim(q.answer) IN ('待人工补充', '-', '不确定', '无法确定', '无法判断') OR q.answer_exception = TRUE)
+                             OR ${PLACEHOLDER_SQL} OR q.answer_exception = TRUE)
                         AND NOT (
                           q.answer IS NOT NULL AND btrim(q.answer) <> ''
-                          AND btrim(q.answer) NOT IN ('待人工补充', '-', '不确定', '无法确定', '无法判断')
+                          AND NOT ${PLACEHOLDER_SQL}
                           AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
                         )
                         AND NOT (q.answer_exception = TRUE

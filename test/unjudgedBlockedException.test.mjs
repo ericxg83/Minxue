@@ -75,8 +75,8 @@ test('summarizeBlocked：卷状态分布/已删卷/低置信/判对卡点', asyn
 
 test('重判候选排除占位参考（- / 主观题占位 / exception 原因串），防拿占位判题误判', () => {
   const candidate = src.slice(src.indexOf('CANDIDATE_SQL'), src.indexOf('let _running'))
-  assert.ok(candidate.includes("btrim(q.answer) NOT IN ('待人工补充', '-', '此为主观题，无唯一标准答案', '不确定', '无法确定', '无法判断')"),
-    '候选须排除全部占位参考串')
+  assert.ok(candidate.includes("NOT ${placeholderReferenceSql('q.answer')}"),
+    '候选须走统一占位口径排除全部占位参考（含变体/元话语）')
   assert.ok(candidate.includes('answer_exception_reason'), 'answer 等于 exception 原因串时不得判')
 })
 

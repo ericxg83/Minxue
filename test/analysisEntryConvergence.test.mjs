@@ -87,8 +87,9 @@ test('答案库直查提前到答案为空也生效', () => {
     'hasRealAnswer 必须排除占位串（待人工补充/缺配图跳过原因等）')
   assert.ok(def.includes("existingAnswerText !== String(q.answer_exception_reason || '').trim()"),
     'hasRealAnswer 必须排除与 answer_exception_reason 相同的占位文本')
-  assert.ok(CORE.includes("'待人工补充'") && CORE.includes('MISSING_FIGURE_SKIP_REASON'),
-    'PLACEHOLDER_ANSWERS 必须含「待人工补充」与缺配图跳过原因')
+  assert.ok(CORE.includes('...PLACEHOLDER_REFERENCE_ANSWERS') && CORE.includes('MISSING_FIGURE_SKIP_REASON')
+    && def.includes('!isPlaceholderReference(existingAnswerText)'),
+    'PLACEHOLDER_ANSWERS 须含统一占位集（含待人工补充/变体/元话语）与缺配图跳过原因')
   const guardPos = CORE.indexOf(guard)
   const bankPos = CORE.indexOf('lookupWorksheetAnswerForRecompute(id)')
   const solvePos = CORE.indexOf('generateAnswerForQuestion(fullContent')
