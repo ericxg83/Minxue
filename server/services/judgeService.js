@@ -2441,6 +2441,164 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 根式/π/三角和、比式、或-且、中文量名假判对与多项式换序假判错
+  // （2026-12-18 08:00 轮实测）：
+  //   √2+√3 对 √5、2√2 对 √2、√3-√2 对 √2-√3、a:b=2:3 对 a:b=3:2、
+  //   a:b:c=1:2:3 对 1:3:2、x=2或x=3 对 x=2且x=3、-(2) 对 2、
+  //   周长为10 对 面积为10、半径为5 对 直径为5 此前判对；
+  //   sin30°+cos60° 对 1、|-2|+|3| 对 5、π+π 对 2π、a:b=2:4 对 1:2、
+  //   a²+b²=c² 对 b²+a²=c²、2x+3y=5 对 3y+2x=5、x₁+x₂=5 对 x₂+x₁=5、
+  //   x₁x₂ 对 x₂x₁、第一象限 对 第1象限、弧AB 对 弧BA、⊙O 对 圆O、
+  //   △ABC≌△DEF 对 △BAC≌△EDF 此前判错。全部整串窄形态。
+  {
+    const clean = (v) => String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+    // 纯数值式（含 √/π/特殊角三角/绝对值/-(n)）按确切值裁决：
+    // 两侧都能算出确切值且至少一侧带特殊符号时，相等判对、不等判错。
+    // 含 ≈/%/°/字母/中文的一律不进（近似值口径不擅自收紧）。
+    const pureValue = (v) => {
+      let t = clean(v).replace(/[·•]/g, '×')
+      const hasAbs = t.includes('|')
+      let hasTrig = false
+      t = t.replace(/(sin|cos|tan)(²|\^2)?\(?(\d+(?:\.\d+)?)(?:°|度)\)?/gi, (m, fn, sq, ang) => {
+        const val = SPECIAL_TRIG_VALUES[fn.toLowerCase()][Number(ang)]
+        if (val == null) return m
+        hasTrig = true
+        return `(${sq ? val * val : val})`
+      })
+      let guard = 0
+      while (t.includes('|') && guard++ < 5) {
+        const nt = t.replace(/\|([^|]+)\|/g, (m, inner) => {
+          const iv = evalMathValue(inner)
+          return iv == null ? m : `(${Math.abs(iv)})`
+        })
+        if (nt === t) break
+        t = nt
+      }
+      const special = hasTrig || hasAbs || /[√π]/.test(t) || /^-\(/.test(clean(v))
+      t = t.replace(/π/g, '(3.141592653589793)')
+      if (!/^[\d.+\-*/()√×÷^⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+$/.test(t)) return null
+      const val = evalMathValue(t)
+      return val == null ? null : { val: Math.round(val * 1e9) / 1e9, special }
+    }
+    const sPure = pureValue(studentAnswer); const rPure = pureValue(referenceAnswer)
+    if (sPure && rPure && (sPure.special || rPure.special)) {
+      return { isCorrect: sPure.val === rPure.val, unrecognized: false }
+    }
+    // 比式：a:b=2:3 与 a:b=3:2 顺序即语义；a:b=2:4 与 1:2 同比判对；
+    // b:a=3:2 与 a:b=2:3 按字母对位成比例亦判对。字母集合不同不裁决。
+    const ratioEq = (v) => {
+      const m = clean(v).match(/^([a-zA-Z](?::[a-zA-Z])+)=([\d.]+(?::[\d.]+)+)$/)
+      if (!m) return null
+      const letters = m[1].split(':')
+      const vals = m[2].split(':').map(Number)
+      if (letters.length !== vals.length || vals.some(x => !isFinite(x) || x === 0)) return null
+      if (new Set(letters).size !== letters.length) return null
+      return Object.fromEntries(letters.map((l, i) => [l, vals[i]]))
+    }
+    const sRatio = ratioEq(studentAnswer); const rRatio = ratioEq(referenceAnswer)
+    if (sRatio && rRatio) {
+      const keys = Object.keys(sRatio)
+      if (keys.length === Object.keys(rRatio).length && keys.every(k => k in rRatio)) {
+        const scale = sRatio[keys[0]] / rRatio[keys[0]]
+        const eq = keys.every(k => Math.abs(sRatio[k] / rRatio[k] - scale) < 1e-9)
+        return { isCorrect: eq, unrecognized: false }
+      }
+    }
+    // 或/且连接词本身是语义：分段集合相同但连接词不同是确凿不等
+    // （x=2或x=3 对 x=2且x=3、2或3 对 2且3）。
+    const connectorSegs = (v) => {
+      const t = clean(v)
+      const hasOr = t.includes('或'); const hasAnd = t.includes('且')
+      if (hasOr === hasAnd) return null
+      const segs = t.split(hasOr ? '或' : '且')
+      if (segs.length < 2 || segs.some(s => !s)) return null
+      return { conn: hasOr ? '或' : '且', segs: [...segs].sort().join('|') }
+    }
+    const sConn = connectorSegs(studentAnswer); const rConn = connectorSegs(referenceAnswer)
+    if (sConn && rConn && sConn.segs === rConn.segs && sConn.conn !== rConn.conn) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 中文量名不同是确凿不等（周长/面积/半径/直径…数值相同也掩盖不了）；
+    // 量名相同不裁决，仍走原通道比数值与单位。
+    const quantityLabel = (v) => {
+      const m = clean(v).match(/^(周长|面积|体积|表面积|侧面积|底面积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³\u4e00-\u9fa5]*)$/)
+      return m ? m[1] : null
+    }
+    const sQty = quantityLabel(studentAnswer); const rQty = quantityLabel(referenceAnswer)
+    if (sQty && rQty && sQty !== rQty) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 象限中文数字与阿拉伯数字互认、弧名反写、⊙O 与 圆O 互认
+    const cnNum = { '一': '1', '二': '2', '三': '3', '四': '4' }
+    const quadrant = (v) => {
+      const m = clean(v).match(/^第([一二三四1-4])象限$/)
+      return m ? `第${cnNum[m[1]] || m[1]}象限` : null
+    }
+    const sQuad = quadrant(studentAnswer); const rQuad = quadrant(referenceAnswer)
+    if (sQuad && sQuad === rQuad) return { isCorrect: true, unrecognized: false }
+    const arcCircle = (v) => {
+      const t = clean(v)
+      let m = t.match(/^(?:弧|⌒)([A-Z])([A-Z])$/)
+      if (m) return `弧${[m[1], m[2]].sort().join('')}`
+      m = t.match(/^(?:⊙|圆)([A-Z])$/)
+      if (m) return `圆${m[1]}`
+      return null
+    }
+    const sArc = arcCircle(studentAnswer); const rArc = arcCircle(referenceAnswer)
+    if (sArc && sArc === rArc) return { isCorrect: true, unrecognized: false }
+    // 全等/相似对应顶点同步换序：△ABC≌△DEF 与 △BAC≌△EDF 对应配对
+    // 集合相同（A↔D、B↔E、C↔F）即同义；配对不同不短路。
+    const triPairs = (v) => {
+      const m = clean(v).match(/^△([A-Z]{3})(≌|∽)△([A-Z]{3})$/)
+      if (!m) return null
+      const pairs = [...m[1]].map((c, i) => [c, m[3][i]].sort().join('')).sort().join(',')
+      return `${m[2]}:${pairs}`
+    }
+    const sTri = triPairs(studentAnswer); const rTri = triPairs(referenceAnswer)
+    if (sTri && sTri === rTri) return { isCorrect: true, unrecognized: false }
+    // 多项式/单项式换序：a²+b²=c² 与 b²+a²=c²、2x+3y=5 与 3y+2x=5、
+    // x₁+x₂=5 与 x₂+x₁=5、x₁x₂ 与 x₂x₁。此前被单等式左侧闸判错。
+    // 只认无括号/无分式/无函数的整串，项带符号排序、项内因素排序；
+    // 单位串（cm/kg…）不进，防 cm 对 mc 误认。
+    {
+      const UNIT_WORDS = new Set(['cm', 'mm', 'km', 'dm', 'kg', 'mg', 'ml'])
+      const termCanon = (term) => {
+        const t = normalizeMathScripts(term).replace(/^\+/, '')
+        const m = t.match(/^(-?\d+(?:\.\d+)?)?((?:[a-zA-Z](?:_\d+)?(?:\^\d+)?)+)?$/)
+        if (!m || (!m[1] && !m[2])) return null
+        const lettersOnly = (m[2] || '').replace(/[^a-zA-Z]/g, '')
+        if (UNIT_WORDS.has(lettersOnly.toLowerCase())) return null
+        const factors = m[2]
+          ? [...m[2].matchAll(/[a-zA-Z](?:_\d+)?(?:\^\d+)?/g)].map(x => x[0]).sort().join('')
+          : ''
+        const coeff = m[1] ? canonicalOperand(m[1]) : 'n:1'
+        return coeff ? `${coeff}|${factors}` : null
+      }
+      const sideCanon = (side) => {
+        if (!side || /[()（）/√%°<>≤≥≠,，;；]/.test(side)) return null
+        if (/sin|cos|tan|log/i.test(side)) return null
+        const terms = side.match(/[+-]?[^+-]+/g)
+        if (!terms || terms.join('') !== side) return null
+        const cs = terms.map(termCanon)
+        return cs.every(Boolean) ? [...cs].sort().join('+') : null
+      }
+      const polyCanon = (v) => {
+        const t = clean(v)
+        if (!/[a-zA-Z]/.test(t) || /或|且|[\u4e00-\u9fa5]/.test(t)) return null
+        const sides = t.split('=')
+        if (sides.length > 2) return null
+        const cs = sides.map(sideCanon)
+        return cs.every(Boolean) ? [...cs].sort().join('=') : null
+      }
+      const sPoly = polyCanon(studentAnswer); const rPoly = polyCanon(referenceAnswer)
+      if (sPoly && sPoly === rPoly &&
+          (/[+-]/.test(clean(studentAnswer)) || /[+-]/.test(clean(referenceAnswer)) ||
+           /[₀-₉]/.test(clean(studentAnswer)) || /[₀-₉]/.test(clean(referenceAnswer)))) {
+        return { isCorrect: true, unrecognized: false }
+      }
+    }
+  }
+
   // 干净解集数值对不上 = 算出来的不等（判据见 isDecisiveSolutionSetMismatch）。
   // 必须在多空/数字集合兜底之前收口：那些通道只认数字袋子，
   // 「x₁=3，x₂=2」对「x=2±1」曾被数字包含关系误判对。
