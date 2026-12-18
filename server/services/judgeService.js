@@ -2715,6 +2715,12 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
     // 中文量名不同是确凿不等（周长/面积/半径/直径…数值相同也掩盖不了）；
     // 量名相同不裁决，仍走原通道比数值与单位。
+    // 2026-12-19 00:00 轮扩表：上底长/下底长、斜边长/直角边长（量名带「长」
+    // 后缀此前匹配不上）、对边/邻边、增长量、本息、边心距、两根之和/积、
+    // 商/余数、倒数/相反数/绝对值、平方根/算术平方根/立方根、底数/指数、
+    // 系数/次数/项数/常数项、密度(g/cm³)/电压对电阻(Ω)/热量对温度(℃)
+    // （单位字符此前不认）数值相同此前全判对。侧棱长对棱长、质因数对因数
+    // 是泛称后缀放行，不拦。
     const quantityLabel = (v) => {
       // 2026-12-18 10:00 轮扩表：最大值/最小值、上底/下底、长/宽/高/底、
       // 母线/底面半径、公差/公比、首项/末项、期望/方差、平均数/中位数/众数、
@@ -2725,10 +2731,11 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 被除数/除数、和/差/积/商、横坐标/纵坐标、电压/电流、入射角/
       // 反射角、极大值/极小值、密度/压强、温度/湿度、功率/功、焦距/
       // 物距等数值相同此前全判对。盈利与利润同义归一，防误伤。
-      const m = clean(v).match(/^(溶质质量分数|相对原子质量|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
+      const m = clean(v).match(/^(两根之和|两根之积|算术平方根|最大公因数|最大公约数|最小公倍数|同类项系数|顶点坐标|交点坐标|中心坐标|额定电压|实际电压|额定电流|实际电流|溶质质量分数|相对原子质量|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|增长量|减少量|本息和|本息|边心距|侧棱|棱长|对边|邻边|内角|外角|余数|质因数|因数|倍数|倒数|相反数|绝对值|平方根|立方根|底数|指数|系数|次数|项数|常数项|税率|税额|电荷量|波速|声速|光速|坐标|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功|棱|根)(?:长)?(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%Ω℃\u4e00-\u9fa5][a-zA-Z°²³%Ω℃/\u4e00-\u9fa5]*)?$/)
       if (!m) return null
-      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底' }
-      return SYN[m[1]] || m[1]
+      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底', '最大公约数': '最大公因数', '本息和': '本息', '棱长': '棱' }
+      const val = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
+      return { label: SYN[m[1]] || m[1], val, unit: m[3] || '' }
     }
     const sQty = quantityLabel(studentAnswer); const rQty = quantityLabel(referenceAnswer)
     // 2026-12-18 22:00 轮扩表：中线/中位线/角平分线/高线、相似比/面积比/
@@ -2739,12 +2746,35 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 等数值相同此前全判对。泛称后缀放行：一侧是泛称（面积/周长/半径/长/
     // 功率/速度/平均数…）且另一侧以它结尾时不拦（扇形面积对面积、内切圆
     // 半径对半径、额定功率对功率是同义泛称，不是确凿不等）。
-    const GENERIC_QTY = ['面积', '周长', '半径', '长', '功率', '速度', '平均数', '质量', '角度', '距离', '时间', '体积', '温度', '频率', '概率', '功']
+    const GENERIC_QTY = ['面积', '周长', '半径', '长', '功率', '速度', '平均数', '质量', '角度', '距离', '时间', '体积', '温度', '频率', '概率', '功', '因数', '棱', '系数', '坐标', '电压', '电流']
     const genericSuffix = (a, b) =>
       !['加速度', '角速度'].includes(a) && !['加速度', '角速度'].includes(b) &&
       ((GENERIC_QTY.includes(a) && b.length > a.length && b.endsWith(a)) ||
       (GENERIC_QTY.includes(b) && a.length > b.length && a.endsWith(b)))
-    if (sQty && rQty && sQty !== rQty && !genericSuffix(sQty, rQty)) {
+    if (sQty && rQty && sQty.label !== rQty.label) {
+      if (!genericSuffix(sQty.label, rQty.label)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+      // 泛称同值同单位直接判对：额定电压为6V 对 电压为6V、额定功率为6W
+      // 对 功率为6W 此前带单位时后续通道仍判错（无单位时判对）。
+      if (Math.abs(sQty.val - rQty.val) < 1e-9 && sQty.unit === rQty.unit) {
+        return { isCorrect: true, unrecognized: false }
+      }
+    }
+    // 坐标标签本身是语义：顶点坐标为(2,3) 对 交点坐标为(2,3) 此前判对；
+    // 泛称「坐标」对顶点坐标同值判对。项数对第N项同理（项数为10 对 第10项为10）。
+    const coordLabel = (v) => {
+      const m = clean(v).match(/^(顶点坐标|交点坐标|中心坐标|坐标)(?:为|是|=)?\((.+)\)$/)
+      return m ? { label: m[1], rest: m[2] } : null
+    }
+    const sCoord = coordLabel(studentAnswer); const rCoord = coordLabel(referenceAnswer)
+    if (sCoord && rCoord && sCoord.rest === rCoord.rest) {
+      const generic = sCoord.label === '坐标' || rCoord.label === '坐标'
+      return { isCorrect: generic || sCoord.label === rCoord.label, unrecognized: false }
+    }
+    const ordinalItem = (v) => /^第\d+项(?:为|是|=)?-?\d/.test(clean(v))
+    if ((ordinalItem(studentAnswer) && ['项数', '首项', '末项', '公差', '公比'].includes(rQty?.label)) ||
+        (ordinalItem(referenceAnswer) && ['项数', '首项', '末项', '公差', '公比'].includes(sQty?.label))) {
       return { isCorrect: false, unrecognized: false }
     }
     // 比值写法互认（2026-12-18 22:00 轮）：相似比是2:1 对 相似比为2、
@@ -2814,10 +2844,10 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 全等/相似对应顶点同步换序：△ABC≌△DEF 与 △BAC≌△EDF 对应配对
     // 集合相同（A↔D、B↔E、C↔F）即同义；配对不同不短路。
     const triPairs = (v) => {
-      const m = clean(v).match(/^△([A-Z]{3})(≌|∽)△([A-Z]{3})$/)
+      const m = clean(v).match(/^△([A-Z]{3})(≌|全等于|全等|∽|相似于|相似)△([A-Z]{3})$/)
       if (!m) return null
       const pairs = [...m[1]].map((c, i) => [c, m[3][i]].sort().join('')).sort().join(',')
-      return `${m[2]}:${pairs}`
+      return `${['≌', '全等于', '全等'].includes(m[2]) ? '≌' : '∽'}:${pairs}`
     }
     const sTri = triPairs(studentAnswer); const rTri = triPairs(referenceAnswer)
     if (sTri && sTri === rTri) return { isCorrect: true, unrecognized: false }
@@ -2964,8 +2994,11 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       if (sSign && rSign) return { isCorrect: sSign === rSign, unrecognized: false }
       const relCanon = (v) => {
         const t = clean(v)
-        let m = t.match(/^([a-zA-Z])(∥|平行于|⊥|垂直于)([a-zA-Z])$/)
-        if (m) return `${[m[1], m[3]].sort().join('')}${['∥', '平行于'].includes(m[2]) ? '∥' : '⊥'}`
+        let m = t.match(/^([A-Z]{2}|[a-zA-Z])(∥|平行于|平行|⊥|垂直于|垂直)([A-Z]{2}|[a-zA-Z])$/)
+        if (m) {
+          const side = (x) => (x.length === 2 ? [...x].sort().join('') : x)
+          return `${[side(m[1]), side(m[3])].sort().join('')}${['∥', '平行于', '平行'].includes(m[2]) ? '∥' : '⊥'}`
+        }
         m = t.match(/^(∠?[A-Z]{1,3})与(∠?[A-Z]{1,3})相等$/)
         if (m) return [m[1], m[2]].sort().join('=')
         m = t.match(/^(∠?[A-Z]{1,3})=(∠?[A-Z]{1,3})$/)
@@ -2974,6 +3007,37 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       }
       const sRel = relCanon(studentAnswer); const rRel = relCanon(referenceAnswer)
       if (sRel && rRel) return { isCorrect: sRel === rRel, unrecognized: false }
+      // 文字不等式/集合换序/定义窄形态假判错（2026-12-19 00:00 轮实测）：
+      // a大于或等于b 对 a≥b、集合{1,2} 对 {2,1}、正数 对 大于0的数、
+      // 偶数 对 2的倍数此前判错。全部整串窄形态。
+      const ineqCanon = (v) => {
+        const m = clean(v).match(/^([a-zA-Z0-9]+)(大于或等于|大于等于|不小于|小于或等于|小于等于|不大于|大于|小于|≥|≤|>|<)([a-zA-Z0-9]+)$/)
+        if (!m) return null
+        const OPS = { '大于或等于': '≥', '大于等于': '≥', '不小于': '≥', '小于或等于': '≤', '小于等于': '≤', '不大于': '≤', '大于': '>', '小于': '<' }
+        const op = OPS[m[2]] || m[2]
+        const canon = (op === '<' || op === '≤')
+          ? `${m[3]}${op === '<' ? '>' : '≥'}${m[1]}` : `${m[1]}${op}${m[3]}`
+        return { canon, word: !!OPS[m[2]] }
+      }
+      const sIneq = ineqCanon(studentAnswer); const rIneq = ineqCanon(referenceAnswer)
+      // 至少一侧是文字运算符才裁决，纯符号不等式（2x>4 对 x>2）留方程通道
+      if (sIneq && rIneq && (sIneq.word || rIneq.word)) {
+        return { isCorrect: sIneq.canon === rIneq.canon, unrecognized: false }
+      }
+      const setCanon = (v) => {
+        const m = clean(v).match(/^(?:集合)?\{(-?\d+(?:\.\d+)?(?:[,，、]-?\d+(?:\.\d+)?)*)\}$/)
+        return m ? m[1].split(/[,，、]/).map(Number).sort((x, y) => x - y).join(',') : null
+      }
+      const sSet = setCanon(studentAnswer); const rSet = setCanon(referenceAnswer)
+      if (sSet && rSet) return { isCorrect: sSet === rSet, unrecognized: false }
+      const DEF_CANON = {
+        '正数': '正数', '大于0的数': '正数', '负数': '负数', '小于0的数': '负数',
+        '非负数': '非负数', '大于或等于0的数': '非负数', '非正数': '非正数',
+        '小于或等于0的数': '非正数', '偶数': '偶数', '2的倍数': '偶数',
+        '奇数': '奇数',
+      }
+      const sDef = DEF_CANON[clean(studentAnswer)]; const rDef = DEF_CANON[clean(referenceAnswer)]
+      if (sDef && rDef) return { isCorrect: sDef === rDef, unrecognized: false }
       // 裸三角形名顶点顺序任意：△ABC 与 △BCA/△ACB 是同一个三角形
       const triName = (v) => {
         const m = clean(v).match(/^(?:△|三角形)([A-Z]{3})$/)
