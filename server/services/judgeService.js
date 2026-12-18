@@ -2103,6 +2103,8 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         ml: ['vol', 1], '毫升': ['vol', 1], 'dm³': ['vol', 1000], '立方分米': ['vol', 1000],
         l: ['vol', 1000], '升': ['vol', 1000], 'm³': ['vol', 1e6], '立方米': ['vol', 1e6],
         g: ['mass', 1], '克': ['mass', 1], kg: ['mass', 1000], '千克': ['mass', 1000],
+        '公斤': ['mass', 1000], '斤': ['mass', 500], '两': ['mass', 50],
+        '里': ['len', 50000], '公分': ['len', 1], '打': ['count', 12], '个': ['count', 1],
         t: ['mass', 1e6], '吨': ['mass', 1e6],
         '秒': ['time', 1], s: ['time', 1], '分钟': ['time', 60], min: ['time', 60],
         '小时': ['time', 3600], h: ['time', 3600],
@@ -2127,7 +2129,16 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         const u = UNITS[m[2].toLowerCase()] || UNITS[m[2]]
         // 裸单位（cm² 对 平方厘米）按 1 个单位裁决；单位须在已知表内，
         // 普通字母答案（x、y）不在表内不受影响
-        return u ? { dim: u[0], base: Number(m[1] ?? 1) * u[1], bare: m[1] == null } : null
+        if (u) return { dim: u[0], base: Number(m[1] ?? 1) * u[1], bare: m[1] == null }
+        // 中文数字前缀整串（一千克 对 1000克、一斤 对 500克、两里 对 1千米
+        // 此前判错，2026-12-19 04:00 轮实测）：仅当剩余整串是已知单位才裁决
+        const cn = t.match(/^([一二两三四五六七八九十])(.+)$/)
+        if (cn) {
+          const cu = UNITS[cn[2].toLowerCase()] || UNITS[cn[2]]
+          const n = { '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 }[cn[1]]
+          if (cu) return { dim: cu[0], base: n * cu[1], bare: false }
+        }
+        return null
       }
       const sU = withUnit(studentAnswer); const rU = withUnit(referenceAnswer)
       // 一侧裸单位一侧带数值（cm 对 1cm）不裁决，避免把漏写数值放行
@@ -2521,9 +2532,10 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     if (sLab && rLab && sLab.group === rLab.group) {
       return { isCorrect: sLab.label === rLab.label && sLab.val === rLab.val, unrecognized: false }
     }
-    // 向东/西/南/北走：方向不同即确凿不等，方向相同按数值裁决。
+    // 向东/西/南/北/左/右/前/后/上/下走：方向不同即确凿不等（向左走5米
+    // 对 向右走5米此前判对，2026-12-19 04:00 轮实测），方向相同按数值裁决。
     const walk = (v) => {
-      const m = clean(v).match(/^向(东|西|南|北)(?:走|行|移动)?(\d+(?:\.\d+)?)(千米|米|km|m)?$/)
+      const m = clean(v).match(/^向(东|西|南|北|左|右|前|后|上|下)(?:走|行|移动)?(\d+(?:\.\d+)?)(千米|米|km|m)?$/)
       if (!m) return null
       const metres = Number(m[2]) * ((m[3] === '千米' || m[3] === 'km') ? 1000 : 1)
       return { dir: m[1], val: metres }
@@ -2531,6 +2543,50 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     const sWalk = walk(studentAnswer); const rWalk = walk(referenceAnswer)
     if (sWalk && rWalk) {
       return { isCorrect: sWalk.dir === rWalk.dir && sWalk.val === rWalk.val, unrecognized: false }
+    }
+    // 日常确切短语值（2026-12-19 04:00 轮实测）：一半 对 1/2、两成 对
+    // 20%、半小时 对 30分钟、一刻钟 对 15分钟、half 对 1/2、a quarter
+    // 对 1/4 此前判错。整串窄形态，值确切才裁决。
+    {
+      const phraseVal = (v) => {
+        const t = clean(v).toLowerCase()
+        if (t === '一半' || t === 'half') return { dim: 'ratio', val: 0.5 }
+        if (t === 'aquarter') return { dim: 'ratio', val: 0.25 } // clean 已剥空格
+        let m = t.match(/^([一二两三四五六七八九十])成$/)
+        if (m) return { dim: 'ratio', val: { '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 }[m[1]] / 10 }
+        if (t === '半小时' || t === '半个小时') return { dim: 'time', val: 1800 }
+        if (t === '一刻钟') return { dim: 'time', val: 900 }
+        if (t === '半天') return { dim: 'time', val: 43200 }
+        return null
+      }
+      const otherVal = (v, dim) => {
+        const t = clean(v)
+        if (dim === 'ratio') {
+          if (t.endsWith('%')) return Number(t.slice(0, -1)) / 100
+          const f = t.match(/^(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/)
+          if (f) return Number(f[2]) ? Number(f[1]) / Number(f[2]) : null
+          const n = Number(t); return t !== '' && Number.isFinite(n) ? n : null
+        }
+        const m = t.match(/^(\d+(?:\.\d+)?)(秒|分钟|分|小时|时|天)$/)
+        if (!m) return null
+        return Number(m[1]) * { '秒': 1, '分钟': 60, '分': 60, '小时': 3600, '时': 3600, '天': 86400 }[m[2]]
+      }
+      // 第一个N 对 最后一个N 此前判对（序位两端是确凿不等）
+      const firstLast = (v) => {
+        const m = clean(v).match(/^(第一个|最后一个)(.+)$/)
+        return m ? { end: m[1], rest: m[2] } : null
+      }
+      const sFL = firstLast(studentAnswer); const rFL = firstLast(referenceAnswer)
+      if (sFL && rFL && sFL.rest === rFL.rest) {
+        return { isCorrect: sFL.end === rFL.end, unrecognized: false }
+      }
+      const sPh = phraseVal(studentAnswer); const rPh = phraseVal(referenceAnswer)
+      if (sPh || rPh) {
+        const ph = sPh || rPh
+        const other = sPh && rPh ? (sPh.dim === rPh.dim ? rPh.val : null)
+          : otherVal(sPh ? referenceAnswer : studentAnswer, ph.dim)
+        if (other != null) return { isCorrect: Math.abs(ph.val - other) < 1e-9, unrecognized: false }
+      }
     }
     // 「n的平方根/算术平方根/立方根/倒数/相反数/绝对值/平方/立方」短语值：
     // 与数值/±/或列举按值集合裁决（4的平方根 对 2 判错、 对 ±2 判对）。
@@ -2734,7 +2790,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 被除数/除数、和/差/积/商、横坐标/纵坐标、电压/电流、入射角/
       // 反射角、极大值/极小值、密度/压强、温度/湿度、功率/功、焦距/
       // 物距等数值相同此前全判对。盈利与利润同义归一，防误伤。
-      const m = clean(v).match(/^(两根之和|两根之积|算术平方根|最大公因数|最大公约数|最小公倍数|同类项系数|顶点坐标|交点坐标|中心坐标|额定电压|实际电压|额定电流|实际电流|溶质质量分数|相对原子质量|男同学|女同学|甲队|乙队|丙队|丁队|男生|女生|上午|下午|晚上|早上|中午|傍晚|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|增长量|减少量|本息和|本息|边心距|侧棱|棱长|对边|邻边|内角|外角|余数|质因数|因数|倍数|倒数|相反数|绝对值|平方根|立方根|底数|指数|系数|次数|项数|常数项|税率|税额|电荷量|波速|声速|光速|坐标|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功|棱|根)(?:长)?(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%Ω℃\u4e00-\u9fa5][a-zA-Z°²³%Ω℃/\u4e00-\u9fa5]*)?$/)
+      const m = clean(v).match(/^(两根之和|两根之积|算术平方根|最大公因数|最大公约数|最小公倍数|同类项系数|顶点坐标|交点坐标|中心坐标|额定电压|实际电压|额定电流|实际电流|溶质质量分数|相对原子质量|顺流速度|逆流速度|最高分|最低分|最长边|最短边|买入价|卖出价|月初|月末|年初|年末|起点|终点|上坡|下坡|上方|下方|标价|男同学|女同学|甲队|乙队|丙队|丁队|男生|女生|上午|下午|晚上|早上|中午|傍晚|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|增长量|减少量|本息和|本息|边心距|侧棱|棱长|对边|邻边|内角|外角|余数|质因数|因数|倍数|倒数|相反数|绝对值|平方根|立方根|底数|指数|系数|次数|项数|常数项|税率|税额|电荷量|波速|声速|光速|坐标|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功|棱|根)(?:长)?(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%Ω℃\u4e00-\u9fa5][a-zA-Z°²³%Ω℃/\u4e00-\u9fa5]*)?$/)
       if (!m) return null
       const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底', '最大公约数': '最大公因数', '本息和': '本息', '棱长': '棱', '男同学': '男生', '女同学': '女生', '早上': '上午', '傍晚': '晚上' }
       const val = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
