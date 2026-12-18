@@ -2721,6 +2721,9 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 系数/次数/项数/常数项、密度(g/cm³)/电压对电阻(Ω)/热量对温度(℃)
     // （单位字符此前不认）数值相同此前全判对。侧棱长对棱长、质因数对因数
     // 是泛称后缀放行，不拦。
+    // 2026-12-19 02:00 轮扩表：单标签归属（男生20人 对 女生20人、
+    // 甲队5分 对 乙队5分、上午5题 对 下午5题）此前判对；男同学=男生、
+    // 早上=上午、傍晚=晚上同义归一防误伤。
     const quantityLabel = (v) => {
       // 2026-12-18 10:00 轮扩表：最大值/最小值、上底/下底、长/宽/高/底、
       // 母线/底面半径、公差/公比、首项/末项、期望/方差、平均数/中位数/众数、
@@ -2731,9 +2734,9 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 被除数/除数、和/差/积/商、横坐标/纵坐标、电压/电流、入射角/
       // 反射角、极大值/极小值、密度/压强、温度/湿度、功率/功、焦距/
       // 物距等数值相同此前全判对。盈利与利润同义归一，防误伤。
-      const m = clean(v).match(/^(两根之和|两根之积|算术平方根|最大公因数|最大公约数|最小公倍数|同类项系数|顶点坐标|交点坐标|中心坐标|额定电压|实际电压|额定电流|实际电流|溶质质量分数|相对原子质量|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|增长量|减少量|本息和|本息|边心距|侧棱|棱长|对边|邻边|内角|外角|余数|质因数|因数|倍数|倒数|相反数|绝对值|平方根|立方根|底数|指数|系数|次数|项数|常数项|税率|税额|电荷量|波速|声速|光速|坐标|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功|棱|根)(?:长)?(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%Ω℃\u4e00-\u9fa5][a-zA-Z°²³%Ω℃/\u4e00-\u9fa5]*)?$/)
+      const m = clean(v).match(/^(两根之和|两根之积|算术平方根|最大公因数|最大公约数|最小公倍数|同类项系数|顶点坐标|交点坐标|中心坐标|额定电压|实际电压|额定电流|实际电流|溶质质量分数|相对原子质量|男同学|女同学|甲队|乙队|丙队|丁队|男生|女生|上午|下午|晚上|早上|中午|傍晚|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|增长量|减少量|本息和|本息|边心距|侧棱|棱长|对边|邻边|内角|外角|余数|质因数|因数|倍数|倒数|相反数|绝对值|平方根|立方根|底数|指数|系数|次数|项数|常数项|税率|税额|电荷量|波速|声速|光速|坐标|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功|棱|根)(?:长)?(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%Ω℃\u4e00-\u9fa5][a-zA-Z°²³%Ω℃/\u4e00-\u9fa5]*)?$/)
       if (!m) return null
-      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底', '最大公约数': '最大公因数', '本息和': '本息', '棱长': '棱' }
+      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底', '最大公约数': '最大公因数', '本息和': '本息', '棱长': '棱', '男同学': '男生', '女同学': '女生', '早上': '上午', '傍晚': '晚上' }
       const val = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
       return { label: SYN[m[1]] || m[1], val, unit: m[3] || '' }
     }
@@ -2776,6 +2779,66 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     if ((ordinalItem(studentAnswer) && ['项数', '首项', '末项', '公差', '公比'].includes(rQty?.label)) ||
         (ordinalItem(referenceAnswer) && ['项数', '首项', '末项', '公差', '公比'].includes(sQty?.label))) {
       return { isCorrect: false, unrecognized: false }
+    }
+    // 单标签归属本身是语义（2026-12-19 02:00 轮实测）：一班30人 对
+    // 二班30人、A组5人 对 B组5人、A队5分B队3分互换、周一 对 星期二、
+    // 第一天5页 对 第二天5页、他有5本 对 她有5本此前判对；
+    // 一班30人 对 1班30人、周一 对 星期一、周日 对 星期天此前判错。
+    // 全部整串窄形态，标签族不同不裁决（A队 对 甲队不猜同队）。
+    {
+      const CN_N = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+      const cnOrdinal = (t) => {
+        if (/^\d+$/.test(t)) return Number(t)
+        if (t === '十') return 10
+        let m = t.match(/^十([一二三四五六七八九])$/); if (m) return 10 + CN_N[m[1]]
+        m = t.match(/^([一二三四五六七八九])十([一二三四五六七八九])?$/)
+        if (m) return CN_N[m[1]] * 10 + (m[2] ? CN_N[m[2]] : 0)
+        return CN_N[t] ?? null
+      }
+      const classGroup = (v) => {
+        const m = clean(v).match(/^([一二三四五六七八九十]+|\d+)(班|组|队|年级)(?:为|是)?(\d+(?:\.\d+)?)([a-zA-Z%\u4e00-\u9fa5]*)$/)
+        if (!m) return null
+        const n = cnOrdinal(m[1]); if (n == null) return null
+        return { key: `${n}${m[2]}`, val: Number(m[3]), unit: m[4] }
+      }
+      const sCG = classGroup(studentAnswer); const rCG = classGroup(referenceAnswer)
+      if (sCG && rCG && (sCG.unit === rCG.unit || !sCG.unit || !rCG.unit)) {
+        return { isCorrect: sCG.key === rCG.key && Math.abs(sCG.val - rCG.val) < 1e-9, unrecognized: false }
+      }
+      const latinGroup = (v) => {
+        const m = clean(v).match(/^([A-Za-z])(队|组|班|地)(?:为|是)?(\d+(?:\.\d+)?)([a-zA-Z%\u4e00-\u9fa5]*)$/)
+        return m ? { key: `${m[1].toUpperCase()}${m[2]}`, val: Number(m[3]), unit: m[4] } : null
+      }
+      const sLG = latinGroup(studentAnswer); const rLG = latinGroup(referenceAnswer)
+      if (sLG && rLG && (sLG.unit === rLG.unit || !sLG.unit || !rLG.unit)) {
+        return { isCorrect: sLG.key === rLG.key && Math.abs(sLG.val - rLG.val) < 1e-9, unrecognized: false }
+      }
+      const weekday = (v) => {
+        const m = clean(v).match(/^(?:周|星期|礼拜)([一二三四五六日天])(.*)$/)
+        if (!m) return null
+        const day = (m[1] === '日' || m[1] === '天') ? 7 : CN_N[m[1]]
+        return `${day}|${m[2]}`
+      }
+      const sWD = weekday(studentAnswer); const rWD = weekday(referenceAnswer)
+      if (sWD && rWD) return { isCorrect: sWD === rWD, unrecognized: false }
+      const ordinalRest = (v) => {
+        const m = clean(v).match(/^第([一二三四五六七八九十]+|\d+)(天|次|个|组|排|列|行)(.+)$/)
+        if (!m) return null
+        const n = cnOrdinal(m[1]); if (n == null) return null
+        return { n, suffix: m[2], rest: m[3] }
+      }
+      const sOR = ordinalRest(studentAnswer); const rOR = ordinalRest(referenceAnswer)
+      if (sOR && rOR && sOR.suffix === rOR.suffix && sOR.rest === rOR.rest) {
+        return { isCorrect: sOR.n === rOR.n, unrecognized: false }
+      }
+      const pronounHas = (v) => {
+        const m = clean(v).match(/^(他|她|我|你|甲|乙|丙|丁)有(\d+(?:\.\d+)?)([a-zA-Z%\u4e00-\u9fa5]*)$/)
+        return m ? { who: m[1], val: Number(m[2]), unit: m[3] } : null
+      }
+      const sPH = pronounHas(studentAnswer); const rPH = pronounHas(referenceAnswer)
+      if (sPH && rPH && (sPH.unit === rPH.unit || !sPH.unit || !rPH.unit)) {
+        return { isCorrect: sPH.who === rPH.who && Math.abs(sPH.val - rPH.val) < 1e-9, unrecognized: false }
+      }
     }
     // 比值写法互认（2026-12-18 22:00 轮）：相似比是2:1 对 相似比为2、
     // 坡度为1:2 对 坡度为1/2、x:y=2:3 对 x/y=2/3 此前判错；
@@ -3100,10 +3163,32 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         colour: 'color', color: 'color', favourite: 'favorite', favorite: 'favorite',
         neighbour: 'neighbor', neighbor: 'neighbor', behaviour: 'behavior', behavior: 'behavior',
         travelled: 'traveled', traveled: 'traveled', cancelled: 'canceled', canceled: 'canceled',
+        // 2026-12-19 02:00 轮：单位缩写与全称、am/pm 写法此前判错
+        kg: 'kg', kilogram: 'kg', kilograms: 'kg', g: 'g', gram: 'g', grams: 'g',
+        cm: 'cm', centimeter: 'cm', centimeters: 'cm', centimetre: 'cm', centimetres: 'cm',
+        mm: 'mm', millimeter: 'mm', millimeters: 'mm', millimetre: 'mm', millimetres: 'mm',
+        m: 'm', meter: 'm', meters: 'm', metre: 'm', metres: 'm',
+        km: 'km', kilometer: 'km', kilometers: 'km', kilometre: 'km', kilometres: 'km',
+        l: 'l', liter: 'l', liters: 'l', litre: 'l', litres: 'l',
+        ml: 'ml', milliliter: 'ml', milliliters: 'ml', millilitre: 'ml', millilitres: 'ml',
+        min: 'min', minute: 'min', minutes: 'min', h: 'h', hour: 'h', hours: 'h',
+        s: 's', second: 's', seconds: 's',
+        am: 'am', 'a.m': 'am', pm: 'pm', 'p.m': 'pm',
       }
       const enCanon = (v) => EN_SYN[clean(v).toLowerCase().replace(/\.$/, '')] || null
       const sEn = enCanon(studentAnswer); const rEn = enCanon(referenceAnswer)
       if (sEn && rEn) return { isCorrect: sEn === rEn, unrecognized: false }
+      // 称谓缩写与全称（2026-12-19 02:00 轮实测）：Mr. Smith 对
+      // Mister Smith、Dr. Smith 对 Doctor Smith 此前判错；
+      // Mrs./Miss/Ms 是不同称谓不互认。整串窄形态。
+      const enTitle = (v) => {
+        const m = clean(v).toLowerCase().match(/^(mr|mister|dr|doctor|mrs|miss|ms)\.?([a-z]+)$/)
+        if (!m) return null
+        const TITLE = { mr: 'mr', mister: 'mr', dr: 'dr', doctor: 'dr', mrs: 'mrs', miss: 'miss', ms: 'ms' }
+        return `${TITLE[m[1]]}|${m[2]}`
+      }
+      const sTitle = enTitle(studentAnswer); const rTitle = enTitle(referenceAnswer)
+      if (sTitle && rTitle) return { isCorrect: sTitle === rTitle, unrecognized: false }
       // 频数/频率、提前/推迟、点名坐标、增大到/增大了假判对与
       // 化学式↔中文名、英文序数假判错（2026-12-18 18:00 轮实测）：
       // 提前5分钟 对 推迟5分钟、点A(1,2) 对 点B(1,2)、增大到2倍 对
@@ -3506,7 +3591,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
           return `增减|${GROUP[m[1]]}|${m[2]}`
         }
         m = t.match(/^(上午|下午|中午|晚上|凌晨|早上|傍晚)(\d{1,2}(?:时(?:\d{1,2}分)?|:\d{2}))$/)
-        if (m) return `时段|${m[1]}|${m[2]}`
+        if (m) return `时段|${{ '早上': '上午', '傍晚': '晚上' }[m[1]] || m[1]}|${m[2]}`
         m = t.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/)
         if (m) return `日期|${m[1] || ''}|${Number(m[2])}|${Number(m[3])}`
         m = t.match(/^当([a-zA-Z])=(-?\d+(?:\.\d+)?(?:\/\d+)?)时(最大值|最小值)(?:为|是|=)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/) ||
@@ -3574,6 +3659,58 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       const sBare = bareMinutes(studentAnswer); const rBare = bareMinutes(referenceAnswer)
       if (sPeriod != null && rBare != null) return { isCorrect: sPeriod === rBare, unrecognized: false }
       if (rPeriod != null && sBare != null) return { isCorrect: rPeriod === sBare, unrecognized: false }
+      // 英文时间写法与数字时刻互认（2026-12-19 02:00 轮实测）：
+      // eight o'clock 对 8:00、half past eight 对 8:30、a quarter to
+      // eight 对 7:45、ten past eight 对 8:10、8 p.m. 对 20:00/晚上8时、
+      // 8 a.m. 对 上午8时、noon 对 12:00 此前判错。整串窄形态；
+      // 两侧都是纯数字时刻不裁决（留原通道）。
+      {
+        const HOUR_WORD = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+          seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 }
+        const MIN_WORD = { five: 5, ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25 }
+        const hourOf = (t) => HOUR_WORD[t] ?? (/^\d{1,2}$/.test(t) ? Number(t) : null)
+        const enTime = (v) => {
+          const t = String(v ?? '').trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ')
+          if (t === 'noon') return { min: 720, en: true }
+          if (t === 'midnight') return { min: 0, en: true }
+          let m = t.match(/^(\d{1,2})(?::(\d{2}))? ?(a\.?m\.?|p\.?m\.?)$/)
+          if (m) {
+            let h = Number(m[1]) % 12
+            if (m[3].startsWith('p')) h += 12
+            return { min: h * 60 + Number(m[2] || 0), en: true }
+          }
+          m = t.match(/^([a-z]+|\d{1,2}) o'clock$/)
+          if (m) { const h = hourOf(m[1]); return h == null ? null : { min: (h % 12) * 60, en: true } }
+          m = t.match(/^half past ([a-z]+|\d{1,2})$/)
+          if (m) { const h = hourOf(m[1]); return h == null ? null : { min: (h % 12) * 60 + 30, en: true } }
+          m = t.match(/^(?:a )?quarter (past|to) ([a-z]+|\d{1,2})$/)
+          if (m) {
+            const h = hourOf(m[2]); if (h == null) return null
+            return { min: m[1] === 'past' ? (h % 12) * 60 + 15 : ((h + 11) % 12) * 60 + 45, en: true }
+          }
+          m = t.match(/^([a-z-]+|\d{1,2}) (past|to) ([a-z]+|\d{1,2})$/)
+          if (m) {
+            const mins = MIN_WORD[m[1]] ?? (/^\d{1,2}$/.test(m[1]) ? Number(m[1]) : null)
+            const h = hourOf(m[3])
+            if (mins == null || h == null || mins >= 60) return null
+            return { min: m[2] === 'past' ? (h % 12) * 60 + mins : ((h + 11) % 12) * 60 + (60 - mins), en: true }
+          }
+          m = clean(v).match(/^(上午|早上|下午|晚上|傍晚|中午)(\d{1,2})时(?:(\d{1,2})分)?$/)
+          if (m) {
+            let h = Number(m[2]) % 12
+            if (['下午', '晚上', '傍晚'].includes(m[1])) h += 12
+            if (m[1] === '中午') h = 12
+            return { min: h * 60 + Number(m[3] || 0), en: false }
+          }
+          m = t.match(/^(\d{1,2}):(\d{2})$/)
+          if (m) return { min: Number(m[1]) * 60 + Number(m[2]), en: false }
+          return null
+        }
+        const sET = enTime(studentAnswer); const rET = enTime(referenceAnswer)
+        if (sET && rET && (sET.en || rET.en)) {
+          return { isCorrect: sET.min === rET.min, unrecognized: false }
+        }
+      }
       // 大于/不小于/至少等中文不等词与符号互认。
       const wordIneq = (v) => {
         const t = clean(v)
@@ -3598,7 +3735,15 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
           "wouldn't": 'would not', "couldn't": 'could not', "shouldn't": 'should not',
           "haven't": 'have not', "hasn't": 'has not', "i'm": 'i am', "you're": 'you are',
           "we're": 'we are', "they're": 'they are', "i've": 'i have', "we've": 'we have',
-          "i'll": 'i will', "you'll": 'you will', "let's": 'let us' }
+          "i'll": 'i will', "you'll": 'you will', "let's": 'let us',
+          // 2026-12-19 02:00 轮：it's/she's/we'll/I'd 等此前未展开，
+          // its 对 it's、well 对 we'll、id 对 I'd 被剥撇号假判对
+          "it's": 'it is', "she's": 'she is', "he's": 'he is', "that's": 'that is',
+          "there's": 'there is', "what's": 'what is', "here's": 'here is',
+          "we'll": 'we will', "they'll": 'they will', "i'd": 'i would',
+          "you'd": 'you would', "we'd": 'we would', "they'd": 'they would',
+          "you've": 'you have', "they've": 'they have',
+          "mustn't": 'must not', "needn't": 'need not' }
         return MAP[t] || null
       }
       const sContr = contraction(studentAnswer); const rContr = contraction(referenceAnswer)
