@@ -2109,11 +2109,20 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         '天': ['time', 86400], '周': ['time', 604800], '星期': ['time', 604800],
         '元': ['money', 1], '角': ['money', 0.1],
         '°': ['angle', 1], '度': ['angle', 1], '′': ['angle', 1 / 60], '″': ['angle', 1 / 3600],
+        // 物理 SI 前缀单位（2026-12-18 18:00 轮实测）：1kW 对 1000W、
+        // 1kV 对 1000V、500mA 对 0.5A、2kJ 对 2000J 此前全判错
+        w: ['power', 1], '瓦': ['power', 1], kw: ['power', 1000], '千瓦': ['power', 1000],
+        v: ['volt', 1], '伏': ['volt', 1], kv: ['volt', 1000], '千伏': ['volt', 1000], mv: ['volt', 0.001], '毫伏': ['volt', 0.001],
+        a: ['current', 1], '安': ['current', 1], ma: ['current', 0.001], '毫安': ['current', 0.001],
+        'Ω': ['resist', 1], '欧': ['resist', 1], 'kΩ': ['resist', 1000], '千欧': ['resist', 1000],
+        j: ['energy', 1], '焦': ['energy', 1], kj: ['energy', 1000], '千焦': ['energy', 1000],
+        hz: ['freq', 1], '赫兹': ['freq', 1], khz: ['freq', 1000], mhz: ['freq', 1e6],
+        pa: ['pressure', 1], '帕': ['pressure', 1], kpa: ['pressure', 1000], '千帕': ['pressure', 1000],
       }
       const withUnit = (v) => {
         const t = String(v ?? '').trim().replace(/[\s$]/g, '')
           .replace(/\^2/g, '²').replace(/\^3/g, '³')
-        const m = t.match(/^(-?\d+(?:\.\d+)?)?([a-zA-Z°′″²³\u4e00-\u9fa5]+)$/)
+        const m = t.match(/^(-?\d+(?:\.\d+)?)?([a-zA-Z°′″²³Ω\u4e00-\u9fa5]+)$/)
         if (!m) return null
         const u = UNITS[m[2].toLowerCase()] || UNITS[m[2]]
         // 裸单位（cm² 对 平方厘米）按 1 个单位裁决；单位须在已知表内，
@@ -2716,7 +2725,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 被除数/除数、和/差/积/商、横坐标/纵坐标、电压/电流、入射角/
       // 反射角、极大值/极小值、密度/压强、温度/湿度、功率/功、焦距/
       // 物距等数值相同此前全判对。盈利与利润同义归一，防误伤。
-      const m = clean(v).match(/^(加权平均数|底面半径|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|样本容量|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|利润率|增长率|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|斜率|截距|判别式|斜边|直角边|腰长|底边|底长|顶角|底角|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|同旁内角|切线长|投影|横坐标|纵坐标|被除数|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|摩擦力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
+      const m = clean(v).match(/^(加权平均数|底面半径|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|样本容量|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|内切圆半径|外接圆半径|利润率|增长率|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|斜率|截距|判别式|斜边|直角边|腰长|底边|底长|顶角|底角|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|同旁内角|切线长|投影|横坐标|纵坐标|被除数|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|摩擦力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
       if (!m) return null
       const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润' }
       return SYN[m[1]] || m[1]
@@ -2862,6 +2871,88 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       const enCanon = (v) => EN_SYN[clean(v).toLowerCase().replace(/\.$/, '')] || null
       const sEn = enCanon(studentAnswer); const rEn = enCanon(referenceAnswer)
       if (sEn && rEn) return { isCorrect: sEn === rEn, unrecognized: false }
+      // 频数/频率、提前/推迟、点名坐标、增大到/增大了假判对与
+      // 化学式↔中文名、英文序数假判错（2026-12-18 18:00 轮实测）：
+      // 提前5分钟 对 推迟5分钟、点A(1,2) 对 点B(1,2)、增大到2倍 对
+      // 增大了2倍 此前判对；CO₂ 对 二氧化碳、3rd 对 third 此前判错。
+      // 提前/推迟方向本身是语义；同方向同值判对，形态（带不带「到」）
+      // 不同不裁决。
+      const earlyLate = (v) => {
+        const m = clean(v).match(/^(提前|推迟|早到|晚到|迟到)(到)?(?:了)?(\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°%：:\u4e00-\u9fa5]*)$/)
+        if (!m) return null
+        const num = m[3].includes('/') ? Number(m[3].split('/')[0]) / Number(m[3].split('/')[1]) : Number(m[3])
+        return { early: ['提前', '早到'].includes(m[1]), to: !!m[2], num, unit: m[4] }
+      }
+      const sEL = earlyLate(studentAnswer); const rEL = earlyLate(referenceAnswer)
+      if (sEL && rEL && sEL.to === rEL.to && sEL.unit === rEL.unit) {
+        if (sEL.early !== rEL.early) return { isCorrect: false, unrecognized: false }
+        if (Math.abs(sEL.num - rEL.num) < 1e-9) return { isCorrect: true, unrecognized: false }
+      }
+      // 增大到 n 倍（变为 n 倍）与增大了 n 倍（变为 n+1 倍）不是一回事
+      const growTo = (v) => {
+        const m = clean(v).match(/^(增大|扩大|增加|提高|减少|缩小|降低)(到|了)(?:原来的)?(\d+(?:\.\d+)?)(倍|%|％)?$/)
+        return m ? { verb: m[1], kind: m[2], num: Number(m[3]), unit: m[4] || '' } : null
+      }
+      const sGrow = growTo(studentAnswer); const rGrow = growTo(referenceAnswer)
+      if (sGrow && rGrow && sGrow.verb === rGrow.verb && sGrow.unit === rGrow.unit) {
+        if (sGrow.kind !== rGrow.kind) return { isCorrect: false, unrecognized: false }
+        if (Math.abs(sGrow.num - rGrow.num) < 1e-9) return { isCorrect: true, unrecognized: false }
+      }
+      // 点名坐标：点A(1,2) 与 点B(1,2) 点名不同确凿不等（裸 A(1,2)
+      // 对 B(1,2) 此前已判错，带「点」前缀此前被剥字放行）；
+      // 点A(1,2) 与 A(1,2) 同名同坐标判对，坐标写法不同不短路。
+      const pointCoord = (v) => {
+        const m = clean(v).match(/^点?([A-Z])\(([^()]+)\)$/)
+        return m ? { name: m[1], coord: m[2] } : null
+      }
+      const sPt = pointCoord(studentAnswer); const rPt = pointCoord(referenceAnswer)
+      if (sPt && rPt) {
+        if (sPt.name !== rPt.name) return { isCorrect: false, unrecognized: false }
+        if (sPt.coord === rPt.coord) return { isCorrect: true, unrecognized: false }
+      }
+      // 化学式与中文名互认（整串窄表，下标归一、大小写敏感防 CO/Co 混）；
+      // 两侧都在表内才裁决，表外不猜。
+      const CHEM = {
+        H2O: '水', '水': '水', CO2: '二氧化碳', '二氧化碳': '二氧化碳',
+        CO: '一氧化碳', '一氧化碳': '一氧化碳', O2: '氧气', '氧气': '氧气',
+        H2: '氢气', '氢气': '氢气', N2: '氮气', '氮气': '氮气',
+        HCl: '盐酸', '盐酸': '盐酸', '氯化氢': '盐酸',
+        NaOH: '氢氧化钠', '氢氧化钠': '氢氧化钠', 'Ca(OH)2': '氢氧化钙', '氢氧化钙': '氢氧化钙',
+        CaCO3: '碳酸钙', '碳酸钙': '碳酸钙', Na2CO3: '碳酸钠', '碳酸钠': '碳酸钠',
+        NaCl: '氯化钠', '氯化钠': '氯化钠', KCl: '氯化钾', '氯化钾': '氯化钾',
+        CaO: '氧化钙', '氧化钙': '氧化钙', CuO: '氧化铜', '氧化铜': '氧化铜',
+        Fe2O3: '氧化铁', '氧化铁': '氧化铁', MgO: '氧化镁', '氧化镁': '氧化镁',
+        SO2: '二氧化硫', '二氧化硫': '二氧化硫', NH3: '氨气', '氨气': '氨气',
+        CH4: '甲烷', '甲烷': '甲烷', C2H5OH: '乙醇', '乙醇': '乙醇', '酒精': '乙醇',
+        H2SO4: '硫酸', '硫酸': '硫酸', HNO3: '硝酸', '硝酸': '硝酸',
+        KNO3: '硝酸钾', '硝酸钾': '硝酸钾', AgNO3: '硝酸银', '硝酸银': '硝酸银',
+        BaSO4: '硫酸钡', '硫酸钡': '硫酸钡', CuSO4: '硫酸铜', '硫酸铜': '硫酸铜',
+        Fe: '铁', '铁': '铁', Cu: '铜', '铜': '铜', Al: '铝', '铝': '铝',
+        Zn: '锌', '锌': '锌', Mg: '镁', '镁': '镁', Ca: '钙', '钙': '钙',
+        Na: '钠', '钠': '钠', Ag: '银', '银': '银', Au: '金', '金': '金',
+        Hg: '汞', '汞': '汞', Pb: '铅', '铅': '铅',
+      }
+      const SUBD = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9' }
+      const chemCanon = (v) => CHEM[clean(v).replace(/[₀-₉]/g, (c) => SUBD[c])] || null
+      const sChem = chemCanon(studentAnswer); const rChem = chemCanon(referenceAnswer)
+      if (sChem && rChem) return { isCorrect: sChem === rChem, unrecognized: false }
+      // 英文序数缩写与全称互认（1st/first … 21st/twenty-first，整词窄表）
+      const ORD = {
+        '1st': 1, first: 1, '2nd': 2, second: 2, '3rd': 3, third: 3,
+        '4th': 4, fourth: 4, '5th': 5, fifth: 5, '6th': 6, sixth: 6,
+        '7th': 7, seventh: 7, '8th': 8, eighth: 8, '9th': 9, ninth: 9,
+        '10th': 10, tenth: 10, '11th': 11, eleventh: 11, '12th': 12, twelfth: 12,
+        '13th': 13, thirteenth: 13, '14th': 14, fourteenth: 14, '15th': 15, fifteenth: 15,
+        '16th': 16, sixteenth: 16, '17th': 17, seventeenth: 17, '18th': 18, eighteenth: 18,
+        '19th': 19, nineteenth: 19, '20th': 20, twentieth: 20,
+        '21st': 21, 'twenty-first': 21, twentyfirst: 21,
+        '22nd': 22, 'twenty-second': 22, twentysecond: 22,
+        '23rd': 23, 'twenty-third': 23, twentythird: 23,
+        '30th': 30, thirtieth: 30, '31st': 31, 'thirty-first': 31, thirtyfirst: 31,
+      }
+      const ordCanon = (v) => ORD[clean(v).toLowerCase()] ?? null
+      const sOrd = ordCanon(studentAnswer); const rOrd = ordCanon(referenceAnswer)
+      if (sOrd != null && rOrd != null) return { isCorrect: sOrd === rOrd, unrecognized: false }
     }
     // 多项式/单项式换序：a²+b²=c² 与 b²+a²=c²、2x+3y=5 与 3y+2x=5、
     // x₁+x₂=5 与 x₂+x₁=5、x₁x₂ 与 x₂x₁。此前被单等式左侧闸判错。
