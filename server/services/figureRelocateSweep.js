@@ -55,7 +55,7 @@ const PROMPT = `你是作业图片版面分析助手。用户会指定页面上�
 /** 在给定页 buffer 上定位本题配图并裁出；成功返回 url，失败返回 null（不写库） */
 const locateAndCropOnPage = async (pageBuf, q, dryRun) => {
   const meta = await sharp(pageBuf).metadata()
-  if (!meta.width || !meta.height) return null
+  if (!meta.width || !meta.height) return { fail: 'bad-page' }
   const qtext = ((q.parent_stem || '') + ' ' + (q.content || '')).replace(/\s+/g, ' ').slice(0, 220)
   const userText = `这张图是学生作业的整页照片。请定位【第 ${q.question_number} 题】${q.sub_no ? `第 (${q.sub_no}) 小问` : ''}的配图。\n该题题干：${qtext}\n\n给出配图外接矩形。`
   let out
@@ -69,26 +69,26 @@ const locateAndCropOnPage = async (pageBuf, q, dryRun) => {
       vendorChain: STRONG_VL_CHAIN,
     })
   } catch (e) {
-    return null // 该页调模型失败 → 试下一页
+    return { fail: 'model-error' } // 该页调模型失败 → 试下一页；全页皆此不耗尝试预算
   }
   const text = typeof out === 'string' ? out : (out?.content || out?.text || '')
   const m = text.match(/\{[\s\S]*\}/)
-  if (!m) return null
+  if (!m) return { fail: 'model-unparsable' }
   let parsed
-  try { parsed = JSON.parse(m[0]) } catch { return null }
+  try { parsed = JSON.parse(m[0]) } catch { return { fail: 'model-unparsable' } }
   const box = parsed.image_bbox
   const itype = parsed.image_type || 'geometry'
-  if (!box || itype === 'none') return null
+  if (!box || itype === 'none') return { fail: 'model-none' }
   const block = parseJson(q.block_coordinates)
-  if (isDegenerateFigureBox(box, block)) return null
+  if (isDegenerateFigureBox(box, block)) return { fail: 'degenerate-box' }
   const safe = clampImageBboxToBlock(box, block)
-  if (!safe) return null
+  if (!safe) return { fail: 'clamp-rejected' }
   const pixelBbox = denormalizeBbox(safe, meta.width, meta.height)
   if (dryRun) return { dry: true, box: safe }
   // 强视觉定位的框已过退化/超大两道 JS 闸；像素墨迹收紧对数轴/方格/线稿等稀疏图形会误杀
   // （实测 gemini 定位的干净图 17/18 被它拒），故本路径 skipRefine，直接按强模型框裁。
   const url = await cropAndUploadGeometryImage(pageBuf, pixelBbox, q.student_id, q.id, { skipRefine: true, textVeto: true })
-  return url || null
+  return url ? { url } : { fail: 'crop-rejected' }
 }
 
 /**
@@ -103,22 +103,27 @@ export const relocateOneFigure = async (q, pages, { dryRun = false } = {}) => {
   const order = [pg, pg + 1, pg - 1]
     .map(p => pages.find(x => Number(x.page) === p))
     .filter(Boolean)
+  const failReasons = []
   for (const cand of order) {
     const res = await locateAndCropOnPage(cand.buffer, q, dryRun)
-    if (!res) continue
+    if (!res || res.fail) { if (res?.fail) failReasons.push(res.fail); continue }
     if (dryRun && res.dry) return { status: 'croppable', page: cand.page }
-    if (res && typeof res === 'string') {
+    if (res.url) {
+      const url = res.url
       await query(
         `UPDATE ${TABLES.QUESTIONS} SET geometry_image_url = $2, image_type = COALESCE(image_type,'geometry'), updated_at = NOW() WHERE id = $1 AND geometry_image_url IS NULL`,
-        [q.id, res]
+        [q.id, url]
       )
       await syncQuestionCompleteness([q.id])
       // 闭环：补图后题转完整，若为真判错未入册题→自动入错题本（经置信度/完整性闸，低置信留老师）
       try { await compensateWrongBook({ studentId: q.student_id, questionIds: [q.id], reason: 'figure_relocate' }) } catch { /* 入册失败不阻断补图，下次清扫重试 */ }
-      return { status: 'cropped', url: res, page: cand.page }
+      return { status: 'cropped', url, page: cand.page }
     }
   }
-  return { status: 'no_figure' }
+  // 失败原因可见（2026-12-18 20:00 轮：图明明在原卷上却没裁出，无从归因）；
+  // 全页模型错误是基础设施故障，不消耗尝试预算（与答案补扫同口径）。
+  const infraOnly = failReasons.length > 0 && failReasons.every(r => r === 'model-error' || r === 'bad-page')
+  return { status: 'no_figure', failReasons, infraOnly }
 }
 
 /**
@@ -260,8 +265,13 @@ export const sweepFigureRelocate = async ({ limit = 30, dryRun = false, logTag =
         if (!dryRun) await recordRelocateAttempt(q.id, res.status, false)
       } else {
         noFigure++
-        // 模型说无图/框被闸拒：题目自身终态，消耗预算，3 次出池留人工
-        if (!dryRun) await recordRelocateAttempt(q.id, res.status || 'no_figure', true)
+        // 模型说无图/框被闸拒：题目自身终态，消耗预算，3 次出池留人工；
+        // 全页模型错误（配额/限流）只记冷却不耗预算，原因落 last_outcome 可查
+        if (!dryRun) await recordRelocateAttempt(
+          q.id,
+          `no_figure:${[...new Set(res.failReasons || [])].join('+') || 'unknown'}`,
+          !res.infraOnly
+        )
       }
     }
     console.log(`  👁 [${logTag}] 视觉重定位：候选 ${rows.length}，${dryRun ? '可裁(预演) ' : '裁成功 '}${cropped}，无干净图/失败 ${noFigure}`)
