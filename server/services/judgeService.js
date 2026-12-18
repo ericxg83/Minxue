@@ -2824,6 +2824,273 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         if (direct || crossed) return { isCorrect: true, unrecognized: false }
       }
     }
+    // 分问对位/方向增减反义/日期时段/折扣/区间与一元一次等价
+    // （2026-12-18 12:00 轮实测假判对）：(1)2 (2)3 对 (1)3 (2)2、
+    // ①2 ②3 对 ①3 ②2、向右平移2个单位 对向左、增长20% 对减少20%、
+    // 扩大2倍 对缩小2倍、3月5日 对5月3日、上午8时 对下午8时、
+    // 当x=2时最大值为5 对当x=5时最大值为2 此前判对（数字袋相同）；
+    // 假判错：区间 (1,2) 对 1<x<2、[2,+∞) 对 x≥2、∅ 对空集、
+    // {x|x>2} 对 x>2、-x>2 对 x<-2、2x>4 对 x>2、x+1=3 对 x=2、
+    // 八折 对 80%、九五折 对 95%、原点 对 (0,0)、直角 对 90°、
+    // 全体实数 对 R、大于2 对 >2、不小于2 对 ≥2、doesn't 对 does not。
+    {
+      // 分问标签对位：标签集合相同、值多重集相同但逐问对不上 = 互换，判错；
+      // 逐问全等判对；值形态等价但写法不同（如 1/2 对 0.5）不短路。
+      const labeledParts = (v) => {
+        const t = clean(v)
+        const labelRe = /\((\d+)\)|（(\d+)）|([①-⑳])/g
+        const hits = [...t.matchAll(labelRe)]
+        if (hits.length < 2 || hits[0].index !== 0) return null
+        const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+        const parts = new Map()
+        for (let i = 0; i < hits.length; i++) {
+          const label = hits[i][3] ? String(CIRCLED.indexOf(hits[i][3]) + 1) : (hits[i][1] || hits[i][2])
+          const start = hits[i].index + hits[i][0].length
+          const end = i + 1 < hits.length ? hits[i + 1].index : t.length
+          const value = t.slice(start, end).replace(/^[：:、.．]/, '').replace(/[；;，,、]+$/, '')
+          if (!value || parts.has(label)) return null
+          parts.set(label, value)
+        }
+        return parts
+      }
+      const sParts = labeledParts(studentAnswer); const rParts = labeledParts(referenceAnswer)
+      if (sParts && rParts && sParts.size === rParts.size &&
+          [...sParts.keys()].every(k => rParts.has(k))) {
+        const perLabelEq = [...sParts].every(([k, val]) => rParts.get(k) === val)
+        if (perLabelEq) return { isCorrect: true, unrecognized: false }
+        const multiset = (m) => [...m.values()].sort().join('|')
+        if (multiset(sParts) === multiset(rParts)) {
+          return { isCorrect: false, unrecognized: false }
+        }
+        // (1)x=2 (2)y=3 对 (1)x=3 (2)y=2：结构相同、数字总量相同但
+        // 逐问数字对不上亦是互换；1/2 对 0.5 数字总量不同不短路。
+        const shape = (m) => [...m.entries()].sort().map(([k, val]) =>
+          `${k}:${val.replace(/\d+(?:\.\d+)?/g, '#')}`).join('|')
+        const numsPerLabel = (m) => [...m.entries()].sort().map(([k, val]) =>
+          `${k}:${(val.match(/\d+(?:\.\d+)?/g) || []).join(',')}`).join('|')
+        const allNums = (m) => [...m.values()].flatMap(val =>
+          val.match(/\d+(?:\.\d+)?/g) || []).sort().join(',')
+        if (shape(sParts) === shape(rParts) && allNums(sParts) === allNums(rParts) &&
+            numsPerLabel(sParts) !== numsPerLabel(rParts)) {
+          return { isCorrect: false, unrecognized: false }
+        }
+      }
+      // 整串元组裁决：方向/增减/时段/日期/极值点/折扣，元组不等即判错。
+      const tupleOf = (v) => {
+        const t = clean(v)
+        let m = t.match(/^向(左|右|上|下)平移(\d+(?:\.\d+)?)个单位$/)
+        if (m) return `平移|${m[1]}|${m[2]}`
+        m = t.match(/^(增长|增加|提高|上升|减少|减小|降低|下降|扩大|缩小)了?(\d+(?:\.\d+)?(?:%|倍))$/)
+        if (m) {
+          const GROUP = { '增长': 'up', '增加': 'up', '提高': 'up', '上升': 'up',
+            '减少': 'down', '减小': 'down', '降低': 'down', '下降': 'down',
+            '扩大': 'expand', '缩小': 'shrink' }
+          return `增减|${GROUP[m[1]]}|${m[2]}`
+        }
+        m = t.match(/^(上午|下午|中午|晚上|凌晨|早上|傍晚)(\d{1,2}(?:时(?:\d{1,2}分)?|:\d{2}))$/)
+        if (m) return `时段|${m[1]}|${m[2]}`
+        m = t.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/)
+        if (m) return `日期|${m[1] || ''}|${Number(m[2])}|${Number(m[3])}`
+        m = t.match(/^当([a-zA-Z])=(-?\d+(?:\.\d+)?(?:\/\d+)?)时(最大值|最小值)(?:为|是|=)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/) ||
+            t.match(/^(最大值|最小值)(?:为|是|=)(-?\d+(?:\.\d+)?(?:\/\d+)?)[，,]?当([a-zA-Z])=(-?\d+(?:\.\d+)?(?:\/\d+)?)时$/)
+        if (m) {
+          return m[3] === '最大值' || m[3] === '最小值'
+            ? `极值|${m[1]}|${m[2]}|${m[3]}|${m[4]}`
+            : `极值|${m[3]}|${m[4]}|${m[1]}|${m[2]}`
+        }
+        return null
+      }
+      const sTuple = tupleOf(studentAnswer); const rTuple = tupleOf(referenceAnswer)
+      if (sTuple && rTuple && sTuple.split('|')[0] === rTuple.split('|')[0]) {
+        return { isCorrect: sTuple === rTuple, unrecognized: false }
+      }
+      // 折扣：八折=80%、九五折=95%，与百分数/小数/折扣互认。
+      const discount = (v) => {
+        const t = clean(v)
+        const CN = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+        let m = t.match(/^(?:打)?([一二三四五六七八九])([一二三四五六七八九])?折$/)
+        if (m) return (CN[m[1]] * 10 + (m[2] ? CN[m[2]] : 0)) / 100
+        m = t.match(/^(\d+(?:\.\d+)?)%$/)
+        if (m) return Number(m[1]) / 100
+        m = t.match(/^0\.\d+$/)
+        return m ? Number(t) : null
+      }
+      const sDisc = discount(studentAnswer); const rDisc = discount(referenceAnswer)
+      const hasZhe = (v) => /折$/.test(clean(v))
+      if (sDisc != null && rDisc != null && (hasZhe(studentAnswer) || hasZhe(referenceAnswer))) {
+        return { isCorrect: Math.abs(sDisc - rDisc) < 1e-9, unrecognized: false }
+      }
+      // 固定同义：空集/全体实数/原点/直角平角周角。
+      const fixedCanon = (v) => {
+        const t = clean(v)
+        if (t === '∅' || t === '空集') return '空集'
+        if (t === '全体实数' || t === '一切实数' || t === 'R' || t === 'ℝ') return '全体实数|'
+        const anyReal = t.match(/^([a-zA-Z])(?:为|取)任意实数$/)
+        if (anyReal) return `全体实数|${anyReal[1]}`
+        if (t === '原点' || t === '(0,0)' || t === '（0，0）') return '原点'
+        if (t === '直角' || t === '90°' || t === '90度') return '直角'
+        if (t === '平角' || t === '180°' || t === '180度') return '平角'
+        if (t === '周角' || t === '360°' || t === '360度') return '周角'
+        return null
+      }
+      const sFixed = fixedCanon(studentAnswer); const rFixed = fixedCanon(referenceAnswer)
+      if (sFixed && rFixed) {
+        const [sBase, sVar] = sFixed.split('|'); const [rBase, rVar] = rFixed.split('|')
+        const eq = sBase === rBase && (!sVar || !rVar || sVar === rVar)
+        return { isCorrect: eq, unrecognized: false }
+      }
+      // 下午/晚上时段与 24 小时制互认（下午3时=15时、晚上8时=20时）；
+      // 裸时 ≤12 不裁决（上午/下午不明）。
+      const periodMinutes = (v) => {
+        const m = clean(v).match(/^(下午|晚上|傍晚)(\d{1,2})时(?:(\d{1,2})分)?$/)
+        if (!m) return null
+        const h = Number(m[2])
+        return (h === 12 ? 12 : h + 12) * 60 + Number(m[3] || 0)
+      }
+      const bareMinutes = (v) => {
+        const m = clean(v).match(/^(\d{1,2})时(?:(\d{1,2})分)?$/)
+        if (!m || Number(m[1]) < 13) return null
+        return Number(m[1]) * 60 + Number(m[2] || 0)
+      }
+      const sPeriod = periodMinutes(studentAnswer); const rPeriod = periodMinutes(referenceAnswer)
+      const sBare = bareMinutes(studentAnswer); const rBare = bareMinutes(referenceAnswer)
+      if (sPeriod != null && rBare != null) return { isCorrect: sPeriod === rBare, unrecognized: false }
+      if (rPeriod != null && sBare != null) return { isCorrect: rPeriod === sBare, unrecognized: false }
+      // 大于/不小于/至少等中文不等词与符号互认。
+      const wordIneq = (v) => {
+        const t = clean(v)
+        let m = t.match(/^(大于|小于|不小于|不大于|至少|至多)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/)
+        if (m) {
+          const OP = { '大于': '>', '小于': '<', '不小于': '≥', '至少': '≥', '不大于': '≤', '至多': '≤' }
+          return `${OP[m[1]]}${m[2]}`
+        }
+        m = t.match(/^(>|<|≥|≤)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/)
+        return m ? `${m[1]}${m[2]}` : null
+      }
+      const sWord = wordIneq(studentAnswer); const rWord = wordIneq(referenceAnswer)
+      if (sWord && rWord && (/[一-鿿]/.test(clean(studentAnswer)) || /[一-鿿]/.test(clean(referenceAnswer)))) {
+        return { isCorrect: sWord === rWord, unrecognized: false }
+      }
+      // 英语缩略与展开互认（整串）。
+      const contraction = (v) => {
+        const t = String(v ?? '').trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ')
+        const MAP = { "doesn't": 'does not', "don't": 'do not', "didn't": 'did not',
+          "isn't": 'is not', "aren't": 'are not', "wasn't": 'was not', "weren't": 'were not',
+          "can't": 'cannot', 'cannot': 'cannot', 'can not': 'cannot', "won't": 'will not',
+          "wouldn't": 'would not', "couldn't": 'could not', "shouldn't": 'should not',
+          "haven't": 'have not', "hasn't": 'has not', "i'm": 'i am', "you're": 'you are',
+          "we're": 'we are', "they're": 'they are', "i've": 'i have', "we've": 'we have',
+          "i'll": 'i will', "you'll": 'you will', "let's": 'let us' }
+        return MAP[t] || null
+      }
+      const sContr = contraction(studentAnswer); const rContr = contraction(referenceAnswer)
+      const plainEn = (v) => /^[a-z]+(?: [a-z]+)?$/i.test(String(v ?? '').trim())
+      if ((sContr && (rContr || plainEn(referenceAnswer))) ||
+          (rContr && plainEn(studentAnswer))) {
+        const norm = (v, c) => c || String(v).trim().toLowerCase().replace(/\s+/g, ' ')
+        return { isCorrect: norm(studentAnswer, sContr) === norm(referenceAnswer, rContr), unrecognized: false }
+      }
+      // 集合描述 {x|x>2} 与条件本身互认；条件不等式不同判错。
+      const setBuilder = (v) => {
+        const m = clean(v).match(/^\{([a-zA-Z])\|(.+)\}$/)
+        return m ? { var: m[1], cond: m[2] } : null
+      }
+      const sSet = setBuilder(studentAnswer); const rSet = setBuilder(referenceAnswer)
+      const setMatch = (sb, other) => {
+        if (!sb) return null
+        const oSet = setBuilder(other)
+        const otherCond = oSet ? (oSet.var === sb.var ? oSet.cond : null) : clean(other)
+        if (otherCond == null) return null
+        const a = canonicalInequality(sb.cond); const b = canonicalInequality(otherCond)
+        if (a && b) return a === b
+        return sb.cond === otherCond ? true : null
+      }
+      const sSetRes = setMatch(sSet, referenceAnswer); const rSetRes = setMatch(rSet, studentAnswer)
+      if (sSetRes != null) return { isCorrect: sSetRes, unrecognized: false }
+      if (rSetRes != null) return { isCorrect: rSetRes, unrecognized: false }
+      // 一元一次方程/不等式等价：2x>4 对 x>2、-x>2 对 x<-2、x+1=3 对 x=2。
+      // 两侧均为单变量线性式才裁决；变量不同不裁决（x=2 对 y=2 仍走原闸）。
+      const parseLinear = (expr) => {
+        if (!expr || /[()（）^²³√%°]/.test(expr)) return null
+        const terms = expr.match(/[+-]?[^+-]+/g)
+        if (!terms || terms.join('') !== expr) return null
+        let a = 0; let b = 0; let varName = null
+        for (const term of terms) {
+          let m = term.match(/^([+-]?\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/)
+          if (m) { b += Number(m[1]) / (m[2] ? Number(m[2]) : 1); continue }
+          m = term.match(/^([+-]?)(?:(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?)?([a-zA-Z])(?:\/(\d+(?:\.\d+)?))?$/)
+          if (!m) return null
+          if (varName && varName !== m[4]) return null
+          varName = m[4]
+          const coeff = (m[2] ? Number(m[2]) / (m[3] ? Number(m[3]) : 1) : 1) /
+            (m[5] ? Number(m[5]) : 1)
+          a += (m[1] === '-' ? -1 : 1) * coeff
+        }
+        return { a, b, varName }
+      }
+      const linearCanon = (v) => {
+        const t = clean(v)
+        const m = t.match(/^(.+?)(<=|>=|≤|≥|<|>|=)(.+)$/)
+        if (!m || /[<>=≤≥]/.test(m[1]) || /[<>=≤≥]/.test(m[3])) return null
+        const L = parseLinear(m[1]); const R = parseLinear(m[3])
+        if (!L || !R) return null
+        const varName = L.varName || R.varName
+        if (!varName || (L.varName && R.varName && L.varName !== R.varName)) return null
+        const coeff = L.a - R.a
+        if (Math.abs(coeff) < 1e-12) return null
+        const bound = Math.round(((R.b - L.b) / coeff) * 1e9) / 1e9
+        let op = m[2].replace('<=', '≤').replace('>=', '≥')
+        if (coeff < 0 && op !== '=') {
+          op = { '<': '>', '>': '<', '≤': '≥', '≥': '≤' }[op]
+        }
+        const simple = (L.varName === varName && L.a === 1 && L.b === 0 && !R.varName) ||
+          (R.varName === varName && R.a === 1 && R.b === 0 && !L.varName)
+        return { key: `${varName}|${op}|${bound}`, varName, op, bound, simple }
+      }
+      const sLin = linearCanon(studentAnswer); const rLin = linearCanon(referenceAnswer)
+      if (sLin && rLin && sLin.varName === rLin.varName && (!sLin.simple || !rLin.simple)) {
+        return { isCorrect: sLin.key === rLin.key, unrecognized: false }
+      }
+      // 区间记号与不等式互认：(1,2) 对 1<x<2、[2,+∞) 对 x≥2。
+      // 两侧同为圆括号不裁决（可能是坐标点）；x∈(1,2) 明确是区间。
+      const intervalOf = (v) => {
+        const t = clean(v)
+        const m = t.match(/^(?:[a-zA-Z]∈)?([[(])(-?\d+(?:\.\d+)?(?:\/\d+)?|-∞),(-?\d+(?:\.\d+)?(?:\/\d+)?|\+?∞)([\])])$/)
+        if (!m) return null
+        const num = (s) => s.includes('∞') ? (s.startsWith('-') ? -Infinity : Infinity)
+          : (s.includes('/') ? Number(s.split('/')[0]) / Number(s.split('/')[1]) : Number(s))
+        return { lo: num(m[2]), loInc: m[1] === '[', hi: num(m[3]), hiInc: m[4] === ']',
+          explicit: t.includes('∈') || m[1] === '[' || m[4] === ']' }
+      }
+      const ineqInterval = (v) => {
+        const t = clean(v)
+        const num = (s) => s.includes('/') ? Number(s.split('/')[0]) / Number(s.split('/')[1]) : Number(s)
+        let m = t.match(/^(-?\d+(?:\.\d+)?(?:\/\d+)?)(<|≤)[a-zA-Z](<|≤)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/)
+        if (m) return { lo: num(m[1]), loInc: m[2] === '≤', hi: num(m[3 + 1]), hiInc: m[3] === '≤' }
+        m = t.match(/^(-?\d+(?:\.\d+)?(?:\/\d+)?)(>|≥)[a-zA-Z](>|≥)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/)
+        if (m) return { lo: num(m[4]), loInc: m[3] === '≥', hi: num(m[1]), hiInc: m[2] === '≥' }
+        const lin = linearCanon(v)
+        if (!lin || lin.op === '=') return null
+        if (lin.op === '>' || lin.op === '≥') {
+          return { lo: lin.bound, loInc: lin.op === '≥', hi: Infinity, hiInc: false }
+        }
+        return { lo: -Infinity, loInc: false, hi: lin.bound, hiInc: lin.op === '≤' }
+      }
+      const sInt = intervalOf(studentAnswer); const rInt = intervalOf(referenceAnswer)
+      const intervalEq = (a, b) => a && b && a.lo === b.lo && a.hi === b.hi &&
+        (a.lo === -Infinity || a.loInc === b.loInc) && (a.hi === Infinity || a.hiInc === b.hiInc)
+      if (sInt && !rInt) {
+        const other = ineqInterval(referenceAnswer)
+        if (other) return { isCorrect: intervalEq(sInt, other), unrecognized: false }
+      }
+      if (rInt && !sInt) {
+        const other = ineqInterval(studentAnswer)
+        if (other) return { isCorrect: intervalEq(rInt, other), unrecognized: false }
+      }
+      if (sInt && rInt && (sInt.explicit || rInt.explicit)) {
+        return { isCorrect: intervalEq(sInt, rInt), unrecognized: false }
+      }
+    }
   }
 
   // 干净解集数值对不上 = 算出来的不等（判据见 isDecisiveSolutionSetMismatch）。
