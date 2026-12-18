@@ -2393,6 +2393,9 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
           if (!m) return null
           const lettersOnly = m[2].replace(/[^a-zA-Z]/g, '')
           if (UNITS.has(lettersOnly.toLowerCase())) return null
+          // 函数名带角度字母（sinA/cotA）也不是单项式：此前 sinA 被拆成
+          // s·i·n·A 与 nisA 字母袋相同判对（2026-12-18 10:00 轮实测）。
+          if (/^(sin|cos|tan|cot|log|lg|ln)/.test(lettersOnly.toLowerCase())) return null
           const factors = [...m[2].matchAll(/([a-zA-Z])([⁰¹²³⁴⁵⁶⁷⁸⁹]+|\^(\d+))?/g)]
           if (!factors.length) return null
           const hasExp = factors.some(f => f[2])
@@ -2474,7 +2477,10 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         if (nt === t) break
         t = nt
       }
-      const special = hasTrig || hasAbs || /[√π]/.test(t) || /^-\(/.test(clean(v))
+      // 幂式亦须按值裁决：2^3 对 3^2、(-2)² 对 -2² 此前数字袋相同判对
+      // （2026-12-18 10:00 轮实测）。纯数值幂两侧可算，相等判对、不等判错。
+      const special = hasTrig || hasAbs || /[√π]/.test(t) || /^-\(/.test(clean(v)) ||
+        /\^|[⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(clean(v))
       t = t.replace(/π/g, '(3.141592653589793)')
       if (!/^[\d.+\-*/()√×÷^⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+$/.test(t)) return null
       const val = evalMathValue(t)
@@ -2521,8 +2527,15 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 中文量名不同是确凿不等（周长/面积/半径/直径…数值相同也掩盖不了）；
     // 量名相同不裁决，仍走原通道比数值与单位。
     const quantityLabel = (v) => {
-      const m = clean(v).match(/^(周长|面积|体积|表面积|侧面积|底面积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³\u4e00-\u9fa5]*)$/)
-      return m ? m[1] : null
+      // 2026-12-18 10:00 轮扩表：最大值/最小值、上底/下底、长/宽/高/底、
+      // 母线/底面半径、公差/公比、首项/末项、期望/方差、平均数/中位数/众数、
+      // 斜边/直角边、顶角/底角、概率/频率、利润率/增长率、单价/总价等
+      // 数值相同此前全判对。同义量名归一（高度=高、长度=长、重量=质量、
+      // 底边=底），防扩表误伤同义写法。
+      const m = clean(v).match(/^(加权平均数|底面半径|表面积|侧面积|底面积|最大值|最小值|平均数|中位数|标准差|样本容量|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|利润率|增长率|单价|总价|进价|售价|原价|现价|成本|利润|本金|利息|利率|斜率|截距|判别式|斜边|直角边|腰长|底边|底长|顶角|底角|圆心角|圆周角|切线长|投影|长|宽|高|底|腰)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
+      if (!m) return null
+      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰' }
+      return SYN[m[1]] || m[1]
     }
     const sQty = quantityLabel(studentAnswer); const rQty = quantityLabel(referenceAnswer)
     if (sQty && rQty && sQty !== rQty) {
@@ -2595,6 +2608,220 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
           (/[+-]/.test(clean(studentAnswer)) || /[+-]/.test(clean(referenceAnswer)) ||
            /[₀-₉]/.test(clean(studentAnswer)) || /[₀-₉]/.test(clean(referenceAnswer)))) {
         return { isCorrect: true, unrecognized: false }
+      }
+    }
+    // 函数名乱序/log/系数与下标假判对（2026-12-18 10:00 轮实测）：
+    // sinA 对 nisA、cotA 对 tocA（字母袋相同）、log2/lg2 对 2（函数名被剥）、
+    // 2a 对 a2（a2 是下标 a₂ 写法、不是 a·2，x1 下标口径同理）。
+    {
+      const trigFn = (v) => {
+        const m = clean(v).match(/^(sin|cos|tan|cot)(²|\^2)?\(?([A-Z])\)?$/)
+        return m ? { fn: m[1], sq: !!m[2], ang: m[3] } : null
+      }
+      const sTf = trigFn(studentAnswer); const rTf = trigFn(referenceAnswer)
+      if (sTf && rTf && (sTf.fn !== rTf.fn || sTf.sq !== rTf.sq || sTf.ang !== rTf.ang)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+      const anagram = (tf, other) => {
+        if (!tf) return false
+        const m = clean(other).match(/^([a-z]{3})(²|\^2)?\(?([A-Z])\)?$/)
+        return !!m && m[1] !== tf.fn && !!m[2] === tf.sq && m[3] === tf.ang &&
+          [...m[1]].sort().join('') === [...tf.fn].sort().join('')
+      }
+      if (anagram(sTf, referenceAnswer) || anagram(rTf, studentAnswer)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+      // lg/ln/log 带底数按确切值裁决对裸数（lg100 对 2 判对、lg2 对 2 判错）；
+      // 无底数 log 只拦裸数等于真数（log2 对 2），不猜底数判对。
+      const logVal = (v) => {
+        const t = clean(v)
+        let m = t.match(/^(lg|ln)\(?(\d+(?:\.\d+)?)\)?$/)
+        if (m) {
+          const arg = Number(m[2])
+          if (!(arg > 0)) return null
+          return { val: m[1] === 'lg' ? Math.log10(arg) : Math.log(arg), arg, exact: true }
+        }
+        m = t.match(/^log([₀-₉]+)\(?(\d+(?:\.\d+)?)\)?$/)
+        if (m) {
+          const SUB = '₀₁₂₃₄₅₆₇₈₉'
+          const base = Number([...m[1]].map(c => SUB.indexOf(c)).join(''))
+          const arg = Number(m[2])
+          if (!(base > 0 && base !== 1 && arg > 0)) return null
+          return { val: Math.log(arg) / Math.log(base), arg, exact: true }
+        }
+        m = t.match(/^log\(?(\d+(?:\.\d+)?)\)?$/)
+        return m ? { val: null, arg: Number(m[1]), exact: false } : null
+      }
+      const bare = (v) => {
+        const m = clean(v).match(/^-?\d+(?:\.\d+)?$/)
+        return m ? Number(m[0]) : null
+      }
+      const logJudge = (lv, other) => {
+        const o = bare(other)
+        if (!lv || o == null) return null
+        if (lv.exact) return Math.abs(lv.val - o) < 1e-9
+        return o === lv.arg ? false : null
+      }
+      const sLog = logJudge(logVal(studentAnswer), referenceAnswer)
+      const rLog = logJudge(logVal(referenceAnswer), studentAnswer)
+      if (sLog != null) return { isCorrect: sLog, unrecognized: false }
+      if (rLog != null) return { isCorrect: rLog, unrecognized: false }
+      const coeffSub = (a, b) => {
+        const m1 = clean(a).match(/^(\d+)([a-zA-Z])$/)
+        const m2 = clean(b).match(/^([a-zA-Z])(\d+)$/)
+        return !!m1 && !!m2 && m1[1] === m2[2] && m1[2] === m2[1]
+      }
+      if (coeffSub(studentAnswer, referenceAnswer) || coeffSub(referenceAnswer, studentAnswer)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    // 方位角按方位角裁决（2026-12-18 10:00 轮）：北偏东30° 对北偏西30°、
+    // 东偏北30° 此前判对；北偏东30° 与东偏北60° 是同一方向此前判错。
+    {
+      const bearing = (v) => {
+        const m = clean(v).match(/^(北|南|东|西)偏(北|南|东|西)(\d+(?:\.\d+)?)°?$/)
+        if (!m) return null
+        const AZ = { '北': 0, '东': 90, '南': 180, '西': 270 }
+        const diff = ((AZ[m[2]] - AZ[m[1]] + 540) % 360) - 180
+        if (diff === 0 || Math.abs(diff) === 180) return null
+        return ((AZ[m[1]] + Math.sign(diff) * Number(m[3])) % 360 + 360) % 360
+      }
+      const sBear = bearing(studentAnswer); const rBear = bearing(referenceAnswer)
+      if (sBear != null && rBear != null) {
+        return { isCorrect: Math.abs(sBear - rBear) < 1e-9, unrecognized: false }
+      }
+    }
+    // 三角恒等/坐标轴同义/绝对值不等式等价（2026-12-18 10:00 轮假判错）：
+    // sin²A+cos²A 对 1、tanA 对 sinA/cosA、cotA 对 1/tanA、
+    // sin(90°-A) 对 cosA、x轴 对横轴、|x|<2 对 -2<x<2 此前判错。
+    {
+      const trigCanon = (v) => {
+        const t = clean(v)
+        let m = t.match(/^(sin|cos)(?:²|\^2)\(?([A-Z])\)?\+(sin|cos)(?:²|\^2)\(?([A-Z])\)?$/)
+        if (m && m[1] !== m[3] && m[2] === m[4]) return { key: '1', composite: true }
+        m = t.match(/^1-(sin|cos)(?:²|\^2)\(?([A-Z])\)?$/)
+        if (m) return { key: `${m[1] === 'sin' ? 'cos' : 'sin'}²${m[2]}`, composite: true }
+        m = t.match(/^(sin|cos)\(?([A-Z])\)?\/(sin|cos)\(?([A-Z])\)?$/)
+        if (m && m[2] === m[4] && m[1] !== m[3]) {
+          return { key: `${m[1] === 'sin' ? 'tan' : 'cot'}${m[2]}`, composite: true }
+        }
+        m = t.match(/^1\/(tan|cot)\(?([A-Z])\)?$/)
+        if (m) return { key: `${m[1] === 'tan' ? 'cot' : 'tan'}${m[2]}`, composite: true }
+        m = t.match(/^(sin|cos|tan|cot)\(90°-([A-Z])\)$/)
+        if (m) {
+          const SWAP = { sin: 'cos', cos: 'sin', tan: 'cot', cot: 'tan' }
+          return { key: `${SWAP[m[1]]}${m[2]}`, composite: true }
+        }
+        m = t.match(/^(sin|cos|tan|cot)(²|\^2)?\(?([A-Z])\)?$/)
+        if (m) return { key: `${m[1]}${m[2] ? '²' : ''}${m[3]}`, composite: false }
+        if (t === '1') return { key: '1', composite: false }
+        return null
+      }
+      const sTc = trigCanon(studentAnswer); const rTc = trigCanon(referenceAnswer)
+      if (sTc && rTc && sTc.key === rTc.key && (sTc.composite || rTc.composite)) {
+        return { isCorrect: true, unrecognized: false }
+      }
+      const axisCanon = (v) => {
+        const t = clean(v).toLowerCase()
+        if (t === 'x轴' || t === '横轴') return 'x轴'
+        if (t === 'y轴' || t === '纵轴') return 'y轴'
+        return null
+      }
+      const sAxis = axisCanon(studentAnswer); const rAxis = axisCanon(referenceAnswer)
+      if (sAxis && rAxis) return { isCorrect: sAxis === rAxis, unrecognized: false }
+      const absIneq = (v) => {
+        const m = clean(v).match(/^\|([a-zA-Z])([+-]\d+(?:\.\d+)?)?\|(≤|<|≥|>)(\d+(?:\.\d+)?)$/)
+        if (!m) return null
+        const center = m[2] ? -Number(m[2]) : 0
+        const r = Number(m[4])
+        const fmt = (x) => String(Math.round(x * 1e9) / 1e9)
+        if (m[3] === '<' || m[3] === '≤') {
+          return { var: m[1], canon: canonicalInequality(`${fmt(center - r)}${m[3]}${m[1]}${m[3]}${fmt(center + r)}`), rays: null }
+        }
+        const op = m[3] === '>' ? '>' : '≥'
+        return {
+          var: m[1], canon: null,
+          rays: [canonicalInequality(`${m[1]}${op}${fmt(center + r)}`),
+            canonicalInequality(`${m[1]}${op === '>' ? '<' : '≤'}${fmt(center - r)}`)].sort().join('|'),
+        }
+      }
+      const sAbs = absIneq(studentAnswer); const rAbs = absIneq(referenceAnswer)
+      const absMatch = (abs, other) => {
+        if (!abs) return false
+        if (abs.canon) return canonicalInequality(other) === abs.canon
+        const parts = clean(other).split('或')
+        if (parts.length !== 2) return false
+        const cs = parts.map(p => canonicalInequality(p))
+        return cs.every(Boolean) && [...cs].sort().join('|') === abs.rays
+      }
+      if (absMatch(sAbs, referenceAnswer) || absMatch(rAbs, studentAnswer)) {
+        return { isCorrect: true, unrecognized: false }
+      }
+      if (sAbs && rAbs && sAbs.var === rAbs.var) {
+        return { isCorrect: false, unrecognized: false }
+      }
+    }
+    // 两变量多项式展开等价（2026-12-18 10:00 轮假判错）：(a+b)² 对
+    // a²+2ab+b² 此前判错——数学等价通道代入时 ab 连写字母拆不开。
+    // 窄形态采样：整串多项式字符集、无函数名、无单位连写、无字母贴数字
+    // （下标歧义）、至少两个变量；每变量代互不相同的值多轮全等才判对，
+    // 不同不短路。等式两侧对应或交叉对应均可。
+    {
+      const polyExpr = (v) => {
+        const t = clean(v)
+        if (!/^[a-zA-Z0-9+\-*()^²³·.]+$/.test(t)) return null
+        if (/sin|cos|tan|cot|log|lg|ln|exp/i.test(t)) return null
+        if (/[a-zA-Z]\d/.test(t.replace(/[²³]/g, ''))) return null
+        const UNIT_RUNS = new Set(['cm', 'mm', 'km', 'dm', 'kg', 'mg', 'ml', 'mc', 'mk', 'gk', 'lm'])
+        const runs = t.match(/[a-zA-Z]{2,}/g) || []
+        if (runs.some(r => UNIT_RUNS.has(r.toLowerCase()))) return null
+        const vars = [...new Set(t.match(/[a-zA-Z]/g) || [])]
+        if (vars.length < 2 || vars.some(x => x === 'e' || x === 'E')) return null
+        const expr = t.replace(/²/g, '^2').replace(/³/g, '^3').replace(/·/g, '*')
+          .replace(/\^/g, '**')
+          .replace(/(\d)([a-zA-Z(])/g, '$1*$2')
+          .replace(/([a-zA-Z])([a-zA-Z(])/g, '$1*$2')
+          .replace(/([a-zA-Z])(\d)/g, '$1*$2')
+          .replace(/\)([a-zA-Z\d(])/g, ')*$1')
+        // 连写三字母以上需二次补乘号（abc → a*b*c）
+        return { expr: expr.replace(/([a-zA-Z])([a-zA-Z])/g, '$1*$2'), vars }
+      }
+      const polySides = (v) => {
+        const t = clean(v)
+        const sides = t.split('=')
+        if (sides.length > 2) return null
+        const ps = sides.map(polyExpr)
+        return ps.every(Boolean) ? ps : null
+      }
+      const sSides = polySides(studentAnswer); const rSides = polySides(referenceAnswer)
+      if (sSides && rSides && sSides.length === rSides.length) {
+        const vars = [...new Set([...sSides, ...rSides].flatMap(p => p.vars))]
+        const testVals = [2, 3, 5, -1, 0.5, 7, -2, 0.25, 11, -3]
+        const evalAt = (expr, round) => {
+          let e = expr
+          vars.forEach((vn, vi) => {
+            const val = testVals[(round + vi * 3) % testVals.length]
+            e = e.replace(new RegExp(`(?<![a-zA-Z])${vn}(?![a-zA-Z])`, 'g'), `(${val})`)
+          })
+          try {
+            const out = new Function(`"use strict"; return (${e})`)()
+            return typeof out === 'number' && Number.isFinite(out) ? out : null
+          } catch { return null }
+        }
+        const sidesEq = (a, b) => {
+          let evaluated = 0
+          for (let round = 0; round < testVals.length; round++) {
+            const va = evalAt(a.expr, round); const vb = evalAt(b.expr, round)
+            if (va == null || vb == null) continue
+            evaluated++
+            if (Math.abs(va - vb) > 1e-9) return false
+          }
+          return evaluated >= 5
+        }
+        const direct = sSides.every((p, i) => sidesEq(p, rSides[i]))
+        const crossed = sSides.length === 2 &&
+          sidesEq(sSides[0], rSides[1]) && sidesEq(sSides[1], rSides[0])
+        if (direct || crossed) return { isCorrect: true, unrecognized: false }
       }
     }
   }
