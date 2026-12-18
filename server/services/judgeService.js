@@ -2444,6 +2444,184 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 方向/旋转/角名/公因数公倍数标签假判对 + 短语值/中文分数/复合单位/
+  // 方程解集假判错（2026-12-18 14:00 轮实测）：
+  //   顺时针90° 对 逆时针90°、内角为60° 对 外角为60°、向东走5米 对
+  //   向西走5米、最大公因数是6 对 最小公倍数是6、2的倒数 对 2 此前判对；
+  //   4的平方根 对 ±2、4的算术平方根 对 2、2的倒数 对 1/2、二分之一 对
+  //   1/2、百分之五十 对 50%、1小时30分 对 90分钟、2米50厘米 对
+  //   250厘米、3元5角 对 3.5元、x²=4 对 x=±2、|x|=2 对 x=±2 此前判错。
+  // 全部整串窄形态，解析不出的一侧不裁决。
+  {
+    const clean = (v) => String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+    const numVal = (t) => {
+      let m = t.match(/^(-?\d+(?:\.\d+)?)$/)
+      if (m) return Number(m[1])
+      m = t.match(/^(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/)
+      if (m && Number(m[2]) !== 0) return Number(m[1]) / Number(m[2])
+      m = t.match(/^(-?)√(\d+(?:\.\d+)?)$/)
+      if (m) return (m[1] ? -1 : 1) * Math.sqrt(Number(m[2]))
+      m = t.match(/^(-?\d+(?:\.\d+)?)%$/)
+      if (m) return Number(m[1]) / 100
+      return null
+    }
+    const valueSet = (v) => {
+      const t = clean(v)
+      let m = t.match(/^±(.+)$/)
+      if (m) {
+        const x = numVal(m[1])
+        return x == null ? null : [x, -x]
+      }
+      if (t.includes('或')) {
+        const parts = t.split('或').map(numVal)
+        return parts.length >= 2 && parts.every(x => x != null) ? parts : null
+      }
+      const x = numVal(t)
+      return x == null ? null : [x]
+    }
+    const setsEqual = (a, b) => {
+      if (!a || !b) return null
+      const norm = (s) => [...new Set(s.map(x => Math.round(x * 1e9) / 1e9))].sort((p, q) => p - q)
+      const na = norm(a); const nb = norm(b)
+      return na.length === nb.length && na.every((x, i) => x === nb[i])
+    }
+    // 旋转方向：顺时针为正、逆时针为负，按 mod 360 裁决
+    // （顺时针90° 与 逆时针270° 同义判对、与逆时针90°判错）。
+    const rotation = (v) => {
+      const m = clean(v).match(/^(顺时针|逆时针)(?:旋转)?(\d+(?:\.\d+)?)(?:°|度)?$/)
+      if (!m) return null
+      const signed = (m[1] === '顺时针' ? 1 : -1) * Number(m[2])
+      return ((signed % 360) + 360) % 360
+    }
+    const sRot = rotation(studentAnswer); const rRot = rotation(referenceAnswer)
+    if (sRot != null && rRot != null) {
+      return { isCorrect: sRot === rRot, unrecognized: false }
+    }
+    // 内角/外角、最大公因数(公约数)/最小公倍数：标签不同即确凿不等，
+    // 标签相同按数值裁决。
+    const labelled = (v) => {
+      let m = clean(v).match(/^(内角|外角)(?:为|是|=|:|：)?(\d+(?:\.\d+)?)(?:°|度)?$/)
+      if (m) return { group: '角', label: m[1], val: Number(m[2]) }
+      m = clean(v).match(/^(最大公因数|最大公约数|最小公倍数)(?:为|是|=|:|：)?(\d+(?:\.\d+)?)$/)
+      if (m) return { group: '公', label: m[1] === '最小公倍数' ? '最小公倍数' : '最大公因数', val: Number(m[2]) }
+      return null
+    }
+    const sLab = labelled(studentAnswer); const rLab = labelled(referenceAnswer)
+    if (sLab && rLab && sLab.group === rLab.group) {
+      return { isCorrect: sLab.label === rLab.label && sLab.val === rLab.val, unrecognized: false }
+    }
+    // 向东/西/南/北走：方向不同即确凿不等，方向相同按数值裁决。
+    const walk = (v) => {
+      const m = clean(v).match(/^向(东|西|南|北)(?:走|行|移动)?(\d+(?:\.\d+)?)(千米|米|km|m)?$/)
+      if (!m) return null
+      const metres = Number(m[2]) * ((m[3] === '千米' || m[3] === 'km') ? 1000 : 1)
+      return { dir: m[1], val: metres }
+    }
+    const sWalk = walk(studentAnswer); const rWalk = walk(referenceAnswer)
+    if (sWalk && rWalk) {
+      return { isCorrect: sWalk.dir === rWalk.dir && sWalk.val === rWalk.val, unrecognized: false }
+    }
+    // 「n的平方根/算术平方根/立方根/倒数/相反数/绝对值/平方/立方」短语值：
+    // 与数值/±/或列举按值集合裁决（4的平方根 对 2 判错、 对 ±2 判对）。
+    const phraseSet = (v) => {
+      const m = clean(v).match(/^(-?\d+(?:\.\d+)?)的(算术平方根|平方根|立方根|倒数|相反数|绝对值|平方|立方)$/)
+      if (!m) return null
+      const n = Number(m[1])
+      switch (m[2]) {
+        case '平方根': return n < 0 ? null : [Math.sqrt(n), -Math.sqrt(n)]
+        case '算术平方根': return n < 0 ? null : [Math.sqrt(n)]
+        case '立方根': return [Math.cbrt(n)]
+        case '倒数': return n === 0 ? null : [1 / n]
+        case '相反数': return [-n]
+        case '绝对值': return [Math.abs(n)]
+        case '平方': return [n * n]
+        case '立方': return [n * n * n]
+        default: return null
+      }
+    }
+    const sPhrase = phraseSet(studentAnswer); const rPhrase = phraseSet(referenceAnswer)
+    if (sPhrase || rPhrase) {
+      const eq = setsEqual(sPhrase || valueSet(studentAnswer), rPhrase || valueSet(referenceAnswer))
+      if (eq != null) return { isCorrect: eq, unrecognized: false }
+    }
+    // 中文分数：二分之一、百分之五十、千分之五，与数值/分数/百分数裁决。
+    const cnInt = (s) => {
+      const D = { '零': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+      if (/^[零一二三四五六七八九]$/.test(s)) return D[s]
+      if (s === '百') return 100
+      if (s === '千') return 1000
+      let m = s.match(/^([一二三四五六七八九])?十([一二三四五六七八九])?$/)
+      if (m) return (m[1] ? D[m[1]] : 1) * 10 + (m[2] ? D[m[2]] : 0)
+      m = s.match(/^([一二三四五六七八九])百(?:([一二三四五六七八九])十([一二三四五六七八九])?|零([一二三四五六七八九]))?$/)
+      if (m) return D[m[1]] * 100 + (m[2] ? D[m[2]] * 10 + (m[3] ? D[m[3]] : 0) : (m[4] ? D[m[4]] : 0))
+      return null
+    }
+    const cnFraction = (v) => {
+      const m = clean(v).match(/^([零一二三四五六七八九十百千]+)分之([零一二三四五六七八九十百]+)$/)
+      if (!m) return null
+      const den = cnInt(m[1]); const num = cnInt(m[2])
+      return den && num != null ? num / den : null
+    }
+    const sCnF = cnFraction(studentAnswer); const rCnF = cnFraction(referenceAnswer)
+    if (sCnF != null || rCnF != null) {
+      const eq = setsEqual(sCnF != null ? [sCnF] : valueSet(studentAnswer),
+        rCnF != null ? [rCnF] : valueSet(referenceAnswer))
+      if (eq != null) return { isCorrect: eq, unrecognized: false }
+    }
+    // 复合单位：1小时30分、2米50厘米、3元5角、1千克500克。
+    // 两侧都须整串解析为同一量纲的「数值+单位」序列，且至少一侧复合。
+    const unitTotal = (v) => {
+      const t = clean(v)
+      const money = /元|角/.test(t)
+      const UNITS = {
+        '小时': ['time', 60], '时': ['time', 60], '分钟': ['time', 1], '秒': ['time', 1 / 60],
+        '千米': ['len', 1000], 'km': ['len', 1000], '米': ['len', 1], 'm': ['len', 1],
+        '分米': ['len', 0.1], 'dm': ['len', 0.1], '厘米': ['len', 0.01], 'cm': ['len', 0.01],
+        '毫米': ['len', 0.001], 'mm': ['len', 0.001],
+        '千克': ['mass', 1000], 'kg': ['mass', 1000], '克': ['mass', 1], 'g': ['mass', 1],
+        '元': ['money', 100], '角': ['money', 10],
+      }
+      UNITS['分'] = money ? ['money', 1] : ['time', 1]
+      const re = /(\d+(?:\.\d+)?)(小时|分钟|千米|分米|厘米|毫米|千克|km|dm|cm|mm|kg|时|分|秒|米|m|克|g|元|角)/g
+      let total = 0; let dim = null; let count = 0; let consumed = ''
+      for (const m of t.matchAll(re)) {
+        const [d, factor] = UNITS[m[2]]
+        if (dim && dim !== d) return null
+        dim = d; total += Number(m[1]) * factor; count++; consumed += m[0]
+      }
+      return consumed === t && count >= 1 ? { dim, total, count } : null
+    }
+    const sUnit = unitTotal(studentAnswer); const rUnit = unitTotal(referenceAnswer)
+    if (sUnit && rUnit && sUnit.dim === rUnit.dim && (sUnit.count >= 2 || rUnit.count >= 2)) {
+      return { isCorrect: Math.abs(sUnit.total - rUnit.total) < 1e-9, unrecognized: false }
+    }
+    // x²=a、|x|=a 与 x=±b / x=b或x=-b / x=b 按解集裁决（变量须一致）。
+    const eqSolutionSet = (v) => {
+      const t = clean(v)
+      let m = t.match(/^([a-zA-Z])(?:²|\^2)=(\d+(?:\.\d+)?)$/)
+      if (m) return { var: m[1], set: [Math.sqrt(Number(m[2])), -Math.sqrt(Number(m[2]))] }
+      m = t.match(/^\|([a-zA-Z])\|=(\d+(?:\.\d+)?)$/)
+      if (m) return { var: m[1], set: [Number(m[2]), -Number(m[2])] }
+      m = t.match(/^([a-zA-Z])=(.+)$/)
+      if (m) {
+        const inner = m[2].includes('或')
+          ? m[2].split('或').map(s => {
+              const mm = s.match(new RegExp(`^${m[1]}=(.+)$`))
+              return numVal(mm ? mm[1] : s)
+            })
+          : (() => { const s = valueSet(m[2]); return s })()
+        if (inner && inner.every(x => x != null)) return { var: m[1], set: inner }
+      }
+      return null
+    }
+    const sEq = eqSolutionSet(studentAnswer); const rEq = eqSolutionSet(referenceAnswer)
+    const isSquareOrAbs = (v) => /^[a-zA-Z](?:²|\^2)=/.test(clean(v)) || /^\|[a-zA-Z]\|=/.test(clean(v))
+    if (sEq && rEq && sEq.var === rEq.var && (isSquareOrAbs(studentAnswer) || isSquareOrAbs(referenceAnswer))) {
+      const eq = setsEqual(sEq.set, rEq.set)
+      if (eq != null) return { isCorrect: eq, unrecognized: false }
+    }
+  }
+
   // 根式/π/三角和、比式、或-且、中文量名假判对与多项式换序假判错
   // （2026-12-18 08:00 轮实测）：
   //   √2+√3 对 √5、2√2 对 √2、√3-√2 对 √2-√3、a:b=2:3 对 a:b=3:2、
