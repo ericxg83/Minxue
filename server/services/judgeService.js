@@ -2725,14 +2725,73 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 被除数/除数、和/差/积/商、横坐标/纵坐标、电压/电流、入射角/
       // 反射角、极大值/极小值、密度/压强、温度/湿度、功率/功、焦距/
       // 物距等数值相同此前全判对。盈利与利润同义归一，防误伤。
-      const m = clean(v).match(/^(加权平均数|底面半径|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|样本容量|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|内切圆半径|外接圆半径|利润率|增长率|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|斜率|截距|判别式|斜边|直角边|腰长|底边|底长|顶角|底角|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|同旁内角|切线长|投影|横坐标|纵坐标|被除数|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|摩擦力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
+      const m = clean(v).match(/^(溶质质量分数|相对原子质量|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
       if (!m) return null
-      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润' }
+      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底' }
       return SYN[m[1]] || m[1]
     }
     const sQty = quantityLabel(studentAnswer); const rQty = quantityLabel(referenceAnswer)
-    if (sQty && rQty && sQty !== rQty) {
+    // 2026-12-18 22:00 轮扩表：中线/中位线/角平分线/高线、相似比/面积比/
+    // 周长比、坡角/仰角/俯角、余角/补角、组距/组数、自变量/因变量、
+    // 初/末/平均/瞬时速度、加速度、拉力/压力、比热容/内能、电功/电功率、
+    // 额定/实际功率、质子数/中子数/电子数、原子序数、溶质质量分数/溶解度、
+    // 样本/总体平均数、样本容量/总体、容积/体积、弦心距、斜高、扇形/圆面积
+    // 等数值相同此前全判对。泛称后缀放行：一侧是泛称（面积/周长/半径/长/
+    // 功率/速度/平均数…）且另一侧以它结尾时不拦（扇形面积对面积、内切圆
+    // 半径对半径、额定功率对功率是同义泛称，不是确凿不等）。
+    const GENERIC_QTY = ['面积', '周长', '半径', '长', '功率', '速度', '平均数', '质量', '角度', '距离', '时间', '体积', '温度', '频率', '概率', '功']
+    const genericSuffix = (a, b) =>
+      !['加速度', '角速度'].includes(a) && !['加速度', '角速度'].includes(b) &&
+      ((GENERIC_QTY.includes(a) && b.length > a.length && b.endsWith(a)) ||
+      (GENERIC_QTY.includes(b) && a.length > b.length && a.endsWith(b)))
+    if (sQty && rQty && sQty !== rQty && !genericSuffix(sQty, rQty)) {
       return { isCorrect: false, unrecognized: false }
+    }
+    // 比值写法互认（2026-12-18 22:00 轮）：相似比是2:1 对 相似比为2、
+    // 坡度为1:2 对 坡度为1/2、x:y=2:3 对 x/y=2/3 此前判错；
+    // 标签不同（相似比2:1 对 面积比2）确凿不等。整串窄形态。
+    {
+      const numVal = (t) => {
+        if (t.endsWith('%')) return Number(t.slice(0, -1)) / 100
+        if (t.includes('/')) { const [a, b] = t.split('/'); return Number(b) ? Number(a) / Number(b) : null }
+        const n = Number(t); return Number.isFinite(n) ? n : null
+      }
+      const ratioLabel = (v) => {
+        const t = clean(v)
+        let m = t.match(/^(相似比|面积比|周长比|位似比|坡度|比例尺)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?)(?:[:：])(-?\d+(?:\.\d+)?)$/)
+        if (m) return Number(m[3]) ? { label: m[1], val: Number(m[2]) / Number(m[3]) } : null
+        m = t.match(/^(相似比|面积比|周长比|位似比|坡度|比例尺)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?%?)$/)
+        if (m) { const val = numVal(m[2]); return val == null ? null : { label: m[1], val } }
+        return null
+      }
+      const sRatio = ratioLabel(studentAnswer); const rRatio = ratioLabel(referenceAnswer)
+      if (sRatio && rRatio) {
+        return { isCorrect: sRatio.label === rRatio.label && Math.abs(sRatio.val - rRatio.val) < 1e-9, unrecognized: false }
+      }
+      const letterRatio = (v) => {
+        const t = clean(v)
+        let m = t.match(/^([A-Za-z]{1,2})[:：]([A-Za-z]{1,2})=(-?\d+(?:\.\d+)?)[:：](-?\d+(?:\.\d+)?)$/)
+        if (!m) m = t.match(/^([A-Za-z]{1,2})\/([A-Za-z]{1,2})=(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/)
+        if (!m || !Number(m[4])) return null
+        return { a: m[1], b: m[2], val: Number(m[3]) / Number(m[4]) }
+      }
+      const sLR = letterRatio(studentAnswer); const rLR = letterRatio(referenceAnswer)
+      if (sLR && rLR) {
+        if (sLR.a === rLR.a && sLR.b === rLR.b) return { isCorrect: Math.abs(sLR.val - rLR.val) < 1e-9, unrecognized: false }
+        if (sLR.a === rLR.b && sLR.b === rLR.a && sLR.val) return { isCorrect: Math.abs(1 / sLR.val - rLR.val) < 1e-9, unrecognized: false }
+      }
+      // 定义域/值域本身是语义：定义域为x>2 对 值域为x>2 此前判对；
+      // 全体实数/实数集/R 同义，定义域是全体实数 对 定义域为R 此前判错。
+      const domainLabel = (v) => {
+        const m = clean(v).match(/^(定义域|值域)(?:为|是|=|:|：)?(.+)$/)
+        if (!m) return null
+        const rest = ['全体实数', '实数集', 'R'].includes(m[2]) ? 'R' : m[2]
+        return { label: m[1], rest }
+      }
+      const sDom = domainLabel(studentAnswer); const rDom = domainLabel(referenceAnswer)
+      if (sDom && rDom && sDom.rest === rDom.rest) {
+        return { isCorrect: sDom.label === rDom.label, unrecognized: false }
+      }
     }
     // 象限中文数字与阿拉伯数字互认、弧名反写、⊙O 与 圆O 互认
     const cnNum = { '一': '1', '二': '2', '三': '3', '四': '4' }
