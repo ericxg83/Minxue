@@ -2805,6 +2805,116 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
           return { isCorrect: eq, unrecognized: false }
         }
       }
+      // 标签-数值多段对位（2026-12-18 20:00 轮实测）：长5宽3 对 长3宽5、
+      // 上底3下底5 对 上底5下底3、男生20人女生15人 对 男生15人女生20人、
+      // 语文90数学80 对 语文80数学90、第3排第5列 对 第5排第3列 此前判对
+      // （数字袋相同、归属互换）；长为5，宽为3 对 宽为3，长为5 此前判错。
+      // 甲乙对位的一般化：整串须被「标签+数值(+单位)」段完全消费、标签不重复，
+      // 标签集相同才按标签逐一比值；标签集不同不裁决。
+      const labeledVals = (v) => {
+        const t = clean(v)
+        const stripped = t.replace(/[,，、;；]/g, '')
+        // 排/列/行数值在标签前：第3排第5列、3行5列
+        const rc = [...t.matchAll(/第?(\d+(?:\.\d+)?)(排|列|行)/g)]
+        if (rc.length >= 2 && rc.map(m => m[0]).join('') === stripped) {
+          const map = {}
+          for (const m of rc) { if (m[2] in map) return null; map[m[2]] = { num: Number(m[1]), unit: '' } }
+          return map
+        }
+        const UNIT = '(?:厘米|毫米|千米|分米|千克|小时|分钟|平方米|平方厘米|立方厘米|人|个|只|条|本|张|页|分|元|角|米|克|秒|天|年|月|岁|倍|度|cm|mm|km|dm|kg|ml|mL|L|%|°)?'
+        const re = new RegExp(`([\\u4e00-\\u9fa5]{1,4}?)(?:为|是|:|：)?(-?\\d+(?:\\.\\d+)?(?:\\/\\d+)?)(${UNIT})(?=[,，、;；]?[\\u4e00-\\u9fa5]{1,4}(?:为|是|:|：)?-?\\d|[,，、;；]?$)`, 'g')
+        const map = {}; let consumed = ''
+        for (const m of t.matchAll(re)) {
+          const label = m[1]
+          if (/^(为|是|的|了|和|与|或|且|第)$/.test(label) || label in map) return null
+          const num = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
+          map[label] = { num, unit: m[3] || '' }; consumed += m[0]
+        }
+        return Object.keys(map).length >= 2 && consumed.replace(/[,，、;；]/g, '') === stripped ? map : null
+      }
+      const sLab = labeledVals(studentAnswer); const rLab = labeledVals(referenceAnswer)
+      if (sLab && rLab) {
+        const keys = Object.keys(sLab)
+        if (keys.length === Object.keys(rLab).length &&
+            keys.every(k => k in rLab && (sLab[k].unit === rLab[k].unit || !sLab[k].unit || !rLab[k].unit))) {
+          return { isCorrect: keys.every(k => Math.abs(sLab[k].num - rLab[k].num) < 1e-9), unrecognized: false }
+        }
+      }
+      // 「n的平方是25」对「n的立方是25」此前判对（运算名被剥字）；
+      // 底数相同、运算不同且确切值不同是确凿不等（1的平方=1的立方不误拦）。
+      const powerPhrase = (v) => {
+        const m = clean(v).match(/^(-?\d+(?:\.\d+)?)的(算术平方根|平方根|立方根|平方|立方|倒数|相反数|绝对值)(?:是|为|=)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/)
+        if (!m) return null
+        const base = Number(m[1])
+        const val = m[3].includes('/') ? Number(m[3].split('/')[0]) / Number(m[3].split('/')[1]) : Number(m[3])
+        const OPS = {
+          '平方': x => x * x, '立方': x => x * x * x,
+          '平方根': x => (x >= 0 ? Math.sqrt(x) : null),
+          '算术平方根': x => (x >= 0 ? Math.sqrt(x) : null),
+          '立方根': x => Math.cbrt(x), '倒数': x => (x !== 0 ? 1 / x : null),
+          '相反数': x => -x, '绝对值': x => Math.abs(x),
+        }
+        return { base, op: m[2], val, calc: OPS[m[2]](base) }
+      }
+      const sPow = powerPhrase(studentAnswer); const rPow = powerPhrase(referenceAnswer)
+      if (sPow && rPow && sPow.base === rPow.base) {
+        if (sPow.op !== rPow.op && sPow.calc != null && rPow.calc != null &&
+            Math.abs(sPow.calc - rPow.calc) > 1e-9) {
+          return { isCorrect: false, unrecognized: false }
+        }
+        if (sPow.op === rPow.op && Math.abs(sPow.val - rPow.val) < 1e-9) {
+          return { isCorrect: true, unrecognized: false }
+        }
+      }
+      // 同义窄形态假判错：开口朝上=开口向上、y随x的增大而增大、
+      // 对称轴为x=1 对 对称轴x=1、△ABC为等腰三角形、三成=30%、
+      // x为正数 对 x>0、x不为0 对 x≠0、a平行于b 对 a∥b、AB与CD相等 对 AB=CD
+      const synCanon = (v) => {
+        let t = clean(v)
+        t = t.replace(/开口朝(上|下|左|右)/, '开口向$1')
+        t = t.replace(/^y随x的增大而(增大|减小)$/, 'y随x增大而$1')
+        t = t.replace(/^对称轴(?:为|是)/, '对称轴')
+        t = t.replace(/^(△[A-Z]{3})(?:是|为)/, '$1是')
+        return t
+      }
+      const sSyn = synCanon(studentAnswer); const rSyn = synCanon(referenceAnswer)
+      if (sSyn === rSyn && (sSyn !== clean(studentAnswer) || rSyn !== clean(referenceAnswer))) {
+        return { isCorrect: true, unrecognized: false }
+      }
+      const CN_DIGIT = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+      const chengPct = (v) => {
+        const t = clean(v)
+        let m = t.match(/^([一二三四五六七八九])成([一二三四五六七八九])?$/)
+        if (m) return CN_DIGIT[m[1]] * 10 + (m[2] ? CN_DIGIT[m[2]] : 0)
+        m = t.match(/^(\d+(?:\.\d+)?)%$/)
+        return m ? Number(m[1]) : null
+      }
+      const sCheng = chengPct(studentAnswer); const rCheng = chengPct(referenceAnswer)
+      if (sCheng != null && rCheng != null && (/成/.test(clean(studentAnswer)) || /成/.test(clean(referenceAnswer)))) {
+        return { isCorrect: Math.abs(sCheng - rCheng) < 1e-9, unrecognized: false }
+      }
+      const signCanon = (v) => {
+        const t = clean(v)
+        let m = t.match(/^([a-zA-Z])(?:为|是)?(正数|负数|非负数|非正数)$/)
+        if (m) return `${m[1]}${{ '正数': '>0', '负数': '<0', '非负数': '≥0', '非正数': '≤0' }[m[2]]}`
+        m = t.match(/^([a-zA-Z])(>|<|≥|≤|≠|不为|不等于)0$/)
+        if (m) return `${m[1]}${['不为', '不等于'].includes(m[2]) ? '≠' : m[2]}0`
+        return null
+      }
+      const sSign = signCanon(studentAnswer); const rSign = signCanon(referenceAnswer)
+      if (sSign && rSign) return { isCorrect: sSign === rSign, unrecognized: false }
+      const relCanon = (v) => {
+        const t = clean(v)
+        let m = t.match(/^([a-zA-Z])(∥|平行于|⊥|垂直于)([a-zA-Z])$/)
+        if (m) return `${[m[1], m[3]].sort().join('')}${['∥', '平行于'].includes(m[2]) ? '∥' : '⊥'}`
+        m = t.match(/^(∠?[A-Z]{1,3})与(∠?[A-Z]{1,3})相等$/)
+        if (m) return [m[1], m[2]].sort().join('=')
+        m = t.match(/^(∠?[A-Z]{1,3})=(∠?[A-Z]{1,3})$/)
+        if (m && (m[1].startsWith('∠') || m[1].length === 2)) return [m[1], m[2]].sort().join('=')
+        return null
+      }
+      const sRel = relCanon(studentAnswer); const rRel = relCanon(referenceAnswer)
+      if (sRel && rRel) return { isCorrect: sRel === rRel, unrecognized: false }
       // 裸三角形名顶点顺序任意：△ABC 与 △BCA/△ACB 是同一个三角形
       const triName = (v) => {
         const m = clean(v).match(/^(?:△|三角形)([A-Z]{3})$/)

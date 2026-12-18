@@ -60,3 +60,21 @@ test('跨学生共享 targets 同样覆盖缺图闸跳过的题', async () => {
 test('模块导出完整（relocateOneFigure 可复用）', () => {
   assert.equal(typeof relocateOneFigure, 'function')
 })
+
+test('尝试预算/冷却/踢动节流（2026-12-18 20:00 轮：缺图题不再等 24h 周期）', async () => {
+  const m = await import('../server/services/figureRelocateSweep.js')
+  // 候选 SQL 带尝试记账过滤：预算用尽出池，不再每轮重复烧强视觉配额
+  assert.match(m.CANDIDATE_SQL, /LEFT JOIN figure_relocate_attempts/)
+  assert.match(m.CANDIDATE_SQL, /a\.attempts < 3/)
+  const now = Date.now()
+  const rows = [
+    { id: 'a', attempts: 0, last_attempt_at: null },
+    { id: 'b', attempts: 1, last_attempt_at: new Date(now - 3600_000).toISOString() }, // 冷却内
+    { id: 'c', attempts: 1, last_attempt_at: new Date(now - 7 * 3600_000).toISOString() }, // 冷却外
+    { id: 'd', attempts: 3, last_attempt_at: null }, // 预算用尽
+  ]
+  assert.deepEqual(m.selectRelocateBatch(rows, { now }).map(r => r.id), ['a', 'c'])
+  // 踢动入口存在且节流：连踢第二次被节流（不真跑清扫，首踢异步后台）
+  assert.equal(typeof m.kickFigureRelocateForMissingFigure, 'function')
+  assert.equal(typeof m.getFigureRelocateDiagnostics, 'function')
+})

@@ -121,12 +121,74 @@ export const relocateOneFigure = async (q, pages, { dryRun = false } = {}) => {
   return { status: 'no_figure' }
 }
 
+/**
+ * 尝试预算与冷却（2026-12-18 20:00 轮）：此前本清扫每 24h 跑一轮且不记账，
+ * 同一批「卷上确实没图」的题每轮重复烧强视觉配额，今晚新出现的缺图题却要等
+ * 下一轮（最长 24h）才被补图、进而被答案补扫判定。与答案补扫同口径记账：
+ * 每题最多 3 次、轮间冷却 6h（模型/网络瞬时故障跨不过 3 次冷却窗），
+ * 用尽出池留人工；零成本跨学生共享不受预算限制，照常跑。
+ * 答案补扫每 5 分钟发现 missingFigureWaiting>0 即踢本清扫（30 分钟节流），
+ * 缺图题当晚即可自动推进，不再等 24h 周期。
+ */
+export const MAX_RELOCATE_ATTEMPTS = 3
+export const RELOCATE_COOLDOWN_MS = 6 * 3600_000
+export const RELOCATE_KICK_THROTTLE_MS = 30 * 60_000
+
+let _attemptsTableReady = null
+const ensureRelocateAttemptsTable = () => {
+  if (!_attemptsTableReady) {
+    _attemptsTableReady = query(
+      `CREATE TABLE IF NOT EXISTS figure_relocate_attempts (
+         question_id UUID PRIMARY KEY,
+         attempts INTEGER NOT NULL DEFAULT 0,
+         last_attempt_at TIMESTAMP WITH TIME ZONE,
+         last_outcome TEXT,
+         updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+       )`
+    ).then(() => true).catch(e => { _attemptsTableReady = null; throw e })
+  }
+  return _attemptsTableReady
+}
+
+const recordRelocateAttempt = async (questionId, outcome, countsBudget) => {
+  try {
+    await query(
+      `INSERT INTO figure_relocate_attempts (question_id, attempts, last_attempt_at, last_outcome, updated_at)
+       VALUES ($1, $3, NOW(), $2, NOW())
+       ON CONFLICT (question_id) DO UPDATE
+         SET attempts = figure_relocate_attempts.attempts + $3,
+             last_attempt_at = NOW(),
+             last_outcome = $2,
+             updated_at = NOW()`,
+      [questionId, String(outcome || '').slice(0, 120), countsBudget ? 1 : 0]
+    )
+  } catch (e) {
+    console.error(`[配图重定位] 尝试记账失败 q=${String(questionId).slice(0, 8)}:`, e.message)
+  }
+}
+
+/** 纯函数：冷却窗内的题本轮跳过（预算已在 SQL 层过滤） */
+export const selectRelocateBatch = (rows, { now = Date.now(), cooldownMs = RELOCATE_COOLDOWN_MS } = {}) => {
+  const list = Array.isArray(rows) ? rows : []
+  return list.filter(r => {
+    if ((Number(r?.attempts) || 0) >= MAX_RELOCATE_ATTEMPTS) return false
+    if (r?.last_attempt_at) {
+      const last = new Date(r.last_attempt_at).getTime()
+      if (Number.isFinite(last) && now - last < cooldownMs) return false
+    }
+    return true
+  })
+}
+
 export const CANDIDATE_SQL = `
   SELECT q.id, q.student_id, q.task_id, q.page_number, q.question_number, q.sub_no,
-         q.content, q.parent_stem, q.block_coordinates, q.image_bbox, q.image_type, q.geometry_image_url
+         q.content, q.parent_stem, q.block_coordinates, q.image_bbox, q.image_type, q.geometry_image_url,
+         a.attempts, a.last_attempt_at
     FROM ${TABLES.QUESTIONS} q
     JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+    LEFT JOIN figure_relocate_attempts a ON a.question_id = q.id
    WHERE q.geometry_image_url IS NULL
+     AND (a.attempts IS NULL OR a.attempts < ${MAX_RELOCATE_ATTEMPTS})
      AND q.deleted_at IS NULL
      AND t.deleted_at IS NULL
      AND t.images IS NOT NULL
@@ -155,7 +217,9 @@ export const sweepFigureRelocate = async ({ limit = 30, dryRun = false, logTag =
   if (_running) return { scanned: 0, cropped: 0, noFigure: 0, ids: [], skippedRun: true }
   _running = true
   try {
-    const { rows } = await query(CANDIDATE_SQL, [Math.max(1, Math.min(200, Number(limit) || 30)), MISSING_FIGURE_SKIP_REASON])
+    await ensureRelocateAttemptsTable()
+    const { rows: poolRows } = await query(CANDIDATE_SQL, [Math.max(1, Math.min(200, Number(limit) || 30)), MISSING_FIGURE_SKIP_REASON])
+    const rows = selectRelocateBatch(poolRows)
     // 按 task 缓存页 buffer（含 ±1 页）
     const pageCache = new Map() // taskId -> [{page, buffer}]
     const getPages = async (taskId, images) => {
@@ -184,10 +248,21 @@ export const sweepFigureRelocate = async ({ limit = 30, dryRun = false, logTag =
     for (const q of rows) {
       if (!hasFigureReference(q) || q.geometry_image_url) continue
       const pages = await getPages(q.task_id, taskImgs.get(q.task_id))
-      if (pages.length === 0) { noFigure++; continue }
+      if (pages.length === 0) {
+        // 页图下载不到是基础设施问题：只记冷却不耗预算，恢复后还能再试
+        noFigure++
+        if (!dryRun) await recordRelocateAttempt(q.id, 'no-pages', false)
+        continue
+      }
       const res = await relocateOneFigure(q, pages, { dryRun })
-      if (res.status === 'cropped' || res.status === 'croppable') { cropped++; ids.push(q.id) }
-      else noFigure++
+      if (res.status === 'cropped' || res.status === 'croppable') {
+        cropped++; ids.push(q.id)
+        if (!dryRun) await recordRelocateAttempt(q.id, res.status, false)
+      } else {
+        noFigure++
+        // 模型说无图/框被闸拒：题目自身终态，消耗预算，3 次出池留人工
+        if (!dryRun) await recordRelocateAttempt(q.id, res.status || 'no_figure', true)
+      }
     }
     console.log(`  👁 [${logTag}] 视觉重定位：候选 ${rows.length}，${dryRun ? '可裁(预演) ' : '裁成功 '}${cropped}，无干净图/失败 ${noFigure}`)
     return { scanned: rows.length, cropped, noFigure, ids }
@@ -253,6 +328,40 @@ export const sweepFigureCrossStudentShare = async ({ dryRun = false, logTag = 'f
  * 开关 FIGURE_RELOCATE_SWEEP_ENABLED=false 可关停；默认开（负责人要求用视觉把缺图补齐）。
  * 上限小 + 间隔长，避免对存量不可救题反复烧配额。
  */
+let _lastKickAt = 0
+let _lastRunDiag = null
+export const getFigureRelocateDiagnostics = () => ({ running: _running, lastRun: _lastRunDiag })
+
+const runRelocateOnce = async (trigger) => {
+  const limit = Number(process.env.FIGURE_RELOCATE_SWEEP_LIMIT) || 20
+  const diag = { at: new Date().toISOString(), trigger, shared: null, scanned: null, cropped: null, noFigure: null }
+  // 先零成本跨学生同题共享（同卷题图直接复用），再对仍缺图的跑付费强视觉重定位（降低配额消耗）
+  try { diag.shared = (await sweepFigureCrossStudentShare({ logTag: `figure_crossshare:${trigger}` }))?.shared ?? null }
+  catch (e) { console.error(`[跨学生配图共享] (${trigger}) 异常:`, e.message); diag.error = String(e?.message || e).slice(0, 200) }
+  try {
+    const r = await sweepFigureRelocate({ limit, logTag: `figure_relocate_sweep:${trigger}` })
+    diag.scanned = r.scanned; diag.cropped = r.cropped; diag.noFigure = r.noFigure
+  } catch (e) { console.error(`[配图视觉重定位] (${trigger}) 异常:`, e.message); diag.error = String(e?.message || e).slice(0, 200) }
+  _lastRunDiag = diag
+  return diag
+}
+
+/**
+ * 答案补扫发现缺图等待题时踢一轮补图（2026-12-18 20:00 轮）：此前缺图题
+ * 只能等本清扫 24h 周期，今晚新卷的缺图题最长要等一天才自动判定。
+ * 30 分钟节流 + 每题 6h 冷却/3 次预算，踢动不烧爆配额；异步执行不阻塞补扫。
+ */
+export function kickFigureRelocateForMissingFigure({ logTag = 'missing_figure_kick' } = {}) {
+  if (/^(0|false|off)$/i.test(String(process.env.FIGURE_RELOCATE_SWEEP_ENABLED || ''))) {
+    return { kicked: false, reason: 'disabled' }
+  }
+  const now = Date.now()
+  if (now - _lastKickAt < RELOCATE_KICK_THROTTLE_MS) return { kicked: false, reason: 'throttled' }
+  _lastKickAt = now
+  runRelocateOnce(logTag).catch(e => console.error('[配图重定位踢动] 异常:', e.message))
+  return { kicked: true }
+}
+
 export function scheduleFigureRelocateSweep() {
   if (/^(0|false|off)$/i.test(String(process.env.FIGURE_RELOCATE_SWEEP_ENABLED || ''))) {
     console.log('👁 配图视觉重定位清扫：已通过 FIGURE_RELOCATE_SWEEP_ENABLED 关闭')
@@ -260,17 +369,11 @@ export function scheduleFigureRelocateSweep() {
   }
   const hours = Number(process.env.FIGURE_RELOCATE_SWEEP_INTERVAL_HOURS) || 24
   const limit = Number(process.env.FIGURE_RELOCATE_SWEEP_LIMIT) || 20
-  const run = async (trigger) => {
-    // 先零成本跨学生同题共享（同卷题图直接复用），再对仍缺图的跑付费强视觉重定位（降低配额消耗）
-    try { await sweepFigureCrossStudentShare({ logTag: `figure_crossshare:${trigger}` }) }
-    catch (e) { console.error(`[跨学生配图共享] (${trigger}) 异常:`, e.message) }
-    try { await sweepFigureRelocate({ limit, logTag: `figure_relocate_sweep:${trigger}` }) }
-    catch (e) { console.error(`[配图视觉重定位] (${trigger}) 异常:`, e.message) }
-  }
+  const run = (trigger) => runRelocateOnce(trigger)
   // 启动后 8 分钟首扫（晚于补裁/继承/补入，错开启动 I/O），随后周期化
   setTimeout(() => run('startup'), 480_000).unref?.()
   setInterval(() => run('interval'), hours * 3600_000).unref?.()
   console.log(`👁 配图视觉重定位清扫：已排程（启动后 8min 首扫，之后每 ${hours}h，上限 ${limit} 题/次，付费强视觉）`)
 }
 
-export default { relocateOneFigure, sweepFigureRelocate, sweepFigureCrossStudentShare, scheduleFigureRelocateSweep }
+export default { relocateOneFigure, sweepFigureRelocate, sweepFigureCrossStudentShare, scheduleFigureRelocateSweep, kickFigureRelocateForMissingFigure, getFigureRelocateDiagnostics, selectRelocateBatch }

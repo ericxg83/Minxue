@@ -308,13 +308,24 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
         missingFigureWaiting: Number(backlogRows[0]?.missing_figure_waiting) || 0,
       }
     } catch (e) { console.error(`[${logTag}] 出池积压计数失败:`, e.message) }
+    // 缺图等待题不在补扫候选池（等配图补上才入池），此前只能等配图重定位
+    // 24h 周期，今晚新卷缺图题最长等一天才自动判定（2026-12-18 20:00 轮
+    // 实测 missingFigureWaiting=2）。发现即踢补图清扫（其内部 30min 节流 +
+    // 每题冷却/预算），补上图后下一轮补扫（5min）自动判定。动态 import 防环。
+    let relocateKick = null
+    if ((backlog?.missingFigureWaiting || 0) > 0) {
+      try {
+        const m = await import('./figureRelocateSweep.js')
+        relocateKick = m.kickFigureRelocateForMissingFigure({ logTag: `missing_figure_kick:${logTag}` })
+      } catch (e) { console.error(`[${logTag}] 踢配图重定位失败:`, e.message) }
+    }
     _progress = null
     if (attempted > 0 || rows.length > 0) {
       console.log(`  🔁 [${logTag}] 答案自动补扫：候选池 ${rows.length}，本轮处理 ${attempted}，补出答案 ${answered}，结果分布 ${JSON.stringify(outcomes)}`)
     }
     _lastRun = {
       at: new Date().toISOString(), trigger: logTag,
-      scanned: rows.length, attempted, answered, outcomes, reconciled, backlog,
+      scanned: rows.length, attempted, answered, outcomes, reconciled, backlog, relocateKick,
       durationMs: Date.now() - startedAt,
     }
     return { scanned: rows.length, attempted, answered, outcomes }

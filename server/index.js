@@ -111,7 +111,7 @@ import { computeWrongBookRisks } from './utils/wrongBookRisks.js'
 import { WRONG_GATE_AUTO_SKIP_REASON } from '../src/domain/wrongGateTier.js'
 import { requeueGateSkippedQuestion, sweepGateRequeue, scheduleGateRequeueSweep } from './services/wrongGateRequeue.js'
 import { sweepFigureRecrop, sweepFigureInherit, scheduleFigureRecropSweep } from './services/figureRecropSweep.js'
-import { sweepFigureRelocate, scheduleFigureRelocateSweep } from './services/figureRelocateSweep.js'
+import { sweepFigureRelocate, scheduleFigureRelocateSweep, getFigureRelocateDiagnostics } from './services/figureRelocateSweep.js'
 // 单题重算共享核心（2026-12-10）：/recompute-answer 端点与自动补扫共用；
 // RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
@@ -328,6 +328,7 @@ app.get('/api/health', async (req, res) => {
     // 自检（2026-12-15 整卷未判定）：补扫最近一轮结果 + 配额降级供应商
     // （只给供应商/类型/时长，不带 detail 里的 Key 尾号）。
     answerBackfill: getAnswerBackfillDiagnostics(),
+    figureRelocate: getFigureRelocateDiagnostics(),
     taskRecovery: getTaskRecoveryDiagnostics(),
     refineBoxes: getRefineBoxesDiagnostics(),
     unjudgedRejudge: getUnjudgedRejudgeDiagnostics(),
