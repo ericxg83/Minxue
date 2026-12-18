@@ -2098,6 +2098,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         'mm²': ['area', 0.01], '平方毫米': ['area', 0.01], 'cm²': ['area', 1], '平方厘米': ['area', 1],
         'dm²': ['area', 100], '平方分米': ['area', 100], 'm²': ['area', 10000], '平方米': ['area', 10000],
         'km²': ['area', 1e10], '平方千米': ['area', 1e10], '平方公里': ['area', 1e10],
+        '公顷': ['area', 1e8],
         'mm³': ['vol', 0.001], '立方毫米': ['vol', 0.001], 'cm³': ['vol', 1], '立方厘米': ['vol', 1],
         ml: ['vol', 1], '毫升': ['vol', 1], 'dm³': ['vol', 1000], '立方分米': ['vol', 1000],
         l: ['vol', 1000], '升': ['vol', 1000], 'm³': ['vol', 1e6], '立方米': ['vol', 1e6],
@@ -2105,6 +2106,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         t: ['mass', 1e6], '吨': ['mass', 1e6],
         '秒': ['time', 1], s: ['time', 1], '分钟': ['time', 60], min: ['time', 60],
         '小时': ['time', 3600], h: ['time', 3600],
+        '天': ['time', 86400], '周': ['time', 604800], '星期': ['time', 604800],
         '元': ['money', 1], '角': ['money', 0.1],
         '°': ['angle', 1], '度': ['angle', 1], '′': ['angle', 1 / 60], '″': ['angle', 1 / 3600],
       }
@@ -2671,7 +2673,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 比式：a:b=2:3 与 a:b=3:2 顺序即语义；a:b=2:4 与 1:2 同比判对；
     // b:a=3:2 与 a:b=2:3 按字母对位成比例亦判对。字母集合不同不裁决。
     const ratioEq = (v) => {
-      const m = clean(v).match(/^([a-zA-Z](?::[a-zA-Z])+)=([\d.]+(?::[\d.]+)+)$/)
+      const m = clean(v).match(/^([a-zA-Z甲乙丙丁](?::[a-zA-Z甲乙丙丁])+)=([\d.]+(?::[\d.]+)+)$/)
       if (!m) return null
       const letters = m[1].split(':')
       const vals = m[2].split(':').map(Number)
@@ -2710,9 +2712,13 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 斜边/直角边、顶角/底角、概率/频率、利润率/增长率、单价/总价等
       // 数值相同此前全判对。同义量名归一（高度=高、长度=长、重量=质量、
       // 底边=底），防扩表误伤同义写法。
-      const m = clean(v).match(/^(加权平均数|底面半径|表面积|侧面积|底面积|最大值|最小值|平均数|中位数|标准差|样本容量|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|利润率|增长率|单价|总价|进价|售价|原价|现价|成本|利润|本金|利息|利率|斜率|截距|判别式|斜边|直角边|腰长|底边|底长|顶角|底角|圆心角|圆周角|切线长|投影|长|宽|高|底|腰)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
+      // 2026-12-18 16:00 轮扩表：盈利/亏损、收入/支出、分子/分母、
+      // 被除数/除数、和/差/积/商、横坐标/纵坐标、电压/电流、入射角/
+      // 反射角、极大值/极小值、密度/压强、温度/湿度、功率/功、焦距/
+      // 物距等数值相同此前全判对。盈利与利润同义归一，防误伤。
+      const m = clean(v).match(/^(加权平均数|底面半径|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|样本容量|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|利润率|增长率|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|斜率|截距|判别式|斜边|直角边|腰长|底边|底长|顶角|底角|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|同旁内角|切线长|投影|横坐标|纵坐标|被除数|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|摩擦力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功)(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%\u4e00-\u9fa5]*)$/)
       if (!m) return null
-      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰' }
+      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润' }
       return SYN[m[1]] || m[1]
     }
     const sQty = quantityLabel(studentAnswer); const rQty = quantityLabel(referenceAnswer)
@@ -2747,6 +2753,116 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
     const sTri = triPairs(studentAnswer); const rTri = triPairs(referenceAnswer)
     if (sTri && sTri === rTri) return { isCorrect: true, unrecognized: false }
+    // 升降方向/甲乙对位假判对与单位换算/缩写假判错
+    // （2026-12-18 16:00 轮实测）：上升3℃ 对 下降3℃、温度升高3℃ 对
+    // 温度降低3℃、甲5乙3 对 甲3乙5 此前判对；1公顷 对 10000平方米、
+    // 1天 对 24小时、2周 对 14天、5m/s 对 18km/h、1万 对 10000、
+    // 2.5万人 对 25000人、△ABC 对 △BCA、甲:乙=2:3 对 乙:甲=3:2、
+    // Monday 对 Mon.、September 对 Sept.、colour 对 color、
+    // 50分 对 0.5元、1年 对 12个月 此前判错。全部整串窄形态。
+    {
+      // 升/降方向本身是语义：方向相反确凿不等；同方向同值（上升=升高）判对
+      const dirVal = (v) => {
+        const m = clean(v).match(/^(?:温度)?(上升|升高|上涨|下降|降低|下跌)(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°℃%\u4e00-\u9fa5]*)$/)
+        if (!m) return null
+        const up = ['上升', '升高', '上涨'].includes(m[1])
+        const num = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
+        return { up, num, unit: m[3] }
+      }
+      const sDir = dirVal(studentAnswer); const rDir = dirVal(referenceAnswer)
+      if (sDir && rDir && sDir.unit === rDir.unit) {
+        if (sDir.up !== rDir.up) return { isCorrect: false, unrecognized: false }
+        if (Math.abs(sDir.num - rDir.num) < 1e-9) return { isCorrect: true, unrecognized: false }
+      }
+      // 甲/乙/丙/丁带值对位：甲5乙3 与 甲3乙5 数字袋相同但归属互换；
+      // 乙3甲5 与 甲5乙3 归属相同判对。标签集不同不裁决。
+      const personVals = (v) => {
+        const t = clean(v)
+        const re = /([甲乙丙丁])(?:为|是|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z%\u4e00-\u9fa5]*?)(?=[,，、;；]?[甲乙丙丁](?:为|是|:|：)?-?\d|[,，、;；]?$)/g
+        const map = {}; let consumed = ''
+        for (const m of t.matchAll(re)) {
+          if (m[1] in map) return null
+          const num = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
+          map[m[1]] = { num, unit: m[3] }; consumed += m[0]
+        }
+        const stripped = t.replace(/[,，、;；]/g, '')
+        return Object.keys(map).length >= 2 && consumed.replace(/[,，、;；]/g, '') === stripped ? map : null
+      }
+      const sPer = personVals(studentAnswer); const rPer = personVals(referenceAnswer)
+      if (sPer && rPer) {
+        const keys = Object.keys(sPer)
+        if (keys.length === Object.keys(rPer).length && keys.every(k => k in rPer && sPer[k].unit === rPer[k].unit)) {
+          const eq = keys.every(k => Math.abs(sPer[k].num - rPer[k].num) < 1e-9)
+          return { isCorrect: eq, unrecognized: false }
+        }
+      }
+      // 裸三角形名顶点顺序任意：△ABC 与 △BCA/△ACB 是同一个三角形
+      const triName = (v) => {
+        const m = clean(v).match(/^(?:△|三角形)([A-Z]{3})$/)
+        return m ? [...m[1]].sort().join('') : null
+      }
+      const sTriN = triName(studentAnswer); const rTriN = triName(referenceAnswer)
+      if (sTriN && rTriN) return { isCorrect: sTriN === rTriN, unrecognized: false }
+      // 速度单位换算：m/s、米/秒 与 km/h、千米/时（÷3.6）
+      const speedVal = (v) => {
+        const m = clean(v).match(/^(-?\d+(?:\.\d+)?)(m\/s|km\/h|米\/秒|千米\/时|千米\/小时)$/i)
+        if (!m) return null
+        const kmh = /km|千米/i.test(m[2])
+        return kmh ? Number(m[1]) / 3.6 : Number(m[1])
+      }
+      const sSpd = speedVal(studentAnswer); const rSpd = speedVal(referenceAnswer)
+      if (sSpd != null && rSpd != null) {
+        return { isCorrect: Math.abs(sSpd - rSpd) < 1e-9, unrecognized: false }
+      }
+      // 万/亿数量级：1万=10000、2.5万人=25000人、1亿=10000万；
+      // 尾随单位须一致，一侧无数量级一侧有才进（防万一类词误伤）
+      const wanVal = (v) => {
+        const m = clean(v).match(/^(-?\d+(?:\.\d+)?)(万|亿)?([a-zA-Z%\u4e00-\u9fa5]*)$/)
+        if (!m) return null
+        const mult = m[2] === '万' ? 1e4 : m[2] === '亿' ? 1e8 : 1
+        return { val: Number(m[1]) * mult, has: !!m[2], unit: m[3] }
+      }
+      const sWan = wanVal(studentAnswer); const rWan = wanVal(referenceAnswer)
+      if (sWan && rWan && (sWan.has || rWan.has) && sWan.unit === rWan.unit) {
+        return { isCorrect: Math.abs(sWan.val - rWan.val) < 1e-6, unrecognized: false }
+      }
+      // 钱的「分」只在对侧是元/角时认（50分=0.5元）；对侧是分钟仍走时间口径
+      const fenMoney = (a, b) => {
+        const m = clean(a).match(/^(\d+(?:\.\d+)?)分$/)
+        const n = clean(b).match(/^(\d+(?:\.\d+)?)(元|角)$/)
+        if (!m || !n) return null
+        const other = Number(n[1]) * (n[2] === '元' ? 100 : 10)
+        return Math.abs(Number(m[1]) - other) < 1e-9
+      }
+      const fenEq = fenMoney(studentAnswer, referenceAnswer) ?? fenMoney(referenceAnswer, studentAnswer)
+      if (fenEq != null) return { isCorrect: fenEq, unrecognized: false }
+      // 年与个月（1年=12个月）；年与天涉及平闰年不裁决
+      const yearMonth = (a, b) => {
+        const m = clean(a).match(/^(\d+(?:\.\d+)?)年$/)
+        const n = clean(b).match(/^(\d+(?:\.\d+)?)个月$/)
+        return m && n ? Math.abs(Number(m[1]) * 12 - Number(n[1])) < 1e-9 : null
+      }
+      const ymEq = yearMonth(studentAnswer, referenceAnswer) ?? yearMonth(referenceAnswer, studentAnswer)
+      if (ymEq != null) return { isCorrect: ymEq, unrecognized: false }
+      // 英文星期/月份缩写与英美拼写互认（整词窄表，不猜词义）
+      const EN_SYN = {
+        monday: 'monday', mon: 'monday', tuesday: 'tuesday', tue: 'tuesday', tues: 'tuesday',
+        wednesday: 'wednesday', wed: 'wednesday', thursday: 'thursday', thu: 'thursday',
+        thur: 'thursday', thurs: 'thursday', friday: 'friday', fri: 'friday',
+        saturday: 'saturday', sat: 'saturday', sunday: 'sunday', sun: 'sunday',
+        january: 'january', jan: 'january', february: 'february', feb: 'february',
+        march: 'march', mar: 'march', april: 'april', apr: 'april', may: 'may',
+        june: 'june', jun: 'june', july: 'july', jul: 'july', august: 'august', aug: 'august',
+        september: 'september', sep: 'september', sept: 'september', october: 'october', oct: 'october',
+        november: 'november', nov: 'november', december: 'december', dec: 'december',
+        colour: 'color', color: 'color', favourite: 'favorite', favorite: 'favorite',
+        neighbour: 'neighbor', neighbor: 'neighbor', behaviour: 'behavior', behavior: 'behavior',
+        travelled: 'traveled', traveled: 'traveled', cancelled: 'canceled', canceled: 'canceled',
+      }
+      const enCanon = (v) => EN_SYN[clean(v).toLowerCase().replace(/\.$/, '')] || null
+      const sEn = enCanon(studentAnswer); const rEn = enCanon(referenceAnswer)
+      if (sEn && rEn) return { isCorrect: sEn === rEn, unrecognized: false }
+    }
     // 多项式/单项式换序：a²+b²=c² 与 b²+a²=c²、2x+3y=5 与 3y+2x=5、
     // x₁+x₂=5 与 x₂+x₁=5、x₁x₂ 与 x₂x₁。此前被单等式左侧闸判错。
     // 只认无括号/无分式/无函数的整串，项带符号排序、项内因素排序；
