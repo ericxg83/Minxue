@@ -181,7 +181,10 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
     [{ vendor: JUDGE_VENDOR, model: 'glm-5.2' },
      // ZenMux 免费文本实测无权限（payg），改 SenseNova deepseek-flash（0 计费，
      // 须 reasoning_effort:'none' 否则思考吃满预算拿不到正文）
-     { vendor: 'SenseNova', model: 'deepseek-flash', extraBody: { reasoning_effort: 'none' } }],
+     { vendor: 'SenseNova', model: 'deepseek-flash', extraBody: { reasoning_effort: 'none' } },
+     // SenseNova 池与量框/批改共享、实测 rpm/tpm exhausted，再落 BigModel
+     // 另一免费文本模型（与槽1 glm-4-flash 不同模型，保持双调用独立性）
+     { vendor: 'BigModel', model: 'glm-4.5-flash' }],
   ]
   const calls = []
   for (const slot of slots) {
