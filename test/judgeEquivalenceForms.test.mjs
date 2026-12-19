@@ -1126,3 +1126,40 @@ test('复合速率单位全组合与对称轴/斜率标签（2026-12-20）', () 
   assert.equal(j('对称轴x=1', 'x=2'), false)
   assert.equal(j('斜率k=2', 'k=3'), false)
 })
+
+test('命名量等式决定性裁决（2026-12-20 06:00）', () => {
+  // 此前数字袋只提取系数假判对
+  assert.equal(j('AB=2CD', 'AB=CD/2'), false)
+  assert.equal(j('AB=CD/2', 'AB=2CD'), false)
+  assert.equal(j('AB=2', 'AB=2CD'), false)
+  assert.equal(j('∠A=2∠B', '∠A=∠B/2'), false)
+  assert.equal(j('S△ABC=2S△DEF', 'S△ABC=S△DEF/2'), false)
+  assert.equal(j('A=2CD', 'A=CD/2'), false)
+  assert.equal(j('AB²=2CD²', 'AB²=CD²/2'), false)
+  // 真等价仍判对（含线段反写、角名反写、比值式交叉相乘）
+  assert.equal(j('AB=2CD', 'CD=AB/2'), true)
+  assert.equal(j('AB=2CD', 'BA=2DC'), true)
+  assert.equal(j('AB/CD=2', 'AB=2CD'), true)
+  assert.equal(j('CD/AB=1/2', 'AB=2CD'), true)
+  assert.equal(j('∠ABC=2∠DEF', '∠CBA=2∠FED'), true)
+  assert.equal(j('AD²=AF·AB', 'AF·AB=AD²'), true)
+  assert.equal(j('A=2CD', 'CD=A/2'), true)
+  // 带单位数值不被误伤
+  assert.equal(j('AB=5cm', 'AB=5'), true)
+  assert.equal(j('AB=5CM', 'AB=0.05M'), true)
+})
+
+test('反比例两种写法与不等式组大括号（2026-12-20 06:00）', () => {
+  assert.equal(j('y=6/x', 'xy=6'), true)
+  assert.equal(j('y=-6/x', 'xy=-6'), true)
+  assert.equal(j('y=k/x', 'xy=k'), true)
+  assert.equal(j('y=6/x', 'x=6/y'), true)
+  assert.equal(j('y=6/x', 'xy=5'), false)
+  assert.equal(j('y=6/x', 'y=x/6'), false)
+  assert.equal(j('{x>1,x<5}', '1<x<5'), true)
+  assert.equal(j('{x≥1,x≤5}', '1≤x≤5'), true)
+  assert.equal(j('x>1且x<5', '{x>1,x<5}'), true)
+  assert.equal(j('{x>1,x>2}', 'x>2'), true)
+  assert.equal(j('{x>1,y<5}', '1<x<5'), false)
+  assert.equal(j('{1,2}', '{2,1}'), true) // 集合通道不受影响
+})

@@ -1774,6 +1774,41 @@ function canonicalInequality(raw) {
   let t = String(raw ?? '').trim()
     .replace(/<=/g, '≤').replace(/>=/g, '≥')
     .replace(/＜/g, '<').replace(/＞/g, '>')
+  // 不等式组大括号/且连接（2026-12-20 06:00 排查）：{x>1,x<5} 对
+  // 1<x<5、x>1且x<5 对 {x>1,x<5} 此前判错。同变量的上下界合并成
+  // 与连写不等式相同的规范形（冗余界取最紧、等值时严格界胜）；
+  // 任一段不是「变量与纯数比较」一律不进（{1,2} 仍走集合通道）。
+  {
+    const group = t.match(/^\{([^{}]*)\}$/) ||
+      (t.includes('且') ? [null, t.replace(/且/g, ',')] : null)
+    if (group) {
+      const parts = group[1].split(/[,，]/).map(s => s.trim()).filter(Boolean)
+      let variable = null; let lo = null; let hi = null; let ok = parts.length > 0
+      for (const part of parts) {
+        const m = part.replace(/[\s$]/g, '').match(
+          /^(?:([a-zA-Z])([<≤>≥])(-?\d+(?:\.\d+)?)|(-?\d+(?:\.\d+)?)([<≤>≥])([a-zA-Z]))$/)
+        if (!m) { ok = false; break }
+        const v = m[1] || m[6]
+        if (variable && variable !== v) { ok = false; break }
+        variable = v
+        // 归一成「界 op 变量」：lo 侧 op 为 < 或 ≤，hi 侧 op 为 > 或 ≥
+        const bound = m[1]
+          ? { value: Number(m[3]), strict: m[2] === '<' || m[2] === '>', isLo: m[2] === '>' || m[2] === '≥' }
+          : { value: Number(m[4]), strict: m[5] === '<' || m[5] === '>', isLo: m[5] === '<' || m[5] === '≤' }
+        if (bound.isLo) {
+          if (!lo || bound.value > lo.value ||
+              (bound.value === lo.value && bound.strict)) lo = bound
+        } else if (!hi || bound.value < hi.value ||
+            (bound.value === hi.value && bound.strict)) hi = bound
+      }
+      if (ok && variable && (lo || hi)) {
+        const loPart = lo ? `n:${lo.value}${lo.strict ? '<' : '≤'}` : ''
+        const hiPart = hi ? `${hi.strict ? '<' : '≤'}n:${hi.value}` : ''
+        return `${loPart}s:${variable}${hiPart}`
+      }
+      if (t.startsWith('{')) return null
+    }
+  }
   // 含等号/不等号/分隔/连接词/中文叙述（「度」除外）一律不进此通道
   if (!/[<>≤≥]/.test(t) || /[=≠,，;；]|或|且/.test(t)) return null
   if (/[\u4e00-\u9fa5]/.test(t.replace(/度/g, ''))) return null
@@ -1947,6 +1982,111 @@ function isLinearEquationEquivalent(a, b) {
   const ratio = (vb.get(pivot) || 0) / (va.get(pivot) || 0)
   return keys.every(k => Math.abs((vb.get(k) || 0) - ratio * (va.get(k) || 0)) <
     1e-9 * Math.max(1, Math.abs(vb.get(k) || 0)))
+}
+
+// 命名量等式决定性裁决（2026-12-20 06:00 排查）：AB=2CD 对 AB=CD/2、
+// AB=2 对 AB=2CD、∠A=2∠B 对 ∠A=∠B/2 此前全判对——连续大写字母不算
+// 符号变量（isSymbolicAnswer 把线段名当单位/函数名放过），数字袋只提取
+// 两边的系数 2 就放行。窄口径：两侧都是「命名量（线段 AB/角 ∠A/三角形
+// △ABC）出现在等号两边」的纯等式时，把每个命名量换成占位单字母后按
+// 系数向量比例裁决（成比例判对、不成比例判错，不再落数字袋）；比值式
+// AB/CD=2 先交叉相乘。裸两字母线段名反写同名（BA=AB），角名 ∠ABC 与
+// ∠CBA 同名（顶点居中），三角形名顺序保留（对应关系不可换）。
+// 一侧是命名量关系、另一侧是命名量等于纯数（AB=2 对 AB=2CD）确凿不等。
+// 形态不合一律返回 null 走原通道。
+function namedQuantityEquationVerdict(a, b) {
+  const norm = (v) => String(v ?? '').replace(/[\s$]/g, '')
+    .replace(/[−–—]/g, '-').replace(/[·•×]/g, '*').replace(/÷/g, '/')
+    .replace(/²/g, '^2').replace(/³/g, '^3')
+  const tokenRe = /∠[A-Z]{1,3}|△[A-Z]{3}|[A-Z]{2,}/g
+  const tokenKey = (tok) => {
+    if (tok.startsWith('∠') && tok.length === 4) {
+      const [, x, y, z] = tok
+      return `∠${y}${[x, z].sort().join('')}`
+    }
+    if (/^[A-Z]{2}$/.test(tok)) return [...tok].sort().join('')
+    return tok
+  }
+  const parse = (raw) => {
+    const t = norm(raw)
+    if ((t.match(/=/g) || []).length !== 1) return null
+    if (!/^[∠△A-Za-z0-9+\-*/().=^]+$/.test(t)) return null
+    const [lhs, rhs] = t.split('=')
+    const hasToken = (s) => /∠[A-Z]{1,3}|△[A-Z]{3}|[A-Z]{2,}/.test(s)
+    const TOK = '(?:∠[A-Z]{1,3}|△[A-Z]{3}|[A-Z]{2,})'
+    // 比值式 AB/CD=2、单字母量 A=2CD / A=CD/2 同属命名量关系
+    const named = (hasToken(lhs) && hasToken(rhs)) ||
+      new RegExp(`^${TOK}/${TOK}=`).test(t) ||
+      new RegExp(`^[A-Z]=-?\\d*(?:\\.\\d+)?${TOK}$`).test(t) ||
+      new RegExp(`^[A-Z]=${TOK}/-?\\d+(?:\\.\\d+)?$`).test(t)
+    return { t, named }
+  }
+  const pa = parse(a); const pb = parse(b)
+  if (!pa || !pb) return null
+  const tokenEqualsNumber = (p, other) =>
+    !p.named && other.named &&
+    /^(?:∠[A-Z]{1,3}|△[A-Z]{3}|[A-Z]{2,})=-?\d+(?:\.\d+)?$/.test(p.t)
+  if (tokenEqualsNumber(pa, pb) || tokenEqualsNumber(pb, pa)) return false
+  if (!pa.named || !pb.named) return null
+  const usedLower = new Set((pa.t + pb.t).match(/[a-z]/g) || [])
+  const pool = [...'abcdefghijklmnopqrstuvwxyz'].filter(c => !usedLower.has(c))
+  const map = new Map()
+  const substitute = (t) => t.replace(tokenRe, (tok) => {
+    const key = tokenKey(tok)
+    if (!map.has(key)) {
+      if (map.size >= pool.length) throw new Error('pool')
+      map.set(key, pool[map.size])
+    }
+    return map.get(key)
+  })
+  let ta; let tb
+  try { ta = substitute(pa.t); tb = substitute(pb.t) } catch { return null }
+  // 比值式交叉相乘：a/b=2、a/b=c、a/b=c/d
+  const cross = (t) => {
+    const m = t.match(/^([a-zA-Z])\/([a-zA-Z])=(.+)$/)
+    if (!m) return t
+    const [, x, y, rhs] = m
+    if (/^-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?$/.test(rhs)) return `${x}=(${rhs})*${y}`
+    if (/^[a-zA-Z]$/.test(rhs)) return `${x}=${rhs}*${y}`
+    const m2 = rhs.match(/^([a-zA-Z])\/([a-zA-Z])$/)
+    if (m2) return `${x}*${m2[2]}=${m2[1]}*${y}`
+    return t
+  }
+  ta = cross(ta); tb = cross(tb)
+  const va = linearEquationVector(ta); const vb = linearEquationVector(tb)
+  if (!va || !vb) return null
+  const keys = [...new Set([...va.keys(), ...vb.keys()])]
+  const pivot = keys.find(k => Math.abs(va.get(k) || 0) > 1e-12)
+  if (!pivot || Math.abs(vb.get(pivot) || 0) < 1e-12) return false
+  const ratio = (vb.get(pivot) || 0) / (va.get(pivot) || 0)
+  return keys.every(k => Math.abs((vb.get(k) || 0) - ratio * (va.get(k) || 0)) <
+    1e-9 * Math.max(1, Math.abs(vb.get(k) || 0)))
+}
+
+// 反比例函数两种写法互认（2026-12-20 06:00 排查）：y=6/x 对 xy=6、
+// y=k/x 对 xy=k 此前判错（除以变量被多项式解析拒绝）。窄口径：两侧都
+// 解析成同一对变量的乘积等于同一常数（数值或单字母 k），常数不同
+// 确凿判错，形态不合返回 null。
+function inverseProportionVerdict(a, b) {
+  const parse = (raw) => {
+    const t = String(raw ?? '').replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+    const K = '(-?\\d+(?:\\.\\d+)?(?:/\\d+(?:\\.\\d+)?)?|[a-zA-Z])'
+    let m = t.match(new RegExp(`^([a-zA-Z])=${K}/([a-zA-Z])$`))
+    if (m && m[1] !== m[3]) return { vars: [m[1], m[3]].sort().join(''), k: m[2] }
+    m = t.match(new RegExp(`^([a-zA-Z])([a-zA-Z])=${K}$`))
+    if (m && m[1] !== m[2]) return { vars: [m[1], m[2]].sort().join(''), k: m[3] }
+    m = t.match(new RegExp(`^${K}=([a-zA-Z])([a-zA-Z])$`))
+    if (m && m[2] !== m[3]) return { vars: [m[2], m[3]].sort().join(''), k: m[1] }
+    return null
+  }
+  const pa = parse(a); const pb = parse(b)
+  if (!pa || !pb || pa.vars !== pb.vars) return null
+  const kv = (k) => {
+    if (/^[a-zA-Z]$/.test(k)) return `s:${k}`
+    const [n, d] = k.split('/')
+    return `n:${Math.round((Number(n) / (d ? Number(d) : 1)) * 1e9) / 1e9}`
+  }
+  return kv(pa.k) === kv(pb.k)
 }
 
 // 一元二次方程与根的列举互认（2026-12-20 排查）：学生 x=1或x=2 对参考
@@ -2322,6 +2462,12 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     if (isLinearEquationEquivalent(studentAnswer, referenceAnswer)) {
       return { isCorrect: true, unrecognized: false }
     }
+    // 命名量等式（AB=2CD 对 AB=CD/2 曾被数字袋假判对）与反比例
+    // （y=6/x 对 xy=6 曾假判错）决定性裁决：形态确凿时不再落兜底通道。
+    const namedVerdict = namedQuantityEquationVerdict(studentAnswer, referenceAnswer)
+    if (namedVerdict !== null) return { isCorrect: namedVerdict, unrecognized: false }
+    const inverseVerdict = inverseProportionVerdict(studentAnswer, referenceAnswer)
+    if (inverseVerdict !== null) return { isCorrect: inverseVerdict, unrecognized: false }
     // 一元二次方程与根的列举互认（学生根集对参考方程形态）：只判对，
     // 根集不同不短路；反向过程方程不放行（见函数内口径）。
     if (isQuadraticRootsEquivalent(studentAnswer, referenceAnswer)) {
