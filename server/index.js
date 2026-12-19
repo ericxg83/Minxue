@@ -111,7 +111,7 @@ import { computeWrongBookRisks } from './utils/wrongBookRisks.js'
 import { WRONG_GATE_AUTO_SKIP_REASON } from '../src/domain/wrongGateTier.js'
 import { requeueGateSkippedQuestion, sweepGateRequeue, scheduleGateRequeueSweep } from './services/wrongGateRequeue.js'
 import { sweepFigureRecrop, sweepFigureInherit, scheduleFigureRecropSweep } from './services/figureRecropSweep.js'
-import { sweepFigureRelocate, scheduleFigureRelocateSweep, getFigureRelocateDiagnostics } from './services/figureRelocateSweep.js'
+import { sweepFigureRelocate, scheduleFigureRelocateSweep, getFigureRelocateDiagnostics, attachFigureRelocateStatus } from './services/figureRelocateSweep.js'
 // 单题重算共享核心（2026-12-10）：/recompute-answer 端点与自动补扫共用；
 // RECOMPUTE_CHAIN 等通道链常量也随核心迁入该模块，/ensure-analysis 在此回引。
 import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, RECOMPUTE_VISION_TIMEOUT_MS, RECOMPUTE_CHAIN_BUDGET_MS, planRecomputeChain } from './services/recomputeAnswerCore.js'
@@ -3595,6 +3595,8 @@ app.post('/api/questions/batch', async (req, res) => {
       const ib = orderMap.has(b.id) ? orderMap.get(b.id) : Number.MAX_SAFE_INTEGER
       return ia - ib
     })
+    // 缺图未判定题带出自动补图尝试/下次重试/已转人工，复核页不再只写「补图后可重算」。
+    await attachFigureRelocateStatus(merged)
 
     res.json({ success: true, questions: merged })
   } catch (error) {
@@ -3692,6 +3694,8 @@ app.get('/api/questions/task/:taskId', async (req, res) => {
       delete qq._cache_subject
       delete qq._cache_ai_tags
     }
+    // 缺图未判定题带出自动补图尝试/下次重试/已转人工，复核页不再只写「补图后可重算」。
+    await attachFigureRelocateStatus(merged)
     res.json({ success: true, questions: merged })
   } catch (error) {
     console.error('获取任务题目失败:', error)

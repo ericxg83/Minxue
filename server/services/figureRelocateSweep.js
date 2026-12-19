@@ -185,15 +185,10 @@ export const selectRelocateBatch = (rows, { now = Date.now(), cooldownMs = RELOC
   })
 }
 
-export const CANDIDATE_SQL = `
-  SELECT q.id, q.student_id, q.task_id, q.page_number, q.question_number, q.sub_no,
-         q.content, q.parent_stem, q.block_coordinates, q.image_bbox, q.image_type, q.geometry_image_url,
-         a.attempts, a.last_attempt_at
-    FROM ${TABLES.QUESTIONS} q
-    JOIN ${TABLES.TASKS} t ON t.id = q.task_id
-    LEFT JOIN figure_relocate_attempts a ON a.question_id = q.id
-   WHERE q.geometry_image_url IS NULL
-     AND (a.attempts IS NULL OR a.attempts < ${MAX_RELOCATE_ATTEMPTS})
+// 候选基底只写一处：正式候选与积压诊断共用，避免 health 说的池子与实际清扫池漂移。
+// reasonParam 是缺图闸文案在当前查询中的参数号（候选 $2、诊断 $1）。
+const candidateBaseWhere = (reasonParam) => `
+     q.geometry_image_url IS NULL
      AND q.deleted_at IS NULL
      AND t.deleted_at IS NULL
      AND t.images IS NOT NULL
@@ -208,10 +203,141 @@ export const CANDIDATE_SQL = `
        --    而这类题正是 OCR 模型确认有图（image_type=geometry+bbox）却被 refine 误杀后
        --    唯一出路——补裁清扫会永远循环同一拒绝（refine 宁缺毋滥，判据不可放宽）。
        -- 本通道 skipRefine 裁图 + 两道 JS 闸，正是为「refine 误杀稀疏图形」设计的通道。
-       OR (q.answer_exception = TRUE AND q.answer_exception_reason = $2::text)
-     )
-   ORDER BY q.updated_at DESC
+       OR (q.answer_exception = TRUE AND q.answer_exception_reason = ${reasonParam}::text)
+     )`
+
+export const CANDIDATE_SQL = `
+  SELECT q.id, q.student_id, q.task_id, q.page_number, q.question_number, q.sub_no,
+         q.content, q.parent_stem, q.block_coordinates, q.image_bbox, q.image_type, q.geometry_image_url,
+         a.attempts, a.last_attempt_at
+    FROM ${TABLES.QUESTIONS} q
+    JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+    LEFT JOIN figure_relocate_attempts a ON a.question_id = q.id
+   WHERE ${candidateBaseWhere('$2')}
+     AND (a.attempts IS NULL OR a.attempts < ${MAX_RELOCATE_ATTEMPTS})
+     -- 冷却必须在 LIMIT 之前过滤（2026-12-19 10:00 轮）：旧口径先按 updated_at
+     -- 截最新 20 道、再在 JS 里剔冷却题，最新一批全在冷却时 scanned=0，
+     -- 后面已到期（尤其被缺图闸卡住未判定的题）永远轮不到，像自动推进断链。
+     AND (a.last_attempt_at IS NULL
+          OR a.last_attempt_at <= NOW() - ($3::bigint * INTERVAL '1 millisecond'))
+   -- 被缺图闸卡住的未判定题优先于已判错/空答的补图题：前者补上图才能继续判题，
+   -- 后者只是补展示/错题本完整性。答案补扫踢本清扫也正是为了前者。
+   ORDER BY (q.answer_exception = TRUE AND q.answer_exception_reason = $2::text) DESC,
+            q.updated_at DESC
    LIMIT $1`
+
+/**
+ * 补图池积压诊断（只出聚合数，不下发题目内容）：health 的 scanned=0 分不清
+ * 「池子真空了 / 全在 6h 冷却 / 3 次试满已转人工 / 被候选上限堵住」，
+ * 2026-12-19 剩余 1 道缺图题就因此无法从 health 定性。missing_* 子集单列，
+ * 因为只有被缺图闸卡住的题会挡住判题，其余是已判错/空答的展示补图。
+ * 参数：$1=缺图闸文案，$2=冷却毫秒。
+ */
+export const POOL_DIAGNOSTIC_SQL = `
+  SELECT
+    COUNT(*)::int AS total,
+    COUNT(*) FILTER (WHERE COALESCE(a.attempts, 0) >= ${MAX_RELOCATE_ATTEMPTS})::int AS exhausted,
+    COUNT(*) FILTER (WHERE COALESCE(a.attempts, 0) < ${MAX_RELOCATE_ATTEMPTS}
+                       AND a.last_attempt_at > NOW() - ($2::bigint * INTERVAL '1 millisecond'))::int AS cooling_down,
+    COUNT(*) FILTER (WHERE COALESCE(a.attempts, 0) < ${MAX_RELOCATE_ATTEMPTS}
+                       AND (a.last_attempt_at IS NULL
+                            OR a.last_attempt_at <= NOW() - ($2::bigint * INTERVAL '1 millisecond')))::int AS eligible,
+    MIN(a.last_attempt_at + ($2::bigint * INTERVAL '1 millisecond'))
+      FILTER (WHERE COALESCE(a.attempts, 0) < ${MAX_RELOCATE_ATTEMPTS}
+                AND a.last_attempt_at > NOW() - ($2::bigint * INTERVAL '1 millisecond')) AS next_retry_at,
+    COUNT(*) FILTER (WHERE q.answer_exception = TRUE
+                       AND q.answer_exception_reason = $1::text)::int AS missing_total,
+    COUNT(*) FILTER (WHERE q.answer_exception = TRUE
+                       AND q.answer_exception_reason = $1::text
+                       AND COALESCE(a.attempts, 0) >= ${MAX_RELOCATE_ATTEMPTS})::int AS missing_exhausted,
+    COUNT(*) FILTER (WHERE q.answer_exception = TRUE
+                       AND q.answer_exception_reason = $1::text
+                       AND COALESCE(a.attempts, 0) < ${MAX_RELOCATE_ATTEMPTS}
+                       AND a.last_attempt_at > NOW() - ($2::bigint * INTERVAL '1 millisecond'))::int AS missing_cooling_down,
+    COUNT(*) FILTER (WHERE q.answer_exception = TRUE
+                       AND q.answer_exception_reason = $1::text
+                       AND COALESCE(a.attempts, 0) < ${MAX_RELOCATE_ATTEMPTS}
+                       AND (a.last_attempt_at IS NULL
+                            OR a.last_attempt_at <= NOW() - ($2::bigint * INTERVAL '1 millisecond')))::int AS missing_eligible,
+    MIN(a.last_attempt_at + ($2::bigint * INTERVAL '1 millisecond'))
+      FILTER (WHERE q.answer_exception = TRUE
+                AND q.answer_exception_reason = $1::text
+                AND COALESCE(a.attempts, 0) < ${MAX_RELOCATE_ATTEMPTS}
+                AND a.last_attempt_at > NOW() - ($2::bigint * INTERVAL '1 millisecond')) AS missing_next_retry_at
+    FROM ${TABLES.QUESTIONS} q
+    JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+    LEFT JOIN figure_relocate_attempts a ON a.question_id = q.id
+   WHERE ${candidateBaseWhere('$1')}`
+
+/** 纯函数：把诊断行收成 health 可直接下发的形状（数字/ISO 时间/null）。 */
+export const summarizeRelocatePool = (row) => {
+  const num = (v) => Number(v) || 0
+  const iso = (v) => {
+    if (!v) return null
+    const d = new Date(v)
+    return Number.isFinite(d.getTime()) ? d.toISOString() : null
+  }
+  return {
+    total: num(row?.total),
+    eligible: num(row?.eligible),
+    coolingDown: num(row?.cooling_down),
+    exhausted: num(row?.exhausted),
+    nextRetryAt: iso(row?.next_retry_at),
+    missing: {
+      total: num(row?.missing_total),
+      eligible: num(row?.missing_eligible),
+      coolingDown: num(row?.missing_cooling_down),
+      exhausted: num(row?.missing_exhausted),
+      nextRetryAt: iso(row?.missing_next_retry_at),
+    },
+  }
+}
+
+/** 纯函数：单题自动补图状态（复核页展示用；attempts 只计消耗预算的尝试）。 */
+export const summarizeFigureRelocateStatus = (row, { now = Date.now() } = {}) => {
+  const attempts = Math.max(0, Number(row?.attempts) || 0)
+  const last = row?.last_attempt_at ? new Date(row.last_attempt_at).getTime() : NaN
+  const hasLast = Number.isFinite(last)
+  const nextRetryAt = hasLast ? new Date(last + RELOCATE_COOLDOWN_MS).toISOString() : null
+  const state = attempts >= MAX_RELOCATE_ATTEMPTS
+    ? 'exhausted'
+    : (hasLast && now - last < RELOCATE_COOLDOWN_MS ? 'cooling_down' : 'eligible')
+  return {
+    attempts,
+    maxAttempts: MAX_RELOCATE_ATTEMPTS,
+    lastAttemptAt: hasLast ? new Date(last).toISOString() : null,
+    lastOutcome: row?.last_outcome || null,
+    state,
+    nextRetryAt: state === 'cooling_down' ? nextRetryAt : null,
+  }
+}
+
+/**
+ * 给复核页题目带出自动补图状态。只查被缺图闸卡住且仍无图的题；记账表尚未
+ * 建好（新库/首扫前）或查询失败时静默跳过，绝不拖垮题目主响应。
+ */
+export const attachFigureRelocateStatus = async (questions) => {
+  const targets = (Array.isArray(questions) ? questions : []).filter(q =>
+    q?.id && !q.geometry_image_url
+    && q.answer_exception === true
+    && q.answer_exception_reason === MISSING_FIGURE_SKIP_REASON)
+  if (!targets.length) return questions
+  try {
+    const { rows } = await query(
+      `SELECT question_id, attempts, last_attempt_at, last_outcome
+         FROM figure_relocate_attempts
+        WHERE question_id = ANY($1::uuid[])`,
+      [targets.map(q => q.id)]
+    )
+    const byId = new Map(rows.map(r => [String(r.question_id), r]))
+    for (const q of targets) {
+      q.figure_relocate_status = summarizeFigureRelocateStatus(byId.get(String(q.id)) || null)
+    }
+  } catch (e) {
+    console.error('[配图重定位] 复核页状态查询失败:', e.message)
+  }
+  return questions
+}
 
 let _running = false
 /**
@@ -219,11 +345,24 @@ let _running = false
  * @param {{limit?:number, dryRun?:boolean, logTag?:string}} [opts]
  */
 export const sweepFigureRelocate = async ({ limit = 30, dryRun = false, logTag = 'figure_relocate_sweep' } = {}) => {
-  if (_running) return { scanned: 0, cropped: 0, noFigure: 0, ids: [], skippedRun: true }
+  if (_running) return { scanned: 0, cropped: 0, noFigure: 0, ids: [], pool: null, skippedRun: true }
   _running = true
   try {
     await ensureRelocateAttemptsTable()
-    const { rows: poolRows } = await query(CANDIDATE_SQL, [Math.max(1, Math.min(200, Number(limit) || 30)), MISSING_FIGURE_SKIP_REASON])
+    // 先记池子全貌（可跑/冷却/试满分开），scanned=0 时 health 能直接定性，
+    // 不必再猜剩余缺图题是等冷却、已转人工还是被候选上限堵住。
+    let pool = null
+    try {
+      const { rows: diagRows } = await query(POOL_DIAGNOSTIC_SQL, [MISSING_FIGURE_SKIP_REASON, RELOCATE_COOLDOWN_MS])
+      pool = summarizeRelocatePool(diagRows[0])
+    } catch (e) {
+      console.error('[配图重定位] 池积压诊断失败:', e.message)
+    }
+    const { rows: poolRows } = await query(CANDIDATE_SQL, [
+      Math.max(1, Math.min(200, Number(limit) || 30)),
+      MISSING_FIGURE_SKIP_REASON,
+      RELOCATE_COOLDOWN_MS,
+    ])
     const rows = selectRelocateBatch(poolRows)
     // 按 task 缓存页 buffer（含 ±1 页）
     const pageCache = new Map() // taskId -> [{page, buffer}]
@@ -275,7 +414,7 @@ export const sweepFigureRelocate = async ({ limit = 30, dryRun = false, logTag =
       }
     }
     console.log(`  👁 [${logTag}] 视觉重定位：候选 ${rows.length}，${dryRun ? '可裁(预演) ' : '裁成功 '}${cropped}，无干净图/失败 ${noFigure}`)
-    return { scanned: rows.length, cropped, noFigure, ids }
+    return { scanned: rows.length, cropped, noFigure, ids, pool }
   } finally {
     _running = false
   }
@@ -344,13 +483,13 @@ export const getFigureRelocateDiagnostics = () => ({ running: _running, lastRun:
 
 const runRelocateOnce = async (trigger) => {
   const limit = Number(process.env.FIGURE_RELOCATE_SWEEP_LIMIT) || 20
-  const diag = { at: new Date().toISOString(), trigger, shared: null, scanned: null, cropped: null, noFigure: null }
+  const diag = { at: new Date().toISOString(), trigger, shared: null, scanned: null, cropped: null, noFigure: null, pool: null }
   // 先零成本跨学生同题共享（同卷题图直接复用），再对仍缺图的跑付费强视觉重定位（降低配额消耗）
   try { diag.shared = (await sweepFigureCrossStudentShare({ logTag: `figure_crossshare:${trigger}` }))?.shared ?? null }
   catch (e) { console.error(`[跨学生配图共享] (${trigger}) 异常:`, e.message); diag.error = String(e?.message || e).slice(0, 200) }
   try {
     const r = await sweepFigureRelocate({ limit, logTag: `figure_relocate_sweep:${trigger}` })
-    diag.scanned = r.scanned; diag.cropped = r.cropped; diag.noFigure = r.noFigure
+    diag.scanned = r.scanned; diag.cropped = r.cropped; diag.noFigure = r.noFigure; diag.pool = r.pool ?? null
   } catch (e) { console.error(`[配图视觉重定位] (${trigger}) 异常:`, e.message); diag.error = String(e?.message || e).slice(0, 200) }
   _lastRunDiag = diag
   return diag
@@ -386,4 +525,4 @@ export function scheduleFigureRelocateSweep() {
   console.log(`👁 配图视觉重定位清扫：已排程（启动后 8min 首扫，之后每 ${hours}h，上限 ${limit} 题/次，付费强视觉）`)
 }
 
-export default { relocateOneFigure, sweepFigureRelocate, sweepFigureCrossStudentShare, scheduleFigureRelocateSweep, kickFigureRelocateForMissingFigure, getFigureRelocateDiagnostics, selectRelocateBatch }
+export default { relocateOneFigure, sweepFigureRelocate, sweepFigureCrossStudentShare, scheduleFigureRelocateSweep, kickFigureRelocateForMissingFigure, getFigureRelocateDiagnostics, selectRelocateBatch, summarizeRelocatePool, summarizeFigureRelocateStatus, attachFigureRelocateStatus }

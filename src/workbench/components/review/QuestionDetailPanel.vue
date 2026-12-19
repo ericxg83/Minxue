@@ -121,7 +121,8 @@
                   （老师看到缺答案却无处下手，只能去别处找）。现改为一句人话 + 点击即填。
                解析的查看入口仍统一在题干行「解析」按钮（AnalysisSource.vue），此处不重复。 -->
           <div v-else class="quick-answer-wrap">
-            <div v-if="!quickAnswerEditing" class="ops-cmp-value missing-val" @click="startQuickAnswerEdit">
+            <template v-if="!quickAnswerEditing">
+            <div class="ops-cmp-value missing-val" @click="startQuickAnswerEdit">
               <!-- 2026-10-30：answer_exception_reason 是答案生成侧落库的精确原因
                    （验算不符 / 缺配图预判 / 叙述残句…），随 SELECT q.* 已带出，有值就显示它，
                    别再用写死的「缺配图或条件」误导 —— 实测 #19 是验算闸误清空（已修），
@@ -131,6 +132,10 @@
               </template>
               <template v-else>— <span class="quick-edit-hint">点击填写</span></template>
             </div>
+            <div v-if="figureRelocateStatusText" class="figure-relocate-status">
+              {{ figureRelocateStatusText }}
+            </div>
+            </template>
             <div v-else class="quick-answer-edit">
               <el-input v-model="quickAnswerText" size="small" placeholder="输入标准答案" @keyup.enter="saveQuickAnswer" ref="quickInputRef" />
               <div class="quick-answer-actions">
@@ -815,6 +820,24 @@ const getAiStateIcon = (q) => {
 const getAiStateText = (q) => getReviewStateLabel(q, store.confidenceThreshold)
 // 「AI未判定」的原因（缺参考答案 / 参考答案无法核对）。纯展示，不参与判定。
 const unjudgedReason = computed(() => getUnjudgedReasonText(q.value, store.confidenceThreshold))
+
+// 缺图未判定题的自动补图进度（后端 figure_relocate_attempts 记账带出）：
+// 只写「补图后可重算」时老师分不清系统还会不会自动试、要不要自己填。
+const figureRelocateStatusText = computed(() => {
+  const s = q.value?.figure_relocate_status
+  if (!s) return ''
+  const tried = `自动补图已尝试 ${s.attempts}/${s.maxAttempts} 次`
+  if (s.state === 'exhausted') {
+    return `${tried}，仍未裁到干净配图，已转人工处理：可点击填写参考答案。`
+  }
+  if (s.state === 'cooling_down' && s.nextRetryAt) {
+    const when = new Date(s.nextRetryAt).toLocaleString('zh-CN', {
+      month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    })
+    return `${tried}，下一次自动重试约 ${when}；也可现在点击填写参考答案。`
+  }
+  return `${tried}，系统会自动重试补图；也可现在点击填写参考答案。`
+})
 
 // 「AI 答案存疑」原因 —— AI 已给出正误，但参考本身可能不可靠（图题视觉推理）。
 // 仅 wrong / pending 态展示：wrong 态避免老师把"AI 错误"信以为真；pending 态
@@ -2132,7 +2155,8 @@ const handleRetryGeometry = async () => {
 }
 
 /* ── 快速填写标准答案 ── */
-.quick-answer-wrap { min-height: 32px; display: flex; align-items: center; }
+.quick-answer-wrap { min-height: 32px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+.figure-relocate-status { font-size: 12px; line-height: 1.5; color: var(--wb-text-tertiary); }
 .missing-val {
   color: var(--wb-text-tertiary); cursor: pointer; transition: color 0.15s;
   display: inline-flex; align-items: center; gap: 6px; font-size: 18px;

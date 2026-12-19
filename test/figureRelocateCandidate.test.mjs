@@ -78,3 +78,61 @@ test('尝试预算/冷却/踢动节流（2026-12-18 20:00 轮：缺图题不再�
   assert.equal(typeof m.kickFigureRelocateForMissingFigure, 'function')
   assert.equal(typeof m.getFigureRelocateDiagnostics, 'function')
 })
+
+test('冷却在 LIMIT 前过滤、缺图未判定题优先，池诊断分可跑/冷却/试满（2026-12-19）', async () => {
+  const m = await import('../server/services/figureRelocateSweep.js')
+  // 旧口径先 LIMIT 最新 20 道再 JS 剔冷却，最新一批全冷却时 scanned=0、
+  // 后面已到期的缺图题永远轮不到；冷却判据必须进 SQL 且在 LIMIT 之前。
+  assert.match(m.CANDIDATE_SQL, /a\.last_attempt_at <= NOW\(\) - \(\$3::bigint \* INTERVAL '1 millisecond'\)/)
+  assert.ok(m.CANDIDATE_SQL.indexOf('last_attempt_at <=')
+    < m.CANDIDATE_SQL.indexOf('LIMIT $1'), '冷却过滤必须在 LIMIT 之前')
+  // 被缺图闸卡住的未判定题排在已判错/空答补图题前面（补上才能继续判题）
+  assert.match(m.CANDIDATE_SQL,
+    /ORDER BY \(q\.answer_exception = TRUE AND q\.answer_exception_reason = \$2::text\) DESC,\s+q\.updated_at DESC/)
+  // 池诊断只出聚合：总池与缺图子集都分 eligible/cooling/exhausted + 下次重试
+  for (const col of ['eligible', 'cooling_down', 'exhausted', 'next_retry_at',
+    'missing_total', 'missing_eligible', 'missing_cooling_down', 'missing_exhausted', 'missing_next_retry_at']) {
+    assert.match(m.POOL_DIAGNOSTIC_SQL, new RegExp(`AS ${col}\\b`), `诊断缺 ${col}`)
+  }
+  assert.doesNotMatch(m.POOL_DIAGNOSTIC_SQL.split('FROM')[0], /q\.id|q\.content|q\.parent_stem/,
+    'health 诊断 SELECT 只出聚合数，不下发题目内容')
+  const pool = m.summarizeRelocatePool({
+    total: '9', eligible: 2, cooling_down: 3, exhausted: 4,
+    next_retry_at: '2026-12-19T08:10:00.000Z',
+    missing_total: 1, missing_eligible: 0, missing_cooling_down: 0,
+    missing_exhausted: 1, missing_next_retry_at: null,
+  })
+  assert.deepEqual(pool, {
+    total: 9, eligible: 2, coolingDown: 3, exhausted: 4,
+    nextRetryAt: '2026-12-19T08:10:00.000Z',
+    missing: { total: 1, eligible: 0, coolingDown: 0, exhausted: 1, nextRetryAt: null },
+  })
+})
+
+test('单题自动补图状态：试满转人工、冷却给下次重试、到期可自动试', async () => {
+  const m = await import('../server/services/figureRelocateSweep.js')
+  const now = Date.parse('2026-12-19T10:00:00.000Z')
+  assert.equal(m.summarizeFigureRelocateStatus(
+    { attempts: 3, last_attempt_at: '2026-12-19T02:10:00.000Z', last_outcome: 'no_figure:model-none' },
+    { now }).state, 'exhausted')
+  const cooling = m.summarizeFigureRelocateStatus(
+    { attempts: 2, last_attempt_at: '2026-12-19T08:10:00.000Z', last_outcome: 'no_figure:crop-rejected' },
+    { now })
+  assert.equal(cooling.state, 'cooling_down')
+  assert.equal(cooling.nextRetryAt, '2026-12-19T14:10:00.000Z')
+  assert.equal(m.summarizeFigureRelocateStatus(
+    { attempts: 2, last_attempt_at: '2026-12-19T02:10:00.000Z' }, { now }).state, 'eligible')
+  assert.deepEqual(m.summarizeFigureRelocateStatus(null, { now }), {
+    attempts: 0, maxAttempts: 3, lastAttemptAt: null, lastOutcome: null,
+    state: 'eligible', nextRetryAt: null,
+  })
+  assert.equal(typeof m.attachFigureRelocateStatus, 'function')
+  // 复核页状态行必须在非编辑分支内，不能插进 v-if/v-else 链把填写框顶错位
+  const fs = await import('node:fs')
+  const panel = fs.readFileSync(
+    new URL('../src/workbench/components/review/QuestionDetailPanel.vue', import.meta.url), 'utf8')
+  const wrap = panel.slice(panel.indexOf('quick-answer-wrap'), panel.indexOf('quick-answer-edit'))
+  assert.match(wrap, /<template v-if="!quickAnswerEditing">[\s\S]*figureRelocateStatusText[\s\S]*<\/template>/)
+  assert.match(panel, /已转人工处理：可点击填写参考答案/)
+  assert.match(panel, /下一次自动重试约/)
+})
