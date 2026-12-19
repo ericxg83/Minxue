@@ -436,11 +436,17 @@ export const refineQuestionBoxes = async (taskId, pageNumber, opts = {}) => {
     if (opts.anchorYs && Object.keys(opts.anchorYs).length) body.anchorYs = opts.anchorYs
     // 答案行锚点横向范围 {qid:{y,left,right,center}}：同行并排小题左右分框依据
     if (opts.anchorBoxes && Object.keys(opts.anchorBoxes).length) body.anchorBoxes = opts.anchorBoxes
+    // 量框是长请求（后端多测择优上限170s）：必须放宽超时且不自动重发。
+    // 旧口径默认30s超时+3次尝试，前端掐断后重发、后端旧请求还在量，
+    // 同页叠出多轮量框连环打通道→全通道冷却（2026-12-19晚周末卷16实锤：
+    // 页面2分钟报失败、后端诊断6分钟后才落）。失败重试由调用方按
+    // retryAfterMs 节奏走，不在这里叠发。
     const data = await apiRequest(`/questions/task/${taskId}/refine-boxes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    })
+      body: JSON.stringify(body),
+      timeout: 210_000
+    }, 1)
     return { boxes: data?.boxes || {}, error: data?.error || null, retryAfterMs: data?.retryAfterMs || null }
   } catch (e) {
     return { boxes: {}, error: e?.message || '实测定位框失败' }

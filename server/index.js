@@ -3860,10 +3860,15 @@ const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, err
 // 请求，每次都真打一轮全链，通道冷却刚到期就被下一发打回冷却，整晚量不出框。
 // 同页同签名失败后 45s 内直接回同一错误+retryAfter，不再碰通道。
 const _refineFailMemo = new Map() // `${taskId}|${page}|${sig}` -> { until, error, retryAfterMs }
+// 同页量框防重入（2026-12-19晚实锤）：前端30s超时掐断重发、PC+移动端同开，
+// 后端同页叠出多轮量框连环打通道→全通道冷却。量框中同页再来直接回
+// retryAfter 让前端等，不再新开一轮真测。
+const _refineInFlight = new Set()
 app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
   const { taskId } = req.params
   const pageNumber = Number(req.body?.pageNumber || 1)
   const force = req.body?.force === true
+  let inflightKey = null
   try {
     const { rows: trows } = await query(
       `SELECT id, images, image_url, result FROM ${TABLES.TASKS} WHERE id = $1`, [taskId])
@@ -3980,9 +3985,15 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return res.json({ success: true, cached: false, boxes: {}, error: memo.error, retryAfterMs: Math.max(5000, memo.until - Date.now()) })
     }
     if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
+    if (_refineInFlight.has(memoKey)) {
+      recordRefineBoxesDiag(pageNumber, 'measure-inflight', { questions: qs.length, boxes: 0, error: '定位框生成中，请稍候' })
+      return res.json({ success: true, cached: false, boxes: {}, error: '定位框生成中，请稍候', retryAfterMs: 30000 })
+    }
+    inflightKey = memoKey
+    _refineInFlight.add(inflightKey)
 
     const resp = await fetch(pageImg.image_url)
-    if (!resp.ok) { recordRefineBoxesDiag(pageNumber, 'image-download-failed', { questions: qs.length, error: '页图下载失败 ' + resp.status }); return res.json({ success: true, cached: false, boxes: {}, error: '页图下载失败 ' + resp.status }) }
+    if (!resp.ok) { _refineInFlight.delete(inflightKey); recordRefineBoxesDiag(pageNumber, 'image-download-failed', { questions: qs.length, error: '页图下载失败 ' + resp.status }); return res.json({ success: true, cached: false, boxes: {}, error: '页图下载失败 ' + resp.status }) }
     const buf = Buffer.from(await resp.arrayBuffer())
 
     const { measurePageQuestionBoxes } = await import('./services/questionBoxMeasure.js')
@@ -4025,13 +4036,16 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       const left = maxCooldownLeftSec(r.error)
       const retryAfterMs = left ? (left + 2) * 1000 : 30000
       _refineFailMemo.set(memoKey, { until: Date.now() + Math.max(30000, retryAfterMs), error: r.error || '未量到框', retryAfterMs })
+      _refineInFlight.delete(inflightKey)
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框', retryAfterMs })
     }
     _refineFailMemo.delete(memoKey)
     const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
+    _refineInFlight.delete(inflightKey)
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
   } catch (error) {
+    if (inflightKey) _refineInFlight.delete(inflightKey)
     console.error('实测题目定位框失败:', error)
     recordRefineBoxesDiag(pageNumber, 'exception', { error: error.message })
     res.json({ success: false, boxes: {}, error: error.message })

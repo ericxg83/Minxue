@@ -71,3 +71,16 @@ test('前端画框：paper 模式只画实测框，量不到不画（2026-12-19�
   }
   assert.deepEqual(fails, [])
 })
+
+test('量框长请求：前端放宽超时不重发、后端同页防重入（2026-12-19晚周末卷16自打限流实锤）', () => {
+  const fails = []
+  const api = anchoredSlice(apiSrc, 'export const refineQuestionBoxes', 2200, 'apiService.refineQuestionBoxes', fails)
+  if (api !== null) {
+    if (!api.includes('timeout: 210_000')) fails.push('apiService：量框请求必须放宽超时到210s（后端多测上限170s，默认30s掐断重发会叠出多轮量框打爆通道）')
+    if (!/\}, 1\)/.test(api)) fails.push('apiService：量框请求必须 retries=1 不自动重发（重发=后端新开一轮真测）')
+  }
+  const seg = anchoredSlice(serverSrc, 'const _refineInFlight = new Set()', 400, 'index.js _refineInFlight', fails)
+  if (seg === null) fails.push('index.js：必须有同页量框防重入 _refineInFlight')
+  if (!serverSrc.includes("recordRefineBoxesDiag(pageNumber, 'measure-inflight'")) fails.push('index.js：量框中同页再来必须回 measure-inflight+retryAfter，不新开真测')
+  assert.deepEqual(fails, [])
+})
