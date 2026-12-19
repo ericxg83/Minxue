@@ -172,28 +172,41 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
     `标准答案：${String(referenceAnswer).trim()}`,
     `学生答案：${String(studentAnswer).trim()}`,
   ].filter(Boolean).join('\n')
+  // 双槽独立调用（不同模型），每槽首选 Huihuiyun 文本模型、失败落免费
+  // 文本通道（BigModel glm-4-flash / ZenMux glm-4.7-flash-free）。
+  // 2026-12-19 22:00 轮实测 Huihuiyun 组 RPM 限流+ResourcePoolNoMatchingBinding，
+  // 单通道仲裁全灭，故加免费兜底；任一槽全失败即留人工。
+  const slots = [
+    [{ vendor: JUDGE_VENDOR, model: 'deepseek-v4-flash' }, { vendor: 'BigModel', model: 'glm-4-flash' }],
+    [{ vendor: JUDGE_VENDOR, model: 'glm-5.2' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.7-flash-free' }],
+  ]
   const calls = []
-  // 双调用用两个不同模型（独立性强于同模型改温度）：deepseek-v4-flash
-  // + glm-5.2，均为同供应商文本模型；env 可覆盖逗号分隔列表。
-  const models = (process.env.AI_SUBJECTIVE_JUDGE_MODELS || 'deepseek-v4-flash,glm-5.2')
-    .split(',').map(x => x.trim()).filter(Boolean).slice(0, 2)
-  for (const judgeModel of models) {
-    try {
-      const { content: reply, model } = await callVendorTextCompletion({
-        vendorName: JUDGE_VENDOR,
-        model: judgeModel,
-        systemPrompt: SUBJECTIVE_JUDGE_SYSTEM_PROMPT,
-        userText,
-        temperature: 0.1,
-        maxTokens: 4096,
-        timeout: JUDGE_TIMEOUT_MS,
-        extraBody: null,
-      })
-      calls.push({ ...parseJudgeVerdict(reply), model })
-    } catch (e) {
-      calls.push({ verdict: 'uncertain', confidence: null, reason: `仲裁调用失败: ${String(e.response?.data?.error?.message || e.message).slice(0, 160)}`, model: judgeModel })
+  for (const slot of slots) {
+    let slotCall = null
+    for (const ch of slot) {
+      try {
+        const { content: reply, model } = await callVendorTextCompletion({
+          vendorName: ch.vendor,
+          model: ch.model,
+          systemPrompt: SUBJECTIVE_JUDGE_SYSTEM_PROMPT,
+          userText,
+          temperature: 0.1,
+          maxTokens: 4096,
+          timeout: JUDGE_TIMEOUT_MS,
+          extraBody: null,
+        })
+        slotCall = { ...parseJudgeVerdict(reply), model, vendor: ch.vendor }
+        break
+      } catch (e) {
+        slotCall = {
+          verdict: 'uncertain', confidence: null,
+          reason: `仲裁调用失败: ${String(e.response?.data?.error?.message || e.message).slice(0, 160)}`,
+          model: ch.model, vendor: ch.vendor,
+        }
+      }
     }
-    // 第一调用已不达标就不必花第二次
+    calls.push(slotCall)
+    // 第一槽已不达标就不必花第二槽
     if (!decideSubjectiveArbitration([calls[0], calls[0]])) break
   }
   return { isCorrect: decideSubjectiveArbitration(calls) ? true : null, calls }
