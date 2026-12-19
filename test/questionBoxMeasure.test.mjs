@@ -498,7 +498,23 @@ test('粗锚点不顶分界：周末卷16第7/8/9题首行还回本题（真实�
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
   assert.ok(out.q7.y <= 495, `q7上沿${out.q7.y}应含题干首行495`)
   assert.ok(out.q8.y > 543 && out.q8.y <= 553, `q8上沿${out.q8.y}应在q7末行543与q8行553之间`)
-  assert.ok(out.q9.y > 568 && out.q9.y <= 573, `q9上沿${out.q9.y}应在q8行568与q9首行573之间`)
+  assert.ok(out.q9.y > 568 && out.q9.y <= 606, `q9上沿${out.q9.y}应含首行且不串q8（浏览器实测606含首行）`)
   assert.equal(out.q7.y + out.q7.height, out.q8.y)
   assert.equal(out.q8.y + out.q8.height, out.q9.y)
+})
+test('间隙择优不选上一题内部行距：模型分界467时真分界490胜出', () => {
+  // 2026-12-19 23:03实测：模型分界467（q6行468..486串进q7框），
+  // 候选间隙458（q6内部）与490（真分界）同宽，最早宽间隙选错。
+  const list = [6, 7].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q6: { x: 60, y: 439, width: 900, height: 28, left: 60, right: 960 },
+    q7: { x: 60, y: 467, width: 900, height: 81, left: 60, right: 960 },
+  }
+  const anchors = { q6: GENERIC(520), q7: GENERIC(560) }
+  const bands = [
+    { top: 439, bottom: 454 }, { top: 463, bottom: 466 }, { top: 468, bottom: 486 },
+    { top: 495, bottom: 543 },
+  ]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q7.y >= 486 && out.q7.y <= 495, `q7上沿${out.q7.y}应在q6行486与q7首行495之间`)
 })

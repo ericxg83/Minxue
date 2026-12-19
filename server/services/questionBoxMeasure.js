@@ -456,8 +456,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 旧约束「分界必须在上一题锚点+4之下」把三条分界全顶到锚点+4
     // （524/564/624），下一题题干首行整行留在上一框、或上沿切进题干。
     // 锚点只作粗定位：分界可到锚点上方55内（与锚点闸±40同量级再留行高），
-    // 真分界由墨迹间隙定；且间隙只许把分界上移（含下一题首行），
-    // 不许把分界下推进下一题题干（nominal以下间隙多为下一题内部行距）。
+    // 真分界由墨迹间隙定（择优见下）。
     // 上一题有效上沿用已修正的分界（模型上沿本身可能切进题干，
     // 拿它+24当下限会把真分界挡在外面：q7模型上沿524+24=548>真分界545）
     const effPrevTop = boundaries.length ? boundaries[boundaries.length - 1] : unitTop(units[i])
@@ -465,16 +464,27 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
       const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
       const width = end - start, mid = (start + end) / 2
-      if (width < 4 || mid < nominal - 115 || mid > nominal + 4) continue
+      if (width < 4 || mid < nominal - 115 || mid > nominal + 45) continue
       if (mid <= effPrevTop + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
       if (prevAnchor != null && mid <= prevAnchor - 55) continue
       if (nextAnchor != null && mid >= nextAnchor - 4) continue
       candidates.push({ mid, width })
     }
     if (candidates.length) {
+      // 候选间隙择优：最早宽间隙会选到上一题内部行距（q6/q7实测选458、
+      // 上一题整行468..486串进q7框）。真分界应同时接近模型名义分界与
+      // 「上一题锚点上方约一行半」（锚点比真实答案行低30~50，分界在
+      // 答案行之下、下一题首行之上，约锚点-30），两距离和最小者胜。
       const maxW = Math.max(...candidates.map(c => c.width))
-      const chosen = candidates.find(c => c.width >= Math.max(8, maxW * 0.55)) || candidates[0]
-      nominal = chosen.mid
+      if (prevAnchor != null) {
+        const score = (mid) => Math.abs(mid - (prevAnchor - 30)) + Math.abs(mid - nominal)
+        const chosen = [...candidates].sort((a, b) => score(a.mid) - score(b.mid))[0]
+        // 名义分界本身更接近锚点预期时不吸附（候选多为下一题内部行距，
+        // 吸附反而把分界推进下一题题干）；同分取间隙（落在空白缝不压字）
+        if (score(chosen.mid) <= Math.abs(nominal - (prevAnchor - 30)) + 6) nominal = chosen.mid
+      } else {
+        nominal = (candidates.find(c => c.width >= Math.max(8, maxW * 0.55)) || candidates[0]).mid
+      }
     }
     let lo = effPrevTop + 24, hi = unitBottom(units[i + 1]) - 24
     if (prevAnchor != null) lo = Math.max(lo, prevAnchor - 55)

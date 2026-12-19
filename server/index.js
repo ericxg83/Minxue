@@ -3879,7 +3879,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV31' : 'refinedBoxesV23' // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV32' : 'refinedBoxesV24' // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
