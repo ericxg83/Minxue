@@ -1883,6 +1883,99 @@ function canonicalNumericValue(raw) {
   return isFinite(n) ? Math.round(n * 1e9) / 1e9 : null
 }
 
+// 纯中文数字解析（2026-12-19 20:46 用户拍板放行：两百=200、一万=10000
+// 互认，测过再上线）。只认整串规范写法：零一二两三四五六七八九十百千万亿
+// + 点后逐位小数 + 负号。口语省位（一百二/一千二/二百五，省掉的位是
+// 猜的）与连写数字（一二三）一律返回 null 不裁决，宁可留人工不猜。
+// 「两」只作量级前数字（两百/两千/两万）或单独成数（两、两点五），
+// 五十两/一百两里的「两」是质量单位，不得读成 52/102。
+export function parseChineseNumeral(raw) {
+  const t = String(raw ?? '').trim().replace(/[\s$]/g, '')
+  if (!t) return null
+  let sign = 1
+  let body = t
+  if (body.startsWith('负')) { sign = -1; body = body.slice(1) }
+  if (!body) return null
+  const DIGITS = { '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+  const SMALL = { '十': 10, '百': 100, '千': 1000 }
+  const BIG = { '万': 1e4, '亿': 1e8 }
+  let intPart = body
+  let fracVal = 0
+  const dotAt = body.indexOf('点')
+  if (dotAt >= 0) {
+    intPart = body.slice(0, dotAt)
+    const frac = body.slice(dotAt + 1)
+    if (!intPart || !frac || ![...frac].every(c => c in DIGITS)) return null
+    fracVal = Number('0.' + [...frac].map(c => DIGITS[c]).join(''))
+  }
+  if (!intPart) return null
+  const chars = [...intPart]
+  let total = 0
+  let section = 0
+  let lastDigit = null
+  let lastSmall = Infinity
+  let lastBig = Infinity
+  let afterZeroPlaceholder = false
+  let sawUnit = false
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i]
+    if (c in DIGITS) {
+      if (c === '两') {
+        const next = chars[i + 1]
+        const soleDigit = chars.length === 1
+        if (!soleDigit && !['百', '千', '万', '亿'].includes(next)) return null
+      }
+      const d = DIGITS[c]
+      if (lastDigit != null) {
+        // 一千零五：零占位后可跟一位非零数字；其余连写数字不猜
+        if (lastDigit === 0 && d > 0 && afterZeroPlaceholder) {
+          lastDigit = d
+          continue
+        }
+        return null
+      }
+      lastDigit = d
+      if (d === 0 && sawUnit) afterZeroPlaceholder = true
+      continue
+    }
+    if (c in SMALL) {
+      const u = SMALL[c]
+      if (u >= lastSmall) return null
+      const d = lastDigit == null ? (u === 10 ? 1 : null) : lastDigit
+      if (d == null || d === 0) return null
+      section += d * u
+      lastDigit = null
+      lastSmall = u
+      sawUnit = true
+      afterZeroPlaceholder = false
+      continue
+    }
+    if (c in BIG) {
+      const u = BIG[c]
+      if (u >= lastBig) return null
+      const sectionTotal = section + (lastDigit ?? 0)
+      if (sectionTotal === 0) return null
+      total += sectionTotal * u
+      section = 0
+      lastDigit = null
+      lastSmall = Infinity
+      lastBig = u
+      sawUnit = true
+      afterZeroPlaceholder = false
+      continue
+    }
+    return null
+  }
+  if (lastDigit != null) {
+    // 一百二/一千二/二百五：末位数字紧跟百/千且无零占位，是口语省位
+    // （120 还是 102 靠猜），不裁决；一千零五/二十三/十五是规范写法。
+    if ((lastSmall === 100 || lastSmall === 1000) && !afterZeroPlaceholder) return null
+    section += lastDigit
+  }
+  const value = sign * (total + section + fracVal)
+  return Number.isFinite(value) ? Math.round(value * 1e9) / 1e9 : null
+}
+
 export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options) {
   const rawAnswer = String(studentAnswer || '').trim()
   const hasAnswer = rawAnswer !== '' && rawAnswer !== '未作答'
@@ -1903,6 +1996,85 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   }
   if (detectUnverifiableReference(referenceAnswer)) {
     return { isCorrect: null, unrecognized: true }
+  }
+
+  // 纯中文数字与阿拉伯数字互认（2026-12-19 20:46 用户拍板放行，此前
+  // 两百对 200、一万对 10000 全判错）：两侧都是整串确切数值形态（纯数 /
+  // 数+已知单位 / 标号=数 / 百分之X / X分之Y），且至少一侧是中文数字，
+  // 才按数值裁决。标号须一致、单位须同量纲（一侧裸数一侧带单位不裁决，
+  // 维持既有宽容口径）；解析不了的中文写法（口语省位等）不进此闸。
+  {
+    const CN_UNITS = {
+      '毫米': ['len', 0.1], '厘米': ['len', 1], '分米': ['len', 10], '米': ['len', 100],
+      '千米': ['len', 100000], '公里': ['len', 100000],
+      '平方厘米': ['area', 1], '平方分米': ['area', 100], '平方米': ['area', 10000],
+      '平方千米': ['area', 1e10], '平方公里': ['area', 1e10], '公顷': ['area', 1e8],
+      '立方厘米': ['vol', 1], '毫升': ['vol', 1], '立方分米': ['vol', 1000],
+      '升': ['vol', 1000], '立方米': ['vol', 1e6],
+      '克': ['mass', 1], '千克': ['mass', 1000], '公斤': ['mass', 1000],
+      '斤': ['mass', 500], '两': ['mass', 50], '吨': ['mass', 1e6],
+      '秒': ['time', 1], '分钟': ['time', 60], '小时': ['time', 3600], '天': ['time', 86400],
+      '元': ['money', 100], '角': ['money', 10], '分': ['money', 1],
+      '度': ['angle', 1], '°': ['angle', 1],
+    }
+    const valueForm = (v) => {
+      let t = String(v ?? '').trim().replace(/[\s$]/g, '').replace(/＝/g, '=').replace(/[−－]/g, '-')
+      let label = null
+      const lm = t.match(/^([A-Za-z]{1,3}(?:_\d+|[₀-₉]+)?)=(.+)$/)
+      if (lm) { label = lm[1]; t = lm[2] }
+      let m = t.match(/^百分之(.+)$/)
+      if (m) {
+        const n = parseChineseNumeral(m[1])
+        return n == null ? null : { label, cn: true, dim: null, base: n / 100 }
+      }
+      m = t.match(/^(.+)分之(.+)$/)
+      if (m) {
+        const den = parseChineseNumeral(m[1]); const num = parseChineseNumeral(m[2])
+        return den == null || num == null || den === 0
+          ? null : { label, cn: true, dim: null, base: num / den }
+      }
+      m = t.match(/^(负?[零〇一二两三四五六七八九十百千万亿点]+)(.*)$/)
+      if (m) {
+        let n = parseChineseNumeral(m[1])
+        let suffix = m[2]
+        // 五十两/一百两：末尾「两」是质量单位不是数字位，退一位重读
+        if (n == null && m[1].length > 1 && m[1].endsWith('两')) {
+          n = parseChineseNumeral(m[1].slice(0, -1))
+          suffix = '两' + m[2]
+        }
+        if (n == null) return null
+        if (!suffix) return { label, cn: true, dim: null, base: n }
+        const u = CN_UNITS[suffix]
+        if (u) return { label, cn: true, dim: u[0], base: n * u[1] }
+        // 量词尾巴（五个人/三道题）：同量词才可比，量词不同不裁决
+        if (/^(?:个月|星期|年|月|周|[个只人次道题本张条块瓶盒袋双对套组班年级岁])$/.test(suffix)) {
+          return { label, cn: true, dim: `count:${suffix}`, base: n }
+        }
+        if (suffix === '个人') return { label, cn: true, dim: 'count:人', base: n }
+        return null
+      }
+      m = t.match(/^(-?\d[\d,]*(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(%|.*)$/)
+      if (m) {
+        const [a, b] = m[1].replace(/,/g, '').split('/')
+        let n = b ? Number(a) / Number(b) : Number(a)
+        if (!Number.isFinite(n)) return null
+        if (m[2] === '%') return { label, cn: false, dim: null, base: n / 100 }
+        if (!m[2]) return { label, cn: false, dim: null, base: n }
+        const u = CN_UNITS[m[2]]
+        if (u) return { label, cn: false, dim: u[0], base: n * u[1] }
+        if (/^(?:个月|星期|年|月|周|[个只人次道题本张条块瓶盒袋双对套组班年级岁])$/.test(m[2])) {
+          return { label, cn: false, dim: `count:${m[2]}`, base: n }
+        }
+        if (m[2] === '个人') return { label, cn: false, dim: 'count:人', base: n }
+        return null
+      }
+      return null
+    }
+    const sF = valueForm(studentAnswer); const rF = valueForm(referenceAnswer)
+    if (sF && rF && (sF.cn || rF.cn) && sF.label === rF.label &&
+        sF.dim === rF.dim) {
+      return { isCorrect: Math.abs(sF.base - rF.base) < 1e-9, unrecognized: false }
+    }
   }
 
   // 学生用中文叙述写几何结论、参考用等式（2026-10-10，全库 82859a8c）：
@@ -2558,8 +2730,8 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         if (t === '一刻钟' || t === '一刻') return { dim: 'time', val: 900 }
         if (t === '半天') return { dim: 'time', val: 43200 }
         // 2026-12-19 06:00 轮：半斤 对 250克、一刻 对 15分钟、一旬 对
-        // 10天、一世纪 对 100年此前判错。纯中文数字（两百/一万）是否
-        // 放行待用户拍板，不在此列。
+        // 10天、一世纪 对 100年此前判错。纯中文数字（两百/一万）已于
+        // 2026-12-19 20:46 拍板放行，在 judgeAnswer 入口整串互认。
         if (t === '一旬') return { dim: 'time', val: 864000 }
         if (t === '一世纪') return { dim: 'year', val: 100 }
         if (t === '半斤') return { dim: 'mass', val: 250 }
