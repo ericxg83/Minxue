@@ -3814,8 +3814,37 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
             '扩大': 'expand', '缩小': 'shrink' }
           return `增减|${GROUP[m[1]]}|${m[2]}`
         }
-        m = t.match(/^(上午|下午|中午|晚上|凌晨|早上|傍晚)(\d{1,2}(?:时(?:\d{1,2}分)?|:\d{2}))$/)
-        if (m) return `时段|${{ '早上': '上午', '傍晚': '晚上' }[m[1]] || m[1]}|${m[2]}`
+        // 2026-12-19 12:00 轮：时段扩「点/半」并按分钟归一（凌晨2点
+        // 对下午2点、上午8点对上午8时此前一判对一判错）；12 点的
+        // 上午/晚上说法歧义，保留标签不归一。经纬/存取/前进后退/
+        // 排号/高矮/零上零下数值相同此前全判对，一并整串元组裁决。
+        m = t.match(/^(上午|下午|中午|晚上|凌晨|早上|傍晚)(\d{1,2})(?:点|时)(?:(\d{1,2})分|半)?$/) ||
+            t.match(/^(上午|下午|中午|晚上|凌晨|早上|傍晚)(\d{1,2}):(\d{2})$/)
+        if (m) {
+          const h = Number(m[2]); const mins = m[0].endsWith('半') ? 30 : Number(m[3] || 0)
+          if (h === 12 && ['上午', '早上', '晚上', '傍晚'].includes(m[1])) {
+            return `时段|${m[1]}12|${mins}`
+          }
+          const hh = ['下午', '晚上', '傍晚', '中午'].includes(m[1])
+            ? (h === 12 ? 12 : h + 12) : h % 12
+          return `时段|${hh * 60 + mins}`
+        }
+        m = t.match(/^(东经|西经|北纬|南纬)(\d+(?:\.\d+)?)(?:度|°)?$/)
+        if (m) return `经纬|${m[1]}|${Number(m[2])}`
+        m = t.match(/^(存入|存款|取出|取款)(\d+(?:\.\d+)?)(元|万元)?$/)
+        if (m) return `存取|${m[1].startsWith('存') ? '存' : '取'}|${Number(m[2])}|${m[3] || ''}`
+        m = t.match(/^(前进|后退)(\d+(?:\.\d+)?)([\u4e00-\u9fa5a-zA-Z]*)$/)
+        if (m) return `进退|${m[1]}|${Number(m[2])}|${m[3]}`
+        m = t.match(/^第?(\d+)排第?(\d+)(?:号|个|座)?$/)
+        if (m) return `排号|${Number(m[1])}|${Number(m[2])}`
+        m = t.match(/^(高|矮)(\d+(?:\.\d+)?)(厘米|毫米|分米|米|cm|mm|dm|m)$/)
+        if (m) return `高矮|${m[1]}|${Number(m[2])}|${m[3]}`
+        m = t.match(/^(快|慢)(\d+(?:\.\d+)?)(分钟|小时|秒|分)$/)
+        if (m) return `快慢|${m[1]}|${Number(m[2])}|${m[3]}`
+        m = t.match(/^零(上|下)(\d+(?:\.\d+)?)(?:度|℃)?$/)
+        if (m) return `温度|${m[1] === '下' ? -Number(m[2]) : Number(m[2])}`
+        m = t.match(/^(-?\d+(?:\.\d+)?)℃$/)
+        if (m) return `温度|${Number(m[1])}`
         m = t.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/)
         if (m) return `日期|${m[1] || ''}|${Number(m[2])}|${Number(m[3])}`
         m = t.match(/^当([a-zA-Z])=(-?\d+(?:\.\d+)?(?:\/\d+)?)时(最大值|最小值)(?:为|是|=)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/) ||
@@ -3832,18 +3861,24 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         return { isCorrect: sTuple === rTuple, unrecognized: false }
       }
       // 折扣：八折=80%、九五折=95%，与百分数/小数/折扣互认。
+      // 2026-12-19 12:00 轮扩「成」：5成=50%、八成=八折、三成五=35%
+      // 此前判错（5折对5成本就相等、原判对是对的）。
       const discount = (v) => {
         const t = clean(v)
         const CN = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
-        let m = t.match(/^(?:打)?([一二三四五六七八九])([一二三四五六七八九])?折$/)
-        if (m) return (CN[m[1]] * 10 + (m[2] ? CN[m[2]] : 0)) / 100
+        const d = (x) => CN[x] ?? Number(x)
+        let m = t.match(/^(?:打)?([一二三四五六七八九]|\d)([一二三四五六七八九]|\d)?折$/)
+        if (m) return (d(m[1]) * 10 + (m[2] ? d(m[2]) : 0)) / 100
+        m = t.match(/^([一二三四五六七八九]|\d)([一二三四五六七八九]|\d)?成$/) ||
+            t.match(/^([一二三四五六七八九]|\d)成([一二三四五六七八九]|\d)$/)
+        if (m) return (d(m[1]) * 10 + (m[2] ? d(m[2]) : 0)) / 100
         m = t.match(/^(\d+(?:\.\d+)?)%$/)
         if (m) return Number(m[1]) / 100
         m = t.match(/^0\.\d+$/)
         return m ? Number(t) : null
       }
       const sDisc = discount(studentAnswer); const rDisc = discount(referenceAnswer)
-      const hasZhe = (v) => /折$/.test(clean(v))
+      const hasZhe = (v) => /[折成]$/.test(clean(v)) || /成[一二三四五六七八九\d]$/.test(clean(v))
       if (sDisc != null && rDisc != null && (hasZhe(studentAnswer) || hasZhe(referenceAnswer))) {
         return { isCorrect: Math.abs(sDisc - rDisc) < 1e-9, unrecognized: false }
       }
@@ -3866,23 +3901,81 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         const eq = sBase === rBase && (!sVar || !rVar || sVar === rVar)
         return { isCorrect: eq, unrecognized: false }
       }
-      // 下午/晚上时段与 24 小时制互认（下午3时=15时、晚上8时=20时）；
-      // 裸时 ≤12 不裁决（上午/下午不明）。
-      const periodMinutes = (v) => {
-        const m = clean(v).match(/^(下午|晚上|傍晚)(\d{1,2})时(?:(\d{1,2})分)?$/)
-        if (!m) return null
-        const h = Number(m[2])
-        return (h === 12 ? 12 : h + 12) * 60 + Number(m[3] || 0)
+      // 时段与 24 小时制互认（下午3时=15时、晚上8时=20时）；
+      // 2026-12-19 12:00 轮扩「点/半」与冒号时刻：下午3点=15:00、
+      // 晚上8点=20:00、8点半=8:30、上午8点=8:00、凌晨2点=2:00
+      // 此前判错。裸点 ≤12 对 +12 小时时刻不裁决（上午/下午不明，
+      // 不把歧义写法判对），分钟不同则确凿不等。
+      const clockOf = (v) => {
+        const t = clean(v)
+        let m = t.match(/^(上午|下午|中午|晚上|凌晨|早上|傍晚)(\d{1,2})(?:点|时)(?:(\d{1,2})分|半)?$/) ||
+                t.match(/^(上午|下午|中午|晚上|凌晨|早上|傍晚)(\d{1,2}):(\d{2})$/)
+        if (m) {
+          const h = Number(m[2]); const mins = t.endsWith('半') ? 30 : Number(m[3] || 0)
+          if (h === 12 && ['上午', '早上', '晚上', '傍晚'].includes(m[1])) return null
+          const hh = ['下午', '晚上', '傍晚', '中午'].includes(m[1])
+            ? (h === 12 ? 12 : h + 12) : h % 12
+          return { kind: 'period', h: hh, min: hh * 60 + mins }
+        }
+        m = t.match(/^(\d{1,2}):(\d{2})$/)
+        if (m) return { kind: 'colon', h: Number(m[1]), min: Number(m[1]) * 60 + Number(m[2]) }
+        m = t.match(/^(\d{1,2})(?:点|时)(?:(\d{1,2})分|半)?$/)
+        if (m) {
+          const h = Number(m[1]); const mins = t.endsWith('半') ? 30 : Number(m[2] || 0)
+          return { kind: 'bare', h, min: h * 60 + mins }
+        }
+        return null
       }
-      const bareMinutes = (v) => {
-        const m = clean(v).match(/^(\d{1,2})时(?:(\d{1,2})分)?$/)
-        if (!m || Number(m[1]) < 13) return null
-        return Number(m[1]) * 60 + Number(m[2] || 0)
+      const sClock = clockOf(studentAnswer); const rClock = clockOf(referenceAnswer)
+      if (sClock && rClock && !(sClock.kind === 'colon' && rClock.kind === 'colon')) {
+        const kinds = [sClock.kind, rClock.kind].sort().join('+')
+        let verdict = null
+        if (kinds === 'colon+period' || kinds === 'period+period') {
+          verdict = sClock.min === rClock.min
+        } else if (kinds === 'bare+period') {
+          const bare = sClock.kind === 'bare' ? sClock : rClock
+          if (bare.h >= 13) verdict = sClock.min === rClock.min
+        } else if (kinds === 'bare+colon') {
+          const bare = sClock.kind === 'bare' ? sClock : rClock
+          const colon = sClock.kind === 'colon' ? sClock : rClock
+          if (colon.h === bare.h) verdict = colon.min === bare.min
+          else if (!(bare.h <= 12 && (colon.h === bare.h + 12 || (bare.h === 12 && colon.h === 0)))) {
+            verdict = false
+          }
+        } else if (kinds === 'bare+bare') {
+          if (sClock.h === rClock.h) verdict = sClock.min === rClock.min
+          else if (!(Math.abs(sClock.h - rClock.h) === 12 &&
+                     sClock.min % 60 === rClock.min % 60 &&
+                     Math.min(sClock.h, rClock.h) <= 12)) {
+            verdict = false
+          }
+        }
+        if (verdict != null) return { isCorrect: verdict, unrecognized: false }
       }
-      const sPeriod = periodMinutes(studentAnswer); const rPeriod = periodMinutes(referenceAnswer)
-      const sBare = bareMinutes(studentAnswer); const rBare = bareMinutes(referenceAnswer)
-      if (sPeriod != null && rBare != null) return { isCorrect: sPeriod === rBare, unrecognized: false }
-      if (rPeriod != null && sBare != null) return { isCorrect: rPeriod === sBare, unrecognized: false }
+      // 物品名本身是语义（2026-12-19 12:00 轮实测）：3个苹果对
+      // 3个梨、5本数学书对5本语文书、2只鸡对2只鸭此前判对。
+      // 同数量同量词、物品名互不包含才裁决（红苹果对苹果不拦）。
+      const countedItem = (v) => {
+        const m = clean(v).match(/^(\d+(?:\.\d+)?)(个|只|条|本|支|张|块|瓶|盒|袋|把|件|辆|台|部|棵|朵|匹|头|根|片|粒|颗)([\u4e00-\u9fa5]{1,4})$/)
+        return m ? { num: Number(m[1]), unit: m[2], noun: m[3] } : null
+      }
+      const sItem = countedItem(studentAnswer); const rItem = countedItem(referenceAnswer)
+      if (sItem && rItem && sItem.num === rItem.num && sItem.unit === rItem.unit &&
+          sItem.noun !== rItem.noun &&
+          !sItem.noun.includes(rItem.noun) && !rItem.noun.includes(sItem.noun)) {
+        return { isCorrect: false, unrecognized: false }
+      }
+      // √ 尾置是畸形写法：5√ 对 √5 此前数字袋相同判对，确凿不等。
+      const sqrtForm = (v) => {
+        const t = clean(v)
+        let m = t.match(/^√(\d+(?:\.\d+)?)$/); if (m) return { pre: true, num: Number(m[1]) }
+        m = t.match(/^(\d+(?:\.\d+)?)√$/); if (m) return { pre: false, num: Number(m[1]) }
+        return null
+      }
+      const sSqrt = sqrtForm(studentAnswer); const rSqrt = sqrtForm(referenceAnswer)
+      if (sSqrt && rSqrt && sSqrt.num === rSqrt.num && sSqrt.pre !== rSqrt.pre) {
+        return { isCorrect: false, unrecognized: false }
+      }
       // 英文时间写法与数字时刻互认（2026-12-19 02:00 轮实测）：
       // eight o'clock 对 8:00、half past eight 对 8:30、a quarter to
       // eight 对 7:45、ten past eight 对 8:10、8 p.m. 对 20:00/晚上8时、
@@ -3919,12 +4012,13 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
             if (mins == null || h == null || mins >= 60) return null
             return { min: m[2] === 'past' ? (h % 12) * 60 + mins : ((h + 11) % 12) * 60 + (60 - mins), en: true }
           }
-          m = clean(v).match(/^(上午|早上|下午|晚上|傍晚|中午)(\d{1,2})时(?:(\d{1,2})分)?$/)
+          m = clean(v).match(/^(上午|早上|下午|晚上|傍晚|中午|凌晨)(\d{1,2})(?:点|时)(?:(\d{1,2})分|半)?$/)
           if (m) {
             let h = Number(m[2]) % 12
             if (['下午', '晚上', '傍晚'].includes(m[1])) h += 12
-            if (m[1] === '中午') h = 12
-            return { min: h * 60 + Number(m[3] || 0), en: false }
+            if (m[1] === '中午') h = Number(m[2]) === 12 ? 12 : Number(m[2]) + 12
+            const mins = clean(v).endsWith('半') ? 30 : Number(m[3] || 0)
+            return { min: h * 60 + mins, en: false }
           }
           m = t.match(/^(\d{1,2}):(\d{2})$/)
           if (m) return { min: Number(m[1]) * 60 + Number(m[2]), en: false }

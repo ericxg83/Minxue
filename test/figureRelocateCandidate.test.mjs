@@ -131,7 +131,10 @@ test('单题自动补图状态：试满转人工、冷却给下次重试、到�
   const fs = await import('node:fs')
   const panel = fs.readFileSync(
     new URL('../src/workbench/components/review/QuestionDetailPanel.vue', import.meta.url), 'utf8')
-  const wrap = panel.slice(panel.indexOf('quick-answer-wrap'), panel.indexOf('quick-answer-edit'))
+  // quick-answer-edit 在学生答案编辑区先出现一次（第66行），须从 wrap 之后找，
+  // 否则 slice 起止倒置为空串、锁恒红（2026-12-19 12:00 轮全量发现）。
+  const wrapStart = panel.indexOf('quick-answer-wrap')
+  const wrap = panel.slice(wrapStart, panel.indexOf('quick-answer-edit', wrapStart))
   assert.match(wrap, /<template v-if="!quickAnswerEditing">[\s\S]*figureRelocateStatusText[\s\S]*<\/template>/)
   assert.match(panel, /已转人工处理：可点击填写参考答案/)
   assert.match(panel, /下一次自动重试约/)
