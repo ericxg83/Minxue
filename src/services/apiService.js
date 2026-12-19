@@ -434,6 +434,8 @@ export const refineQuestionBoxes = async (taskId, pageNumber, opts = {}) => {
     // 答案行锚点 {qid: bboxY}：后端锚点闸门核段框是否罩住本题答案行，
     // 段题配错的框整批作废不展示（2026-12-19晚周末卷16实锤）。
     if (opts.anchorYs && Object.keys(opts.anchorYs).length) body.anchorYs = opts.anchorYs
+    // 答案行锚点横向范围 {qid:{y,left,right,center}}：同行并排小题左右分框依据
+    if (opts.anchorBoxes && Object.keys(opts.anchorBoxes).length) body.anchorBoxes = opts.anchorBoxes
     const data = await apiRequest(`/questions/task/${taskId}/refine-boxes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

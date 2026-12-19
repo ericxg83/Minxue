@@ -237,9 +237,9 @@ function PaperMarkBox({ mark, isCurrent, onTap }) {
     <div
       className='absolute'
       style={{
-        left: `${bbox.x / 10}%`,
+        left: `${(bbox.left ?? bbox.x) / 10}%`,
         top: `${bbox.y / 10}%`,
-        width: `${bbox.width / 10}%`,
+        width: `${((bbox.right ?? bbox.x + bbox.width) - (bbox.left ?? bbox.x)) / 10}%`,
         height: `${bbox.height / 10}%`,
         border: `${isCurrent ? 2.5 : 1.5}px solid ${meta.fg}`,
         borderRadius: 3,
@@ -419,11 +419,17 @@ export default function GradingDetailSheet({ exam, onClose }) {
         const onPage = (detail.marks || []).filter(m => m.page === pg.page)
         if (!onPage.length) continue
         const anchorYs = {}
-        for (const m of onPage) if (m.bbox && Number.isFinite(Number(m.bbox.y))) anchorYs[m.questionId] = Number(m.bbox.y)
+        const anchorBoxes = {}
+        for (const m of onPage) if (m.bbox && Number.isFinite(Number(m.bbox.y))) {
+          anchorYs[m.questionId] = Number(m.bbox.y)
+          const left = Number(m.bbox.left ?? m.bbox.x), right = Number(m.bbox.right ?? (Number(m.bbox.x) + Number(m.bbox.width)))
+          anchorBoxes[m.questionId] = { y: Number(m.bbox.y), left, right, center: Math.round((left + right) / 2) }
+        }
         const { boxes, error, retryAfterMs } = await refineQuestionBoxes(pg.taskId, pg.pageInTask || 1, {
           questionIds: onPage.map(m => m.questionId),
           questionLabels: onPage.map(m => m.label),
           anchorYs,
+          anchorBoxes,
         })
         if (cancelled) return
         if (boxes && Object.keys(boxes).length) {

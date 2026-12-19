@@ -289,3 +289,49 @@ test('多测映射分歧：各测配题不一致不许中位硬拼，一致/小�
   assert.equal(measureRunsDisagree([runA,runC], RESTART11), false)
   assert.equal(measureRunsDisagree([runA], RESTART11), false)
 })
+
+import { extractAnchorBox, normalizeAnchorBoxes, splitSideBySideBoxes, validateSideBySideBoxes, MEASURE_PROMPT } from '../server/services/questionBoxMeasure.js'
+// 2026-12-19晚 周末卷16第10/11题：同为解答题1左右并排计算小题，
+// health实证 top=702 bottom=857 anchor=820 完全相同、全宽共用互相串入。
+const SIDE_BOXES = () => ({
+  q9: { x: 60, y: 600, width: 900, height: 90 },
+  q10: { x: 60, y: 702, width: 900, height: 155 },
+  q11: { x: 60, y: 702, width: 900, height: 155 },
+})
+const SIDE_ANCHORS = {
+  q9: { y: 655, left: 120, right: 420, center: 270 },
+  q10: { y: 820, left: 150, right: 380, center: 265 },
+  q11: { y: 820, left: 620, right: 850, center: 735 },
+}
+test('并排小题横向分框：左题只框左半、右题只框右半，单列题不切', () => {
+  const boxes = splitSideBySideBoxes(SIDE_BOXES(), SIDE_ANCHORS)
+  assert.equal(boxes.q10.left, 60)
+  assert.ok(boxes.q10.right >= 380 && boxes.q10.right <= 620, `q10右界${boxes.q10.right}应在两锚点之间`)
+  assert.equal(boxes.q11.left, boxes.q10.right)
+  assert.equal(boxes.q11.right, 960)
+  assert.deepEqual([boxes.q9.left, boxes.q9.right], [60, 960]) // 单列全宽不误切
+  assert.equal(validateSideBySideBoxes(boxes, SIDE_ANCHORS).ok, true)
+})
+test('并排闸门：锚点x明显分开却全宽共用/框完全相同 → 拒绝', () => {
+  assert.equal(validateSideBySideBoxes(SIDE_BOXES(), SIDE_ANCHORS).ok, false)
+})
+test('单列上下叠题不误切：上下沿与锚点y拉开时保持全宽', () => {
+  const boxes = {
+    a: { x: 60, y: 100, width: 900, height: 80 },
+    b: { x: 60, y: 190, width: 900, height: 80 },
+    c: { x: 60, y: 280, width: 900, height: 80 },
+  }
+  const anchors = { a: { y: 140, left: 100, right: 300, center: 200 }, b: { y: 235, left: 600, right: 800, center: 700 }, c: { y: 325, left: 100, right: 300, center: 200 } }
+  const out = splitSideBySideBoxes(boxes, anchors)
+  for (const id of ['a', 'b', 'c']) assert.deepEqual([out[id].left, out[id].right], [60, 960])
+  assert.equal(validateSideBySideBoxes(out, anchors).ok, true)
+})
+test('锚点横向解析：x/width、x_min/x_max、0-1坐标系、left/right/center', () => {
+  assert.deepEqual(extractAnchorBox({ y: 820, x: 150, width: 230 }), { y: 820, left: 150, right: 380, center: 265 })
+  assert.deepEqual(extractAnchorBox({ y: 0.82, x_min: 0.62, x_max: 0.85 }), { y: 820, left: 620, right: 850, center: 735 })
+  assert.equal(normalizeAnchorBoxes(SIDE_ANCHORS).q11.center, 735)
+})
+test('量框提示词要求并排左右分段、单列全宽', () => {
+  assert.match(MEASURE_PROMPT, /x_left\/x_right 必须分开/)
+  assert.match(MEASURE_PROMPT, /单列题.*全宽/)
+})

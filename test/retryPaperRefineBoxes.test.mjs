@@ -39,12 +39,13 @@ test('后端量框接口：paper 分支必须按 questionIds 取题（不是按 
 
 test('前端：paper 模式必须调实测量框，并把卷面编号一起传给后端', () => {
   const fails = []
-  const seg = anchoredSlice(storeSrc, 'const ensureRefinedBoxes = async () => {', 3400, 'reviewStore.ensureRefinedBoxes', fails)
+  const seg = anchoredSlice(storeSrc, 'const ensureRefinedBoxes = async () => {', 4600, 'reviewStore.ensureRefinedBoxes', fails)
   if (seg !== null) {
     if (!seg.includes("source.value !== 'paper'")) fails.push("reviewStore：ensureRefinedBoxes 必须覆盖 paper 模式（过去第一行 `if (source.value !== 'image') return` 让重练卷永远量不到框）")
     if (!seg.includes('parsePageAlignRecords(page)')) fails.push('reviewStore：paper 模式的题源必须取自 task.result.retryAlign（该页题目 + 卷面顺序）')
     if (!seg.includes('questionLabels: paperQuestionLabels')) fails.push('reviewStore：必须把卷面编号一起传给后端（漏了 → 模型按原题号找行、切段错位）')
     if (!seg.includes('anchorYs')) fails.push('reviewStore：必须把答案行锚点 anchorYs 传给后端锚点闸门（漏了 → 段题配错框过闸展示，2026-12-19晚周末卷16实锤）')
+    if (!seg.includes('anchorBoxes')) fails.push('reviewStore：必须把锚点横向范围 anchorBoxes 传给后端（漏了 → 同行并排小题全宽共用串题，2026-12-19晚第10/11题实锤）')
   }
   const api = anchoredSlice(apiSrc, 'export const refineQuestionBoxes', 900, 'apiService.refineQuestionBoxes', fails)
   if (api !== null && !api.includes('body.questionLabels = opts.questionLabels')) {

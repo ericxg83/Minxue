@@ -2164,6 +2164,7 @@ export const useReviewStore = defineStore('review', () => {
     let paperQuestionIds = null
     let paperQuestionLabels = null
     let anchorYs = null
+    let anchorBoxes = null
     if (source.value === 'paper') {
       // 页图任务 id（currentPaperPages 展开行内 images 时 id 会带 `::pN` 后缀）
       reqTaskId = String(page?.id || '').split('::')[0]
@@ -2176,21 +2177,33 @@ export const useReviewStore = defineStore('review', () => {
       paperQuestionLabels = onPage.map(r => (r.label === undefined ? null : r.label))
       // 答案行锚点：retryAlign 对位框的 y（OCR 实测答案位置），后端核段框配对
       anchorYs = {}
+      anchorBoxes = {}
       for (const r of onPage) {
         // 锚点解析放宽（2026-12-19晚：严格parseBbox把越界/字段差异的锚点丢光，
         // 后端锚点闸门entries<3形同虚设，映射错乱框直接放行）
         const bb = parseBbox(r.text_bbox, { allowOutOfRange: true }) || parseBbox(r.block_coordinates, { allowOutOfRange: true }) || parseBbox(r.image_bbox, { allowOutOfRange: true })
-        if (bb && Number.isFinite(bb.y)) anchorYs[r.questionId] = bb.y <= 1.5 && bb.y > 0 ? Math.round(bb.y * 1000) : bb.y
+        if (bb && Number.isFinite(bb.y)) {
+          const scale = (v) => (v <= 1.5 && v > 0 ? Math.round(v * 1000) : v)
+          anchorYs[r.questionId] = scale(bb.y)
+          const left = scale(bb.x ?? 0), right = scale((bb.x ?? 0) + (bb.width ?? 0))
+          anchorBoxes[r.questionId] = { y: anchorYs[r.questionId], left, right, center: Math.round((left + right) / 2) }
+        }
       }
       if (!paperQuestionIds.length) { refinedBoxes.value = {}; return }
     } else if (source.value === 'image') {
       // image模式此前不传锚点→后端锚点闸门无据不判（映射错乱实锤）。
       // 用本页题目行坐标作锚点；平铺占位锚点后端会识别丢弃，不误杀。
       anchorYs = {}
+      anchorBoxes = {}
       for (const q of allQuestions.value || []) {
         if (Number(q.page_number || 1) !== pageNumber) continue
         const bb = parseBbox(q.text_bbox, { allowOutOfRange: true }) || parseBbox(q.block_coordinates, { allowOutOfRange: true }) || parseBbox(q.image_bbox, { allowOutOfRange: true })
-        if (bb && Number.isFinite(bb.y)) anchorYs[q.id] = bb.y <= 1.5 && bb.y > 0 ? Math.round(bb.y * 1000) : bb.y
+        if (bb && Number.isFinite(bb.y)) {
+          const scale = (v) => (v <= 1.5 && v > 0 ? Math.round(v * 1000) : v)
+          anchorYs[q.id] = scale(bb.y)
+          const left = scale(bb.x ?? 0), right = scale((bb.x ?? 0) + (bb.width ?? 0))
+          anchorBoxes[q.id] = { y: anchorYs[q.id], left, right, center: Math.round((left + right) / 2) }
+        }
       }
     }
     if (!reqTaskId) return
@@ -2203,7 +2216,7 @@ export const useReviewStore = defineStore('review', () => {
     try {
       const { boxes, error, retryAfterMs } = await refineQuestionBoxes(
         reqTaskId, pageNumber,
-        paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels, anchorYs } : { anchorYs })
+        paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels, anchorYs, anchorBoxes } : { anchorYs, anchorBoxes })
       // 期间老师可能已经切页/切卷，结果作废
       if (refinedPageKey.value !== key) return
       refinedBoxes.value = boxes || {}

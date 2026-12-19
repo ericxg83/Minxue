@@ -273,10 +273,12 @@ const getOverlayStyle = (q) => {
   if (!bbox) return { display: 'none' }
   const nW = imgNaturalW.value, nH = imgNaturalH.value
   if (!nW || !nH) return { display: 'none' }
+  const bx = bbox.left ?? bbox.x
+  const bw = (bbox.right ?? bbox.x + bbox.width) - bx
   return {
-    left: (bbox.x / 1000 * nW) + 'px',
+    left: (bx / 1000 * nW) + 'px',
     top: (bbox.y / 1000 * nH) + 'px',
-    width: (bbox.width / 1000 * nW) + 'px',
+    width: (bw / 1000 * nW) + 'px',
     height: (bbox.height / 1000 * nH) + 'px'
   }
 }
@@ -306,9 +308,9 @@ const jumpToBbox = (q) => {
   if (!cw || !ch) return false
 
   // 归一化坐标 → 像素坐标（bbox 是相对原图的 0-1000 坐标）
-  const bboxLeft = (bbox.x / 1000) * nW
+  const bboxLeft = ((bbox.left ?? bbox.x) / 1000) * nW
   const bboxTop = (bbox.y / 1000) * nH
-  const bboxRight = ((bbox.x + bbox.width) / 1000) * nW
+  const bboxRight = (((bbox.right ?? bbox.x + bbox.width)) / 1000) * nW
   const bboxBottom = ((bbox.y + bbox.height) / 1000) * nH
   const bboxCenterX = (bboxLeft + bboxRight) / 2
   const bboxCenterY = (bboxTop + bboxBottom) / 2

@@ -3874,7 +3874,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV28' : 'refinedBoxesV20' // V28/V20(2026-12-19晚): 锚点闸门没拦住映射错乱（无锚点/锚点被解析丢光/清单序同源自证），作废重测+锚点重排/单调闸/多测分歧闸
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV29' : 'refinedBoxesV21' // V29/V21(2026-12-19晚): 同行并排小题全宽共用框串题（周末卷16第10/11题），作废重测+锚点x横向分框/并排闸
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -3927,41 +3927,49 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       qs = orderQuestionsForMeasure(rows) // 入库序=卷面序；题号栏目重启时禁按题号排序打乱配对
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateBoxOrder, validateAnchorBoxes, normalizeAnchors, extractAnchorY, orderQuestionsByAnchors } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateBoxOrder, validateAnchorBoxes, normalizeAnchors, extractAnchorY, extractAnchorBox, normalizeAnchorBoxes, splitSideBySideBoxes, validateSideBySideBoxes, orderQuestionsByAnchors } = await import('./services/questionBoxMeasure.js')
     // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
     // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
     // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
-    let anchorYs = normalizeAnchors(req.body?.anchorYs)
-    if (Object.keys(anchorYs).length < 3 && Array.isArray(result.retryAlign)) {
+    // 锚点带横向范围（2026-12-19晚并排分框）：anchorBoxes {qid:{y,left,right,center}}，
+    // 旧 anchorYs 仍兼容；三级来源同上，取覆盖最多的一级。
+    let anchorBoxes = normalizeAnchorBoxes(req.body?.anchorBoxes || req.body?.anchorYs)
+    if (Object.keys(anchorBoxes).length < 3 && Array.isArray(result.retryAlign)) {
       const fromAlign = {}
       for (const r of result.retryAlign) {
         if (!r?.questionId) continue
-        const y = extractAnchorY(r.text_bbox) ?? extractAnchorY(r.block_coordinates) ?? extractAnchorY(r.image_bbox)
-        if (y != null) fromAlign[r.questionId] = y
+        const b = extractAnchorBox(r.text_bbox) ?? extractAnchorBox(r.block_coordinates) ?? extractAnchorBox(r.image_bbox)
+        if (b) fromAlign[r.questionId] = b
       }
-      const norm = normalizeAnchors(fromAlign)
-      if (Object.keys(norm).length > Object.keys(anchorYs).length) anchorYs = norm
+      const norm = normalizeAnchorBoxes(fromAlign)
+      if (Object.keys(norm).length > Object.keys(anchorBoxes).length) anchorBoxes = norm
     }
-    if (Object.keys(anchorYs).length < 3) {
+    if (Object.keys(anchorBoxes).length < 3) {
       const fromRows = {}
-      for (const q of qs) { const y = extractAnchorY(q.block_coordinates); if (y != null) fromRows[q.id] = y }
-      const norm = normalizeAnchors(fromRows)
-      if (Object.keys(norm).length > Object.keys(anchorYs).length) anchorYs = norm
+      for (const q of qs) { const b = extractAnchorBox(q.block_coordinates); if (b) fromRows[q.id] = b }
+      const norm = normalizeAnchorBoxes(fromRows)
+      if (Object.keys(norm).length > Object.keys(anchorBoxes).length) anchorBoxes = norm
     }
+    const anchorYs = Object.fromEntries(Object.entries(anchorBoxes).map(([id, b]) => [id, b.y]))
     // 清单序可能≠卷面序，段按下标配题+框序闸按清单序查=同源自证；
     // 锚点覆盖足够时以锚点序（答案行实测序）为卷面序再量框。
-    qs = orderQuestionsByAnchors(qs, anchorYs)
+    qs = orderQuestionsByAnchors(qs, anchorBoxes)
     const cacheSig = measureCacheSignature(qs, pageImg.image_url)
     const diagDetail = (boxes) => qs.map((q, i) => ({
       i: i + 1, no: q.question_number ?? null,
       top: boxes?.[q.id]?.y ?? null,
       bottom: boxes?.[q.id] ? boxes[q.id].y + boxes[q.id].height : null,
       anchor: anchorYs[q.id] ?? null,
+      left: boxes?.[q.id] ? (boxes[q.id].left ?? boxes[q.id].x) : null,
+      right: boxes?.[q.id] ? (boxes[q.id].right ?? boxes[q.id].x + boxes[q.id].width) : null,
+      anchorX: anchorBoxes[q.id]?.center ?? null,
+      anchorLeft: anchorBoxes[q.id]?.left ?? null,
+      anchorRight: anchorBoxes[q.id]?.right ?? null,
     }))
     const diagMode = paperIds.length ? 'paper' : 'image'
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
-      && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) {
+      && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
       return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
     }
@@ -3988,7 +3996,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 同账号配额连环冷却、百炼额度耗尽垫底 → 整页无框。补同供应商 gemini-3.5
     // （502常为单模型故障）与 ZenMux 两条免费视觉通道（零计费，量框有段数/框序/
     // 锚点闸门兜底），百炼仍垫底不提前（用户2026-12-16定）。
-    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, maxAttempts: 2, vendorChain: [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.5-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'ZenMux', model: 'sapiens-ai/agnes-2.0-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
+    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, anchorBoxes, maxAttempts: 2, vendorChain: [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.5-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'ZenMux', model: 'sapiens-ai/agnes-2.0-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
     })
     // 三测取中位，但**顺序测、不并行**（2026-12-19 整链冷却实锤）：三测并行同打
     // 同一条 vendorChain，同一通道瞬间挨 3 发 → 全通道 429 → 60s 步骤冷却全链陪绑，
@@ -4027,7 +4035,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         const got = runs.map(run => run.boxes[q.id]).filter(Boolean)
         if (!got.length) continue
         const y = med(got.map(b => b.y)), bottom = med(got.map(b => b.y + b.height))
-        boxes[q.id] = { x: got[0].x, y, width: got[0].width, height: Math.max(12, bottom - y) }
+        const left = med(got.map(b => b.left ?? b.x)), right = med(got.map(b => b.right ?? b.x + b.width))
+        boxes[q.id] = { x: left, y, width: Math.max(80, right - left), height: Math.max(12, bottom - y), left, right }
       }
       // 边界共识平铺（2026-12-16 晚）：相邻两题的共同边界取「上题下沿中位」与
       // 「下题上沿中位」的平均——旧口径下沿直接贴下题上沿，下题上沿量偏（如切到
@@ -4037,7 +4046,12 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       const ordered = orderedQs.map(q => boxes[q.id])
       const orig = ordered.map(b => ({ y: b.y, bottom: b.y + b.height }))
       // 边界逐测共识再取中位：每测边界=(上题下沿+下题上沿)/2，五测中位
+      const sideBySidePair = (i) => Math.abs(orig[i].y - orig[i + 1].y) <= 40
+        && (Math.abs((anchorBoxes[orderedQs[i].id]?.y ?? -999) - (anchorBoxes[orderedQs[i + 1].id]?.y ?? 999)) <= 60
+          || Math.abs((anchorBoxes[orderedQs[i].id]?.center ?? 0) - (anchorBoxes[orderedQs[i + 1].id]?.center ?? 0)) >= 120
+          || (ordered[i].right ?? ordered[i].x + ordered[i].width) <= (ordered[i + 1].left ?? ordered[i + 1].x) + 40)
       const bounds = orig.slice(0, -1).map((o, i) => {
+        if (sideBySidePair(i)) return null // 并排题共用纵向带，平铺边界会把右题压塌，跳过
         const perRun = runs.map(run => {
           const a = run.boxes[orderedQs[i].id], b = run.boxes[orderedQs[i + 1].id]
           return a && b ? Math.round(((a.y + a.height + 56) + b.y) / 2) : null // 上题下沿+一行再共识：模型下沿屡切掉手写末行（x=-4/x=15/4实测）
@@ -4045,10 +4059,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         return perRun.length ? med(perRun) : Math.round((o.bottom + orig[i + 1].y) / 2)
       })
       for (let i = 0; i < ordered.length; i++) {
-        const top = i > 0 ? bounds[i - 1] : orig[i].y
-        const bottom = i < ordered.length - 1 ? bounds[i] : orig[i].bottom
+        const top = i > 0 && bounds[i - 1] != null ? bounds[i - 1] : orig[i].y
+        const bottom = i < ordered.length - 1 && bounds[i] != null ? bounds[i] : orig[i].bottom
         ordered[i].y = Math.max(0, top - 4); ordered[i].height = Math.max(12, bottom - top + 8)
       }
+      splitSideBySideBoxes(boxes, anchorBoxes) // 平铺/中位后再收口横向分界
       r = { boxes, error: null }
     }
     recordRefineBoxesDiag(pageNumber, r.error || !Object.keys(r.boxes || {}).length ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes) })
@@ -4065,7 +4080,9 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const { validateFinalBoxes } = await import('./services/questionBoxMeasure.js')
     const orderGate = validateBoxOrder(r.boxes, qs)
     const shapeGate = orderGate.ok ? validateFinalBoxes(r.boxes, qs) : orderGate
-    const finalGate = shapeGate.ok ? validateAnchorBoxes(r.boxes, anchorYs) : shapeGate
+    if (r.boxes) splitSideBySideBoxes(r.boxes, anchorBoxes)
+    const anchorGate = shapeGate.ok ? validateAnchorBoxes(r.boxes, anchorYs) : shapeGate
+    const finalGate = anchorGate.ok ? validateSideBySideBoxes(r.boxes, anchorBoxes) : anchorGate
     if (!finalGate.ok) { // 错位/塌缩/配错框绝不入缓存（入缓存=永久串题）；返回错误让前端自动重试重测
       recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: finalGate.error, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes) })
       _refineFailMemo.set(memoKey, { until: Date.now() + 45000, error: finalGate.error, retryAfterMs: 45000 })

@@ -22,10 +22,11 @@
  * 结果那道题的框画到了【下一道题】身上（实测 q18 的框落在 q19 的正文区）。
  * 所以 prompt 里显式允许并排题共用同一纵向带（区间相等/重叠）。
  *
- * 为什么不进一步把共用的带左右切开：实测该带的纵向墨迹剖面**没有干净的空沟**
- * （左边一题的公式行几乎顶到右边一题的题号），任何自动切分都可能把一道题拦腰截断；
- * 而"框稍大、包含邻题"只是不够精确，"框把本题切掉一半/指到别的题"才是真错误。
- * 按项目既有判据「宁可不出图，也不显示邻题的图」，这里取**保守的全宽带**。
+ * [2026-12-19晚改] 全宽共用带被老师实测否掉：周末卷16第10/11题左右并排
+ * 计算小题共用整段大框互相串入（top/bottom/anchor 完全相同）。现按答案行
+ * 锚点 x（left/right/center）确定性横向分框：左题只框左半、右题只框右半，
+ * 分界取两锚点之间；锚点 x 无区分时退模型 x_left/x_right，再退带中点。
+ * 单列题不切（同带判定须上下沿接近且锚点 y 接近，上下叠题不误切）。
  *
  * 坐标系与全仓一致：归一化 0-1000（x 相对图宽，y 相对图高）。
  */
@@ -46,11 +47,14 @@ export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试
 - 某题的 y_bottom = 【下一题题号所在那一行】的上沿；最后一题的 y_bottom = 正文内容结束处（不含页码页脚）。
 - 页眉标题、"一、选择题"这类栏目名、页码页脚，都不属于任何一段。
 
-【并排题：必须共用同一纵向带】
+【并排题：共用纵向带，但必须左右分段】
 如果两道题是【左右并排】的（题号在同一行、一左一右，各自往下展开），
-那么这两题的 y_top 与 y_bottom 必须【完全相同】—— 允许不同题的纵向区间相等或重叠。
+那么这两题的 y_top 与 y_bottom 必须【完全相同】—— 允许不同题的纵向区间相等或重叠，
+但 x_left/x_right 必须分开：左题只给左半段（如 60..500）、右题只给右半段（如 500..960），
+分界落在两题之间的空白竖沟上，绝不许两题都给全宽（60..960）互相串入。
 绝对不要为了"让每段互不重叠"而把其中一道并排的题挤到下一行去：
 那样会让它的框画到【下一道题】身上，比"框大一点"严重得多。
+单列题（独占一行）的 x_left/x_right 给正文全宽（约 60..960），不要切半。
 
 【最关键的一条：边界必须落在空白带上】
 你给出的每一个 y 值，都是要用来在图上画一条横向分隔线的。
@@ -65,7 +69,7 @@ export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试
 必须是在图上逐题看出来的真实位置。
 
 只输出 JSON，不要任何解释：
-{"segments":[{"no":1,"y_top":0,"y_bottom":0}]}`
+{"segments":[{"no":1,"y_top":0,"y_bottom":0,"x_left":60,"x_right":960}]}`
 
 /** 纵向区间允许的逆序容差（模型给的整数会有几格抖动；同一道题的相邻小问偶发标反） */
 const ORDER_TOLERANCE = 40
@@ -272,6 +276,138 @@ export function normalizeAnchors (raw) {
   return out
 }
 
+
+/** 答案行锚点横向范围：retryAlign/marks bbox 的 left/right/center（容忍字段名/0-1坐标系）。 */
+export function extractAnchorBox (bbox) {
+  let b = bbox
+  if (typeof b === 'string') { try { b = JSON.parse(b) } catch { return null } }
+  if (!b || typeof b !== 'object') return null
+  const y = extractAnchorY(b)
+  if (y == null) return null
+  const scale = (v) => { const n = Number(v); if (!Number.isFinite(n)) return null; return Math.round(n > 0 && n <= 1.5 ? n * 1000 : n) }
+  let left = scale(b.left ?? b.x_min ?? b.xMin ?? b.x)
+  let right = scale(b.right ?? b.x_max ?? b.xMax)
+  const width = scale(b.width ?? b.w)
+  if (left != null && right == null && width != null) right = left + width
+  if (left == null && right != null && width != null) left = right - width
+  let center = scale(b.center ?? b.cx ?? b.centerX)
+  if (center == null && left != null && right != null) center = Math.round((left + right) / 2)
+  if (center == null) center = left ?? right
+  if (left == null) left = center
+  if (right == null) right = center
+  const inRange = (v) => v == null || (v >= -50 && v <= 1050)
+  if (!inRange(left) || !inRange(right) || !inRange(center)) return { y, left: null, right: null, center: null }
+  return { y, left, right, center }
+}
+
+export function normalizeAnchorBoxes (raw) {
+  const out = {}
+  for (const [id, v] of Object.entries(raw || {})) {
+    const box = (v && typeof v === 'object') ? extractAnchorBox(v) : extractAnchorBox({ y: v })
+    if (box) out[id] = box
+  }
+  const ys = Object.values(out).map(b => b.y).sort((a, b) => a - b)
+  if (ys.length >= 4) {
+    const diffs = ys.slice(1).map((y, i) => y - ys[i])
+    if (Math.max(...diffs) - Math.min(...diffs) <= 3 && diffs[0] > 20) return {} // 平铺占位整批丢弃
+  }
+  return out
+}
+
+const boxLeft = (b) => Number.isFinite(b?.left) ? b.left : b.x
+const boxRight = (b) => Number.isFinite(b?.right) ? b.right : b.x + b.width
+export function withLeftRight (boxes) {
+  for (const b of Object.values(boxes || {})) {
+    if (!b) continue
+    b.left = Math.round(boxLeft(b)); b.right = Math.round(boxRight(b))
+    b.x = b.left; b.width = Math.max(1, b.right - b.left)
+  }
+  return boxes
+}
+
+/**
+ * 同行并排小题横向分框（2026-12-19晚周末卷16第10/11题实锤）：
+ * 同一纵向带（上下沿接近、重叠过半）且锚点 y 接近 = 左右并排，
+ * 按锚点 center 排序分界（锚点间有空沟取沟中点，x 无区分退模型
+ * 已给的左右段，再退带中点），左题只框左半、右题只框右半。
+ * 单列上下叠题上下沿/锚点 y 都拉开，不进同一簇，不误切。
+ */
+export function splitSideBySideBoxes (boxes, anchorBoxes) {
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const ids = Object.keys(boxes || {}).filter(id => boxes[id])
+  const sorted = [...ids].sort((a, b) => boxes[a].y - boxes[b].y)
+  const clusters = []
+  for (const id of sorted) {
+    const b = boxes[id]
+    const cluster = clusters[clusters.length - 1]
+    const head = cluster ? boxes[cluster[0]] : null
+    const overlap = head ? Math.min(head.y + head.height, b.y + b.height) - Math.max(head.y, b.y) : 0
+    if (head && Math.abs(b.y - head.y) <= 40 && overlap >= Math.min(head.height, b.height) * 0.6) cluster.push(id)
+    else clusters.push([id])
+  }
+  for (const cluster of clusters) {
+    if (cluster.length < 2) continue
+    const anchorYs = cluster.map(id => anchors[id]?.y).filter(Number.isFinite)
+    const centers = cluster.map(id => anchors[id]?.center).filter(Number.isFinite)
+    const anchorYClose = anchorYs.length === cluster.length && Math.max(...anchorYs) - Math.min(...anchorYs) <= 60
+    const centersApart = centers.length === cluster.length && Math.max(...centers) - Math.min(...centers) >= 120
+    const modelSplit = cluster.every(id => boxRight(boxes[id]) - boxLeft(boxes[id]) < 700)
+    if (!anchorYClose && !centersApart && !modelSplit) continue // 无据不切，防上下叠题误切
+    const order = [...cluster].sort((a, b) => {
+      const ca = anchors[a]?.center, cb = anchors[b]?.center
+      if (Number.isFinite(ca) && Number.isFinite(cb) && Math.abs(ca - cb) >= 60) return ca - cb
+      return cluster.indexOf(a) - cluster.indexOf(b)
+    })
+    const spanLeft = Math.min(...order.map(id => boxLeft(boxes[id])))
+    const spanRight = Math.max(...order.map(id => boxRight(boxes[id])))
+    const bounds = []
+    for (let i = 0; i < order.length - 1; i++) {
+      const L = anchors[order[i]], R = anchors[order[i + 1]]
+      let bound
+      if (L && R && Number.isFinite(L.center) && Number.isFinite(R.center) && R.center - L.center >= 120) {
+        bound = (Number.isFinite(L.right) && Number.isFinite(R.left) && L.right < R.left)
+          ? Math.round((L.right + R.left) / 2) : Math.round((L.center + R.center) / 2)
+      } else if (boxRight(boxes[order[i]]) < boxLeft(boxes[order[i + 1]]) + 40 && boxRight(boxes[order[i]]) - spanLeft >= 120) {
+        bound = Math.round((boxRight(boxes[order[i]]) + boxLeft(boxes[order[i + 1]])) / 2) // 模型已分段，取其分界
+      } else {
+        bound = Math.round(spanLeft + (spanRight - spanLeft) * (i + 1) / order.length)
+      }
+      bounds.push(Math.max(spanLeft + 100, Math.min(spanRight - 100, bound)))
+    }
+    order.forEach((id, i) => {
+      const left = i === 0 ? spanLeft : bounds[i - 1]
+      const right = i === order.length - 1 ? spanRight : bounds[i]
+      boxes[id] = { ...boxes[id], x: left, width: right - left, left, right }
+    })
+  }
+  return withLeftRight(boxes)
+}
+
+/** 并排闸门：锚点 x 明显分开的同行两题，框完全相同/全宽共用/横向大面积重叠 → 整批作废。 */
+export function validateSideBySideBoxes (boxes, anchorBoxes) {
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const ids = Object.keys(boxes || {}).filter(id => boxes[id] && Number.isFinite(anchors[id]?.center))
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = boxes[ids[i]], b = boxes[ids[j]]
+    if (Math.abs(a.y - b.y) > 40) continue
+    const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+    if (overlapY < Math.min(a.height, b.height) * 0.6) continue
+    if (Math.abs(anchors[ids[i]].center - anchors[ids[j]].center) < 180) continue
+    const overlapX = Math.min(boxRight(a), boxRight(b)) - Math.max(boxLeft(a), boxLeft(b))
+    const narrower = Math.min(boxRight(a) - boxLeft(a), boxRight(b) - boxLeft(b))
+    if (overlapX > narrower * 0.5) {
+      return { ok: false, error: `同行并排题框未左右分开（锚点x ${anchors[ids[i]].center}/${anchors[ids[j]].center}，框 ${boxLeft(a)}..${boxRight(a)} 与 ${boxLeft(b)}..${boxRight(b)}），整批作废` }
+    }
+    for (const id of [ids[i], ids[j]]) {
+      const c = anchors[id].center, bx = boxes[id]
+      if (c < boxLeft(bx) - 60 || c > boxRight(bx) + 60) {
+        return { ok: false, error: `并排题框罩不住本题锚点x（${c} 不在 ${boxLeft(bx)}..${boxRight(bx)}），整批作废` }
+      }
+    }
+  }
+  return { ok: true }
+}
+
 /**
  * 按锚点重排题序：题目清单顺序（入库序/retryAlign序）本身可能与卷面序不一致，
  * 段按下标配题、框序闸又按同一清单序检查 = 同源自证，错位永远查不出来。
@@ -280,11 +416,12 @@ export function normalizeAnchors (raw) {
  */
 export function orderQuestionsByAnchors (list, anchors) {
   const arr = [...(list || [])]
-  const covered = arr.filter(q => Number.isFinite(anchors?.[q.id]))
+  const boxes = normalizeAnchorBoxes(anchors)
+  const covered = arr.filter(q => boxes[q.id])
   if (covered.length < 3 || covered.length < arr.length * 0.8) return arr
   return arr
-    .map((q, i) => ({ q, i, y: Number.isFinite(anchors[q.id]) ? anchors[q.id] : 10000 + i }))
-    .sort((a, b) => (a.y - b.y) || (a.i - b.i))
+    .map((q, i) => ({ q, i, y: boxes[q.id] ? boxes[q.id].y : 10000 + i, cx: boxes[q.id]?.center ?? 500 }))
+    .sort((a, b) => (Math.abs(a.y - b.y) <= 40 ? (a.cx - b.cx) || (a.i - b.i) : a.y - b.y))
     .map(x => x.q)
 }
 
@@ -363,7 +500,9 @@ export function measureBoxesAgree (a, b, tol = 12) {
   if (!ids.length || ids.length !== Object.keys(b || {}).length) return false
   return ids.every(id => {
     const x = a[id], y = b[id]
-    return y && Math.abs(x.y - y.y) <= tol && Math.abs((x.y + x.height) - (y.y + y.height)) <= tol
+    if (!y || Math.abs(x.y - y.y) > tol || Math.abs((x.y + x.height) - (y.y + y.height)) > tol) return false
+    const horiz = [boxLeft(x), boxLeft(y), boxRight(x), boxRight(y)]
+    return !horiz.every(Number.isFinite) || (Math.abs(horiz[0] - horiz[1]) <= tol * 3 && Math.abs(horiz[2] - horiz[3]) <= tol * 3)
   })
 }
 
@@ -394,7 +533,7 @@ export function measureCacheSignature (list, imageUrl) {
  *        （魔搭欠费禁用后后者只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家）。
  * @returns {Promise<{boxes: Object<string,{x,y,width,height}>, raw: Object|null, error?: string}>}
  */
-export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4 }) {
+export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4 }) {
   const list = (questions || []).filter(q => q && q.id)
   if (!list.length) return { boxes: {}, raw: null, error: '无题目' }
 
@@ -404,7 +543,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
   // 栏目重启消歧（2026-12-19）：印刷题号会重复（选择1-5、填空1-4…），
   // 清单以「卷面第 i 题」为唯一身份，印刷题号只作定位参考，题干片段核对是哪道。
   const hint = list.map((q, i) => `卷面第${i + 1}题（印刷题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}）：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
-  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。`
+  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')
@@ -524,10 +663,15 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
         bottom = clamp(rawBottom)
       }
       if (bottom - top < 12) { bad++; badDetail.push(`${i + 1}:区间退化${top}..${bottom}`); continue }
-      boxes[list[i].id] = {
-        x: clamp(textLeft), y: top,
-        width: clamp(textRight) - clamp(textLeft), height: bottom - top,
+      // 横向范围：仅同带并排段采信模型 x_left/x_right（单列题模型切半会截题，
+      // 一律全宽）；最终分界由 splitSideBySideBoxes 按锚点 x 确定性收口。
+      const sameBand = sorted.some((o, j) => j !== i && Math.abs(Number(o.y_top) - rawTop) <= 40)
+      let left = clamp(textLeft), right = clamp(textRight)
+      const mxL = Number(seg.x_left), mxR = Number(seg.x_right)
+      if (sameBand && Number.isFinite(mxL) && Number.isFinite(mxR) && mxR - mxL >= 120 && mxL >= 0 && mxR <= 1000) {
+        left = clamp(mxL); right = clamp(mxR)
       }
+      boxes[list[i].id] = { x: left, y: top, width: right - left, height: bottom - top, left, right }
     }
     if (bad > 0) badDetail = badDetail.slice(0, 5).join(', ')
     if (bad > 0 && (list.length - bad) / list.length < 0.5) {
@@ -535,7 +679,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
       continue
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${list.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${list.length - bad} 条正常出框`)
-    return { boxes, raw: obj }
+    return { boxes: splitSideBySideBoxes(boxes, anchorBoxes), raw: obj }
   }
 
   // 两次尝试都失败
