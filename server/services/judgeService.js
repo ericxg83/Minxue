@@ -2673,6 +2673,72 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
           return { isCorrect: false, unrecognized: false }
         }
       }
+      // 「了X」与「到原来的X」不是一回事（2026-12-19 18:00 轮实测）：
+      // 减少了1/3 对 减少到原来的1/3、缩小了1/3 对 缩小到原来的1/3
+      // 此前判对（剩2/3 与剩1/3）。唯一例外是减少类恰好一半：
+      // 减少了50%/1/2 与减少到原来的50%/1/2 同义。百分数等价改写
+      // 增长到原来的120%＝增长了20%、减少到原来的80%＝减少了20%
+      // 此前判错，一并按值裁决。整串窄形态，尾巴须纯数值/%/分数/倍。
+      {
+        const UP = ['增加', '增长', '提高', '扩大']
+        const DOWN = ['减少', '降低', '缩小', '下降']
+        const chgParse = (v) => {
+          const m = clean(v).match(/^(增加|增长|提高|扩大|减少|降低|缩小|下降)(了|到原来的|到)(.+)$/)
+          if (!m || !/^[\d./%倍]+$/.test(m[3])) return null
+          return { verb: m[1], kind: m[2] === '了' ? 'by' : 'to', tail: m[3] }
+        }
+        const sChg = chgParse(studentAnswer); const rChg = chgParse(referenceAnswer)
+        if (sChg && rChg && sChg.verb === rChg.verb && sChg.kind !== rChg.kind) {
+          const by = sChg.kind === 'by' ? sChg : rChg
+          const to = sChg.kind === 'to' ? sChg : rChg
+          const pct = (t) => { const m = t.match(/^(\d+(?:\.\d+)?)%$/); return m ? Number(m[1]) : null }
+          const byPct = pct(by.tail); const toPct = pct(to.tail)
+          if (byPct != null && toPct != null) {
+            const equiv = UP.includes(by.verb)
+              ? Math.abs(toPct - (100 + byPct)) < 1e-9
+              : Math.abs(toPct - (100 - byPct)) < 1e-9
+            return { isCorrect: equiv, unrecognized: false }
+          }
+          if (by.tail === to.tail) {
+            const halfEquiv = DOWN.includes(by.verb) && (by.tail === '1/2')
+            return { isCorrect: halfEquiv, unrecognized: false }
+          }
+        }
+      }
+      // 利率周期与样本/总体标签是语义（2026-12-19 18:00 轮实测）：
+      // 年利率3% 对 月利率3%、日利率3% 对 月利率3%、样本容量50 对
+      // 总体容量50 此前判对。同标签不裁决走原通道。
+      {
+        const rate = (v) => {
+          const m = clean(v).match(/^(年|月|日)利率(.+)$/)
+          return m && /\d/.test(m[2]) ? { p: m[1], rest: m[2] } : null
+        }
+        const sRate = rate(studentAnswer); const rRate = rate(referenceAnswer)
+        if (sRate && rRate && sRate.rest === rRate.rest && sRate.p !== rRate.p) {
+          return { isCorrect: false, unrecognized: false }
+        }
+        const pop = (v) => {
+          const m = clean(v).match(/^(样本|总体)(.+)$/)
+          return m && /\d/.test(m[2]) ? { p: m[1], rest: m[2] } : null
+        }
+        const sPop = pop(studentAnswer); const rPop = pop(referenceAnswer)
+        if (sPop && rPop && sPop.rest === rPop.rest && sPop.p !== rPop.p) {
+          return { isCorrect: false, unrecognized: false }
+        }
+      }
+      // 每小时速度等价写法（2026-12-19 18:00 轮实测）：每小时60千米
+      // 对 60千米/时、60km/h 对 每小时60千米此前判错（每分钟/每秒
+      // 形态已有通道）。归一后整串相等才判对，不等不裁决。
+      {
+        const speedCanon = (v) => clean(v)
+          .replace(/^每小时(?:行|走)?(\d+(?:\.\d+)?)(千米|公里|米)$/, '$1$2/时')
+          .replace(/^(\d+(?:\.\d+)?)km\/h$/i, '$1千米/时')
+          .replace(/公里/g, '千米')
+        const sSp = speedCanon(studentAnswer); const rSp = speedCanon(referenceAnswer)
+        if (sSp === rSp && /^\d+(?:\.\d+)?(?:千米|米)\/时$/.test(sSp)) {
+          return { isCorrect: true, unrecognized: false }
+        }
+      }
       // 点/线段字母本身是语义：A点坐标5 对 B点坐标5、A点坐标(2,3) 对
       // B点坐标(2,3)、线段AB长5厘米 对 线段CD长5厘米此前判对；线段BA
       // 与 AB 同段不拦。

@@ -942,3 +942,31 @@ test('对立动作与比较方向互换假判对（2026-12-19 16:00 轮）', () 
   assert.equal(j('男生比女生多5人', '男生比女生多5人'), true)
   assert.equal(j('开门5次', '开门5次'), true)
 })
+
+// 2026-12-19 18:00 轮：了X 与到原来的X、利率周期/样本总体标签、
+// 每小时速度等价写法。
+test('了X 与到原来的X 不等（减少恰一半除外）', () => {
+  assert.equal(j('减少了1/3', '减少到原来的1/3'), false)
+  assert.equal(j('缩小了1/3', '缩小到原来的1/3'), false)
+  assert.equal(j('减少了1/2', '减少到原来的1/2'), true)
+  assert.equal(j('减少了50%', '减少到原来的50%'), true)
+  assert.equal(j('降低了20%', '降低到原来的20%'), false)
+  assert.equal(j('增长了20%', '增长到原来的20%'), false)
+  assert.equal(j('增长到原来的120%', '增长了20%'), true)
+  assert.equal(j('减少到原来的80%', '减少了20%'), true)
+  assert.equal(j('增加了2倍', '增加到原来的2倍'), false)
+})
+
+test('利率周期与样本/总体标签不等', () => {
+  assert.equal(j('年利率3%', '月利率3%'), false)
+  assert.equal(j('日利率3%', '月利率3%'), false)
+  assert.equal(j('年利率3%', '年利率3%'), true)
+  assert.equal(j('样本容量50', '总体容量50'), false)
+  assert.equal(j('样本容量50', '样本容量50'), true)
+})
+
+test('每小时速度等价写法', () => {
+  assert.equal(j('每小时60千米', '60千米/时'), true)
+  assert.equal(j('60km/h', '每小时60千米'), true)
+  assert.equal(j('每小时60千米', '50千米/时'), false)
+})
