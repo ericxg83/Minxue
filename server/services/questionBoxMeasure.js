@@ -326,11 +326,29 @@ export function withLeftRight (boxes) {
 }
 
 /**
+ * 锚点 x 是否真分开（2026-12-19晚周末卷16第8/9题误切实锤）：
+ * 第8/9题是上下顺序题，锚点都是通用全宽（left130/right870/center500），
+ * 却被「锚点 y 接近/模型已切半」误判并排切成左右半框。并排切分只认
+ * 锚点 x 本身的证据：center 差足够大，或锚点区间不重叠且 center 有区分；
+ * 任一锚点是通用全宽（宽≥560）一律不算真并排，模型切半不作证据。
+ */
+export function anchorsTrulySideBySide (a, b) {
+  if (!a || !b || !Number.isFinite(a.center) || !Number.isFinite(b.center)) return false
+  const aw = Number.isFinite(a.left) && Number.isFinite(a.right) ? a.right - a.left : 0
+  const bw = Number.isFinite(b.left) && Number.isFinite(b.right) ? b.right - b.left : 0
+  if (aw >= 560 || bw >= 560) return false // 通用全宽锚点，不是并排证据
+  const diff = Math.abs(a.center - b.center)
+  const nonOverlap = Number.isFinite(a.left) && Number.isFinite(a.right) && Number.isFinite(b.left) && Number.isFinite(b.right)
+    && (a.right < b.left || b.right < a.left)
+  return diff >= 180 || (nonOverlap && diff >= 110)
+}
+
+/**
  * 同行并排小题横向分框（2026-12-19晚周末卷16第10/11题实锤）：
- * 同一纵向带（上下沿接近、重叠过半）且锚点 y 接近 = 左右并排，
- * 按锚点 center 排序分界（锚点间有空沟取沟中点，x 无区分退模型
- * 已给的左右段，再退带中点），左题只框左半、右题只框右半。
- * 单列上下叠题上下沿/锚点 y 都拉开，不进同一簇，不误切。
+ * 同一纵向带（上下沿接近、重叠过半）且锚点 x 真分开 = 左右并排，
+ * 按锚点 center 排序分界（锚点间有空沟取沟中点），左题只框左半、
+ * 右题只框右半。锚点 x 未真分开的同带簇（通用全宽锚点的上下顺序题
+ * 被模型切半）恢复全宽，绝不切半。
  */
 export function splitSideBySideBoxes (boxes, anchorBoxes) {
   const anchors = normalizeAnchorBoxes(anchorBoxes)
@@ -347,31 +365,31 @@ export function splitSideBySideBoxes (boxes, anchorBoxes) {
   }
   for (const cluster of clusters) {
     if (cluster.length < 2) continue
-    const anchorYs = cluster.map(id => anchors[id]?.y).filter(Number.isFinite)
-    const centers = cluster.map(id => anchors[id]?.center).filter(Number.isFinite)
-    const anchorYClose = anchorYs.length === cluster.length && Math.max(...anchorYs) - Math.min(...anchorYs) <= 60
-    const centersApart = centers.length === cluster.length && Math.max(...centers) - Math.min(...centers) >= 120
-    const modelSplit = cluster.every(id => boxRight(boxes[id]) - boxLeft(boxes[id]) < 700)
-    if (!anchorYClose && !centersApart && !modelSplit) continue // 无据不切，防上下叠题误切
-    const order = [...cluster].sort((a, b) => {
-      const ca = anchors[a]?.center, cb = anchors[b]?.center
-      if (Number.isFinite(ca) && Number.isFinite(cb) && Math.abs(ca - cb) >= 60) return ca - cb
-      return cluster.indexOf(a) - cluster.indexOf(b)
-    })
-    const spanLeft = Math.min(...order.map(id => boxLeft(boxes[id])))
-    const spanRight = Math.max(...order.map(id => boxRight(boxes[id])))
+    const spanLeft0 = Math.min(...cluster.map(id => boxLeft(boxes[id])))
+    const spanRight0 = Math.max(...cluster.map(id => boxRight(boxes[id])))
+    const truly = cluster.slice(1).every((id, i) => anchorsTrulySideBySide(anchors[cluster[i]], anchors[id]))
+    if (!truly) {
+      // 非真并排：模型切的左右半框恢复全宽（跨度不足时借通用锚点全宽补齐）
+      let left = spanLeft0, right = spanRight0
+      if (right - left < 700) {
+        for (const id of cluster) {
+          const a = anchors[id]
+          if (a && Number.isFinite(a.left) && Number.isFinite(a.right) && a.right - a.left >= 500) {
+            left = Math.min(left, a.left); right = Math.max(right, a.right)
+          }
+        }
+      }
+      for (const id of cluster) boxes[id] = { ...boxes[id], x: left, width: right - left, left, right }
+      continue
+    }
+    const order = [...cluster].sort((a, b) => (anchors[a].center - anchors[b].center) || (cluster.indexOf(a) - cluster.indexOf(b)))
+    const spanLeft = spanLeft0
+    const spanRight = spanRight0
     const bounds = []
     for (let i = 0; i < order.length - 1; i++) {
       const L = anchors[order[i]], R = anchors[order[i + 1]]
-      let bound
-      if (L && R && Number.isFinite(L.center) && Number.isFinite(R.center) && R.center - L.center >= 120) {
-        bound = (Number.isFinite(L.right) && Number.isFinite(R.left) && L.right < R.left)
-          ? Math.round((L.right + R.left) / 2) : Math.round((L.center + R.center) / 2)
-      } else if (boxRight(boxes[order[i]]) < boxLeft(boxes[order[i + 1]]) + 40 && boxRight(boxes[order[i]]) - spanLeft >= 120) {
-        bound = Math.round((boxRight(boxes[order[i]]) + boxLeft(boxes[order[i + 1]])) / 2) // 模型已分段，取其分界
-      } else {
-        bound = Math.round(spanLeft + (spanRight - spanLeft) * (i + 1) / order.length)
-      }
+      const bound = (Number.isFinite(L.right) && Number.isFinite(R.left) && L.right < R.left)
+        ? Math.round((L.right + R.left) / 2) : Math.round((L.center + R.center) / 2)
       bounds.push(Math.max(spanLeft + 100, Math.min(spanRight - 100, bound)))
     }
     order.forEach((id, i) => {
@@ -383,6 +401,126 @@ export function splitSideBySideBoxes (boxes, anchorBoxes) {
   return withLeftRight(boxes)
 }
 
+/**
+ * 顺序题确定性平铺上扩（2026-12-19晚周末卷16第8/9/10/11题实锤）：
+ * 模型框整体下移、只罩作答行漏印刷题干（第10/11题 top755、题干约702），
+ * 靠提示词改不稳。顺序相邻题之间不许留未覆盖的空白带：分界吸附到
+ * 上一题下沿附近的墨迹间隙（pageLayout bands 的行间空白），无墨迹带时
+ * 分界贴上一题下沿（留白大部归下一题，保证含题干首行），下一题上沿
+ * 随之上扩、上一题下沿吸附到分界前。真并排题作一个单元整体平铺。
+ */
+export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []) {
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const present = (list || []).filter(q => boxes?.[q.id])
+  if (present.length < 2) return withLeftRight(boxes)
+  const isSidePair = (qa, qb) => {
+    const a = boxes[qa.id], b = boxes[qb.id]
+    const overlap = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+    return Math.abs(a.y - b.y) <= 40 && overlap >= Math.min(a.height, b.height) * 0.6
+      && anchorsTrulySideBySide(anchors[qa.id], anchors[qb.id])
+  }
+  const units = []
+  for (const q of present) {
+    const last = units[units.length - 1]
+    if (last && isSidePair(last[last.length - 1], q)) last.push(q)
+    else units.push([q])
+  }
+  const unitTop = (u) => Math.min(...u.map(q => boxes[q.id].y))
+  const unitBottom = (u) => Math.max(...u.map(q => boxes[q.id].y + boxes[q.id].height))
+  // 框序逆序（段题配错）不平铺：平铺会把逆序搅成塌缩框、掩盖真实归因，
+  // 原样交给框序/锚点闸拒绝再测。
+  for (let i = 1; i < units.length; i++) {
+    if (unitTop(units[i]) < unitTop(units[i - 1]) - 40) return withLeftRight(boxes)
+  }
+  const unitAnchor = (u, pick) => {
+    const ys = u.map(q => anchors[q.id]?.y).filter(Number.isFinite)
+    return ys.length ? pick(...ys) : null
+  }
+  const cleanBands = (bands || [])
+    .filter(b => Number.isFinite(b?.top) && Number.isFinite(b?.bottom) && b.bottom > b.top && b.bottom - b.top <= 140)
+    .sort((a, b) => a.top - b.top)
+  const boundaries = []
+  for (let i = 0; i < units.length - 1; i++) {
+    const prevBottom = unitBottom(units[i])
+    const nextTop = unitTop(units[i + 1])
+    const gap = nextTop - prevBottom
+    // 名义分界：留白大部归下一题（题干在留白里），重叠时取中点
+    let nominal = gap > 8 ? prevBottom + Math.max(4, Math.min(28, gap * 0.25)) : (prevBottom + nextTop) / 2
+    const prevAnchor = unitAnchor(units[i], Math.max)
+    const nextAnchor = unitAnchor(units[i + 1], Math.min)
+    // 墨迹间隙吸附：分界落在行间空白带上；取上一题答案行之后、
+    // 下一题答案行之前最早一条足够宽的空白带（题间空白通常宽于行距，
+    // 最早的宽空白带就在下一题题干首行上方），把被上一框吞掉的
+    // 下一题首行还给下一题。
+    const candidates = []
+    for (let k = 0; k < cleanBands.length - 1; k++) {
+      const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
+      const width = end - start, mid = (start + end) / 2
+      if (width < 6 || mid < nominal - 115 || mid > nominal + 45) continue
+      if (mid <= unitTop(units[i]) + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
+      if (prevAnchor != null && mid <= prevAnchor + 4) continue
+      if (nextAnchor != null && mid >= nextAnchor - 4) continue
+      candidates.push({ mid, width })
+    }
+    if (candidates.length) {
+      const maxW = Math.max(...candidates.map(c => c.width))
+      const chosen = candidates.find(c => c.width >= Math.max(12, maxW * 0.55)) || candidates[0]
+      nominal = chosen.mid
+    }
+    let lo = unitTop(units[i]) + 24, hi = unitBottom(units[i + 1]) - 24
+    if (prevAnchor != null) lo = Math.max(lo, prevAnchor + 4)
+    if (nextAnchor != null) hi = Math.min(hi, nextAnchor - 4)
+    if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
+    boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
+  }
+  units.forEach((u, i) => {
+    const top = i === 0 ? unitTop(u) : boundaries[i - 1]
+    const bottom = i === units.length - 1 ? unitBottom(u) : boundaries[i]
+    for (const q of u) {
+      const b = boxes[q.id]
+      b.y = Math.max(0, Math.round(top))
+      b.height = Math.max(12, Math.round(bottom) - b.y)
+    }
+  })
+  return withLeftRight(boxes)
+}
+
+/**
+ * 部分框检出（题干缺失型，2026-12-19晚 score100 给了部分框实锤）：
+ * ①顺序相邻框之间留白未覆盖>40（下一题上沿下移漏题干）；
+ * ②通用全宽锚点却只框半宽（误切并排）；
+ * ③框高明显小于锚点间距（只罩答案行）。
+ * 评分按检出数扣完整性分；平铺/恢复全宽后仍残留的整批拒绝再测。
+ */
+export function partialBoxIssues (boxes, list, anchorBoxes = null) {
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const present = (list || []).filter(q => boxes?.[q.id])
+  const issues = []
+  for (let i = 0; i < present.length - 1; i++) {
+    const a = boxes[present[i].id], b = boxes[present[i + 1].id]
+    if (anchorsTrulySideBySide(anchors[present[i].id], anchors[present[i + 1].id]) && Math.abs(a.y - b.y) <= 40) continue
+    const gap = b.y - (a.y + a.height)
+    if (gap > 40) issues.push(`题${present[i + 1].question_number}上沿距上一题下沿留白${Math.round(gap)}未覆盖（疑漏题干）`)
+  }
+  present.forEach((q, i) => {
+    const b = boxes[q.id], a = anchors[q.id]
+    if (a && Number.isFinite(a.left) && Number.isFinite(a.right) && a.right - a.left >= 500
+      && boxRight(b) - boxLeft(b) < (a.right - a.left) * 0.68) {
+      issues.push(`题${q.question_number}通用全宽锚点却只框${Math.round(boxRight(b) - boxLeft(b))}宽（误切半）`)
+    }
+    if (a && Number.isFinite(a.y)) {
+      const diffs = []
+      if (i > 0 && Number.isFinite(anchors[present[i - 1].id]?.y)) diffs.push(a.y - anchors[present[i - 1].id].y)
+      if (i < present.length - 1 && Number.isFinite(anchors[present[i + 1].id]?.y)) diffs.push(anchors[present[i + 1].id].y - a.y)
+      const spacing = Math.min(...diffs.filter(d => d > 0), Infinity)
+      if (Number.isFinite(spacing) && spacing >= 90 && b.height < spacing * 0.42) {
+        issues.push(`题${q.question_number}框高${Math.round(b.height)}明显小于锚点间距${Math.round(spacing)}（只罩答案行）`)
+      }
+    }
+  })
+  return issues
+}
+
 /** 并排闸门：锚点 x 明显分开的同行两题，框完全相同/全宽共用/横向大面积重叠 → 整批作废。 */
 export function validateSideBySideBoxes (boxes, anchorBoxes) {
   const anchors = normalizeAnchorBoxes(anchorBoxes)
@@ -392,7 +530,7 @@ export function validateSideBySideBoxes (boxes, anchorBoxes) {
     if (Math.abs(a.y - b.y) > 40) continue
     const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
     if (overlapY < Math.min(a.height, b.height) * 0.6) continue
-    if (Math.abs(anchors[ids[i]].center - anchors[ids[j]].center) < 180) continue
+    if (!anchorsTrulySideBySide(anchors[ids[i]], anchors[ids[j]])) continue // 通用全宽锚点不算并排，不误拦顺序题
     const overlapX = Math.min(boxRight(a), boxRight(b)) - Math.max(boxLeft(a), boxLeft(b))
     const narrower = Math.min(boxRight(a) - boxLeft(a), boxRight(b) - boxLeft(b))
     if (overlapX > narrower * 0.5) {
@@ -665,7 +803,9 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       if (bottom - top < 12) { bad++; badDetail.push(`${i + 1}:区间退化${top}..${bottom}`); continue }
       // 横向范围：仅同带并排段采信模型 x_left/x_right（单列题模型切半会截题，
       // 一律全宽）；最终分界由 splitSideBySideBoxes 按锚点 x 确定性收口。
-      const sameBand = sorted.some((o, j) => j !== i && Math.abs(Number(o.y_top) - rawTop) <= 40)
+      const normAnchors = normalizeAnchorBoxes(anchorBoxes)
+      const sameBand = sorted.some((o, j) => j !== i && Math.abs(Number(o.y_top) - rawTop) <= 40
+        && anchorsTrulySideBySide(normAnchors[list[i].id], normAnchors[list[j].id])) // 锚点x未真分开不采信模型切半（第8/9题误切）
       let left = clamp(textLeft), right = clamp(textRight)
       const mxL = Number(seg.x_left), mxR = Number(seg.x_right)
       if (sameBand && Number.isFinite(mxL) && Number.isFinite(mxR) && mxR - mxL >= 120 && mxL >= 0 && mxR <= 1000) {
@@ -679,7 +819,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       continue
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${list.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${list.length - bad} 条正常出框`)
-    return { boxes: splitSideBySideBoxes(boxes, anchorBoxes), raw: obj }
+    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj }
   }
 
   // 两次尝试都失败
@@ -701,7 +841,9 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
     const right = Number.isFinite(b.right) ? b.right : left + (Number.isFinite(b.width) ? b.width : 900)
     boxes[id] = { ...b, x: left, width: right - left, left, right }
   }
-  splitSideBySideBoxes(boxes, anchorBoxes)
+  const rawIssues = partialBoxIssues(boxes, list, anchorBoxes) // 修复前部分框检出，扣完整性分
+  tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes)
+  const residualIssues = partialBoxIssues(boxes, list, anchorBoxes) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
   const present = (list || []).filter(q => boxes[q.id])
@@ -718,7 +860,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
     if (b.y < prev - 40) { inversions++; maxDrop = Math.max(maxDrop, prev - b.y) }
     prev = Math.max(prev, b.y)
   }
-  const monoScore = Math.max(0, 20 - inversions * 6 - maxDrop / 15)
+  const monoScore = Math.max(0, 15 - inversions * 5 - maxDrop / 20)
   // 段高合理：≥20、不落页脚、非整页大框
   const heightRatio = present.length
     ? present.filter(q => { const b = boxes[q.id]; return b.height >= 20 && b.height <= 650 && b.y < 935 }).length / present.length
@@ -730,7 +872,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
     const a = boxes[ids[i]], b = boxes[ids[j]]
     if (Math.abs(a.y - b.y) > 40) continue
     if (Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) < Math.min(a.height, b.height) * 0.6) continue
-    if (Math.abs(anchors[ids[i]].center - anchors[ids[j]].center) < 180) continue
+    if (!anchorsTrulySideBySide(anchors[ids[i]], anchors[ids[j]])) continue
     sidePairs++
     const overlapX = Math.min(boxRight(a), boxRight(b)) - Math.max(boxLeft(a), boxLeft(b))
     const narrower = Math.min(boxRight(a) - boxLeft(a), boxRight(b) - boxLeft(b))
@@ -739,18 +881,22 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
   }
   const sideRatio = sidePairs ? sideGood / sidePairs : 1
   const parts = {
-    coverage: Math.round(coverage * 25),
-    anchor: Math.round(anchorRatio * 30),
+    coverage: Math.round(coverage * 20),
+    anchor: Math.round(anchorRatio * 25),
     monotonic: Math.round(monoScore),
-    heights: Math.round(heightRatio * 15),
+    heights: Math.round(heightRatio * 10),
     sideBySide: Math.round(sideRatio * 10),
+    // 完整性：题干缺失型部分框（留白未覆盖/误切半/只罩答案行）逐处扣分，
+    // 部分框不得再拿满分100（2026-12-19晚实锤）；修复后残留另走闸门拒绝。
+    completeness: Math.round(20 * Math.max(0, 1 - rawIssues.length * 0.35)),
   }
-  const score = parts.coverage + parts.anchor + parts.monotonic + parts.heights + parts.sideBySide
+  const score = parts.coverage + parts.anchor + parts.monotonic + parts.heights + parts.sideBySide + parts.completeness
   const gates = [validateBoxOrder(boxes, list), validateFinalBoxes(boxes, list),
     validateAnchorBoxes(boxes, anchorYs), validateSideBySideBoxes(boxes, anchorBoxes)]
   const failed = gates.find(g => !g.ok)
-  const ok = !failed && coverage >= 0.5 && present.length > 0
-  return { boxes, score, parts, ok, error: ok ? null : (failed?.error || `有效框不足一半（${present.length}/${list?.length || 0}）`) }
+  const partialFailed = residualIssues.length >= 2 || residualIssues.some(x => x.includes('误切半'))
+  const ok = !failed && !partialFailed && coverage >= 0.5 && present.length > 0
+  return { boxes, score, parts, ok, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }
 }
 
 /** 中位拼框候选（原端点平铺逻辑下沉）：逐题中位+边界共识平铺，并排对跳过平铺。 */
@@ -771,14 +917,14 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null) {
   const ordered = orderedQs.map(q => boxes[q.id])
   const orig = ordered.map(b => ({ y: b.y, bottom: b.y + b.height }))
   const sideBySidePair = (i) => Math.abs(orig[i].y - orig[i + 1].y) <= 40
-    && (Math.abs((anchors[orderedQs[i].id]?.y ?? -999) - (anchors[orderedQs[i + 1].id]?.y ?? 999)) <= 60
-      || Math.abs((anchors[orderedQs[i].id]?.center ?? 0) - (anchors[orderedQs[i + 1].id]?.center ?? 0)) >= 120
-      || boxRight(ordered[i]) <= boxLeft(ordered[i + 1]) + 40)
+    && anchorsTrulySideBySide(anchors[orderedQs[i].id], anchors[orderedQs[i + 1].id])
   const bounds = orig.slice(0, -1).map((o, i) => {
     if (sideBySidePair(i)) return null
     const perRun = runs.map(run => {
       const a = run[orderedQs[i].id], b = run[orderedQs[i + 1].id]
-      return a && b ? Math.round(((a.y + a.height + 56) + b.y) / 2) : null
+      if (!a || !b) return null
+      const gapRun = b.y - (a.y + a.height) // 留白大部归下一题含题干，不取中点（中点仍漏题干首行）
+      return Math.round(gapRun > 8 ? a.y + a.height + Math.max(4, Math.min(28, gapRun * 0.25)) : (a.y + a.height + b.y) / 2)
     }).filter(v => v != null)
     return perRun.length ? med(perRun) : Math.round((o.bottom + orig[i + 1].y) / 2)
   })
@@ -787,7 +933,7 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null) {
     const bottom = i < ordered.length - 1 && bounds[i] != null ? bounds[i] : orig[i].bottom
     ordered[i].y = Math.max(0, top - 4); ordered[i].height = Math.max(12, bottom - top + 8)
   }
-  return splitSideBySideBoxes(boxes, anchorBoxes)
+  return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes)
 }
 
 /**

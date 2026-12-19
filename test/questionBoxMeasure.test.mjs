@@ -346,7 +346,7 @@ test('打分：正常框过闸高分，逆序框被拒且分更低，parts五项
   assert.equal(bad.ok, false)
   assert.match(bad.error, /逆序|锚点/)
   assert.ok(good.score > bad.score, `${good.score} 应高于 ${bad.score}`)
-  assert.deepEqual(Object.keys(good.parts).sort(), ['anchor', 'coverage', 'heights', 'monotonic', 'sideBySide'])
+  assert.deepEqual(Object.keys(good.parts).sort(), ['anchor', 'completeness', 'coverage', 'heights', 'monotonic', 'sideBySide'])
 })
 test('多测择优：首测逆序被拒、次测正常 → 同请求内采用正常测，不整请求失败', async () => {
   const runs = [{ boxes: REVERSED11() }, { boxes: GOOD11 }, { boxes: Object.fromEntries(Object.entries(GOOD11).map(([k, v]) => [k, { y: v.y + 5, height: v.height }])) }]
@@ -378,4 +378,79 @@ test('多测择优：全通道冷却立即停轮不陪绑；链轮换百炼永�
   const demoted = rotateMeasureChain(chain, 0, 'gemini-3.8-flash 限流冷却中（剩30s）')
   assert.notEqual(demoted[0].model, 'gemini-3.8-flash') // 避开刚失败通道
   assert.equal(demoted.at(-1).vendor, 'Bailian')
+})
+
+import { anchorsTrulySideBySide, tileSequentialBoxes, partialBoxIssues } from '../server/services/questionBoxMeasure.js'
+// 2026-12-19晚 周末卷16第8/9题误切+第10/11题下移漏题干、score100实锤回归
+const GENERIC = (y) => ({ y, left: 130, right: 870, center: 500 })
+test('通用全宽锚点上下题不切半：模型切的左右半框恢复全宽', () => {
+  const boxes = {
+    q8: { x: 60, y: 560, width: 450, height: 70, left: 60, right: 510 },
+    q9: { x: 510, y: 575, width: 450, height: 55, left: 510, right: 960 },
+  }
+  const anchors = { q8: GENERIC(600), q9: GENERIC(655) }
+  assert.equal(anchorsTrulySideBySide(anchors.q8, anchors.q9), false)
+  const out = splitSideBySideBoxes(boxes, anchors)
+  assert.deepEqual([out.q8.left, out.q8.right], [60, 960])
+  assert.deepEqual([out.q9.left, out.q9.right], [60, 960])
+  assert.equal(validateSideBySideBoxes(out, anchors).ok, true) // 顺序题不被并排闸误拦
+})
+test('框下移上扩含题干：分界吸附墨迹间隙，上一框吞掉的下一题首行还回', () => {
+  const list = [{ id: 'q9', question_number: 9 }, { id: 'q10', question_number: 10 }]
+  const boxes = {
+    q9: { x: 60, y: 600, width: 900, height: 130, left: 60, right: 960 }, // 下沿730吞了第10题题干首行
+    q10: { x: 60, y: 755, width: 900, height: 102, left: 60, right: 960 }, // top755漏题干(约702)
+  }
+  const anchors = { q9: GENERIC(655), q10: { y: 820, left: 150, right: 380, center: 265 } }
+  const bands = [
+    { top: 640, bottom: 658 }, { top: 702, bottom: 720 }, // 第9题作答行 / 第10题题干首行
+    { top: 728, bottom: 744 }, { top: 812, bottom: 830 },
+  ]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q10.y <= 702, `q10上沿${out.q10.y}应上扩到题干首行702之上`)
+  assert.equal(out.q9.y + out.q9.height, out.q10.y) // 平铺无留白无重叠
+  assert.ok(out.q9.y + out.q9.height > 655, 'q9仍罩住本题作答行')
+})
+test('真并排仍左右分且整体上扩：第10/11题下移后上沿回到题干、左右不串', () => {
+  const list = [{ id: 'q9', question_number: 9 }, { id: 'q10', question_number: 10 }, { id: 'q11', question_number: 11 }]
+  const boxes = {
+    q9: { x: 60, y: 600, width: 900, height: 90, left: 60, right: 960 },
+    q10: { x: 60, y: 755, width: 900, height: 102, left: 60, right: 960 },
+    q11: { x: 60, y: 755, width: 900, height: 102, left: 60, right: 960 },
+  }
+  const bands = [{ top: 640, bottom: 658 }, { top: 702, bottom: 720 }, { top: 812, bottom: 830 }]
+  const split = splitSideBySideBoxes(boxes, SIDE_ANCHORS)
+  assert.ok(split.q10.right <= 620 && split.q11.left === split.q10.right, '真并排左右分开')
+  const out = tileSequentialBoxes(split, list, SIDE_ANCHORS, bands)
+  assert.ok(out.q10.y <= 702 && out.q11.y <= 702, `10/11上沿${out.q10.y}/${out.q11.y}应含题干702`)
+  assert.equal(out.q10.y, out.q11.y)
+  assert.ok(out.q10.right <= 620 && out.q11.left >= 380, '平铺不破坏左右分框')
+})
+test('评分惩罚部分框：误切半+留白未覆盖不得满分，修复后框全宽平铺', () => {
+  const list = [{ id: 'q8', question_number: 8 }, { id: 'q9', question_number: 9 }, { id: 'q10', question_number: 10 }]
+  const boxes = {
+    q8: { x: 60, y: 560, width: 450, height: 45, left: 60, right: 510 },
+    q9: { x: 510, y: 575, width: 450, height: 40, left: 510, right: 960 },
+    q10: { x: 60, y: 755, width: 900, height: 102, left: 60, right: 960 },
+  }
+  const anchors = { q8: GENERIC(595), q9: GENERIC(655), q10: { y: 820, left: 150, right: 380, center: 265 } }
+  assert.ok(partialBoxIssues(boxes, list, anchors).length >= 2)
+  const r = scoreMeasureBoxes(boxes, list, anchors)
+  assert.ok(r.score < 100, `部分框得分${r.score}不得满分`)
+  assert.ok(r.parts.completeness < 20)
+  assert.deepEqual([r.boxes.q8.left, r.boxes.q8.right], [60, 960])
+  assert.deepEqual([r.boxes.q9.left, r.boxes.q9.right], [60, 960])
+  assert.ok(r.boxes.q10.y < 755, 'q10上沿已上扩')
+})
+test('部分框修不回整批拒绝：通用锚点只框左半且无跨度可恢复', () => {
+  const list = [{ id: 'a', question_number: 1 }, { id: 'b', question_number: 2 }]
+  const boxes = {
+    a: { x: 60, y: 100, width: 450, height: 80, left: 60, right: 510 },
+    b: { x: 60, y: 300, width: 450, height: 80, left: 60, right: 510 },
+  }
+  const anchors = { a: GENERIC(140), b: GENERIC(340) }
+  const r = scoreMeasureBoxes(boxes, list, anchors)
+  assert.equal(r.ok, false)
+  assert.match(r.error, /部分框|误切半/)
+  assert.ok(r.score < 100)
 })

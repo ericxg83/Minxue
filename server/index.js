@@ -3874,7 +3874,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV29' : 'refinedBoxesV21' // V29/V21(2026-12-19晚): 同行并排小题全宽共用框串题（周末卷16第10/11题），作废重测+锚点x横向分框/并排闸
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV30' : 'refinedBoxesV22' // V30/V22(2026-12-19晚): 通用全宽锚点误切第8/9题左右半+框下移漏题干却score100，作废重测+真并排判定/平铺上扩/完整性评分
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -3927,7 +3927,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       qs = orderQuestionsForMeasure(rows) // 入库序=卷面序；题号栏目重启时禁按题号排序打乱配对
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateAnchorBoxes, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateAnchorBoxes, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues } = await import('./services/questionBoxMeasure.js')
     // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
     // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
     // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
@@ -3969,7 +3969,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const diagMode = paperIds.length ? 'paper' : 'image'
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
-      && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) {
+      && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes).length === 0) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
       return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
     }
