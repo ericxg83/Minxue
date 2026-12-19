@@ -2634,7 +2634,13 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         const OPP = [['增加', '减少'], ['增多', '减少'], ['多', '少'], ['涨', '跌'],
           ['上升', '下降'], ['顺时针', '逆时针'], ['提前', '推迟'], ['早到', '晚到'],
           ['赢', '输'], ['答对', '答错'], ['上车', '下车'], ['左转', '右转'],
-          ['涨价', '降价'], ['借出', '还回'], ['出生', '死亡'], ['水深', '水高']]
+          ['涨价', '降价'], ['借出', '还回'], ['出生', '死亡'], ['水深', '水高'],
+          // 2026-12-19 16:00 轮扩：开门/关门、进入/退出、开始/结束等
+          // 对立动作 + 相同数值尾巴此前全判对。
+          ['开门', '关门'], ['打开', '关闭'], ['点燃', '熄灭'], ['穿上', '脱下'],
+          ['戴上', '摘下'], ['装入', '取出'], ['放入', '拿出'], ['升起', '落下'],
+          ['抬起', '放下'], ['坐下', '站起'], ['睡着', '醒来'], ['出发', '到达'],
+          ['离开', '回到'], ['进入', '退出'], ['开始', '结束']]
         const oppParse = (v) => {
           const t = clean(v)
           for (const [a, b] of OPP) {
@@ -2649,6 +2655,21 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         }
         const sOpp = oppParse(studentAnswer); const rOpp = oppParse(referenceAnswer)
         if (sOpp && rOpp && sOpp.pair === rOpp.pair && sOpp.p !== rOpp.p && sOpp.rest === rOpp.rest) {
+          return { isCorrect: false, unrecognized: false }
+        }
+      }
+      // 比较方向互换是确凿不等（2026-12-19 16:00 轮实测）：男生比女生
+      // 多5人 对 女生比男生多5人、甲比乙高5厘米 对 乙比甲高5厘米、
+      // 3比2多1 对 2比3多1 此前判对。比较词与数值尾巴须完全相同才拦，
+      // 「男生比女生多5人」对「女生比男生少5人」这类等价改写不拦。
+      {
+        const cmpParse = (v) => {
+          const m = clean(v).match(/^(.+?)比(.+?)(多|少|高|矮|大|小|长|短|重|轻|快|慢)(\d.*)$/)
+          return m ? { left: m[1], right: m[2], tail: m[3] + m[4] } : null
+        }
+        const sCmp = cmpParse(studentAnswer); const rCmp = cmpParse(referenceAnswer)
+        if (sCmp && rCmp && sCmp.left !== sCmp.right &&
+            sCmp.left === rCmp.right && sCmp.right === rCmp.left && sCmp.tail === rCmp.tail) {
           return { isCorrect: false, unrecognized: false }
         }
       }
