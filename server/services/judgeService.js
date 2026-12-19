@@ -2565,6 +2565,16 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         if (t === '半斤') return { dim: 'mass', val: 250 }
         if (t === '半两') return { dim: 'mass', val: 25 }
         if (t === '半公斤') return { dim: 'mass', val: 500 }
+        // 2026-12-19 08:00 轮：一年 对 12个月、一季度 对 3个月、
+        // 一昼夜 对 24小时、一双 对 2只、一对 对 2个、一毛 对 0.1元、
+        // 五毛 对 0.5元、一块钱 对 1元此前判错。整串确切短语才裁决。
+        if (t === '一年') return { dim: 'month', val: 12 }
+        if (t === '一季度') return { dim: 'month', val: 3 }
+        if (t === '一昼夜') return { dim: 'time', val: 86400 }
+        if (t === '一双' || t === '一对') return { dim: 'count', val: 2 }
+        if (t === '一毛' || t === '一角钱') return { dim: 'money', val: 10 }
+        if (t === '五毛') return { dim: 'money', val: 50 }
+        if (t === '一块钱') return { dim: 'money', val: 100 }
         return null
       }
       const otherVal = (v, dim) => {
@@ -2582,6 +2592,18 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         if (dim === 'year') {
           const ym = t.match(/^(\d+(?:\.\d+)?)年$/)
           return ym ? Number(ym[1]) : null
+        }
+        if (dim === 'month') {
+          const mm = t.match(/^(\d+(?:\.\d+)?)(个月|年)$/)
+          return mm ? Number(mm[1]) * (mm[2] === '年' ? 12 : 1) : null
+        }
+        if (dim === 'count') {
+          const mm = t.match(/^(\d+(?:\.\d+)?)(只|个|双|对)$/)
+          return mm ? Number(mm[1]) * (['双', '对'].includes(mm[2]) ? 2 : 1) : null
+        }
+        if (dim === 'money') {
+          const mm = t.match(/^(\d+(?:\.\d+)?)(元|角|毛|分)$/)
+          return mm ? Number(mm[1]) * { '元': 100, '角': 10, '毛': 10, '分': 1 }[mm[2]] : null
         }
         const m = t.match(/^(\d+(?:\.\d+)?)(秒|分钟|分|小时|时|天)$/)
         if (!m) return null
@@ -2845,6 +2867,17 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 借入/借出、正数/负数、奇数/偶数、质数/合数、锐角/钝角/直角/平角、
     // 左眼/右眼、东边/西边、昨天/今天、去年/今年、爸爸/妈妈、哥哥/弟弟
     // 等数值相同此前全判对；父亲=爸爸、母亲=妈妈同义归一防误伤。
+    // 2026-12-19 08:00 轮扩表：学科（语文90分 对 数学90分）、上/下学期、
+    // 上/下册第N页、四季、男孩/女孩、老师/学生、城市/农村、室内/室外、
+    // 课前/课后、左/右/前/后/里/外/上/下面、上/下半场、白天/夜晚、
+    // 凸/凹透镜、实/虚像、串/并联、吸/放热、熔化/凝固、氧化/还原、
+    // 植物/动物、显/隐性、阳/阴性、酸/碱性、导体/绝缘体、金属/非金属、
+    // 等腰/等边三角形、平行四边形/矩形、圆柱/圆锥、长方体/正方体、
+    // 一次/二次函数、正/反比例、内角和/外角和、中心/轴对称、
+    // 必然/不可能事件、有理/无理数、单项/多项式、整/分式、被减数/减数、
+    // 真/假分数、内/外心、内切/外接圆、切/割线、优/劣弧、初赛/决赛、
+    // 放大/缩小等数值相同此前全判对；春天=春季、男孩=男生、教师=老师、
+    // 夜晚=晚上同义归一防误伤。
     const quantityLabel = (v) => {
       // 2026-12-18 10:00 轮扩表：最大值/最小值、上底/下底、长/宽/高/底、
       // 母线/底面半径、公差/公比、首项/末项、期望/方差、平均数/中位数/众数、
@@ -2855,9 +2888,9 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 被除数/除数、和/差/积/商、横坐标/纵坐标、电压/电流、入射角/
       // 反射角、极大值/极小值、密度/压强、温度/湿度、功率/功、焦距/
       // 物距等数值相同此前全判对。盈利与利润同义归一，防误伤。
-      const m = clean(v).match(/^(第一名|最后一名|上限|下限|进口|出口|借入|借出|正数|负数|奇数|偶数|质数|合数|锐角|钝角|直角|平角|周角|左眼|右眼|东边|西边|南边|北边|昨天|今天|明天|去年|今年|明年|爸爸|妈妈|父亲|母亲|哥哥|弟弟|姐姐|妹妹|爷爷|奶奶|外公|外婆|两根之和|两根之积|算术平方根|最大公因数|最大公约数|最小公倍数|同类项系数|顶点坐标|交点坐标|中心坐标|额定电压|实际电压|额定电流|实际电流|溶质质量分数|相对原子质量|顺流速度|逆流速度|最高分|最低分|最长边|最短边|买入价|卖出价|月初|月末|年初|年末|起点|终点|上坡|下坡|上方|下方|标价|男同学|女同学|甲队|乙队|丙队|丁队|男生|女生|上午|下午|晚上|早上|中午|傍晚|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|增长量|减少量|本息和|本息|边心距|侧棱|棱长|对边|邻边|内角|外角|余数|质因数|因数|倍数|倒数|相反数|绝对值|平方根|立方根|底数|指数|系数|次数|项数|常数项|税率|税额|电荷量|波速|声速|光速|坐标|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功|棱|根)(?:长)?(?:为|是|=|:|：)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%Ω℃\u4e00-\u9fa5][a-zA-Z°²³%Ω℃/\u4e00-\u9fa5]*)?$/)
+      const m = clean(v).match(/^(上学期|下学期|上半场|下半场|前半段|后半段|等腰三角形|等边三角形|直角三角形|锐角三角形|钝角三角形|平行四边形|正比例函数|反比例函数|一次函数|二次函数|内角和|外角和|中心对称|轴对称|必然事件|不可能事件|随机事件|凸透镜|凹透镜|语文|数学|英语|物理|化学|生物|地理|历史|道法|政治|体育|美术|音乐|科学|上册|下册|春季|夏季|秋季|冬季|春天|夏天|秋天|冬天|男孩|女孩|男人|女人|老师|教师|学生|城市|农村|国内|国外|室内|室外|课前|课后|饭前|饭后|考前|考后|白天|白昼|夜晚|左边|右边|前面|后面|里面|外面|上面|下面|实像|虚像|串联|并联|吸热|放热|熔化|凝固|汽化|液化|升华|凝华|氧化|还原|植物|动物|显性|隐性|阳性|阴性|酸性|碱性|导体|绝缘体|非金属|金属|放大|缩小|矩形|菱形|正方形|梯形|圆柱|圆锥|长方体|正方体|正比例|反比例|有理数|无理数|正整数|负整数|整数|分数|自然数|单项式|多项式|整式|分式|被减数|减数|真分数|假分数|内心|外心|重心|垂心|内切圆|外接圆|切线|割线|优弧|劣弧|初赛|决赛|先生|女士|第一名|最后一名|上限|下限|进口|出口|借入|借出|正数|负数|奇数|偶数|质数|合数|锐角|钝角|直角|平角|周角|左眼|右眼|东边|西边|南边|北边|昨天|今天|明天|去年|今年|明年|爸爸|妈妈|父亲|母亲|哥哥|弟弟|姐姐|妹妹|爷爷|奶奶|外公|外婆|两根之和|两根之积|算术平方根|最大公因数|最大公约数|最小公倍数|同类项系数|顶点坐标|交点坐标|中心坐标|额定电压|实际电压|额定电流|实际电流|溶质质量分数|相对原子质量|顺流速度|逆流速度|最高分|最低分|最长边|最短边|买入价|卖出价|月初|月末|年初|年末|起点|终点|上坡|下坡|上方|下方|标价|男同学|女同学|甲队|乙队|丙队|丁队|男生|女生|上午|下午|晚上|早上|中午|傍晚|样本平均数|总体平均数|角平分线长|加权平均数|内切圆半径|外接圆半径|中位线长|垂线段长|斜线段长|对角线长|底边长|额定功率|实际功率|样本容量|扇形面积|角平分线|平均速度|瞬时速度|原子序数|底面半径|同旁内角|圆面积|圆周长|中线长|高线长|母线长|割线长|切线长|中位线|垂线段|斜线段|对角线|弦心距|相似比|面积比|周长比|位似比|自变量|因变量|倾斜角|初速度|末速度|加速度|比热容|电功率|质子数|中子数|电子数|溶解度|表面积|侧面积|底面积|最大值|最小值|极大值|极小值|平均数|中位数|标准差|利润率|增长率|判别式|直角边|圆心角|圆周角|入射角|反射角|折射角|对顶角|邻补角|同位角|内错角|横坐标|纵坐标|被除数|摩擦力|高线|中线|坡度|坡角|仰角|俯角|余角|补角|组距|组数|拉力|压力|内能|电功|总体|容积|斜高|周长|面积|体积|长度|高度|宽度|深度|质量|重量|速度|时间|距离|路程|角度|半径|直径|弦长|弧长|上底|下底|母线|公差|公比|首项|末项|期望|方差|众数|极差|概率|频率|频数|单价|总价|进价|售价|原价|现价|成本|利润|盈利|亏损|收入|支出|本金|利息|利率|增长量|减少量|本息和|本息|边心距|侧棱|棱长|对边|邻边|内角|外角|余数|质因数|因数|倍数|倒数|相反数|绝对值|平方根|立方根|底数|指数|系数|次数|项数|常数项|税率|税额|电荷量|波速|声速|光速|坐标|斜率|截距|斜边|腰长|底边|底长|顶角|底角|投影|除数|分子|分母|电压|电流|电阻|功率|热量|温度|湿度|密度|压强|浮力|重力|振幅|波长|周期|焦距|物距|像距|长|宽|高|底|腰|和|差|积|商|功|棱|根)(?:长)?(?:为|是|=|:|：|第)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°²³%Ω℃\u4e00-\u9fa5][a-zA-Z°²³%Ω℃/\u4e00-\u9fa5]*)?$/)
       if (!m) return null
-      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底', '最大公约数': '最大公因数', '本息和': '本息', '棱长': '棱', '男同学': '男生', '女同学': '女生', '早上': '上午', '傍晚': '晚上', '父亲': '爸爸', '母亲': '妈妈' }
+      const SYN = { '高度': '高', '长度': '长', '宽度': '宽', '重量': '质量', '底边': '底', '底长': '底', '腰长': '腰', '盈利': '利润', '圆周长': '周长', '母线长': '母线', '中线长': '中线', '中位线长': '中位线', '角平分线长': '角平分线', '高线长': '高线', '垂线段长': '垂线段', '斜线段长': '斜线段', '割线长': '割线', '对角线长': '对角线', '底边长': '底', '最大公约数': '最大公因数', '本息和': '本息', '棱长': '棱', '男同学': '男生', '女同学': '女生', '早上': '上午', '傍晚': '晚上', '父亲': '爸爸', '母亲': '妈妈', '春天': '春季', '夏天': '夏季', '秋天': '秋季', '冬天': '冬季', '男孩': '男生', '女孩': '女生', '教师': '老师', '夜晚': '晚上', '白昼': '白天' }
       const val = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
       return { label: SYN[m[1]] || m[1], val, unit: m[3] || '' }
     }
@@ -2943,7 +2976,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       const sWD = weekday(studentAnswer); const rWD = weekday(referenceAnswer)
       if (sWD && rWD) return { isCorrect: sWD === rWD, unrecognized: false }
       const ordinalRest = (v) => {
-        const m = clean(v).match(/^第([一二三四五六七八九十]+|\d+)(天|次|个|组|排|列|行)(.+)$/)
+        const m = clean(v).match(/^第([一二三四五六七八九十]+|\d+)(天|次|个|组|排|列|行|章|象限|问)(.+)$/)
         if (!m) return null
         const n = cnOrdinal(m[1]); if (n == null) return null
         return { n, suffix: m[2], rest: m[3] }
@@ -2951,6 +2984,27 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       const sOR = ordinalRest(studentAnswer); const rOR = ordinalRest(referenceAnswer)
       if (sOR && rOR && sOR.suffix === rOR.suffix && sOR.rest === rOR.rest) {
         return { isCorrect: sOR.n === rOR.n, unrecognized: false }
+      }
+      // 轴名本身是语义：x轴上5 对 y轴上5、横轴5 对 纵轴5 此前判对；
+      // x轴上5 对 横轴上5 同义判对。前5名 对 后5名 此前判对。
+      const axisVal = (v) => {
+        const m = clean(v).match(/^([xyXY]|横|纵)轴(?:上)?(?:为|是|=)?(-?\d+(?:\.\d+)?(?:\/\d+)?)([a-zA-Z°%\u4e00-\u9fa5]*)$/)
+        if (!m) return null
+        const axis = (m[1] === '横' || m[1].toLowerCase() === 'x') ? 'x' : 'y'
+        const num = m[2].includes('/') ? Number(m[2].split('/')[0]) / Number(m[2].split('/')[1]) : Number(m[2])
+        return { axis, num, unit: m[3] }
+      }
+      const sAx = axisVal(studentAnswer); const rAx = axisVal(referenceAnswer)
+      if (sAx && rAx && (sAx.unit === rAx.unit || !sAx.unit || !rAx.unit)) {
+        return { isCorrect: sAx.axis === rAx.axis && Math.abs(sAx.num - rAx.num) < 1e-9, unrecognized: false }
+      }
+      const frontBack = (v) => {
+        const m = clean(v).match(/^([前后])(\d+(?:\.\d+)?)(名|排|位|个)$/)
+        return m ? { side: m[1], num: Number(m[2]), unit: m[3] } : null
+      }
+      const sFB = frontBack(studentAnswer); const rFB = frontBack(referenceAnswer)
+      if (sFB && rFB && sFB.unit === rFB.unit) {
+        return { isCorrect: sFB.side === rFB.side && Math.abs(sFB.num - rFB.num) < 1e-9, unrecognized: false }
       }
       const pronounHas = (v) => {
         const m = clean(v).match(/^(他|她|我|你|甲|乙|丙|丁)有(\d+(?:\.\d+)?)([a-zA-Z%\u4e00-\u9fa5]*)$/)
@@ -3310,6 +3364,55 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       }
       const sTitle = enTitle(studentAnswer); const rTitle = enTitle(referenceAnswer)
       if (sTitle && rTitle) return { isCorrect: sTitle === rTitle, unrecognized: false }
+      // 英文标签带值假判对与英中文互认假判错（2026-12-19 08:00 轮实测）：
+      // boy5 对 girl5、north5 对 south5、maximum5 对 minimum5、
+      // morning8 对 afternoon8 此前判对；Monday 对 周一、January 对 一月、
+      // north 对 北、boy 对 男孩、father 对 爸爸、teacher 对 老师、
+      // 角A 对 ∠A、横坐标 对 x坐标此前判错。整串窄表，两侧都在表内才裁决。
+      {
+        const BI = {
+          monday: '周一', '周一': '周一', '星期一': '周一', tuesday: '周二', '周二': '周二', '星期二': '周二',
+          wednesday: '周三', '周三': '周三', '星期三': '周三', thursday: '周四', '周四': '周四', '星期四': '周四',
+          friday: '周五', '周五': '周五', '星期五': '周五', saturday: '周六', '周六': '周六', '星期六': '周六',
+          sunday: '周日', '周日': '周日', '星期天': '周日', '星期日': '周日',
+          january: '一月', '一月': '一月', february: '二月', '二月': '二月', march: '三月', '三月': '三月',
+          april: '四月', '四月': '四月', may: '五月', '五月': '五月', june: '六月', '六月': '六月',
+          july: '七月', '七月': '七月', august: '八月', '八月': '八月', september: '九月', '九月': '九月',
+          october: '十月', '十月': '十月', november: '十一月', '十一月': '十一月', december: '十二月', '十二月': '十二月',
+          north: '北', '北': '北', '北边': '北', south: '南', '南': '南', '南边': '南',
+          east: '东', '东': '东', '东边': '东', west: '西', '西': '西', '西边': '西',
+          boy: '男孩', '男孩': '男孩', '男生': '男孩', girl: '女孩', '女孩': '女孩', '女生': '女孩',
+          man: '男人', '男人': '男人', woman: '女人', '女人': '女人',
+          father: '爸爸', '爸爸': '爸爸', '父亲': '爸爸', mother: '妈妈', '妈妈': '妈妈', '母亲': '妈妈',
+          teacher: '老师', '老师': '老师', '教师': '老师', student: '学生', '学生': '学生',
+          morning: '上午', '上午': '上午', '早上': '上午', afternoon: '下午', '下午': '下午',
+          evening: '晚上', '晚上': '晚上', '傍晚': '晚上', night: '夜晚', '夜晚': '夜晚',
+          hot: '热', '热': '热', cold: '冷', '冷': '冷',
+          left: '左', '左': '左', '左边': '左', right: '右', '右': '右', '右边': '右',
+          maximum: '最大值', max: '最大值', '最大值': '最大值',
+          minimum: '最小值', min: '最小值', '最小值': '最小值',
+          '横坐标': 'x坐标', 'x坐标': 'x坐标', '纵坐标': 'y坐标', 'y坐标': 'y坐标',
+        }
+        const biCanon = (v) => BI[clean(v).toLowerCase()] || null
+        const sBi = biCanon(studentAnswer); const rBi = biCanon(referenceAnswer)
+        if (sBi && rBi) return { isCorrect: sBi === rBi, unrecognized: false }
+        const enLabelVal = (v) => {
+          const m = clean(v).toLowerCase().match(/^(boy|girl|man|woman|north|south|east|west|left|right|maximum|minimum|max|min|hot|cold|day|night|teacher|student|father|mother|morning|afternoon|evening)(-?\d+(?:\.\d+)?)([a-z%°]*)$/)
+          if (!m) return null
+          const label = BI[m[1]] || m[1]
+          return { label, val: Number(m[2]), unit: m[3] }
+        }
+        const sELV = enLabelVal(studentAnswer); const rELV = enLabelVal(referenceAnswer)
+        if (sELV && rELV && sELV.unit === rELV.unit) {
+          return { isCorrect: sELV.label === rELV.label && Math.abs(sELV.val - rELV.val) < 1e-9, unrecognized: false }
+        }
+        const angleName = (v) => {
+          const m = clean(v).match(/^(?:角|∠)([A-Z]{1,3})$/)
+          return m ? m[1] : null
+        }
+        const sAng = angleName(studentAnswer); const rAng = angleName(referenceAnswer)
+        if (sAng && rAng) return { isCorrect: sAng === rAng, unrecognized: false }
+      }
       // 频数/频率、提前/推迟、点名坐标、增大到/增大了假判对与
       // 化学式↔中文名、英文序数假判错（2026-12-18 18:00 轮实测）：
       // 提前5分钟 对 推迟5分钟、点A(1,2) 对 点B(1,2)、增大到2倍 对
