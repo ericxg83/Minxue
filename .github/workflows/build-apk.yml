@@ -39,7 +39,7 @@ jobs:
         run: npm ci
 
       - name: Build web app
-        run: npm run build
+        run: npm run build:app
 
       - name: Sync Capacitor native plugins
         run: npx cap sync android
