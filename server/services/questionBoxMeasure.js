@@ -166,6 +166,47 @@ export function validateMeasureSegments (segs, expected) {
   return { ok: true, sorted }
 }
 
+
+/**
+ * 量框前题目排序（2026-12-19 周末卷16第8/9/10题串题修复）。
+ * 题号在栏目间重启（如选择1-5、填空1-4、计算1-2）时，按题号数值排序会把
+ * 卷面顺序打乱，模型按卷面切的段再按下标配题 → 框整体串题（第10题框到
+ * 卷面上部选择区）。有重复题号时信任调用方/入库的卷面顺序，不排序；
+ * 题号唯一时才按题号升序（防调用方传序是 question_ids 乱序，2026-12-16实测）。
+ */
+export function orderQuestionsForMeasure (list) {
+  const arr = [...(list || [])]
+  const nums = arr.map(q => parseFloat(String(q?.question_number ?? '').replace(/[^0-9.]/g, '')))
+  const finite = nums.filter(n => Number.isFinite(n) && n > 0)
+  if (new Set(finite).size !== finite.length) return arr
+  return arr.sort((a, b) => {
+    const na = parseFloat(String(a.question_number).replace(/[^0-9.]/g, '')) || 0
+    const nb = parseFloat(String(b.question_number).replace(/[^0-9.]/g, '')) || 0
+    if (na !== nb) return na - nb
+    return String(a.sub_no || '').localeCompare(String(b.sub_no || ''), undefined, { numeric: true })
+  })
+}
+
+/** 框序闸门：按卷面题序，框上沿必须自上而下（并排题容差40）。逆序=段题配错，整批作废不入缓存。 */
+export function validateBoxOrder (boxes, list, tolerance = 40) {
+  let prev = -Infinity
+  for (const q of list || []) {
+    const b = boxes?.[q.id]
+    if (!b) continue
+    if (b.y < prev - tolerance) return { ok: false, error: `框序逆序：题${q.question_number}框上沿${b.y}高于上一题${prev}，段题配对错位` }
+    prev = Math.max(prev, b.y)
+  }
+  return { ok: true }
+}
+
+/** 缓存签名：题集/题号/页图任一变化，旧框作废重测，不再永久命中错框。 */
+export function measureCacheSignature (list, imageUrl) {
+  const raw = (list || []).map(q => `${q.id}:${q.question_number ?? ''}:${q.sub_no ?? ''}`).join('|') + '@' + String(imageUrl || '')
+  let h = 5381
+  for (let i = 0; i < raw.length; i++) h = ((h << 5) + h + raw.charCodeAt(i)) >>> 0
+  return h.toString(36) + ':' + (list || []).length
+}
+
 /**
  * 调一次视觉模型，量出该页各题的纵向区段。
  * @param {Object} p

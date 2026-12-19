@@ -10,7 +10,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateMeasureSegments, normalizeMeasureObj } from '../server/services/questionBoxMeasure.js'
+import { validateMeasureSegments, normalizeMeasureObj, orderQuestionsForMeasure, validateBoxOrder, measureCacheSignature } from '../server/services/questionBoxMeasure.js'
 
 const seg = (no, yTop, yBottom) => ({ no, y_top: yTop, y_bottom: yBottom })
 
@@ -173,4 +173,26 @@ test('认不出的输出 → null（不许瞎猜）', () => {
   assert.equal(normalizeMeasureObj(null), null)
   // 对象但 segments 不是数组 → 不伪造
   assert.equal(normalizeMeasureObj('{"segments":"oops"}'), null)
+})
+
+// 2026-12-19 周末卷16第8/9/10题串题回归
+test('题号栏目重启（重复题号）→ 保卷面序不排序', () => {
+  const qs=[1,2,3,4,5,1,2,3,4,1,2].map((n,i)=>({id:'q'+i,question_number:n}))
+  assert.deepEqual(orderQuestionsForMeasure(qs).map(q=>q.id), qs.map(q=>q.id))
+})
+test('题号唯一乱序 → 按题号升序', () => {
+  const qs=[4,5,1,2,6,3].map(n=>({id:'q'+n,question_number:n}))
+  assert.deepEqual(orderQuestionsForMeasure(qs).map(q=>q.question_number),[1,2,3,4,5,6])
+})
+test('框序逆序（第10题框到卷面上部）→ 闸门拦下不入缓存', () => {
+  const qs=[8,9,10].map(n=>({id:'q'+n,question_number:n}))
+  const boxes={q8:{y:600},q9:{y:700},q10:{y:150}}
+  assert.equal(validateBoxOrder(boxes,qs).ok,false)
+  assert.equal(validateBoxOrder({q8:{y:500},q9:{y:600},q10:{y:700}},qs).ok,true)
+})
+test('缓存签名随题集/页图变化', () => {
+  const a=[{id:'q1',question_number:1}]
+  assert.notEqual(measureCacheSignature(a,'u1'),measureCacheSignature(a,'u2'))
+  assert.notEqual(measureCacheSignature(a,'u1'),measureCacheSignature([{id:'q2',question_number:1}],'u1'))
+  assert.equal(measureCacheSignature(a,'u1'),measureCacheSignature(a,'u1'))
 })

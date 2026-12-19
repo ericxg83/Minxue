@@ -3870,12 +3870,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV24' : 'refinedBoxesV16' // V14/V6: 边界共识平铺+段须含印刷题干提示，旧缓存作废重测
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV25' : 'refinedBoxesV17' // V25/V17(2026-12-19): 题号重启排序修复+缓存签名校验，旧错位缓存作废重测
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
-    if (!force && cachedAll[pageNumber] && Object.keys(cachedAll[pageNumber]).length > 0) {
-      recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedAll[pageNumber]).length, cached: true })
-      return res.json({ success: true, cached: true, boxes: cachedAll[pageNumber] })
-    }
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
     const imgs = Array.isArray(task.images) && task.images.length
@@ -3914,11 +3910,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 不等于卷面顺序（陆晨曦Day08 传序标签 4,5,1,2,6,3）；模型按题号升序切段，
       // 段按清单下标配题 → 框与题号整体错位配对。量框前按卷面编号排序，
       // boxes 以 questionId 为键，排序不影响回传配对。
-      qs.sort((a, b) => {
-        const na = parseFloat(String(a.question_number).replace(/[^0-9.]/g, '')) || 0
-        const nb = parseFloat(String(b.question_number).replace(/[^0-9.]/g, '')) || 0
-        return na - nb
-      })
+      const { orderQuestionsForMeasure } = await import('./services/questionBoxMeasure.js')
+      qs = orderQuestionsForMeasure(qs) // 题号重启(重复)时保卷面序，唯一时按题号序
     } else {
       const { rows } = await query(
         `SELECT id, question_number, sub_no, page_number, content, block_coordinates
@@ -3926,12 +3919,16 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
          WHERE task_id = $1 AND COALESCE(page_number, 1) = $2
          ORDER BY created_at`,
         [taskId, pageNumber])
-      qs = rows.sort((a, b) => {
-        const na = parseFloat(String(a.question_number).replace(/[^0-9.]/g, '')) || 0
-        const nb = parseFloat(String(b.question_number).replace(/[^0-9.]/g, '')) || 0
-        if (na !== nb) return na - nb
-        return String(a.sub_no || '').localeCompare(String(b.sub_no || ''), undefined, { numeric: true })
-      })
+      const { orderQuestionsForMeasure } = await import('./services/questionBoxMeasure.js')
+      qs = orderQuestionsForMeasure(rows) // 入库序=卷面序；题号栏目重启时禁按题号排序打乱配对
+    }
+    // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
+    const { measureCacheSignature, validateBoxOrder } = await import('./services/questionBoxMeasure.js')
+    const cacheSig = measureCacheSignature(qs, pageImg.image_url)
+    const cachedEntry = cachedAll[pageNumber]
+    if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0) {
+      recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedEntry.boxes).length, cached: true })
+      return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
     }
     if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
 
@@ -3992,7 +3989,12 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框' })
     }
 
-    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: r.boxes } }
+    const orderGate = validateBoxOrder(r.boxes, qs)
+    if (!orderGate.ok) { // 错位框绝不入缓存（入缓存=永久串题）；返回错误让前端自动重试重测
+      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: orderGate.error })
+      return res.json({ success: true, cached: false, boxes: {}, error: orderGate.error })
+    }
+    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
   } catch (error) {
