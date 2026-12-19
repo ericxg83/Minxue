@@ -454,3 +454,12 @@ test('部分框修不回整批拒绝：通用锚点只框左半且无跨度可�
   assert.match(r.error, /部分框|误切半/)
   assert.ok(r.score < 100)
 })
+
+test('attempts 诊断错误不截断各通道摘要（2026-12-19：旧300字截在SenseNova处）', async () => {
+  const tail = 'Bailian:qwen3.8-flash 额度耗尽垫底跳过'
+  const longError = `所有视觉模型均不可用：403；各通道：${'SenseNova:kimi-k3 限流冷却中（剩25s）跳过 | '.repeat(20)}${tail}`
+  const r = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => ({ boxes: {}, error: longError }) })
+  assert.ok(r.attempts[0].error.includes(tail), 'attempts 须保留尾部通道原因')
+  assert.ok(r.error.includes(tail), 'health error 须保留尾部通道原因')
+  assert.ok(r.attempts[0].error.length <= 1600, '仍封顶防 health 膨胀')
+})

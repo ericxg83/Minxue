@@ -330,3 +330,25 @@ test('几何链路的专用链**默认写死实测主力**（不靠 env 才有�
   assert.doesNotMatch(m[1], /ModelScope|魔搭/,
     '链外一律不碰：几何专用链不得含魔搭（它会静默换弱模型，正是本契约要防的失败模式）')
 })
+
+// ── 6. 各通道失败摘要不截断尾部通道（2026-12-19 诊断截断修复）──────────────
+test('wrapVisionError：6 通道长错误每条都在（含尾部 Bailian 403），总长封顶，带结构化 stepErrors', () => {
+  const long = '限流冷却中（剩25s）跳过；'.repeat(12) // 单条远超旧 120/500 上限
+  const stepErrors = [
+    { step: 'HuihuiyunGemini:gemini-3.8-flash', message: long, skipped: true },
+    { step: 'SenseNova:kimi-k3', message: long, skipped: true },
+    { step: 'SenseNova:deepseek-flash', message: `Request failed with status code 403 ${long}` },
+    { step: 'ZenMux:z-ai/glm-4.6v-flash-free', message: long, skipped: true },
+    { step: 'Gemini:gemini-3.5-flash', message: long, skipped: true },
+    { step: 'Bailian:qwen3.8-flash', message: '额度耗尽（12-21重置）垫底跳过', skipped: true },
+  ]
+  const out = wrapVisionError(new Error('Request failed with status code 403'),
+    { snAttempted: true, extraTried: ['HuihuiyunGemini', 'ZenMux', 'Bailian'], stepErrors })
+  for (const s of stepErrors) assert.ok(out.message.includes(s.step), `摘要须含通道 ${s.step}，不得被总长截断`)
+  assert.ok(out.message.includes('403'), '403 须能归因到具体通道')
+  assert.ok(out.message.includes('额度耗尽'), '尾部百炼原因不得被截掉')
+  assert.ok(out.message.length <= 1700, `总长封顶防 health 膨胀，实际 ${out.message.length}`)
+  assert.equal(out.stepErrors.length, 6)
+  assert.equal(out.stepErrors.at(-1).step, 'Bailian:qwen3.8-flash')
+  assert.equal(out.stepErrors.at(-1).skipped, true)
+})

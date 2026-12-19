@@ -964,6 +964,10 @@ export function rotateMeasureChain (chain, variant = 0, lastError = '') {
  * 早停：两测过闸且框位一致（中位稳定）；或已测≥3且最佳分≥92。
  * 全通道冷却立即停（防自打限流），等前端按 retryAfter 再来。
  */
+// attempts 诊断错误上限（2026-12-19）：旧 300 字把「各通道」摘要截在中段，
+// health 看不到尾部通道失败原因；放宽到能容纳完整各通道摘要（≤1500）+主错误，
+// 仍封顶防 health 膨胀（冷却即停轮，失败 attempts 通常只有 1 条）。
+export const ATTEMPT_ERROR_MAX = 1600
 export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxRuns = 4, deadlineMs = 170000, now = Date.now }) {
   const started = now()
   const attempts = []
@@ -975,7 +979,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     try { r = await measureFn(i, lastError) } catch (e) { r = { boxes: {}, error: String(e?.message || e) } }
     if (!r || r.error || !Object.keys(r.boxes || {}).length) {
       lastError = r?.error || '未量到框'
-      attempts.push({ run: i + 1, score: 0, ok: false, error: String(lastError).slice(0, 300) })
+      attempts.push({ run: i + 1, score: 0, ok: false, error: String(lastError).slice(0, ATTEMPT_ERROR_MAX) })
       if (maxCooldownLeftSec(lastError)) break
       continue
     }

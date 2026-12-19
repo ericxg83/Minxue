@@ -2390,7 +2390,7 @@ export async function callVisionCompletion(opts) {
       // 标记哪些 provider 真正被尝试过
       if (err._fromVendorChain) {
         if (err._providerLabel && !vendorChainTried.includes(err._providerLabel)) vendorChainTried.push(err._providerLabel)
-        chainStepErrors.push({ step: err._stepKey || err._providerLabel || '?', message: String(err.message || err).slice(0, 120), skipped: !!err._stepCooldownSkipped })
+        chainStepErrors.push({ step: err._stepKey || err._providerLabel || '?', message: String(err.message || err).replace(/\s+/g, ' ').slice(0, 200), skipped: !!err._stepCooldownSkipped })
       } else if (err._provider === 'ms' || /魔搭|ModelScope|ms provider/i.test(err.message || '')) msAttempted = true
       else if (err._provider === 'agnes' || /Agnes|agnes/i.test(err.message || '')) agnesAttempted = true
       else if (err._provider === 'freemodel' || /FreeModel|freemodel/i.test(err.message || '')) fmAttempted = true
@@ -2428,6 +2428,29 @@ export async function callVisionCompletion(opts) {
  *   - 都没尝试（理论不可能）→ 抛原 error
  *   - 仅 Gemini 直连失败（onlyVendor 通道）→ 保留原 message，不改写成"魔搭耗尽"
  */
+/**
+ * 各通道失败摘要（2026-12-19 诊断截断修复）：旧版 join 后 slice(0,500)，
+ * 链有 5-6 步时尾部通道（SenseNova/ZenMux/Bailian）整段被截掉，
+ * health 看不到 403 出自哪条通道。改每通道先压缩、预算按通道数均分，
+ * 保证每条通道名+原因都在，总长封顶防 health 膨胀。
+ */
+export const STEP_ERROR_SUMMARY_MAX = 1500
+export function normalizeStepErrors(stepErrors = []) {
+  return (Array.isArray(stepErrors) ? stepErrors : [])
+    .filter(s => s && (s.step || s.message))
+    .map(s => ({
+      step: String(s.step || '?').slice(0, 60),
+      message: String(s.message || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      skipped: !!s.skipped,
+    }))
+}
+export function summarizeStepErrors(stepErrors = [], maxTotal = STEP_ERROR_SUMMARY_MAX) {
+  const steps = normalizeStepErrors(stepErrors)
+  if (!steps.length) return ''
+  const perStep = Math.max(60, Math.min(200, Math.floor(maxTotal / steps.length) - 40))
+  return steps.map(s => `${s.step} ${s.message.slice(0, perStep)}`).join(' | ')
+}
+
 export function wrapVisionError(lastError, { msAttempted = false, agnesAttempted = false, fmAttempted = false, snAttempted = false, geminiAttempted = false, extraTried = [], stepErrors = [] } = {}) {
   if (!lastError) return new Error('All vision AI providers failed')
   // 独占通道（onlyVendor=Gemini）下失败就是失败，不要把归因指向魔搭
@@ -2444,24 +2467,17 @@ export function wrapVisionError(lastError, { msAttempted = false, agnesAttempted
   }
   // 各通道失败明细（2026-12-19）：只报最后一个错误会把链首真实失败盖掉，
   // health/前端必须能一眼看出每个通道是真失败、限流冷却还是额度耗尽跳过。
-  const stepSummary = (Array.isArray(stepErrors) && stepErrors.length)
-    ? `；各通道：${stepErrors.map(s => `${s.step} ${s.message}`).join(' | ').slice(0, 500)}`
-    : ''
-  if (tried.length >= 2) {
-    const wrapped = new Error(`所有视觉模型（${tried.join(' + ')}）均不可用：${lastError.message || '未知错误'}${stepSummary}`)
+  const normalizedSteps = normalizeStepErrors(stepErrors)
+  const stepSummary = normalizedSteps.length ? `；各通道：${summarizeStepErrors(normalizedSteps)}` : ''
+  const wrap = (message) => {
+    const wrapped = new Error(message)
     wrapped.cause = lastError
+    if (normalizedSteps.length) wrapped.stepErrors = normalizedSteps // 结构化明细，下游诊断可逐通道读
     return wrapped
   }
-  if (agnesAttempted && !msAttempted && !fmAttempted && !snAttempted) {
-    const wrapped = new Error(`所有 Agnes 视觉模型均不可用：${lastError.message || '未知错误'}${stepSummary}`)
-    wrapped.cause = lastError
-    return wrapped
-  }
-  if (stepSummary && !String(lastError.message || '').includes('各通道：')) {
-    const wrapped = new Error(`${lastError.message || '未知错误'}${stepSummary}`)
-    wrapped.cause = lastError
-    return wrapped
-  }
+  if (tried.length >= 2) return wrap(`所有视觉模型（${tried.join(' + ')}）均不可用：${lastError.message || '未知错误'}${stepSummary}`)
+  if (agnesAttempted && !msAttempted && !fmAttempted && !snAttempted) return wrap(`所有 Agnes 视觉模型均不可用：${lastError.message || '未知错误'}${stepSummary}`)
+  if (stepSummary && !String(lastError.message || '').includes('各通道：')) return wrap(`${lastError.message || '未知错误'}${stepSummary}`)
   return lastError
 }
 
