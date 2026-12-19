@@ -178,7 +178,10 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
   // 单通道仲裁全灭，故加免费兜底；任一槽全失败即留人工。
   const slots = [
     [{ vendor: JUDGE_VENDOR, model: 'deepseek-v4-flash' }, { vendor: 'BigModel', model: 'glm-4-flash' }],
-    [{ vendor: JUDGE_VENDOR, model: 'glm-5.2' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.7-flash-free' }],
+    [{ vendor: JUDGE_VENDOR, model: 'glm-5.2' },
+     // ZenMux 免费文本实测无权限（payg），改 SenseNova deepseek-flash（0 计费，
+     // 须 reasoning_effort:'none' 否则思考吃满预算拿不到正文）
+     { vendor: 'SenseNova', model: 'deepseek-flash', extraBody: { reasoning_effort: 'none' } }],
   ]
   const calls = []
   for (const slot of slots) {
@@ -193,7 +196,7 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
           temperature: 0.1,
           maxTokens: 4096,
           timeout: JUDGE_TIMEOUT_MS,
-          extraBody: null,
+          extraBody: ch.extraBody ?? null,
         })
         slotCall = { ...parseJudgeVerdict(reply), model, vendor: ch.vendor }
         break
