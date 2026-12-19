@@ -478,3 +478,27 @@ test('attempts 诊断错误不截断各通道摘要（2026-12-19：旧300字截�
   assert.ok(r.error.includes(tail), 'health error 须保留尾部通道原因')
   assert.ok(r.attempts[0].error.length <= 1600, '仍封顶防 health 膨胀')
 })
+test('粗锚点不顶分界：周末卷16第7/8/9题首行还回本题（真实锚点/行带实锤）', () => {
+  // 实测：锚点520/560/620/680比真实行低30~50，旧约束分界=锚点+4
+  // (524/564/624)，第7题首行(495..)与第9题首行(573..)被切掉/串上一框。
+  const list = [6, 7, 8, 9].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q6: { x: 60, y: 439, width: 900, height: 85, left: 60, right: 960 },
+    q7: { x: 60, y: 524, width: 900, height: 40, left: 60, right: 960 },
+    q8: { x: 60, y: 564, width: 900, height: 60, left: 60, right: 960 },
+    q9: { x: 60, y: 624, width: 900, height: 77, left: 60, right: 960 },
+  }
+  const anchors = { q6: GENERIC(520), q7: GENERIC(560), q8: GENERIC(620), q9: GENERIC(680) }
+  // 原图 analyzePageLayout 实测行带（节选）
+  const bands = [
+    { top: 439, bottom: 454 }, { top: 463, bottom: 466 }, { top: 468, bottom: 486 },
+    { top: 495, bottom: 543 }, { top: 547, bottom: 550 }, { top: 553, bottom: 568 },
+    { top: 573, bottom: 600 }, { top: 607, bottom: 610 }, { top: 612, bottom: 700 },
+  ]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q7.y <= 495, `q7上沿${out.q7.y}应含题干首行495`)
+  assert.ok(out.q8.y > 543 && out.q8.y <= 553, `q8上沿${out.q8.y}应在q7末行543与q8行553之间`)
+  assert.ok(out.q9.y > 568 && out.q9.y <= 573, `q9上沿${out.q9.y}应在q8行568与q9首行573之间`)
+  assert.equal(out.q7.y + out.q7.height, out.q8.y)
+  assert.equal(out.q8.y + out.q8.height, out.q9.y)
+})

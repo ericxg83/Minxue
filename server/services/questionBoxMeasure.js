@@ -452,23 +452,32 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 下一题答案行之前最早一条足够宽的空白带（题间空白通常宽于行距，
     // 最早的宽空白带就在下一题题干首行上方），把被上一框吞掉的
     // 下一题首行还给下一题。
+    // 锚点是粗坐标（周末卷16实测锚点比真实答案行低30~50、且为20的倍数），
+    // 旧约束「分界必须在上一题锚点+4之下」把三条分界全顶到锚点+4
+    // （524/564/624），下一题题干首行整行留在上一框、或上沿切进题干。
+    // 锚点只作粗定位：分界可到锚点上方55内（与锚点闸±40同量级再留行高），
+    // 真分界由墨迹间隙定；且间隙只许把分界上移（含下一题首行），
+    // 不许把分界下推进下一题题干（nominal以下间隙多为下一题内部行距）。
+    // 上一题有效上沿用已修正的分界（模型上沿本身可能切进题干，
+    // 拿它+24当下限会把真分界挡在外面：q7模型上沿524+24=548>真分界545）
+    const effPrevTop = boundaries.length ? boundaries[boundaries.length - 1] : unitTop(units[i])
     const candidates = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
       const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
       const width = end - start, mid = (start + end) / 2
-      if (width < 6 || mid < nominal - 115 || mid > nominal + 45) continue
-      if (mid <= unitTop(units[i]) + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
-      if (prevAnchor != null && mid <= prevAnchor + 4) continue
+      if (width < 4 || mid < nominal - 115 || mid > nominal + 4) continue
+      if (mid <= effPrevTop + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
+      if (prevAnchor != null && mid <= prevAnchor - 55) continue
       if (nextAnchor != null && mid >= nextAnchor - 4) continue
       candidates.push({ mid, width })
     }
     if (candidates.length) {
       const maxW = Math.max(...candidates.map(c => c.width))
-      const chosen = candidates.find(c => c.width >= Math.max(12, maxW * 0.55)) || candidates[0]
+      const chosen = candidates.find(c => c.width >= Math.max(8, maxW * 0.55)) || candidates[0]
       nominal = chosen.mid
     }
-    let lo = unitTop(units[i]) + 24, hi = unitBottom(units[i + 1]) - 24
-    if (prevAnchor != null) lo = Math.max(lo, prevAnchor + 4)
+    let lo = effPrevTop + 24, hi = unitBottom(units[i + 1]) - 24
+    if (prevAnchor != null) lo = Math.max(lo, prevAnchor - 55)
     if (nextAnchor != null) hi = Math.min(hi, nextAnchor - 4)
     if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
     boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
