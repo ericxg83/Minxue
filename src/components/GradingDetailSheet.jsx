@@ -393,6 +393,7 @@ export default function GradingDetailSheet({ exam, onClose }) {
     setPopupQid(null)
     setDragX(0)
     setMode('paper')
+    setRefinedBoxes({}) // 换卷清旧实测框，绝不把上一卷的框带到这一卷
     getExamGradingDetail(exam.id)
       .then(detail => setState({ loading: false, error: null, detail }))
       .catch(e => setState({ loading: false, error: e?.message || '网络异常', detail: null }))
@@ -417,9 +418,12 @@ export default function GradingDetailSheet({ exam, onClose }) {
         if (!pg.taskId) continue
         const onPage = (detail.marks || []).filter(m => m.page === pg.page)
         if (!onPage.length) continue
+        const anchorYs = {}
+        for (const m of onPage) if (m.bbox && Number.isFinite(Number(m.bbox.y))) anchorYs[m.questionId] = Number(m.bbox.y)
         const { boxes, error, retryAfterMs } = await refineQuestionBoxes(pg.taskId, pg.pageInTask || 1, {
           questionIds: onPage.map(m => m.questionId),
           questionLabels: onPage.map(m => m.label),
+          anchorYs,
         })
         if (cancelled) return
         if (boxes && Object.keys(boxes).length) {

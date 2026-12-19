@@ -23,6 +23,7 @@ import { readAutoAdvance, readAutoNextPaper, writeAutoAdvance, writeAutoNextPape
 // 重练卷排卷与卷面编号的唯一口径（与服务端 worker.js 判题侧同源）。
 // 批改页题目列表必须按【卷面顺序】排列，否则老师看到的第 N 题 ≠ 学生卷面第 N 题。
 import { buildRetryPaperOrder } from '../../utils/retryPaperOrder'
+import { parseBbox } from '../../utils/questionBbox'
 
 export const useReviewStore = defineStore('review', () => {
   // 学生列表
@@ -2162,17 +2163,24 @@ export const useReviewStore = defineStore('review', () => {
     let reqTaskId = currentTask.value?.id
     let paperQuestionIds = null
     let paperQuestionLabels = null
+    let anchorYs = null
     if (source.value === 'paper') {
       // 页图任务 id（currentPaperPages 展开行内 images 时 id 会带 `::pN` 后缀）
       reqTaskId = String(page?.id || '').split('::')[0]
-      if (!reqTaskId) return
+      if (!reqTaskId) { refinedBoxes.value = {}; return }
       const recs = parsePageAlignRecords(page)
       const onPage = recs.filter(r => r && r.questionId && Number(r.pageNumber || 1) === pageNumber)
       paperQuestionIds = onPage.map(r => r.questionId)
       // 卷面编号必须一起传：题目记录带的是【原始作业题号】，与卷面编号不同，
       // 不传会让模型按原题号找行、切段整体错位（见 server/index.js 的注释）。
       paperQuestionLabels = onPage.map(r => (r.label === undefined ? null : r.label))
-      if (!paperQuestionIds.length) return
+      // 答案行锚点：retryAlign 对位框的 y（OCR 实测答案位置），后端核段框配对
+      anchorYs = {}
+      for (const r of onPage) {
+        const bb = parseBbox(r.text_bbox) || parseBbox(r.block_coordinates) || parseBbox(r.image_bbox)
+        if (bb) anchorYs[r.questionId] = bb.y
+      }
+      if (!paperQuestionIds.length) { refinedBoxes.value = {}; return }
     }
     if (!reqTaskId) return
 
@@ -2184,7 +2192,7 @@ export const useReviewStore = defineStore('review', () => {
     try {
       const { boxes, error, retryAfterMs } = await refineQuestionBoxes(
         reqTaskId, pageNumber,
-        paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels } : undefined)
+        paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels, anchorYs } : undefined)
       // 期间老师可能已经切页/切卷，结果作废
       if (refinedPageKey.value !== key) return
       refinedBoxes.value = boxes || {}

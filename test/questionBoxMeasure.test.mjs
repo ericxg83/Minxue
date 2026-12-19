@@ -240,3 +240,21 @@ test('多通道冷却取最大值等重试', () => {
   assert.equal(measureRetryWaitMs('a剩 52s b剩 60s',2),62000)
   assert.equal(maxCooldownLeftSec('段数不符'),0)
 })
+import { validateAnchorBoxes, isChannelMeasureError } from '../server/services/questionBoxMeasure.js'
+test('锚点闸门：段题配错（框罩不住本题答案行）→ 整批作废', () => {
+  // 周末卷16形态：第7题框落选择区、第11题框罩整个计算区，锚点在各自答案行
+  const boxes = { q7:{y:150,height:80}, q8:{y:300,height:60}, q9:{y:880,height:40}, q10:{y:920,height:30}, q11:{y:700,height:180} }
+  const anchors = { q7:520, q8:600, q9:660, q10:760, q11:860 }
+  assert.equal(validateAnchorBoxes(boxes, anchors).ok, false)
+  const good = { q7:{y:480,height:90}, q8:{y:570,height:70}, q9:{y:640,height:60}, q10:{y:700,height:110}, q11:{y:810,height:110} }
+  assert.equal(validateAnchorBoxes(good, anchors).ok, true)
+  // 锚点不足3个不判；单个锚点偏（OCR答案行本身偏）不误杀整批
+  assert.equal(validateAnchorBoxes(boxes, { q7:520 }).ok, true)
+  assert.equal(validateAnchorBoxes(good, { ...anchors, q7:100 }).ok, true)
+})
+test('通道类失败判定：冷却/502/额度停重试，段数不符可重试', () => {
+  assert.equal(isChannelMeasureError('通道 SenseNova:kimi-k3 瞬时限流冷却中（剩 52s）'), true)
+  assert.equal(isChannelMeasureError('gemini 502 Bad Gateway'), true)
+  assert.equal(isChannelMeasureError('段数不符：期望 11 实得 9'), false)
+  assert.equal(isChannelMeasureError('返回不可解析'), false)
+})

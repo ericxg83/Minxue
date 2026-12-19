@@ -24,7 +24,7 @@
  *
  * 为什么不进一步把共用的带左右切开：实测该带的纵向墨迹剖面**没有干净的空沟**
  * （左边一题的公式行几乎顶到右边一题的题号），任何自动切分都可能把一道题拦腰截断；
- * 而"框稍大、包含邻题"只是不够精确，"框把本題切掉一半/指到别的题"才是真错误。
+ * 而"框稍大、包含邻题"只是不够精确，"框把本题切掉一半/指到别的题"才是真错误。
  * 按项目既有判据「宁可不出图，也不显示邻题的图」，这里取**保守的全宽带**。
  *
  * 坐标系与全仓一致：归一化 0-1000（x 相对图宽，y 相对图高）。
@@ -238,6 +238,33 @@ export function validateFinalBoxes (boxes, list) {
   return { ok: true }
 }
 
+/**
+ * 锚点闸门（2026-12-19晚周末卷16实锤）：量框"成功"也可能是段题配错——
+ * 第7题框落在选择区、第11题框罩住整个计算区，框序单调/高度/页脚闸门全过，
+ * 还入了缓存。调用方手里有每题答案行在答卷图上的位置（retryAlign/marks 的
+ * bbox.y，判题对位时 OCR 实测），段框必须罩住本题答案行（容差70，答案行
+ * 可在题干同行或段下沿外一行）。锚点≥3个且罩不住的超过1/3（且>1个）
+ * → 整批作废不入缓存。锚点不足不判（无据不拦）。
+ */
+export function validateAnchorBoxes (boxes, anchors) {
+  const entries = Object.entries(anchors || {}).filter(([id, y]) => boxes?.[id] && Number.isFinite(Number(y)))
+  if (entries.length < 3) return { ok: true }
+  const outside = entries.filter(([id, y]) => {
+    const b = boxes[id]
+    const ay = Number(y)
+    return ay < b.y - 70 || ay > b.y + b.height + 70
+  })
+  if (outside.length > 1 && outside.length > entries.length / 3) {
+    return { ok: false, error: `段题配对与答案行锚点不符：${outside.length}/${entries.length} 题框罩不住本题答案行，整批作废` }
+  }
+  return { ok: true }
+}
+
+/** 通道类失败（限流冷却/502/额度）：同请求内再测只会再打一轮全链、续冷却，立即停。 */
+export function isChannelMeasureError (err) {
+  return /冷却|限流|429|502|503|额度|quota|rate.?limit|unavailable/i.test(String(err || ''))
+}
+
 /** 错误文案里最大的冷却剩余秒数（多通道各报一个，重试须等最晚的那个）。 */
 export function maxCooldownLeftSec (err) {
   const ms = [...String(err || '').matchAll(/剩\s*(\d+)\s*s/g)].map(m => Number(m[1]))
@@ -331,7 +358,14 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (attempt > 1) await new Promise(r => setTimeout(r, measureRetryWaitMs(lastErr, attempt))) // 冷却剩多久等多久（2026-12-19：8s 重试撞 60s 冷却全链跳过）
     const r = await callOnce()
-    if (r.error) { lastErr = r.error; continue }
+    if (r.error) {
+      lastErr = r.error
+      // 通道类失败（全链冷却/502/额度）同请求内重试只会等冷却后再打一轮全链、
+      // 把刚到期的通道再打进冷却（2026-12-19晚自打限流实锤）。立即返回，
+      // 由端点 retryAfter + 前端定时重试，等通道真恢复再来。
+      if (isChannelMeasureError(r.error)) break
+      continue
+    }
     const { obj, rawText } = r
     const segs = obj?.segments
     if (!Array.isArray(segs) || segs.length === 0) {

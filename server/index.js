@@ -3856,6 +3856,10 @@ export const getRefineBoxesDiagnostics = () => _lastRefineBoxes
 const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, error = null, cached = false } = {}) => {
   _lastRefineBoxes = { at: new Date().toISOString(), page, outcome, cached, questions, boxes, error }
 }
+// 量框失败备忘（2026-12-19晚自打限流实锤）：PC+移动端+前端定时重试同页连环
+// 请求，每次都真打一轮全链，通道冷却刚到期就被下一发打回冷却，整晚量不出框。
+// 同页同签名失败后 45s 内直接回同一错误+retryAfter，不再碰通道。
+const _refineFailMemo = new Map() // `${taskId}|${page}|${sig}` -> { until, error, retryAfterMs }
 app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
   const { taskId } = req.params
   const pageNumber = Number(req.body?.pageNumber || 1)
@@ -3870,7 +3874,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV26' : 'refinedBoxesV18' // V26/V18(2026-12-19晚): 页脚横条/塌缩框曾过单调闸入缓存，作废重测
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV27' : 'refinedBoxesV19' // V27/V19(2026-12-19晚): 段题配错框曾过全部旧闸门入缓存（周末卷16第7题框到选择区），作废重测并加锚点闸门
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -3923,12 +3927,22 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       qs = orderQuestionsForMeasure(rows) // 入库序=卷面序；题号栏目重启时禁按题号排序打乱配对
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateBoxOrder } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateBoxOrder, validateAnchorBoxes } = await import('./services/questionBoxMeasure.js')
     const cacheSig = measureCacheSignature(qs, pageImg.image_url)
+    // 答案行锚点（调用方 retryAlign/marks 的 bbox.y）：段框必须罩住本题答案行，
+    // 罩不住=段题配错，缓存框同样要过这道闸（错框入缓存后靠它拦截展示）。
+    const anchorYs = (req.body?.anchorYs && typeof req.body.anchorYs === 'object') ? req.body.anchorYs : {}
     const cachedEntry = cachedAll[pageNumber]
-    if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0) {
+    if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
+      && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) {
       recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedEntry.boxes).length, cached: true })
       return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
+    }
+    const memoKey = `${taskId}|${pageNumber}|${cacheSig}`
+    const memo = _refineFailMemo.get(memoKey)
+    if (!force && memo && Date.now() < memo.until) {
+      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: memo.error })
+      return res.json({ success: true, cached: false, boxes: {}, error: memo.error, retryAfterMs: Math.max(5000, memo.until - Date.now()) })
     }
     if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
 
@@ -3943,7 +3957,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // + qwen3.8-flash@Bailian 兜（qwen 系坐标基准好）。依据：_视觉模型最强阵容-全供应商矩阵评测-20260922.md §7/§9。
     // 量框双测投票（2026-12-16）：单测框位方差大（偏一题/漏选项），测两次取中位，不一致再测第三次
     // gemini先行A/B：kimi量框解答题段上沿屡切到题干下方（2026-12-16陆晨曦Day08五测）
-    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, maxAttempts: 2, vendorChain: [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
+    // 链（2026-12-19晚全通道失败实锤后补）：gemini-3.8 整晚502、SenseNova 两模型
+    // 同账号配额连环冷却、百炼额度耗尽垫底 → 整页无框。补同供应商 gemini-3.5
+    // （502常为单模型故障）与 ZenMux 两条免费视觉通道（零计费，量框有段数/框序/
+    // 锚点闸门兜底），百炼仍垫底不提前（用户2026-12-16定）。
+    const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, maxAttempts: 2, vendorChain: [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.5-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'ZenMux', model: 'sapiens-ai/agnes-2.0-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
     })
     // 三测取中位，但**顺序测、不并行**（2026-12-19 整链冷却实锤）：三测并行同打
     // 同一条 vendorChain，同一通道瞬间挨 3 发 → 全通道 429 → 60s 步骤冷却全链陪绑，
@@ -4004,16 +4022,21 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 早已错位，前端却当实测蓝框画（第7题框到选择区、第9-11题页脚横条），
       // 比无框更误导。失败就空框+错误+retryAfter，前端等冷却结束自动重试。
       const left = maxCooldownLeftSec(r.error)
-      return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框', retryAfterMs: left ? (left + 2) * 1000 : 15000 })
+      const retryAfterMs = left ? (left + 2) * 1000 : 45000
+      _refineFailMemo.set(memoKey, { until: Date.now() + Math.max(45000, retryAfterMs), error: r.error || '未量到框', retryAfterMs })
+      return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框', retryAfterMs })
     }
 
     const { validateFinalBoxes } = await import('./services/questionBoxMeasure.js')
     const orderGate = validateBoxOrder(r.boxes, qs)
-    const finalGate = orderGate.ok ? validateFinalBoxes(r.boxes, qs) : orderGate
-    if (!finalGate.ok) { // 错位/塌缩框绝不入缓存（入缓存=永久串题）；返回错误让前端自动重试重测
+    const shapeGate = orderGate.ok ? validateFinalBoxes(r.boxes, qs) : orderGate
+    const finalGate = shapeGate.ok ? validateAnchorBoxes(r.boxes, anchorYs) : shapeGate
+    if (!finalGate.ok) { // 错位/塌缩/配错框绝不入缓存（入缓存=永久串题）；返回错误让前端自动重试重测
       recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: finalGate.error })
-      return res.json({ success: true, cached: false, boxes: {}, error: finalGate.error, retryAfterMs: 15000 })
+      _refineFailMemo.set(memoKey, { until: Date.now() + 45000, error: finalGate.error, retryAfterMs: 45000 })
+      return res.json({ success: true, cached: false, boxes: {}, error: finalGate.error, retryAfterMs: 45000 })
     }
+    _refineFailMemo.delete(memoKey)
     const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
