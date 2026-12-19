@@ -3945,11 +3945,21 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // gemini先行A/B：kimi量框解答题段上沿屡切到题干下方（2026-12-16陆晨曦Day08五测）
     const measureOnce = () => measurePageQuestionBoxes({ imageBuffer: buf, questions: qs, maxAttempts: 2, vendorChain: [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
     })
-    // 五测并行取中位（2026-12-16 晚）：三测中位仍有整行级抖动（末行时进时出），
-    // 五测压方差；并行不拉长总耗时。
-    const settled = await Promise.all([measureOnce(), measureOnce(), measureOnce()]) // 三测并行：五测并行触发限流排队>11分钟未完成（2026-12-16实测）
+    // 三测取中位，但**顺序测、不并行**（2026-12-19 整链冷却实锤）：三测并行同打
+    // 同一条 vendorChain，同一通道瞬间挨 3 发 → 全通道 429 → 60s 步骤冷却全链陪绑，
+    // 8s 后的重试每步都被跳过，整页无框且错误只剩链尾百炼。顺序测时前一测成功
+    // 不触发冷却；前两测框位基本一致（≤12）时第三测对中位无贡献，直接省掉，
+    // 既压方差又少打一轮通道。两测不一致才测第三次定中位。
+    const { measureBoxesAgree } = await import('./services/questionBoxMeasure.js')
+    const settled = []
+    for (let i = 0; i < 3; i++) {
+      settled.push(await measureOnce())
+      const okRuns = settled.filter(r => !r.error && Object.keys(r.boxes || {}).length)
+      if (okRuns.length >= 2 && measureBoxesAgree(okRuns[0].boxes, okRuns[1].boxes)) break
+    }
     const runs = settled.filter(r => !r.error && Object.keys(r.boxes || {}).length)
-    const r1 = settled[0]
+    // 全失败时取信息量最大的错误（带各通道明细的那条），别只报第一测的截断文案
+    const r1 = [...settled].sort((a, b) => String(b.error || '').length - String(a.error || '').length)[0] || settled[0]
     let r = runs[0] || r1
     if (runs.length >= 2) {
       const med = (arr) => { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] }

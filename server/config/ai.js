@@ -2079,13 +2079,32 @@ export async function callVisionCompletion(opts) {
         //   SenseNova 持续 429 时，每个新请求都白挨一发（虽快但每次都打日志+占闸排队），
         //   冷却期内直达链尾，排队压力与日志噪音同减。成功即清除冷却。
         const stepKey = `${vendorDef.name}:${step.model}`
+        // ⭐ 跳过错误必须带全链步标记（2026-12-19 定位框整链失败实锤）：此前 skipErr 在
+        //   try 外抛出、没打 _fromVendorChain/_providerLabel，主循环掉进 else 按调用顺序
+        //   推断，把 HuihuiyunGemini/SenseNova 的跳过误标成「魔搭 + Agnes」，health 错误
+        //   只剩链尾 Bailian 冷却，前面通道为什么没成功完全看不见，归因错方向。
+        const makeSkipErr = (message, extra = {}) => {
+          const skipErr = new Error(message)
+          skipErr._provider = vendorDef.name.toLowerCase()
+          skipErr._fromVendorChain = true
+          skipErr._providerLabel = vendorDef.name
+          skipErr._stepKey = stepKey
+          skipErr._stepCooldownSkipped = true
+          Object.assign(skipErr, extra)
+          return skipErr
+        }
+        // 额度已耗尽的通道直接跳过、不发 HTTP（2026-12-19）：postWith429Retry 撞到
+        // quota-exhausted 时已 markModelExhausted（长冷却），但链步此前不查这张表，
+        // 每次调用都真打一发百炼（额度 12-21 才重置）白挨 429，还把错误文案顶成
+        // 「只剩百炼冷却」。跳过只跳这一步，前面的免费通道照常真试——单通道额度
+        // 耗尽不得让整链陪绑。到期自动放行（isModelExhausted 自清），不提前百炼。
+        if (isModelExhausted(step.model, process.env[vendorDef.envKey] || '')) {
+          throw makeSkipErr(`通道 ${stepKey} 额度已耗尽（冷却中），跳过`, { _quotaExhaustedSkip: true })
+        }
         const cooldownUntil = _vendorStep429Cooldown.get(stepKey) || 0
         if (Date.now() < cooldownUntil) {
           const left = Math.ceil((cooldownUntil - Date.now()) / 1000)
-          const skipErr = new Error(`通道 ${stepKey} 瞬时限流冷却中（剩 ${left}s），跳过`)
-          skipErr._provider = vendorDef.name.toLowerCase()
-          skipErr._stepCooldownSkipped = true
-          throw skipErr
+          throw makeSkipErr(`通道 ${stepKey} 瞬时限流冷却中（剩 ${left}s），跳过`, { _cooldownLeftSec: left })
         }
         try {
           const content = await requestOpenAIProvider({
@@ -2126,7 +2145,10 @@ export async function callVisionCompletion(opts) {
           //   与 else 推断分支（bailian 等链外供应商名会被误标成魔搭，归因错方向）。
           err._fromVendorChain = true
           err._providerLabel = vendorDef.name
-          if (err?.response?.status === 429) {
+          err._stepKey = stepKey
+          // 只有瞬时限流进 60s 步骤冷却；额度耗尽已由 markModelExhausted 长冷却接管，
+          // 再叠 60s 冷却只会把「额度耗尽」伪装成「瞬时限流剩 Xs」，误导重试时机判断。
+          if (err?.response?.status === 429 && !isQuotaExhaustedError(err)) {
             _vendorStep429Cooldown.set(stepKey, Date.now() + VENDOR_STEP_429_COOLDOWN_MS)
           }
           // 单步失败必须可见：provider 主循环只汇总最后一个错误，链首失败会被链中成功掩盖，
@@ -2342,6 +2364,10 @@ export async function callVisionCompletion(opts) {
   // vendorChain 步的精确归因（2026-10-30）：bailian 等链外供应商名不在下方四类里，
   // 会被 else 推断分支误标成「魔搭」，错误文案变成「魔搭 + SenseNova 均不可用」——归因错方向。
   const vendorChainTried = []
+  // 每步失败原因全量收集（2026-12-19）：此前只留 lastError，链尾一步的冷却跳过
+  // 会把前面通道的真实失败原因全部盖掉，health 只剩「百炼冷却中」无法归因。
+  const chainStepErrors = []
+  let lastRealError = null // 最后一个非「跳过」的真实错误，优先作主错误文案
   for (const provider of providers) {
     try {
       const result = await provider()
@@ -2360,9 +2386,11 @@ export async function callVisionCompletion(opts) {
         markMainRateLimited()
       }
       lastError = err
+      if (!err._stepCooldownSkipped) lastRealError = err
       // 标记哪些 provider 真正被尝试过
       if (err._fromVendorChain) {
         if (err._providerLabel && !vendorChainTried.includes(err._providerLabel)) vendorChainTried.push(err._providerLabel)
+        chainStepErrors.push({ step: err._stepKey || err._providerLabel || '?', message: String(err.message || err).slice(0, 120), skipped: !!err._stepCooldownSkipped })
       } else if (err._provider === 'ms' || /魔搭|ModelScope|ms provider/i.test(err.message || '')) msAttempted = true
       else if (err._provider === 'agnes' || /Agnes|agnes/i.test(err.message || '')) agnesAttempted = true
       else if (err._provider === 'freemodel' || /FreeModel|freemodel/i.test(err.message || '')) fmAttempted = true
@@ -2386,7 +2414,7 @@ export async function callVisionCompletion(opts) {
   // ── 统一错误信息：让用户/前端/黑名单都能精确知道是哪一类 provider 不可用 ──
   // 仅魔搭失败 → 提示"魔搭视觉模型当日配额耗尽或限流，请明日再试或配置其他模型"
   // 魔搭+Agnes 都失败 → 提示"所有视觉模型均不可用，请稍后重试"
-  throw wrapVisionError(lastError, { msAttempted, agnesAttempted, fmAttempted, snAttempted, geminiAttempted, extraTried: vendorChainTried })
+  throw wrapVisionError(lastRealError || lastError, { msAttempted, agnesAttempted, fmAttempted, snAttempted, geminiAttempted, extraTried: vendorChainTried, stepErrors: chainStepErrors })
 }
 
 /**
@@ -2400,7 +2428,7 @@ export async function callVisionCompletion(opts) {
  *   - 都没尝试（理论不可能）→ 抛原 error
  *   - 仅 Gemini 直连失败（onlyVendor 通道）→ 保留原 message，不改写成"魔搭耗尽"
  */
-export function wrapVisionError(lastError, { msAttempted = false, agnesAttempted = false, fmAttempted = false, snAttempted = false, geminiAttempted = false, extraTried = [] } = {}) {
+export function wrapVisionError(lastError, { msAttempted = false, agnesAttempted = false, fmAttempted = false, snAttempted = false, geminiAttempted = false, extraTried = [], stepErrors = [] } = {}) {
   if (!lastError) return new Error('All vision AI providers failed')
   // 独占通道（onlyVendor=Gemini）下失败就是失败，不要把归因指向魔搭
   if (geminiAttempted && !msAttempted && !agnesAttempted && !fmAttempted && !snAttempted) return lastError
@@ -2414,13 +2442,23 @@ export function wrapVisionError(lastError, { msAttempted = false, agnesAttempted
   for (const label of (Array.isArray(extraTried) ? extraTried : [])) {
     if (label && !tried.includes(label)) tried.push(label)
   }
+  // 各通道失败明细（2026-12-19）：只报最后一个错误会把链首真实失败盖掉，
+  // health/前端必须能一眼看出每个通道是真失败、限流冷却还是额度耗尽跳过。
+  const stepSummary = (Array.isArray(stepErrors) && stepErrors.length)
+    ? `；各通道：${stepErrors.map(s => `${s.step} ${s.message}`).join(' | ').slice(0, 500)}`
+    : ''
   if (tried.length >= 2) {
-    const wrapped = new Error(`所有视觉模型（${tried.join(' + ')}）均不可用：${lastError.message || '未知错误'}`)
+    const wrapped = new Error(`所有视觉模型（${tried.join(' + ')}）均不可用：${lastError.message || '未知错误'}${stepSummary}`)
     wrapped.cause = lastError
     return wrapped
   }
   if (agnesAttempted && !msAttempted && !fmAttempted && !snAttempted) {
-    const wrapped = new Error(`所有 Agnes 视觉模型均不可用：${lastError.message || '未知错误'}`)
+    const wrapped = new Error(`所有 Agnes 视觉模型均不可用：${lastError.message || '未知错误'}${stepSummary}`)
+    wrapped.cause = lastError
+    return wrapped
+  }
+  if (stepSummary && !String(lastError.message || '').includes('各通道：')) {
+    const wrapped = new Error(`${lastError.message || '未知错误'}${stepSummary}`)
     wrapped.cause = lastError
     return wrapped
   }

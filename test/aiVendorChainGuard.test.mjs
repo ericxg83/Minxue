@@ -172,3 +172,32 @@ test('E2: _releaseAiSlot 唤醒等待者必须调 waiter.resolve()——直接�
   const releaseSeg = src.slice(src.indexOf('function _releaseAiSlot'), src.indexOf('export async function withAiLimit'))
   assert.ok(!/next\(\)/.test(releaseSeg), '不得直接调用 waiter 对象（TypeError 死锁）')
 })
+
+test('F1: 链步跳过错误必须带 _fromVendorChain/_providerLabel（2026-12-19 整链冷却归因错方向）', () => {
+  const src = read('server/config/ai.js')
+  assert.ok(src.includes('makeSkipErr'), '跳过错误须统一构造并打链步标记')
+  const seg = src.slice(src.indexOf('const makeSkipErr'), src.indexOf('const makeSkipErr') + 700)
+  assert.ok(seg.includes('_fromVendorChain = true') && seg.includes('_providerLabel') && seg.includes('_stepKey'),
+    'skipErr 缺链步标记会让主循环 else 推断把跳过误标成魔搭/Agnes，health 只剩链尾百炼')
+})
+
+test('F2: 额度耗尽通道预跳过不发 HTTP，单通道耗尽不得整链陪绑', () => {
+  const src = read('server/config/ai.js')
+  assert.ok(/isModelExhausted\(step\.model/.test(src),
+    'vendorChain 步须先查 isModelExhausted 跳过额度耗尽通道（百炼 12-21 重置前每测白挨 429）')
+  assert.ok(/status === 429 && !isQuotaExhaustedError\(err\)[\s\S]{0,120}_vendorStep429Cooldown\.set/.test(src),
+    '额度耗尽 429 不得再叠 60s 瞬时冷却（伪装成瞬时限流误导重试时机）')
+})
+
+test('F3: 全链失败错误必须带各通道明细，主错误优先真实失败而非链尾跳过', () => {
+  const src = read('server/config/ai.js')
+  assert.ok(src.includes('chainStepErrors') && src.includes('lastRealError') && src.includes('各通道：'),
+    '只报 lastError 会让链尾冷却跳过盖掉链首真实失败原因')
+})
+
+test('F4: refine-boxes 三测必须顺序测，不得三测并行同打一条链', () => {
+  const src = read('server/index.js')
+  assert.ok(!src.includes('Promise.all([measureOnce(), measureOnce(), measureOnce()])'),
+    '三测并行同打 vendorChain → 全通道 429 → 60s 冷却全链陪绑（2026-12-19 实锤）')
+  assert.ok(src.includes('measureBoxesAgree'), '前两测一致应省第三测，少打一轮通道')
+})

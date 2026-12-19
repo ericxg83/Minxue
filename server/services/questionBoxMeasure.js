@@ -199,6 +199,28 @@ export function validateBoxOrder (boxes, list, tolerance = 40) {
   return { ok: true }
 }
 
+/**
+ * 量框重试等待（2026-12-19 整链冷却实锤）：步骤级限流冷却 60s，旧重试只等 8s，
+ * 重试时全链仍在冷却、每步都被跳过，重试必然白跑。错误文案带「剩 Ns」时，
+ * 等到冷却结束再重试（+2s 余量，上限 75s 防无限等）；无冷却信息走旧退避。
+ */
+export function measureRetryWaitMs (lastErr, attempt) {
+  const base = 8000 * Math.max(0, attempt - 1)
+  const m = String(lastErr || '').match(/剩\s*(\d+)\s*s/)
+  if (!m) return base
+  return Math.min(75000, Math.max(base, (Number(m[1]) + 2) * 1000))
+}
+
+/** 两测框位是否基本一致（每题上下沿差 ≤tol）：一致时第三测对中位无贡献，可省一次通道调用。 */
+export function measureBoxesAgree (a, b, tol = 12) {
+  const ids = Object.keys(a || {})
+  if (!ids.length || ids.length !== Object.keys(b || {}).length) return false
+  return ids.every(id => {
+    const x = a[id], y = b[id]
+    return y && Math.abs(x.y - y.y) <= tol && Math.abs((x.y + x.height) - (y.y + y.height)) <= tol
+  })
+}
+
 /** 缓存签名：题集/题号/页图任一变化，旧框作废重测，不再永久命中错框。 */
 export function measureCacheSignature (list, imageUrl) {
   const raw = (list || []).map(q => `${q.id}:${q.question_number ?? ''}:${q.sub_no ?? ''}`).join('|') + '@' + String(imageUrl || '')
@@ -254,7 +276,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
       })
       content = r.content
     } catch (e) {
-      return { error: String(e?.message || e).slice(0, 200) }
+      return { error: String(e?.message || e).slice(0, 600) } // 保留各通道失败明细，别截成只剩链尾
     }
     const obj = normalizeMeasureObj(content)
     return { obj, rawText: typeof content === 'string' ? content.slice(0, 400) : '' }
@@ -265,7 +287,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
   // 重试失败的原始文本保留在 rawText 里，便于线上归因。
   let lastErr = ''
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (attempt > 1) await new Promise(r => setTimeout(r, 8000 * (attempt - 1))) // 限流冷却等待（2026-12-16 第1页13题量框全通道限流）
+    if (attempt > 1) await new Promise(r => setTimeout(r, measureRetryWaitMs(lastErr, attempt))) // 冷却剩多久等多久（2026-12-19：8s 重试撞 60s 冷却全链跳过）
     const r = await callOnce()
     if (r.error) { lastErr = r.error; continue }
     const { obj, rawText } = r

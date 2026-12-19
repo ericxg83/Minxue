@@ -196,3 +196,18 @@ test('缓存签名随题集/页图变化', () => {
   assert.notEqual(measureCacheSignature(a,'u1'),measureCacheSignature([{id:'q2',question_number:1}],'u1'))
   assert.equal(measureCacheSignature(a,'u1'),measureCacheSignature(a,'u1'))
 })
+
+import { measureRetryWaitMs, measureBoxesAgree } from '../server/services/questionBoxMeasure.js'
+
+test('量框重试等待：冷却剩 Ns 就等到冷却结束，不再 8s 白重试', () => {
+  assert.equal(measureRetryWaitMs('通道 Bailian:qwen3.8-flash 瞬时限流冷却中（剩 52s），跳过', 2), 54000)
+  assert.equal(measureRetryWaitMs('段数不符', 2), 8000)
+  assert.equal(measureRetryWaitMs('剩 999s', 2), 75000) // 上限防无限等
+})
+
+test('两测框位一致判定：上下沿差≤12 一致，缺题/差大不一致', () => {
+  const a = { q1: { y: 100, height: 80 }, q2: { y: 200, height: 60 } }
+  assert.equal(measureBoxesAgree(a, { q1: { y: 108, height: 76 }, q2: { y: 195, height: 66 } }), true)
+  assert.equal(measureBoxesAgree(a, { q1: { y: 150, height: 80 }, q2: { y: 200, height: 60 } }), false)
+  assert.equal(measureBoxesAgree(a, { q1: { y: 100, height: 80 } }), false)
+})
