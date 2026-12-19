@@ -23,17 +23,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK components
         run: |
-          # Accept licenses
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null || true
-          # Install required SDK components
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-35" 2>&1 || echo "platforms-35 install skipped"
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-36" 2>&1 || echo "platforms-36 install skipped"
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "build-tools;36.0.0" 2>&1 || echo "build-tools install skipped"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          echo "sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses 2>/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-36" 2>&1 || echo "platforms-36 install skipped"
+          "$SDKMANAGER" --install "build-tools;36.0.0" 2>&1 || echo "build-tools install skipped"
           echo "--- SDK contents ---"
           ls -la $ANDROID_HOME/platforms/ 2>/dev/null || true
           ls -la $ANDROID_HOME/build-tools/ 2>/dev/null || true
