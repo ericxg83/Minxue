@@ -99,7 +99,7 @@ export async function aiJudgeAnswer({ questionType, studentAnswer, referenceAnsw
       model,
     }
   } catch (e) {
-    return { isCorrect: null, reason: `终裁调用失败: ${e.message}`, model: JUDGE_MODEL }
+    return { isCorrect: null, reason: `终裁调用失败: ${e.response?.data?.error?.message || e.message}`, model: JUDGE_MODEL }
   }
 }
 
@@ -185,13 +185,13 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
         systemPrompt: SUBJECTIVE_JUDGE_SYSTEM_PROMPT,
         userText,
         temperature: 0.1,
-        maxTokens: 512,
+        maxTokens: 4096,
         timeout: JUDGE_TIMEOUT_MS,
         extraBody: null,
       })
       calls.push({ ...parseJudgeVerdict(reply), model })
     } catch (e) {
-      calls.push({ verdict: 'uncertain', confidence: null, reason: `仲裁调用失败: ${e.message}`, model: judgeModel })
+      calls.push({ verdict: 'uncertain', confidence: null, reason: `仲裁调用失败: ${String(e.response?.data?.error?.message || e.message).slice(0, 160)}`, model: judgeModel })
     }
     // 第一调用已不达标就不必花第二次
     if (!decideSubjectiveArbitration([calls[0], calls[0]])) break
