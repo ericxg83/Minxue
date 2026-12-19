@@ -1011,3 +1011,17 @@ test('纯中文数字与阿拉伯数字互认', () => {
   assert.equal(j('二百五', '250'), false)
   assert.equal(j('一二三', '123'), false)
 })
+
+test('内含±纯数值合并写法与或列举互认（2026-12-20）', () => {
+  assert.equal(j('2±1', '3或1'), true)
+  assert.equal(j('3或1', '2±1'), true)
+  assert.equal(j('-2±1', '-1或-3'), true)
+  assert.equal(j('1/2±1/2', '1或0'), true)
+  assert.equal(j('(2±√10)/2', '1+√10/2或1-√10/2'), true)
+  assert.equal(j('x=2±1', 'x=3或x=1'), true)
+  assert.equal(j('2±0', '2'), true)
+  assert.equal(j('2±1', '3'), false)
+  assert.equal(j('2±1', '3或2'), false)
+  assert.equal(j('x=2±1', 'y=3或y=1'), false)
+  assert.equal(j('a±1', 'a+1或a-1'), false) // 含字母不进纯数值通道，不猜
+})

@@ -1847,6 +1847,14 @@ function canonicalValueSet(raw) {
     const fmt = (x) => `${Math.round(x * 1e9) / 1e9}${deg}`
     return { prefix, vals: [...new Set([fmt(n), fmt(-n)])].sort().join('|') }
   }
+  // 内含单个 ± 的纯数值合并写法（2026-12-20 排查）：2±1、-2±1、(2±√10)/2
+  // 与「3或1」「1+√10/2或1-√10/2」是同一解集，此前纯数值支判错（符号支
+  // 2±√2 走别的通道已通）。两支都须能算成纯数值，含字母/π 不进此通道。
+  if ((t.match(/±/g) || []).length === 1 && !/或|和|[,，;；]/.test(t)) {
+    const vals = [numOf(t.replace('±', '+')), numOf(t.replace('±', '-'))]
+    if (vals.some(v => v == null)) return null
+    return { prefix, vals: [...new Set(vals)].sort().join('|') }
+  }
   if (/或|和/.test(t)) {
     const parts = t.split(/或|和/)
     if (parts.length !== 2) return null
