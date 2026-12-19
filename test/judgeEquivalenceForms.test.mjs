@@ -1077,3 +1077,52 @@ test('英文时分秒复合单位（2026-12-20）', () => {
   assert.equal(j('1h30min', '80min'), false)
   assert.equal(j('1h30min', '90'), false) // 裸数不裁决
 })
+
+test('一元二次方程与根的列举互认（2026-12-20）', () => {
+  // 单向：学生给根集、参考存方程形态才判对；参考是根、学生只写过程
+  // 方程无最终解声明仍不放行（既有 solution-set 锁）。
+  assert.equal(j('x=1或x=2', 'x²-3x+2=0'), true)
+  assert.equal(j('x=2或x=3', 'x²-5x+6=0'), true)
+  assert.equal(j('x=1或x=-3', '(x+1)²=4'), true)
+  assert.equal(j('x=0或x=2', 'x(x-2)=0'), true)
+  assert.equal(j('x₁=0，x₂=2', '2x²-4x=0'), true)
+  assert.equal(j('1或2', 'x²-3x+2=0'), true)
+  assert.equal(j('t=1或t=2', 't²-3t+2=0'), true)
+  assert.equal(j('x=1', 'x²-2x+1=0'), true) // 重根单值
+  assert.equal(j('x=-2±√5', '(x+2)²=5'), true)
+  assert.equal(j('x=±√5-2', '(x+2)²=5'), true)
+  assert.equal(j('无实数根', 'x²+1=0'), true)
+  assert.equal(j('(x-1)(x-2)=0', 'x²-3x+2=0'), true) // 两侧方程等价
+  assert.equal(j('x²-3x+2=0', 'x=1或x=2'), false) // 过程方程无最终解不放行
+  assert.equal(j('x=1或x=3', 'x²-3x+2=0'), false)
+  assert.equal(j('x=1', 'x²-3x+2=0'), false) // 漏一根不放行
+  assert.equal(j('x=2', 'x²=4'), false)
+  assert.equal(j('y=1或y=2', 'x²-3x+2=0'), false) // 变量不同
+  assert.equal(j('(1,2)', 'x²-3x+2=0'), false) // 坐标不是根集
+  assert.equal(j('x=1或x=-1', 'x²+1=0'), false)
+  assert.equal(j('x=2', 'x³=8'), false) // 三次不进通道
+})
+
+test('前置±只绑第一项（2026-12-20）', () => {
+  assert.equal(j('±2+1', '3或-1'), true)
+  assert.equal(j('±2-1', '1或-3'), true)
+  assert.equal(j('±√5-2', '√5-2或-√5-2'), true)
+  assert.equal(j('±(2+1)', '3或-3'), true)
+  assert.equal(j('±2+1', '3或-3'), false) // 此前整串求值假判对
+  assert.equal(j('x=±2+1', 'x=3或x=-3'), false)
+})
+
+test('复合速率单位全组合与对称轴/斜率标签（2026-12-20）', () => {
+  assert.equal(j('60km/h', '1km/min'), true)
+  assert.equal(j('300m/min', '5m/s'), true)
+  assert.equal(j('5m/s', '30000cm/min'), true)
+  assert.equal(j('36千米/时', '600米/分'), true)
+  assert.equal(j('10米/秒', '600米/分'), true)
+  assert.equal(j('1km/min', '2km/min'), false)
+  assert.equal(j('60km/h', '60'), false) // 裸数不裁决
+  assert.equal(j('对称轴为x=1', 'x=1'), true)
+  assert.equal(j('对称轴是直线x=1', 'x=1'), true)
+  assert.equal(j('斜率k=2', 'k=2'), true)
+  assert.equal(j('对称轴x=1', 'x=2'), false)
+  assert.equal(j('斜率k=2', 'k=3'), false)
+})

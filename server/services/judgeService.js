@@ -1832,7 +1832,7 @@ function linearEquationVector(raw) {
     .replace(/[−–—]/g, '-').replace(/[·•×]/g, '*').replace(/÷/g, '/')
     .replace(/[\s$]/g, '')
   if ((t.match(/=/g) || []).length !== 1) return null
-  if (!/^[a-zA-Z0-9+\-*/().=]+$/.test(t)) return null
+  if (!/^[a-zA-Z0-9+\-*/().=^]+$/.test(t)) return null
   const parseSide = (s) => {
     let i = 0
     const isConst = (p) => [...p.keys()].every(k => k === '')
@@ -1842,10 +1842,33 @@ function linearEquationVector(raw) {
       return out
     }
     const scale = (a, f) => new Map([...a].map(([k, v]) => [k, v * f]))
+    // 单项式键合并（2026-12-20 扩到二次）：x·x=x^2、x·y=xy，总次数>2 拒绝，
+    // 供一元二次方程与根的列举互认；一次方程等价的比例判据不变。
+    const mulKey = (ka, kb) => {
+      const exps = new Map()
+      for (const k of [ka, kb]) {
+        if (!k) continue
+        for (const m of k.matchAll(/([a-zA-Z])(?:\^(\d+))?/g)) {
+          exps.set(m[1], (exps.get(m[1]) || 0) + Number(m[2] || 1))
+        }
+      }
+      let degree = 0
+      for (const e of exps.values()) degree += e
+      if (degree > 2) throw new Error('degree>2')
+      return [...exps.keys()].sort()
+        .map(v => exps.get(v) === 1 ? v : `${v}^${exps.get(v)}`).join('')
+    }
     const mul = (a, b) => {
       if (isConst(a)) return scale(b, a.get('') || 0)
       if (isConst(b)) return scale(a, b.get('') || 0)
-      throw new Error('degree>1')
+      const out = new Map()
+      for (const [ka, va] of a) {
+        for (const [kb, vb] of b) {
+          const k = mulKey(ka, kb)
+          out.set(k, (out.get(k) || 0) + va * vb)
+        }
+      }
+      return out
     }
     function expr() {
       let p = term()
@@ -1881,7 +1904,8 @@ function linearEquationVector(raw) {
           const v = Math.pow(p.get('') || 0, exp)
           if (!isFinite(v)) throw new Error('pow')
           p = new Map([['', v]])
-        } else if (exp !== 1) throw new Error('pow')
+        } else if (exp === 2) p = mul(p, p)
+        else if (exp !== 1) throw new Error('pow')
       }
       return p
     }
@@ -1925,6 +1949,83 @@ function isLinearEquationEquivalent(a, b) {
     1e-9 * Math.max(1, Math.abs(vb.get(k) || 0)))
 }
 
+// 一元二次方程与根的列举互认（2026-12-20 排查）：学生 x=1或x=2 对参考
+// x²-3x+2=0、学生无实数根 对参考 x²+1=0 此前一律判错（x²=4 对 x=±2
+// 靠 ± 通道已通，一般式/因式式漏）。窄口径：方程侧须解析成单变量二次
+// 多项式（a≠0），根集按求根公式确切算出；列举侧须是纯数值根集
+// （x=1或x=2、x₁=1，x₂=2、x=-2±√5、1或2、重根单值）或无实数根叙述，
+// 变量标号不一致不放行。只判对，根集不同不短路（x=2 对 x²=4 仍判错）。
+function quadraticEquationRoots(raw) {
+  const diff = linearEquationVector(raw)
+  if (!diff) return null
+  const vars = new Set()
+  for (const k of diff.keys()) {
+    if (!k) continue
+    const m = k.match(/^([a-zA-Z])(?:\^2)?$/)
+    if (!m) return null
+    vars.add(m[1])
+  }
+  if (vars.size !== 1) return null
+  const v = [...vars][0]
+  const a = diff.get(`${v}^2`) || 0
+  if (Math.abs(a) < 1e-12) return null
+  const b = diff.get(v) || 0
+  const c = diff.get('') || 0
+  const disc = b * b - 4 * a * c
+  if (disc < -1e-9 * Math.max(1, b * b, Math.abs(4 * a * c))) {
+    return { var: v, roots: [] }
+  }
+  const sq = Math.sqrt(Math.max(0, disc))
+  const roots = sq < 1e-12
+    ? [-b / (2 * a)]
+    : [(-b - sq) / (2 * a), (-b + sq) / (2 * a)].sort((x, y) => x - y)
+  return { var: v, roots }
+}
+function rootSetValues(raw) {
+  const t = String(raw ?? '').trim().replace(/[\s$]/g, '')
+  if (/^(?:方程)?(?:无实数根|没有实数根|无实数解|无解)$/.test(t)) {
+    return { prefix: '', roots: [] }
+  }
+  if (t.includes('°') || t.includes('%')) return null
+  const outerPrefix = (t.match(/^([a-zA-Z])(?:_?\d+|[₁₂])?=/) || [])[1] || ''
+  const vs = canonicalValueSet(t)
+  if (vs && vs.vals) {
+    const roots = vs.vals.split('|').map(Number)
+    if (roots.every(isFinite)) {
+      return { prefix: vs.prefix || outerPrefix, roots: roots.sort((x, y) => x - y) }
+    }
+  }
+  // x₁=1，x₂=2 逗号列举：每段都须带同一变量标号（防坐标 (1,2) 混入）
+  const parts = t.split(/[,，;；]/)
+  if (parts.length < 2) return null
+  const roots = []
+  let prefix = ''
+  for (const part of parts) {
+    const m = part.match(/^([a-zA-Z])(?:_?\d+|[₁₂])?=(.+)$/)
+    if (!m) return null
+    if (prefix && prefix !== m[1]) return null
+    prefix = m[1]
+    const c = canonicalOperand(m[2])
+    if (!c || !c.startsWith('n:')) return null
+    roots.push(Number(c.slice(2)))
+  }
+  return roots.every(isFinite)
+    ? { prefix, roots: roots.sort((x, y) => x - y) } : null
+}
+function isQuadraticRootsEquivalent(studentAnswer, referenceAnswer) {
+  // 单向：只认「学生给根集、参考存方程形态」。反向（参考是根、学生只写
+  // 过程方程无最终解声明）是既有锁定的不放行口径（judgeService.test
+  // solution-set never widens），不得借此通道判对。
+  const eq = quadraticEquationRoots(referenceAnswer)
+  if (!eq) return false
+  const set = rootSetValues(studentAnswer)
+  if (!set) return false
+  if (set.prefix && set.prefix !== eq.var) return false
+  if (eq.roots.length !== set.roots.length) return false
+  return eq.roots.every((r, i) =>
+    Math.abs(r - set.roots[i]) <= 1e-9 * Math.max(1, Math.abs(r)))
+}
+
 
 // ± 形态与「A或B」列举、特殊角三角比、下标写法等价（2026-12-17 排查）：
 //   ±2 对 2或-2、sin30° 对 1/2、x₁=2 对 x1=2 此前一律判错。
@@ -1944,13 +2045,13 @@ function canonicalValueSet(raw) {
   const prefix = prefixOf(t)
   t = stripPrefix(t)
   if (t.startsWith('±')) {
-    const v = numOf(t.slice(1).replace(/^\((.*)\)$/, '$1'))
-    if (v == null) return null
-    const deg = v.endsWith('°') ? '°' : ''
-    const n = parseFloat(v)
-    if (!isFinite(n)) return null
-    const fmt = (x) => `${Math.round(x * 1e9) / 1e9}${deg}`
-    return { prefix, vals: [...new Set([fmt(n), fmt(-n)])].sort().join('|') }
+    // ± 只绑紧跟的第一项：±2+1={3,-1}、±√5-2={√5-2,-√5-2}，此前整串
+    // 求值再取正负读成 ±3/±(√5-2) 假判对（2026-12-20 排查）。按 ± 换
+    // + / - 两支分别求值，±(2+1) 两支为 +(2+1)/-(2+1) 仍正确。
+    const rest = t.slice(1)
+    const vals = [numOf(`+${rest}`), numOf(`-${rest}`)]
+    if (vals.some(v => v == null)) return null
+    return { prefix, vals: [...new Set(vals)].sort().join('|') }
   }
   // 内含单个 ± 的纯数值合并写法（2026-12-20 排查）：2±1、-2±1、(2±√10)/2
   // 与「3或1」「1+√10/2或1-√10/2」是同一解集，此前纯数值支判错（符号支
@@ -2220,6 +2321,26 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     // 规范形见 linearEquationVector）：只判对，不同不短路。
     if (isLinearEquationEquivalent(studentAnswer, referenceAnswer)) {
       return { isCorrect: true, unrecognized: false }
+    }
+    // 一元二次方程与根的列举互认（学生根集对参考方程形态）：只判对，
+    // 根集不同不短路；反向过程方程不放行（见函数内口径）。
+    if (isQuadraticRootsEquivalent(studentAnswer, referenceAnswer)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    // 对称轴/斜率标签（2026-12-20 排查）：对称轴为直线x=1 对 x=1、
+    // 斜率k=2 对 k=2 此前判错（量名表只认数值尾巴，方程尾巴漏）。
+    // 剥标签后与对侧（同样剥）逐字相等才判对，不同不短路。
+    {
+      const stripAxisLabel = (v) => String(v ?? '').trim().replace(/[\s$]/g, '')
+        .replace(/^(?:对称轴)(?:为|是)?(?:直线)?/, '')
+        .replace(/^斜率(?=[a-zA-Z]=)/, '')
+      const sAxis = stripAxisLabel(studentAnswer)
+      const rAxis = stripAxisLabel(referenceAnswer)
+      if (sAxis && sAxis === rAxis &&
+          (sAxis !== String(studentAnswer).trim().replace(/[\s$]/g, '') ||
+           rAxis !== String(referenceAnswer).trim().replace(/[\s$]/g, ''))) {
+        return { isCorrect: true, unrecognized: false }
+      }
     }
     // 纯数值幂按值裁决（2026-12-20 排查）：(-1)^2024 对 1、1^100 对 1、
     // 2^10 对 1024 此前判错。整串「底数^整数指数」才进；无括号负号在幂外
@@ -3731,16 +3852,25 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       }
       const sTriN = triName(studentAnswer); const rTriN = triName(referenceAnswer)
       if (sTriN && rTriN) return { isCorrect: sTriN === rTriN, unrecognized: false }
-      // 速度单位换算：m/s、米/秒 与 km/h、千米/时（÷3.6）
+      // 速度单位换算：长度/时间全组合统一到 m/s（2026-12-20 扩：此前只认
+      // m/s 与 km/h，60km/h 对 1km/min、300m/min 对 5m/s、36千米/时 对
+      // 600米/分 全判错）。两侧都须带复合速率单位才裁决，裸数不进。
       const speedVal = (v) => {
-        const m = clean(v).match(/^(-?\d+(?:\.\d+)?)(m\/s|km\/h|米\/秒|千米\/时|千米\/小时)$/i)
+        const m = clean(v).match(
+          /^(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(km|cm|mm|m|千米|公里|厘米|毫米|米)\/(h|min|s|小时|分钟|分|时|秒)$/i)
         if (!m) return null
-        const kmh = /km|千米/i.test(m[2])
-        return kmh ? Number(m[1]) / 3.6 : Number(m[1])
+        const [num, den] = m[1].split('/')
+        const val = den ? Number(num) / Number(den) : Number(num)
+        const LEN = { km: 1000, m: 1, cm: 0.01, mm: 0.001, '千米': 1000, '公里': 1000, '米': 1, '厘米': 0.01, '毫米': 0.001 }
+        const TIME = { h: 3600, min: 60, s: 1, '小时': 3600, '时': 3600, '分钟': 60, '分': 60, '秒': 1 }
+        const len = LEN[m[2].toLowerCase()] ?? LEN[m[2]]
+        const time = TIME[m[3].toLowerCase()] ?? TIME[m[3]]
+        return len && time ? val * len / time : null
       }
       const sSpd = speedVal(studentAnswer); const rSpd = speedVal(referenceAnswer)
       if (sSpd != null && rSpd != null) {
-        return { isCorrect: Math.abs(sSpd - rSpd) < 1e-9, unrecognized: false }
+        return { isCorrect: Math.abs(sSpd - rSpd) <=
+          1e-9 * Math.max(1, Math.abs(sSpd), Math.abs(rSpd)), unrecognized: false }
       }
       // 万/亿数量级：1万=10000、2.5万人=25000人、1亿=10000万；
       // 尾随单位须一致，一侧无数量级一侧有才进（防万一类词误伤）
