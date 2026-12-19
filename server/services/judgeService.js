@@ -2575,6 +2575,11 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         if (t === '一毛' || t === '一角钱') return { dim: 'money', val: 10 }
         if (t === '五毛') return { dim: 'money', val: 50 }
         if (t === '一块钱') return { dim: 'money', val: 100 }
+        // 2026-12-19 14:00 轮：一打半 对 18个、一年半 对 18个月、
+        // 一半的一半 对 1/4 此前判错。
+        if (t === '一打半') return { dim: 'count', val: 18 }
+        if (t === '一年半') return { dim: 'month', val: 18 }
+        if (t === '一半的一半') return { dim: 'ratio', val: 0.25 }
         return null
       }
       const otherVal = (v, dim) => {
@@ -2622,15 +2627,21 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 轮实测）：增加了5 对 减少了5、多5个 对 少5个、涨了5% 对 跌了5%、
       // 顺时针转30° 对 逆时针转30° 此前判对。同前缀不裁决走原通道。
       {
+        // 2026-12-19 14:00 轮扩：赢了5场/输了5场、答对5题/答错5题、
+        // 上车5人/下车5人、左转90°/右转90°、涨价5元/降价5元、
+        // 借出5本/还回5本、出生于2010年/死亡于2010年、水深5米/水高5米
+        // 此前全判对。
         const OPP = [['增加', '减少'], ['增多', '减少'], ['多', '少'], ['涨', '跌'],
-          ['上升', '下降'], ['顺时针', '逆时针'], ['提前', '推迟'], ['早到', '晚到']]
+          ['上升', '下降'], ['顺时针', '逆时针'], ['提前', '推迟'], ['早到', '晚到'],
+          ['赢', '输'], ['答对', '答错'], ['上车', '下车'], ['左转', '右转'],
+          ['涨价', '降价'], ['借出', '还回'], ['出生', '死亡'], ['水深', '水高']]
         const oppParse = (v) => {
           const t = clean(v)
           for (const [a, b] of OPP) {
             for (const p of [a, b]) {
               if (t.startsWith(p)) {
                 const rest = t.slice(p.length)
-                if (/^(?:了|转)?\d/.test(rest)) return { pair: `${a}/${b}`, p, rest }
+                if (/^(?:了|转|于)?\d/.test(rest)) return { pair: `${a}/${b}`, p, rest }
               }
             }
           }
@@ -2729,10 +2740,12 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         '分米': ['len', 0.1], 'dm': ['len', 0.1], '厘米': ['len', 0.01], 'cm': ['len', 0.01],
         '毫米': ['len', 0.001], 'mm': ['len', 0.001],
         '千克': ['mass', 1000], 'kg': ['mass', 1000], '克': ['mass', 1], 'g': ['mass', 1],
+        // 2026-12-19 14:00 轮：1吨500千克 对 1500千克此前判错（复合单位缺吨/公斤/斤/两）。
+        '吨': ['mass', 1e6], '公斤': ['mass', 1000], '斤': ['mass', 500], '两': ['mass', 50],
         '元': ['money', 100], '角': ['money', 10],
       }
       UNITS['分'] = money ? ['money', 1] : ['time', 1]
-      const re = /(\d+(?:\.\d+)?)(小时|分钟|千米|分米|厘米|毫米|千克|km|dm|cm|mm|kg|时|分|秒|米|m|克|g|元|角)/g
+      const re = /(\d+(?:\.\d+)?)(小时|分钟|千米|分米|厘米|毫米|千克|公斤|km|dm|cm|mm|kg|时|分|秒|米|m|吨|斤|两|克|g|元|角)/g
       let total = 0; let dim = null; let count = 0; let consumed = ''
       for (const m of t.matchAll(re)) {
         const [d, factor] = UNITS[m[2]]
@@ -3831,6 +3844,10 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         }
         m = t.match(/^(东经|西经|北纬|南纬)(\d+(?:\.\d+)?)(?:度|°)?$/)
         if (m) return `经纬|${m[1]}|${Number(m[2])}`
+        // 2026-12-19 14:00 轮：东经120° 对 120°W、北纬30° 对 30°S
+        // 此前判对，120°E 与东经120° 此前判错。英文后缀归一到中文名。
+        m = t.match(/^(\d+(?:\.\d+)?)°?([EWNS])$/)
+        if (m) return `经纬|${{ E: '东经', W: '西经', N: '北纬', S: '南纬' }[m[2]]}|${Number(m[1])}`
         m = t.match(/^(存入|存款|取出|取款)(\d+(?:\.\d+)?)(元|万元)?$/)
         if (m) return `存取|${m[1].startsWith('存') ? '存' : '取'}|${Number(m[2])}|${m[3] || ''}`
         m = t.match(/^(前进|后退)(\d+(?:\.\d+)?)([\u4e00-\u9fa5a-zA-Z]*)$/)
@@ -3844,6 +3861,12 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         m = t.match(/^零(上|下)(\d+(?:\.\d+)?)(?:度|℃)?$/)
         if (m) return `温度|${m[1] === '下' ? -Number(m[2]) : Number(m[2])}`
         m = t.match(/^(-?\d+(?:\.\d+)?)℃$/)
+        if (m) return `温度|${Number(m[1])}`
+        // 2026-12-19 14:00 轮：零下5摄氏度 对 5℃、100摄氏度 对 -100℃
+        // 此前判对，100摄氏度 对 100℃ 此前判错。
+        m = t.match(/^零(上|下)(\d+(?:\.\d+)?)摄氏度$/)
+        if (m) return `温度|${m[1] === '下' ? -Number(m[2]) : Number(m[2])}`
+        m = t.match(/^(-?\d+(?:\.\d+)?)摄氏度$/)
         if (m) return `温度|${Number(m[1])}`
         m = t.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/)
         if (m) return `日期|${m[1] || ''}|${Number(m[2])}|${Number(m[3])}`
