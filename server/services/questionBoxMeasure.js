@@ -558,8 +558,14 @@ export function orderQuestionsByAnchors (list, anchors) {
   const covered = arr.filter(q => boxes[q.id])
   if (covered.length < 3 || covered.length < arr.length * 0.8) return arr
   return arr
-    .map((q, i) => ({ q, i, y: boxes[q.id] ? boxes[q.id].y : 10000 + i, cx: boxes[q.id]?.center ?? 500 }))
-    .sort((a, b) => (Math.abs(a.y - b.y) <= 40 ? (a.cx - b.cx) || (a.i - b.i) : a.y - b.y))
+    .map((q, i) => ({ q, i, y: boxes[q.id] ? boxes[q.id].y : 10000 + i, cx: boxes[q.id]?.center ?? 500, box: boxes[q.id] }))
+    // 同带只认锚点 x 真分开的并排题（左右序）；顺序题锚点间距可只有 40
+    // （2026-12-19 21:20 周末卷16实锤：填空锚点 440/480/520/560 两两差40，
+    // 旧「差≤40算同带」把 480 排在 440 前、560 排在 520 前，段按下标配题
+    // 两两互换，平铺因框序逆序中止，只剩答案行部分框被闸拒绝、无框）。
+    .sort((a, b) => (Math.abs(a.y - b.y) <= 40 && anchorsTrulySideBySide(a.box, b.box)
+      ? (a.cx - b.cx) || (a.i - b.i)
+      : (a.y - b.y) || (a.cx - b.cx) || (a.i - b.i)))
     .map(x => x.q)
 }
 

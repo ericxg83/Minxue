@@ -270,6 +270,21 @@ test('重启11题：清单序被打乱时按锚点序重排回卷面序', () => 
   // 锚点覆盖不足不重排
   assert.deepEqual(orderQuestionsByAnchors(scrambled, {q1:150}).map(q=>q.id), scrambled.map(q=>q.id))
 })
+test('锚点间距40的顺序题不算同带：周末卷16实锤锚点序须严格按y（并排对仍左→右）', () => {
+  // 2026-12-19 21:20 health detail 实锤：清单序锚点 150/210/310/480/440/560/520/620/680/820/820，
+  // 旧同带容差40把 480/440、560/520 两对顺序题当同带保原序，段题两两互换。
+  const wide = (y) => ({ y, left: 130, right: 870, center: 500 })
+  const anchors = {
+    q1: wide(150), q2: { y: 210, left: 130, right: 680, center: 405 }, q3: wide(310),
+    q4: wide(480), q5: wide(440), q6: wide(560), q7: wide(520), q8: wide(620), q9: wide(680),
+    q10: { y: 820, left: 130, right: 480, center: 305 }, q11: { y: 820, left: 480, right: 870, center: 675 },
+  }
+  assert.deepEqual(orderQuestionsByAnchors(RESTART11, anchors).map(q => q.id),
+    ['q1', 'q2', 'q3', 'q5', 'q4', 'q7', 'q6', 'q8', 'q9', 'q10', 'q11'])
+  // 并排题锚点y差25（手写行错位）仍按左右序，不被y序翻转
+  const sideOffset = { ...anchors, q10: { ...anchors.q10, y: 845 }, q11: { ...anchors.q11, y: 820 } }
+  assert.deepEqual(orderQuestionsByAnchors(RESTART11, sideOffset).map(q => q.id).slice(-2), ['q10', 'q11'])
+})
 test('重启11题：实锤错乱映射（7框选择区/9大框/11框填空区）被锚点闸拦下', () => {
   const bad = { ...GOOD11, q7:{y:120,height:60}, q8:{y:190,height:30}, q9:{y:630,height:300}, q10:{y:570,height:55}, q11:{y:395,height:170} }
   assert.equal(validateAnchorBoxes(bad, ANCH11).ok, false)
