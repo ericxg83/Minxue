@@ -82,7 +82,7 @@ test('已知边界：「等差均分」型占位本闸门【拦不住】，是�
   // 若强行拦下，会误伤 ② 那类密集单行卷面 → 整页一个框都不出。
   // 所以防御手段是 prompt 本身（短调用会真的去量，见 _probe_measure_v2.mjs），不是这条闸门。
   // 若将来要补，只能引入与数值无关的信号（例如回读页图墨迹核对），不要在这里加阈值。
-  const segs = Array.from({ length: 8 }, (_, i) => seg(i + 1, 126 + i * 150, 126 + i * 150 + 150))
+  const segs = Array.from({ length: 8 }, (_, i) => seg(i + 1, 60 + i * 110, 60 + i * 110 + 110)) // 等差均分但在页内（原样本末段top=1176已越页，现被页脚闸拦）
   assert.equal(validateMeasureSegments(segs, 8).ok, true)
 })
 
@@ -210,4 +210,33 @@ test('两测框位一致判定：上下沿差≤12 一致，缺题/差大不一�
   assert.equal(measureBoxesAgree(a, { q1: { y: 108, height: 76 }, q2: { y: 195, height: 66 } }), true)
   assert.equal(measureBoxesAgree(a, { q1: { y: 150, height: 80 }, q2: { y: 200, height: 60 } }), false)
   assert.equal(measureBoxesAgree(a, { q1: { y: 100, height: 80 } }), false)
+})
+
+import { validateFinalBoxes, maxCooldownLeftSec } from '../server/services/questionBoxMeasure.js'
+// 2026-12-19晚 周末卷16第7-11题错框回归
+test('印刷题号重复（栏目重启）+段序单调 → 按输出顺序配题不作废', () => {
+  const segs = [1,2,3,4,5,1,2,3].map((no,i)=>({no, y_top:100+i*90, y_bottom:190+i*90}))
+  const g = validateMeasureSegments(segs, 8)
+  assert.equal(g.ok, true)
+  assert.deepEqual(g.sorted.map(s=>s.y_top), segs.map(s=>s.y_top))
+})
+test('印刷题号重复且段序不单调 → 作废', () => {
+  const segs = [{no:1,y_top:500,y_bottom:600},{no:1,y_top:100,y_bottom:200},{no:2,y_top:700,y_bottom:800}]
+  assert.equal(validateMeasureSegments(segs,3).ok,false)
+})
+test('末尾段压到页脚横条 → 作废重试', () => {
+  const segs = [{no:1,y_top:100,y_bottom:300},{no:2,y_top:300,y_bottom:600},{no:3,y_top:948,y_bottom:962}]
+  assert.equal(validateMeasureSegments(segs,3).ok,false)
+  const thin = [{no:1,y_top:100,y_bottom:300},{no:2,y_top:300,y_bottom:600},{no:3,y_top:700,y_bottom:712}]
+  assert.equal(validateMeasureSegments(thin,3).ok,false)
+})
+test('成品框塌缩/页脚横条 → 闸门拦下不入缓存', () => {
+  const qs=[9,10,11].map(n=>({id:'q'+n,question_number:n}))
+  assert.equal(validateFinalBoxes({q9:{y:700,height:80},q10:{y:948,height:12},q11:{y:962,height:12}},qs).ok,false)
+  assert.equal(validateFinalBoxes({q9:{y:700,height:80},q10:{y:790,height:70},q11:{y:870,height:60}},qs).ok,true)
+})
+test('多通道冷却取最大值等重试', () => {
+  assert.equal(maxCooldownLeftSec('gemini剩 60s kimi剩 60s deepseek剩 52s'),60)
+  assert.equal(measureRetryWaitMs('a剩 52s b剩 60s',2),62000)
+  assert.equal(maxCooldownLeftSec('段数不符'),0)
 })

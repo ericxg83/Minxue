@@ -147,14 +147,31 @@ export function validateMeasureSegments (segs, expected) {
   if (nos.some(n => !Number.isFinite(n))) return { ok: false, error: '题号非数值' }
   const sortedNos = [...nos].sort((a, b) => a - b)
   const base = sortedNos[0]
-  for (let i = 1; i < sortedNos.length; i++) {
-    if (sortedNos[i] !== base + i) {
-      return { ok: false, error: `题号不连续（缺/重）：期望 ${base}..${base + expected - 1}，实得含 ${sortedNos[i]}` }
-    }
+  const consecutive = sortedNos.every((n, i) => n === base + i)
+  // 栏目重启卷（选择1-5/填空1-4/计算1-2）：模型常把 no 写成印刷题号（重复），
+  // 旧闸门整页作废→连环重试打爆通道冷却。段数对且输出顺序自上而下单调时，
+  // 按输出顺序配题本身就是对的（段序=卷面序），no 标签不可信也不需要。
+  // 输出顺序不单调又标签重复 → 配对无据，仍整页作废。
+  let sorted
+  if (consecutive) {
+    sorted = [...segs].sort((a, b) => Number(a.no) - Number(b.no))
+  } else {
+    const outTops = segs.map(x => Number(x.y_top))
+    const monotonic = outTops.every((t, i) => Number.isFinite(t) && (i === 0 || t >= outTops[i - 1] - ORDER_TOLERANCE))
+    if (!monotonic) return { ok: false, error: `题号不连续且段序不单调（缺/重）：实得 ${nos.join(',')}` }
+    sorted = [...segs]
   }
-  const sorted = [...segs].sort((a, b) => Number(a.no) - Number(b.no))
   const tops = sorted.map(s => Number(s.y_top))
   if (tops.some(t => !Number.isFinite(t))) return { ok: false, error: '坐标非数值' }
+  // 页脚横条/塌缩段闸门（2026-12-19 周末卷16第9/10/11题框成页脚横条）：
+  // 段上沿落进页脚区（≥935）或段高不足一行（<18）= 模型把末尾题压到页脚，
+  // 旧校验只查单调性，横条单调递增照样过。整页作废重试，宁可无框不画错框。
+  for (let i = 0; i < sorted.length; i++) {
+    const t = Number(sorted[i].y_top), b = Number(sorted[i].y_bottom)
+    if (Number.isFinite(b) && (t >= 935 || b - t < 18)) {
+      return { ok: false, error: `第 ${i + 1} 段塌缩/落页脚（${t}..${b}），作废重试` }
+    }
+  }
   for (let i = 1; i < tops.length; i++) {
     if (tops[i] < tops[i - 1] - ORDER_TOLERANCE) {
       return { ok: false, error: `纵向区间乱序：第 ${i + 1} 题 y_top=${tops[i]} 高于第 ${i} 题 y_top=${tops[i - 1]}` }
@@ -204,11 +221,34 @@ export function validateBoxOrder (boxes, list, tolerance = 40) {
  * 重试时全链仍在冷却、每步都被跳过，重试必然白跑。错误文案带「剩 Ns」时，
  * 等到冷却结束再重试（+2s 余量，上限 75s 防无限等）；无冷却信息走旧退避。
  */
+/**
+ * 成品框闸门（平铺/中位之后再查一遍）：平铺边界补偿能把末尾题压成
+ * height=12 的页脚横条，validateBoxOrder 只查上沿单调、横条照样过。
+ * 任一框塌缩（高<20）或上沿落页脚区（≥935）→ 整批作废不入缓存，
+ * 前端按失败重试；宁可暂时无框，也不展示错位框。
+ */
+export function validateFinalBoxes (boxes, list) {
+  for (const q of list || []) {
+    const b = boxes?.[q.id]
+    if (!b) continue
+    if (!(b.height >= 20) || b.y >= 935) {
+      return { ok: false, error: `成品框塌缩/落页脚：题${q.question_number} y=${b.y} h=${b.height}` }
+    }
+  }
+  return { ok: true }
+}
+
+/** 错误文案里最大的冷却剩余秒数（多通道各报一个，重试须等最晚的那个）。 */
+export function maxCooldownLeftSec (err) {
+  const ms = [...String(err || '').matchAll(/剩\s*(\d+)\s*s/g)].map(m => Number(m[1]))
+  return ms.length ? Math.max(...ms) : 0
+}
+
 export function measureRetryWaitMs (lastErr, attempt) {
   const base = 8000 * Math.max(0, attempt - 1)
-  const m = String(lastErr || '').match(/剩\s*(\d+)\s*s/)
-  if (!m) return base
-  return Math.min(75000, Math.max(base, (Number(m[1]) + 2) * 1000))
+  const left = maxCooldownLeftSec(lastErr)
+  if (!left) return base
+  return Math.min(75000, Math.max(base, (left + 2) * 1000))
 }
 
 /** 两测框位是否基本一致（每题上下沿差 ≤tol）：一致时第三测对中位无贡献，可省一次通道调用。 */
@@ -255,8 +295,10 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, onlyVe
   const jpeg = await sharp(imageBuffer).resize({ width: MEASURE_WIDTH, fit: 'inside' }).jpeg({ quality: 82 }).toBuffer()
   const imageDataURL = 'data:image/jpeg;base64,' + jpeg.toString('base64')
 
-  const hint = list.map((q, i) => `${i + 1}. 题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
-  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。`
+  // 栏目重启消歧（2026-12-19）：印刷题号会重复（选择1-5、填空1-4…），
+  // 清单以「卷面第 i 题」为唯一身份，印刷题号只作定位参考，题干片段核对是哪道。
+  const hint = list.map((q, i) => `卷面第${i + 1}题（印刷题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}）：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
+  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')

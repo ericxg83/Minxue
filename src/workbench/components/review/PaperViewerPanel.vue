@@ -191,10 +191,11 @@ const showBbox = computed(() => {
     // 按项目既有判据「宁可不出图，也不显示邻题的图」：量不到就一帧都不画，绝不拿占位框顶上。
     return Object.keys(store.refinedBoxes || {}).length > 0
   }
-  // [2026-10-09] paper（错题重练）：实测切段框（refinedBoxes）优先；量框还没回来或
-  // 失败时退回判题对位存下的 retryAlign 框兜底（旧口径，不至于让老师看不到框）。
+  // paper（错题重练）同口径：只画实测框。retryAlign是学生答案行位置，
+  // 选择题答案在括号里整体偏移（2026-12-19晚实锤：第7题框住选择区选项行+
+  // 栏目名、第9-11题页脚横条），当定位框画比无框更误导——量框中/失败
+  // 就不画，前端自动重试，量到再画。
   return Object.keys(store.refinedBoxes || {}).length > 0
-    || Object.keys(store.currentRetryAlignBoxes || {}).length > 0
 })
 
 /** 定位框上的题号：重练卷显示学生卷面印的编号，老师才能与学生的作答对上 */
@@ -252,19 +253,14 @@ const getDisplayBox = (q) => {
   // paper（重练）：**只认**判题对位时保存的【答卷图坐标系】框。
   // 题目行自身的坐标属于原作业图，画到答卷图上必然错位 —— 取不到就返回 null
   // 优雅降级（不画），绝不回退到 q 自己的坐标。
-  // [2026-09-15 修复] 旧实现在 retryRaw 存在但三个对位框全为 null 时会继续往下走，
+  // [2026-09-15 修复] 旧实现在对位记录存在但三个对位框全为 null 时会继续往下走，
   // 落到 q.text_bbox / q.block_coordinates → 在答卷图上画出原作业的错位框。
   // 而 matchedBy='none' 的题（图上没痕迹）恰好就是"记录在、框全 null"，
   // 且实测卷内 16/16 题都带原作业坐标 → 必然命中。现在提前返回，阻断这条回退。
   if (store.source === 'paper') {
-    // [2026-10-09] 该页实测切段框已到位 → 只认实测框（缺的题返回 null 不画）。
-    // 混用两种口径会让同一页上「有的框框整道题、有的框只框答案行」，看着像画错了。
-    if (store.refineStatus === 'done' && Object.keys(store.refinedBoxes || {}).length > 0) return null
-    const retryRaw = store.currentRetryAlignBoxes?.[q.id]
-    if (!retryRaw) return null
-    const retryUnion = unionBbox(parseBbox(retryRaw.text_bbox), parseBbox(retryRaw.image_bbox))
-    if (retryUnion) return retryUnion
-    return parseBbox(retryRaw.block_coordinates) // 可能为 null → 降级不画
+    // 只认实测切段框（上方 refined 已查）；没量到/量失败返回 null 不画，
+    // 绝不退回 retryAlign 答案行框冒充定位框（错位实锤见 showBbox 注释）。
+    return null
   }
   // 非 paper：直接用共享实现，语义与原先本地写法逐字等价
   // （unionBbox(parseBbox(text_bbox), parseBbox(image_bbox)) || parseBbox(block_coordinates)）。

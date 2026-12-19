@@ -402,21 +402,22 @@ export default function GradingDetailSheet({ exam, onClose }) {
   const detail = state.detail
   const pages = detail?.pages || []
   // retryAlign 框是学生答案行位置，选择题答案在括号里会整体偏移对不准
-  // （2026-12-16 老师实测）；与 PC 复核台同口径：按页调 refine-boxes 实测
-  // 切段覆盖，实测不到才回退原框。失败自动重试等通道恢复。
+  // （2026-12-16/19 老师实测）；与 PC 复核台同口径：只画 refine-boxes
+  // 实测切段框，量不到就不画（宁可无框不画错框），失败自动重试等通道恢复。
   const marks = (detail?.marks || []).map(m =>
-    refinedBoxes[m.questionId] ? { ...m, bbox: refinedBoxes[m.questionId] } : m)
+    ({ ...m, bbox: refinedBoxes[m.questionId] || null }))
   useEffect(() => {
     if (!detail?.pages?.length) return
     let cancelled = false
     let timer = null
     const attempt = async (tries) => {
       let anyError = false
+      let waitMs = 15000
       for (const pg of detail.pages) {
         if (!pg.taskId) continue
         const onPage = (detail.marks || []).filter(m => m.page === pg.page)
         if (!onPage.length) continue
-        const { boxes, error } = await refineQuestionBoxes(pg.taskId, pg.pageInTask || 1, {
+        const { boxes, error, retryAfterMs } = await refineQuestionBoxes(pg.taskId, pg.pageInTask || 1, {
           questionIds: onPage.map(m => m.questionId),
           questionLabels: onPage.map(m => m.label),
         })
@@ -424,10 +425,10 @@ export default function GradingDetailSheet({ exam, onClose }) {
         if (boxes && Object.keys(boxes).length) {
           setRefinedBoxes(prev => ({ ...prev, ...boxes }))
         }
-        if (error) anyError = true
+        if (error) { anyError = true; if (retryAfterMs) waitMs = Math.max(waitMs, retryAfterMs) }
       }
       if (anyError && tries < 8 && !cancelled) {
-        timer = setTimeout(() => attempt(tries + 1), 15000)
+        timer = setTimeout(() => attempt(tries + 1), waitMs)
       }
     }
     attempt(0)

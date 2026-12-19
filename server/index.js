@@ -3870,7 +3870,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV25' : 'refinedBoxesV17' // V25/V17(2026-12-19): 题号重启排序修复+缓存签名校验，旧错位缓存作废重测
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV26' : 'refinedBoxesV18' // V26/V18(2026-12-19晚): 页脚横条/塌缩框曾过单调闸入缓存，作废重测
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -3951,11 +3951,17 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 不触发冷却；前两测框位基本一致（≤12）时第三测对中位无贡献，直接省掉，
     // 既压方差又少打一轮通道。两测不一致才测第三次定中位。
     const { measureBoxesAgree } = await import('./services/questionBoxMeasure.js')
+    const { maxCooldownLeftSec } = await import('./services/questionBoxMeasure.js')
     const settled = []
     for (let i = 0; i < 3; i++) {
       settled.push(await measureOnce())
       const okRuns = settled.filter(r => !r.error && Object.keys(r.boxes || {}).length)
       if (okRuns.length >= 2 && measureBoxesAgree(okRuns[0].boxes, okRuns[1].boxes)) break
+      // 全通道冷却时立刻停（2026-12-19晚实锤）：旧循环连跑3轮×每轮内等冷却重试，
+      // 冷却一到期就三通道连环真打429再续60s，老师等4分半还是无框。
+      // 单通道冷却只跳该步（ai.js链内已处理）；全冷却=真限流，返回retryAfter
+      // 让前端等冷却结束再来，不在本请求里陪绑空转。
+      if (!okRuns.length && maxCooldownLeftSec(settled[settled.length - 1].error)) break
     }
     const runs = settled.filter(r => !r.error && Object.keys(r.boxes || {}).length)
     // 全失败时取信息量最大的错误（带各通道明细的那条），别只报第一测的截断文案
@@ -3994,15 +4000,19 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     }
     recordRefineBoxesDiag(pageNumber, r.error || !Object.keys(r.boxes || {}).length ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null })
     if (r.error || !Object.keys(r.boxes).length) {
-      const old = result.refinedBoxesV4?.[pageNumber] || result.refinedBoxesV3?.[pageNumber]
-      if (old && Object.keys(old).length) return res.json({ success: true, cached: true, boxes: old, error: r.error || '未量到框' })
-      return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框' })
+      // 量框失败绝不回退旧缓存框（2026-12-19晚实锤）：旧V3/V4框与现卷面配对
+      // 早已错位，前端却当实测蓝框画（第7题框到选择区、第9-11题页脚横条），
+      // 比无框更误导。失败就空框+错误+retryAfter，前端等冷却结束自动重试。
+      const left = maxCooldownLeftSec(r.error)
+      return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框', retryAfterMs: left ? (left + 2) * 1000 : 15000 })
     }
 
+    const { validateFinalBoxes } = await import('./services/questionBoxMeasure.js')
     const orderGate = validateBoxOrder(r.boxes, qs)
-    if (!orderGate.ok) { // 错位框绝不入缓存（入缓存=永久串题）；返回错误让前端自动重试重测
-      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: orderGate.error })
-      return res.json({ success: true, cached: false, boxes: {}, error: orderGate.error })
+    const finalGate = orderGate.ok ? validateFinalBoxes(r.boxes, qs) : orderGate
+    if (!finalGate.ok) { // 错位/塌缩框绝不入缓存（入缓存=永久串题）；返回错误让前端自动重试重测
+      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: finalGate.error })
+      return res.json({ success: true, cached: false, boxes: {}, error: finalGate.error, retryAfterMs: 15000 })
     }
     const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])

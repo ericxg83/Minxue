@@ -52,20 +52,20 @@ test('前端：paper 模式必须调实测量框，并把卷面编号一起传�
   assert.deepEqual(fails, [])
 })
 
-test('前端画框：paper 模式实测框优先，量不到才退回 retryAlign 兜底', () => {
+test('前端画框：paper 模式只画实测框，量不到不画（2026-12-19晚推翻retryAlign兜底：答案行框冒充定位框错位实锤）', () => {
   const fails = []
   // ① 整页是否画：paper 分支必须认 refinedBoxes
   const show = anchoredSlice(panelSrc, 'const showBbox = computed(() => {', 900, 'PaperViewerPanel.showBbox', fails)
   if (show !== null) {
     const afterImage = show.split("store.source === 'image'")[1] || ''
     if (!afterImage.includes('store.refinedBoxes')) fails.push('PaperViewerPanel.showBbox：paper 分支必须认实测框 refinedBoxes，否则实测框到了也不画')
-    if (!afterImage.includes('store.currentRetryAlignBoxes')) fails.push('PaperViewerPanel.showBbox：量框未回来/失败时必须保留 retryAlign 兜底，别让老师一帧框都看不到')
+    if (afterImage.includes('currentRetryAlignBoxes')) fails.push('PaperViewerPanel.showBbox：不得再用 retryAlign 答案行框兜底画框（第7题框到选择区/第9-11题页脚横条实锤），量不到就不画')
   }
   // ② 每题画在哪：paper 分支在实测框到位时必须只认实测框（返回 null 不画缺的题）
   const box = anchoredSlice(panelSrc, "if (store.source === 'paper') {", 700, 'PaperViewerPanel.getDisplayBox paper 分支', fails)
   if (box !== null) {
-    if (!box.includes("store.refineStatus === 'done'")) fails.push("PaperViewerPanel.getDisplayBox：paper 分支必须按 refineStatus==='done' 判定实测框已到位")
-    if (!box.includes('return null')) fails.push('PaperViewerPanel.getDisplayBox：实测框已到该页时缺的题必须返回 null（不画），混用两种口径会看着像画错了')
+    if (box.includes('currentRetryAlignBoxes')) fails.push('PaperViewerPanel.getDisplayBox：paper 分支不得退回 retryAlign 框')
+    if (!box.includes('return null')) fails.push('PaperViewerPanel.getDisplayBox：没量到实测框必须返回 null（不画），宁可无框不画错框')
   }
   assert.deepEqual(fails, [])
 })

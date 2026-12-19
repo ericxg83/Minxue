@@ -123,8 +123,8 @@ test('paper 模式取不到对位框时必须不画，禁止回退到题目行�
   const viewer = read('src/workbench/components/review/PaperViewerPanel.vue')
   assert.ok(viewer.includes('if (store.source === \'paper\') {'), 'getDisplayBox 必须有 paper 分支')
   assert.ok(
-    viewer.includes('if (!retryRaw) return null'),
-    'paper 模式无对位记录 → 返回 null（不画），不许往下落到 q.text_bbox'
+    !viewer.includes('retryRaw'),
+    'paper 模式只画实测框（2026-12-19晚）：不得再读 retryAlign 对位框兜底，量不到返回 null 不画'
   )
   assert.ok(
     !viewer.includes('if (retryBlock) return retryBlock'),

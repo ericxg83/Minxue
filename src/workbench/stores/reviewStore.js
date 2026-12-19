@@ -2182,7 +2182,7 @@ export const useReviewStore = defineStore('review', () => {
     refinedBoxes.value = {}
     refineStatus.value = 'loading'
     try {
-      const { boxes, error } = await refineQuestionBoxes(
+      const { boxes, error, retryAfterMs } = await refineQuestionBoxes(
         reqTaskId, pageNumber,
         paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels } : undefined)
       // 期间老师可能已经切页/切卷，结果作废
@@ -2192,7 +2192,8 @@ export const useReviewStore = defineStore('review', () => {
       // 量框失败自动重试（2026-12-16 框选消失）：通道降级/段数不符多为瞬时，
       // 旧逻辑失败后同页不再请求，老师整页看不到框。6 秒后重试，最多 2 次。
       if (error && (ensureRefinedBoxes._retries = (ensureRefinedBoxes._retries || 0) + 1) <= 20) {
-        setTimeout(() => { if (refinedPageKey.value === key) ensureRefinedBoxes() }, 15000)
+        // 等通道冷却结束再重试（后端retryAfterMs），固定15s只会撞冷却空转
+        setTimeout(() => { if (refinedPageKey.value === key) ensureRefinedBoxes() }, Math.max(15000, retryAfterMs || 0))
       } else if (!error) ensureRefinedBoxes._retries = 0
     } catch {
       if (refinedPageKey.value === key) refineStatus.value = 'error'
