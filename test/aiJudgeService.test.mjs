@@ -9,17 +9,17 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseJudgeVerdict, selectJudgeCandidates } from '../server/services/aiJudgeService.js'
+import { parseJudgeVerdict, selectJudgeCandidates, isSubjectiveArbitrationCandidate, decideSubjectiveArbitration } from '../server/services/aiJudgeService.js'
 
 // ── parseJudgeVerdict ──────────────────────────────────────────────
 
 test('parseJudgeVerdict: 标准三态裁决', () => {
   assert.deepEqual(parseJudgeVerdict('{"verdict":"correct","reason":"等价未化简"}'),
-    { verdict: 'correct', reason: '等价未化简' })
+    { verdict: 'correct', reason: '等价未化简', confidence: null })
   assert.deepEqual(parseJudgeVerdict('{"verdict":"wrong","reason":"丢负号"}'),
-    { verdict: 'wrong', reason: '丢负号' })
+    { verdict: 'wrong', reason: '丢负号', confidence: null })
   assert.deepEqual(parseJudgeVerdict('{"verdict":"uncertain","reason":"题目截断"}'),
-    { verdict: 'uncertain', reason: '题目截断' })
+    { verdict: 'uncertain', reason: '题目截断', confidence: null })
 })
 
 test('parseJudgeVerdict: 带代码围栏和前后杂讯也能解析', () => {
@@ -93,4 +93,39 @@ test('selectJudgeCandidates: 已终裁过（_ai_judged）不重复送裁', () =>
 test('selectJudgeCandidates: 空列表 / null 元素安全', () => {
   assert.equal(selectJudgeCandidates([]).length, 0)
   assert.equal(selectJudgeCandidates([null, undefined]).length, 0)
+})
+
+// ── 主观题等价仲裁小范围试（2026-12-19 20:46 拍板） ─────────────────
+// 只判对不判错：双调用都 correct 且把握 ≥0.9 才结算，低把握留人工。
+test('decideSubjectiveArbitration: 双调用高把握才判对', () => {
+  const hi = { verdict: 'correct', confidence: 0.95 }
+  assert.equal(decideSubjectiveArbitration([hi, { verdict: 'correct', confidence: 0.9 }]), true)
+  assert.equal(decideSubjectiveArbitration([hi, { verdict: 'correct', confidence: 0.89 }]), false)
+  assert.equal(decideSubjectiveArbitration([hi, { verdict: 'uncertain', confidence: 0.99 }]), false)
+  assert.equal(decideSubjectiveArbitration([hi]), false)
+  assert.equal(decideSubjectiveArbitration([]), false)
+  assert.equal(decideSubjectiveArbitration([{ verdict: 'correct', confidence: null }, hi]), false)
+})
+
+test('isSubjectiveArbitrationCandidate: 窄闸', () => {
+  const base = {
+    is_correct: null, review_status: null, question_type: 'answer',
+    confidence: 0.9, student_answer: 'x=2或x=-2', answer: 'x=±2',
+  }
+  assert.equal(isSubjectiveArbitrationCandidate(base), true)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, question_type: 'proof' }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, question_type: 'fill' }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, confidence: 0.79 }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, review_status: 'wrong' }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, is_correct: false }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, answer: '证明略' }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, answer: '答案不唯一' }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, answer: 'x'.repeat(201) }), false)
+  assert.equal(isSubjectiveArbitrationCandidate({ ...base, student_answer: '未作答' }), false)
+})
+
+test('parseJudgeVerdict: confidence 解析与钳制', () => {
+  assert.equal(parseJudgeVerdict('{"verdict":"correct","confidence":0.95,"reason":"等价"}').confidence, 0.95)
+  assert.equal(parseJudgeVerdict('{"verdict":"correct","confidence":7,"reason":"x"}').confidence, 1)
+  assert.equal(parseJudgeVerdict('{"verdict":"correct","reason":"x"}').confidence, null)
 })

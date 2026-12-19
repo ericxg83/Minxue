@@ -8,6 +8,15 @@
 import { query, TABLES } from '../config/neon.js'
 import { judgeAnswer, normalizeMathScripts, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, UNJUDGED_REASONS } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
+import {
+  AI_SUBJECTIVE_JUDGE_ENABLED, isSubjectiveArbitrationCandidate,
+  aiJudgeSubjectiveEquivalence,
+} from './aiJudgeService.js'
+
+// 主观题等价仲裁试行（2026-12-19 20:46 拍板）：每轮清扫最多送裁 3 道、
+// 同题 24 小时内不重复送（防每 5 分钟连环打模型）；只判对不判错。
+const SUBJECTIVE_ARBITRATION_PER_SWEEP = 3
+const _arbitrationAttemptedAt = new Map()
 
 export const UNJUDGED_REJUDGE_LIMIT = 200
 export const CANDIDATE_SQL = `
@@ -178,6 +187,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     let blockedVisibility = null
     let blockedTrueBreakdown = null
     let blockedCleared = 0
+    let subjectiveArbitration = null
     try {
       const { rows: blockedAll } = await query(`
         SELECT q.id, q.student_id, q.task_id, q.content, q.options, q.answer,
@@ -198,6 +208,9 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
       // 结算成功后清 exception 标记，避免判完还挂「AI未判定」红条；
       // 清标记带 review_status IS NULL 护栏，人工结论永不被动。
       const blocked = []
+      let arbitrationAttempted = 0
+      let arbitrationAccepted = 0
+      const arbitrationAudit = []
       for (const b of blockedAll) {
         const judgment = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options)
         const verdict = decideBlockedClear({
@@ -207,7 +220,50 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
           judgment,
           decisiveMismatch: isDecisiveSolutionSetMismatch(String(b.student_answer).trim(), b.answer),
         })
-        if (verdict === null) { blocked.push(b); continue }
+        if (verdict === null) {
+          // 主观题等价仲裁小范围试：规则判不出 + 原因正是解答题未能确认
+          // + 候选闸全过 → 双调用高把握才判对，其余原样留人工。
+          const lastAttempt = _arbitrationAttemptedAt.get(b.id) || 0
+          if (AI_SUBJECTIVE_JUDGE_ENABLED &&
+              String(b.answer_exception_reason || '').trim() === UNJUDGED_REASONS.subjective &&
+              arbitrationAttempted < SUBJECTIVE_ARBITRATION_PER_SWEEP &&
+              Date.now() - lastAttempt > 24 * 3600_000 &&
+              isSubjectiveArbitrationCandidate(b)) {
+            arbitrationAttempted++
+            _arbitrationAttemptedAt.set(b.id, Date.now())
+            try {
+              const arb = await aiJudgeSubjectiveEquivalence({
+                content: b.content, studentAnswer: b.student_answer, referenceAnswer: b.answer,
+              })
+              arbitrationAudit.push({
+                q: String(b.id).slice(0, 8),
+                accepted: arb.isCorrect === true,
+                calls: arb.calls.map(c => ({
+                  verdict: c.verdict, confidence: c.confidence, reason: c.reason, model: c.model,
+                })),
+              })
+              if (arb.isCorrect === true) {
+                await finalizeRejudgeResult({
+                  question: b, isCorrect: true, oldIsCorrect: null,
+                  source: 'ai_subjective_arbitration', manualOverride: false, confidence: 0.9,
+                })
+                await query(
+                  `UPDATE ${TABLES.QUESTIONS}
+                      SET answer_exception = FALSE, answer_exception_reason = NULL, updated_at = NOW()
+                    WHERE id = $1 AND review_status IS NULL`,
+                  [b.id])
+                arbitrationAccepted++
+                blockedCleared++
+                console.log(`[${logTag}] 主观题仲裁判对 q=${String(b.id).slice(0, 8)}（双调用高把握，审计 source=ai_subjective_arbitration）`)
+                continue
+              }
+              console.log(`[${logTag}] 主观题仲裁未达高把握 q=${String(b.id).slice(0, 8)} → 留人工`)
+            } catch (e) {
+              console.error(`[${logTag}] 主观题仲裁异常 q=${String(b.id).slice(0, 8)}:`, e.message)
+            }
+          }
+          blocked.push(b); continue
+        }
         try {
           await finalizeRejudgeResult({
             question: b, isCorrect: verdict, oldIsCorrect: null,
@@ -225,6 +281,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         }
       }
       blockedException = blocked.length
+      subjectiveArbitration = { attempted: arbitrationAttempted, accepted: arbitrationAccepted, audit: arbitrationAudit }
       // 2026-12-17：只暴露聚合计数（原因分布 + 现行 judgeAnswer 可判性），
       // 不下发任何学生/参考答案内容。exception 原因有的是「当时判不出」
       // 的历史快照（参考后补、判题规则已升级），有的是必须人工的
@@ -316,7 +373,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         } catch (e) { console.error(`[${logTag}] 假判错翻正失败 q=${String(q.id).slice(0,8)}:`, e.message) }
       }
     } catch (e) { console.error(`[${logTag}] 假判错翻正失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, subjectiveArbitration }
     if (judged > 0 || blockedCleared > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}，blocked 清扫 ${blockedCleared}，剩余 blocked ${blockedException}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }

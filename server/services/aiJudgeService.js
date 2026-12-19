@@ -7,12 +7,14 @@
 //   故简化为「规则 → grok-4.5 → 人工」三级。
 //
 // 安全边界（宁可转人工，不可错判）：
-//   · 只接客观题（choice/fill/judge），解答题等主观题永远人工；
+//   · 客观终裁只接 choice/fill/judge；主观题另走文件末尾的等价仲裁
+//     小范围试（2026-12-19 20:46 用户拍板）：只判对不判错、双调用
+//     高把握才结算、低把握留人工、结算源标记留抽查审计；
 //   · 只接「学生确实作答 + 参考答案非空且可验证」的题；
 //   · AI 输出 uncertain / 解析失败 / 调用失败 → 维持 is_correct=null 转人工；
 //   · 判定只改 is_correct，不碰 student_answer / answer / 污染闸结论。
 import { callVendorTextCompletion } from '../config/ai.js'
-import { detectUnverifiableReference } from './judgeService.js'
+import { detectUnverifiableReference, isPlaceholderReference } from './judgeService.js'
 
 const JUDGE_VENDOR = process.env.AI_JUDGE_VENDOR || 'Huihuiyun'
 const JUDGE_MODEL = process.env.AI_JUDGE_MODEL || 'grok-4.5'
@@ -58,7 +60,12 @@ export function parseJudgeVerdict(content) {
     if (!['correct', 'wrong', 'uncertain'].includes(verdict)) {
       return { verdict: 'uncertain', reason: `非法裁决 ${verdict || '空'}` }
     }
-    return { verdict, reason: String(obj.reason || '').slice(0, 50) }
+    const conf = Number(obj.confidence)
+    return {
+      verdict,
+      reason: String(obj.reason || '').slice(0, 50),
+      confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : null,
+    }
   } catch {
     return { verdict: 'uncertain', reason: 'AI 返回 JSON 解析失败' }
   }
@@ -110,4 +117,77 @@ export function selectJudgeCandidates(questions) {
     if (q._ai_judged) return false
     return true
   })
+}
+
+// ── 主观题等价仲裁小范围试（2026-12-19 20:46 用户拍板） ──────────────
+// 存量「解答题已自动核对，未能确认与参考答案一致」21 道全靠老师逐题点。
+// 试行口径（任一不满足留人工，绝不判错）：
+//   · 只接解答/简答（answer/essay），证明/作图/作文不进；
+//   · 识别置信度 ≥0.8、参考是短结论（≤200 字且可自动核对）、
+//     学生作答非空且 ≤800 字；
+//   · 同一题独立调用两次，两次都判 correct 且把握都 ≥0.9 才判对；
+//   · 结算 source='ai_subjective_arbitration' 留 judgements 审计抽查，
+//     发现误判即关 AI_SUBJECTIVE_JUDGE_ENABLED=0 回滚收紧。
+export const AI_SUBJECTIVE_JUDGE_ENABLED = process.env.AI_SUBJECTIVE_JUDGE_ENABLED !== '0'
+export const SUBJECTIVE_ARBITRATION_MIN_CONFIDENCE = 0.9
+
+export const SUBJECTIVE_JUDGE_SYSTEM_PROMPT = [
+  '你是一名严格的阅卷老师，唯一任务：判断解答题的「学生答案」最终结论是否与「标准答案」完全等价。',
+  '判定规则：',
+  '1. 只在学生每个小问的最终结论都与标准答案数学等价、且过程无自相矛盾的错误结论时，才输出 correct。',
+  '2. 漏小问、多出错误结论、符号/根号/分母丢失、结论只是接近但不等价，一律输出 uncertain。',
+  '3. 你永远不输出 wrong：拿不准就 uncertain，留给老师人工核对。',
+  '4. 证明题、作图题、开放论述、信息不足、标准答案含糊，一律 uncertain。',
+  '只输出一行 JSON，不要解释、不要代码块：{"verdict":"correct|uncertain","confidence":0到1的小数,"reason":"不超过20字"}',
+].join('\n')
+
+export function isSubjectiveArbitrationCandidate(q) {
+  if (!q) return false
+  if (q.is_correct !== null && q.is_correct !== undefined) return false
+  if (q.review_status) return false
+  if (!['answer', 'essay'].includes(String(q.question_type || '').toLowerCase())) return false
+  if (!(Number(q.confidence) >= 0.8)) return false
+  const student = String(q.student_answer || '').trim()
+  const reference = String(q.answer || '').trim()
+  if (!student || student === '未作答' || student.length > 800) return false
+  if (!reference || reference.length > 200) return false
+  if (isPlaceholderReference(reference) || detectUnverifiableReference(reference)) return false
+  if (/证明|作图|画图/.test(reference)) return false
+  return true
+}
+
+// 双调用裁决合并（纯函数）：两次都 correct 且把握都达标才判对。
+export function decideSubjectiveArbitration(calls) {
+  if (!Array.isArray(calls) || calls.length < 2) return false
+  return calls.every(c => c?.verdict === 'correct' &&
+    Number(c?.confidence) >= SUBJECTIVE_ARBITRATION_MIN_CONFIDENCE)
+}
+
+export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, referenceAnswer }) {
+  const userText = [
+    content ? `题目：${String(content).trim().slice(0, 600)}` : null,
+    `标准答案：${String(referenceAnswer).trim()}`,
+    `学生答案：${String(studentAnswer).trim()}`,
+  ].filter(Boolean).join('\n')
+  const calls = []
+  for (const temperature of [0.1, 0.4]) {
+    try {
+      const { content: reply, model } = await callVendorTextCompletion({
+        vendorName: JUDGE_VENDOR,
+        model: JUDGE_MODEL,
+        systemPrompt: SUBJECTIVE_JUDGE_SYSTEM_PROMPT,
+        userText,
+        temperature,
+        maxTokens: 512,
+        timeout: JUDGE_TIMEOUT_MS,
+        extraBody: null,
+      })
+      calls.push({ ...parseJudgeVerdict(reply), model })
+    } catch (e) {
+      calls.push({ verdict: 'uncertain', confidence: null, reason: `仲裁调用失败: ${e.message}`, model: JUDGE_MODEL })
+    }
+    // 第一调用已不达标就不必花第二次
+    if (!decideSubjectiveArbitration([calls[0], calls[0]])) break
+  }
+  return { isCorrect: decideSubjectiveArbitration(calls) ? true : null, calls }
 }
