@@ -1820,6 +1820,111 @@ function canonicalSet(raw) {
   return `${prefix}{${[...new Set(elems)].sort().join(',')}}`
 }
 
+// 一次方程移项/倍乘等价（2026-12-20 排查）：y=2x+1 对 y-2x=1、x+y=5 对
+// y=5-x、2x+2y=10 对 x+y=5、3x-2y=6 对 y=3x/2-3 此前一律判错——等式左侧
+// 闸与数学等价通道都只认同形。窄口径：两侧都是单等式、整串只含单字母变量
+// 与四则/括号、每侧能解析成一次多项式（变量乘变量、除以变量、二次幂一律
+// 拒绝解析），两侧「左-右」系数向量成非零比例才判对；恒等式（差为零向量，
+// 如 x=x）与无变量等式不进通道。不同不短路判错，仍走原通道。
+function linearEquationVector(raw) {
+  let t = normalizeMathScripts(String(raw ?? ''))
+    .replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[−–—]/g, '-').replace(/[·•×]/g, '*').replace(/÷/g, '/')
+    .replace(/[\s$]/g, '')
+  if ((t.match(/=/g) || []).length !== 1) return null
+  if (!/^[a-zA-Z0-9+\-*/().=]+$/.test(t)) return null
+  const parseSide = (s) => {
+    let i = 0
+    const isConst = (p) => [...p.keys()].every(k => k === '')
+    const add = (a, b, sign = 1) => {
+      const out = new Map(a)
+      for (const [k, v] of b) out.set(k, (out.get(k) || 0) + sign * v)
+      return out
+    }
+    const scale = (a, f) => new Map([...a].map(([k, v]) => [k, v * f]))
+    const mul = (a, b) => {
+      if (isConst(a)) return scale(b, a.get('') || 0)
+      if (isConst(b)) return scale(a, b.get('') || 0)
+      throw new Error('degree>1')
+    }
+    function expr() {
+      let p = term()
+      while (s[i] === '+' || s[i] === '-') {
+        const sign = s[i++] === '+' ? 1 : -1
+        p = add(p, term(), sign)
+      }
+      return p
+    }
+    function term() {
+      let p = factor()
+      for (;;) {
+        if (s[i] === '*') { i++; p = mul(p, factor()) }
+        else if (s[i] === '/') {
+          i++
+          const d = factor()
+          if (!isConst(d) || !(d.get('') || 0)) throw new Error('div')
+          p = scale(p, 1 / d.get(''))
+        } else if (/[a-zA-Z(]/.test(s[i] || '')) p = mul(p, factor())
+        else return p
+      }
+    }
+    function factor() {
+      if (s[i] === '+') { i++; return factor() }
+      if (s[i] === '-') { i++; return scale(factor(), -1) }
+      let p = atom()
+      if (s[i] === '^') {
+        i++
+        const e = factor()
+        if (!isConst(e)) throw new Error('pow')
+        const exp = e.get('') || 0
+        if (isConst(p)) {
+          const v = Math.pow(p.get('') || 0, exp)
+          if (!isFinite(v)) throw new Error('pow')
+          p = new Map([['', v]])
+        } else if (exp !== 1) throw new Error('pow')
+      }
+      return p
+    }
+    function atom() {
+      if (s[i] === '(') {
+        i++
+        const p = expr()
+        if (s[i] !== ')') throw new Error('paren')
+        i++
+        return p
+      }
+      const num = s.slice(i).match(/^(?:\d+(?:\.\d+)?|\.\d+)/)
+      if (num) { i += num[0].length; return new Map([['', Number(num[0])]]) }
+      if (/[a-zA-Z]/.test(s[i] || '')) return new Map([[s[i++], 1]])
+      throw new Error('atom')
+    }
+    const p = expr()
+    if (i !== s.length) throw new Error('trailing')
+    return p
+  }
+  try {
+    const [lhs, rhs] = t.split('=')
+    const l = parseSide(lhs); const r = parseSide(rhs)
+    const diff = new Map(l)
+    for (const [k, v] of r) diff.set(k, (diff.get(k) || 0) - v)
+    for (const [k, v] of diff) if (Math.abs(v) < 1e-12) diff.delete(k)
+    if (![...diff.keys()].some(k => k !== '')) return null
+    return diff
+  } catch {
+    return null
+  }
+}
+function isLinearEquationEquivalent(a, b) {
+  const va = linearEquationVector(a); const vb = linearEquationVector(b)
+  if (!va || !vb) return false
+  const keys = [...new Set([...va.keys(), ...vb.keys()])]
+  const pivot = keys.find(k => Math.abs(va.get(k) || 0) > 1e-12)
+  if (!pivot || Math.abs(vb.get(pivot) || 0) < 1e-12) return false
+  const ratio = (vb.get(pivot) || 0) / (va.get(pivot) || 0)
+  return keys.every(k => Math.abs((vb.get(k) || 0) - ratio * (va.get(k) || 0)) <
+    1e-9 * Math.max(1, Math.abs(vb.get(k) || 0)))
+}
+
 
 // ± 形态与「A或B」列举、特殊角三角比、下标写法等价（2026-12-17 排查）：
 //   ±2 对 2或-2、sin30° 对 1/2、x₁=2 对 x1=2 此前一律判错。
@@ -2110,6 +2215,67 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     const sSet = canonicalSet(studentAnswer)
     if (sSet && sSet === canonicalSet(referenceAnswer)) {
       return { isCorrect: true, unrecognized: false }
+    }
+    // 一次方程移项/倍乘等价（y=2x+1 对 y-2x=1、x+y=5 对 y=5-x，
+    // 规范形见 linearEquationVector）：只判对，不同不短路。
+    if (isLinearEquationEquivalent(studentAnswer, referenceAnswer)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    // 纯数值幂按值裁决（2026-12-20 排查）：(-1)^2024 对 1、1^100 对 1、
+    // 2^10 对 1024 此前判错。整串「底数^整数指数」才进；无括号负号在幂外
+    // （-2^2=-4，不得读成 (-2)^2）；0 的非正指数无定义不裁决。
+    {
+      const SUPD = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+      const purePow = (v) => {
+        const t = String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+        const m = t.match(/^(-?)\((-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)\)(?:\^(-?\d+)|\^\((-?\d+)\)|(⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/) ||
+          t.match(/^(-?)(\d+(?:\.\d+)?)(?:\^(-?\d+)|\^\((-?\d+)\)|(⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/)
+        if (!m) return null
+        const [a, b] = m[2].split('/')
+        const base = b ? Number(a) / Number(b) : Number(a)
+        const exp = m[5] != null
+          ? Number((m[5].startsWith('⁻') ? '-' : '') +
+              [...m[5].replace('⁻', '')].map(c => SUPD.indexOf(c)).join(''))
+          : Number(m[3] ?? m[4])
+        if (!isFinite(base) || !isFinite(exp) || Math.abs(exp) > 10000) return null
+        if (base === 0 && exp <= 0) return null
+        const val = (m[1] ? -1 : 1) * Math.pow(base, exp)
+        return isFinite(val) ? val : null
+      }
+      const sPow = purePow(studentAnswer); const rPow = purePow(referenceAnswer)
+      if (sPow != null || rPow != null) {
+        const sVal = sPow ?? canonicalNumericValue(studentAnswer)
+        const rVal = rPow ?? canonicalNumericValue(referenceAnswer)
+        if (sVal != null && rVal != null) {
+          const eq = Math.abs(sVal - rVal) <= 1e-9 * Math.max(1, Math.abs(sVal), Math.abs(rVal))
+          return { isCorrect: eq, unrecognized: false }
+        }
+      }
+    }
+    // x≠c 与双严格射线互认（2026-12-20 排查）：x≠2 对 x>2或x<2 此前判错。
+    // 只判对；x≥2或x≤2（全体实数）射线带等号，不在此放行。
+    {
+      const cleanNeq = (v) => String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[−–—]/g, '-')
+      const neqForm = (v) => {
+        const t = cleanNeq(v)
+        let m = t.match(/^([a-zA-Z])≠(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)$/)
+        if (m) return { var: m[1], val: m[2] }
+        m = t.match(/^(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)≠([a-zA-Z])$/)
+        return m ? { var: m[2], val: m[1] } : null
+      }
+      const rayPair = (v) => {
+        const parts = cleanNeq(v).split('或')
+        if (parts.length !== 2) return null
+        const cs = parts.map(p => canonicalInequality(p))
+        return cs.every(Boolean) ? [...cs].sort().join('|') : null
+      }
+      for (const [mine, other] of [[studentAnswer, referenceAnswer], [referenceAnswer, studentAnswer]]) {
+        const neq = neqForm(mine)
+        if (!neq) continue
+        const expected = [canonicalInequality(`${neq.var}>${neq.val}`),
+          canonicalInequality(`${neq.var}<${neq.val}`)].sort().join('|')
+        if (rayPair(other) === expected) return { isCorrect: true, unrecognized: false }
+      }
     }
     // ±2 与 2或-2 是同一组值；纯数值单值也走同一规范形（±0 与 0）
     const sVals = canonicalValueSet(studentAnswer)
@@ -3003,6 +3169,8 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       const money = /元|角/.test(t)
       const UNITS = {
         '小时': ['time', 60], '时': ['time', 60], '分钟': ['time', 1], '秒': ['time', 1 / 60],
+        // 2026-12-20 轮：1h30min 对 90min、2min30s 对 150s 此前判错（复合单位缺英文时分秒）。
+        'h': ['time', 60], 'min': ['time', 1], 's': ['time', 1 / 60],
         '千米': ['len', 1000], 'km': ['len', 1000], '米': ['len', 1], 'm': ['len', 1],
         '分米': ['len', 0.1], 'dm': ['len', 0.1], '厘米': ['len', 0.01], 'cm': ['len', 0.01],
         '毫米': ['len', 0.001], 'mm': ['len', 0.001],
@@ -3012,7 +3180,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         '元': ['money', 100], '角': ['money', 10],
       }
       UNITS['分'] = money ? ['money', 1] : ['time', 1]
-      const re = /(\d+(?:\.\d+)?)(小时|分钟|千米|分米|厘米|毫米|千克|公斤|km|dm|cm|mm|kg|时|分|秒|米|m|吨|斤|两|克|g|元|角)/g
+      const re = /(\d+(?:\.\d+)?)(小时|分钟|千米|分米|厘米|毫米|千克|公斤|min|km|dm|cm|mm|kg|时|分|秒|米|m|h|s|吨|斤|两|克|g|元|角)/g
       let total = 0; let dim = null; let count = 0; let consumed = ''
       for (const m of t.matchAll(re)) {
         const [d, factor] = UNITS[m[2]]

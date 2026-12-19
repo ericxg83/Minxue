@@ -1025,3 +1025,55 @@ test('内含±纯数值合并写法与或列举互认（2026-12-20）', () => {
   assert.equal(j('x=2±1', 'y=3或y=1'), false)
   assert.equal(j('a±1', 'a+1或a-1'), false) // 含字母不进纯数值通道，不猜
 })
+
+test('一次方程移项/倍乘等价（2026-12-20）', () => {
+  assert.equal(j('y=2x+1', 'y-2x=1'), true)
+  assert.equal(j('x+y=5', 'y=5-x'), true)
+  assert.equal(j('2x+2y=10', 'x+y=5'), true)
+  assert.equal(j('y=-x+3', 'x+y=3'), true)
+  assert.equal(j('3x-2y=6', 'y=3x/2-3'), true)
+  assert.equal(j('x-y=0', 'x=y'), true)
+  assert.equal(j('2(x+y)=10', 'x+y=5'), true)
+  assert.equal(j('(x+y)/2=3', 'x+y=6'), true)
+  assert.equal(j('x/2+y/3=1', '3x+2y=6'), true)
+  assert.equal(j('-y=-2x-1', 'y=2x+1'), true)
+  assert.equal(j('x+y=5', 'x+y=6'), false)
+  assert.equal(j('y=2x+1', 'y=2x+2'), false)
+  assert.equal(j('y=x', 'y=x²'), false) // 二次不进一次通道
+  assert.equal(j('x=2', 'x²=4'), false)
+  assert.equal(j('x=x', 'x=2'), false) // 恒等式不放行
+  assert.equal(j('x+y=5', 'x+z=5'), false) // 变量不同
+  assert.equal(j('y=2x', 'y/x=2'), false) // 除以变量不进通道
+})
+
+test('纯数值幂按值裁决（2026-12-20）', () => {
+  assert.equal(j('(-1)^2024', '1'), true)
+  assert.equal(j('(-1)^2025', '-1'), true)
+  assert.equal(j('1^100', '1'), true)
+  assert.equal(j('2^10', '1024'), true)
+  assert.equal(j('2¹⁰', '1024'), true)
+  assert.equal(j('-2^2', '-4'), true)
+  assert.equal(j('-2^2', '4'), false)
+  assert.equal(j('(-1)^2024', '-1'), false)
+  assert.equal(j('2^10', '1000'), false)
+})
+
+test('x≠c 与双严格射线互认（2026-12-20）', () => {
+  assert.equal(j('x≠2', 'x>2或x<2'), true)
+  assert.equal(j('x<2或x>2', 'x≠2'), true)
+  assert.equal(j('2≠x', 'x>2或x<2'), true)
+  assert.equal(j('x≠0', 'x>0或x<0'), true)
+  assert.equal(j('x≠2', 'x≥2或x≤2'), false) // 带等号是全体实数
+  assert.equal(j('x≠2', 'x>3或x<3'), false)
+  assert.equal(j('x≠2', 'y>2或y<2'), false)
+})
+
+test('英文时分秒复合单位（2026-12-20）', () => {
+  assert.equal(j('1h30min', '90min'), true)
+  assert.equal(j('1h30min', '1.5h'), true)
+  assert.equal(j('2h15min', '135min'), true)
+  assert.equal(j('2min30s', '150s'), true)
+  assert.equal(j('90s', '1min30s'), true)
+  assert.equal(j('1h30min', '80min'), false)
+  assert.equal(j('1h30min', '90'), false) // 裸数不裁决
+})
