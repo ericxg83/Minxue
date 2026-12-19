@@ -17,7 +17,10 @@ import { callVendorTextCompletion } from '../config/ai.js'
 import { detectUnverifiableReference, isPlaceholderReference } from './judgeService.js'
 
 const JUDGE_VENDOR = process.env.AI_JUDGE_VENDOR || 'Huihuiyun'
-const JUDGE_MODEL = process.env.AI_JUDGE_MODEL || 'grok-4.5'
+// 2026-12-19 22:00 轮实测：grok-4.5 已 404/429（模型下线或限流），
+// 客观终裁与主观仲裁同链全灭。改走同供应商实测可用的 deepseek-v4-flash
+// （答案引擎兜底同款）；env 仍可覆盖。
+const JUDGE_MODEL = process.env.AI_JUDGE_MODEL || 'deepseek-v4-flash'
 // 总开关：AI_JUDGE_ENABLED=0 可整体关闭终裁（回滚开关），默认开
 export const AI_JUDGE_ENABLED = process.env.AI_JUDGE_ENABLED !== '0'
 const JUDGE_TIMEOUT_MS = parseInt(process.env.AI_JUDGE_TIMEOUT_MS, 10) || 30000
@@ -170,21 +173,25 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
     `学生答案：${String(studentAnswer).trim()}`,
   ].filter(Boolean).join('\n')
   const calls = []
-  for (const temperature of [0.1, 0.4]) {
+  // 双调用用两个不同模型（独立性强于同模型改温度）：deepseek-v4-flash
+  // + glm-5.2，均为同供应商文本模型；env 可覆盖逗号分隔列表。
+  const models = (process.env.AI_SUBJECTIVE_JUDGE_MODELS || 'deepseek-v4-flash,glm-5.2')
+    .split(',').map(x => x.trim()).filter(Boolean).slice(0, 2)
+  for (const judgeModel of models) {
     try {
       const { content: reply, model } = await callVendorTextCompletion({
         vendorName: JUDGE_VENDOR,
-        model: JUDGE_MODEL,
+        model: judgeModel,
         systemPrompt: SUBJECTIVE_JUDGE_SYSTEM_PROMPT,
         userText,
-        temperature,
+        temperature: 0.1,
         maxTokens: 512,
         timeout: JUDGE_TIMEOUT_MS,
         extraBody: null,
       })
       calls.push({ ...parseJudgeVerdict(reply), model })
     } catch (e) {
-      calls.push({ verdict: 'uncertain', confidence: null, reason: `仲裁调用失败: ${e.message}`, model: JUDGE_MODEL })
+      calls.push({ verdict: 'uncertain', confidence: null, reason: `仲裁调用失败: ${e.message}`, model: judgeModel })
     }
     // 第一调用已不达标就不必花第二次
     if (!decideSubjectiveArbitration([calls[0], calls[0]])) break
