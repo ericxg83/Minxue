@@ -195,9 +195,14 @@ test('F3: 全链失败错误必须带各通道明细，主错误优先真实失�
     '只报 lastError 会让链尾冷却跳过盖掉链首真实失败原因')
 })
 
-test('F4: refine-boxes 三测必须顺序测，不得三测并行同打一条链', () => {
+test('F4: refine-boxes 多测必须顺序测，不得并行同打一条链', () => {
   const src = read('server/index.js')
-  assert.ok(!src.includes('Promise.all([measureOnce(), measureOnce(), measureOnce()])'),
-    '三测并行同打 vendorChain → 全通道 429 → 60s 冷却全链陪绑（2026-12-19 实锤）')
-  assert.ok(src.includes('measureBoxesAgree'), '前两测一致应省第三测，少打一轮通道')
+  assert.ok(!/Promise\.all\(\[measure/.test(src),
+    '多测并行同打 vendorChain → 全通道 429 → 60s 冷却全链陪绑（2026-12-19 实锤）')
+  // 2026-12-19晚多测择优：编排下沉 measureBestOf（顺序测、两测一致早停、
+  // 每测过闸打分择优），端点只注入换链/换提示的 measureFn
+  assert.ok(src.includes('measureBestOf'), '端点须走多测择优编排，一测被拒同请求内换通道/提示再测')
+  const svc = read('server/services/questionBoxMeasure.js')
+  assert.ok(svc.includes('measureBoxesAgree'), '两测一致应早停，少打一轮通道')
+  assert.ok(!svc.includes('Promise.all'), '量框服务内不得并行打通道')
 })

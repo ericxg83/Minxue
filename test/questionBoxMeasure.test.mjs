@@ -335,3 +335,47 @@ test('量框提示词要求并排左右分段、单列全宽', () => {
   assert.match(MEASURE_PROMPT, /x_left\/x_right 必须分开/)
   assert.match(MEASURE_PROMPT, /单列题.*全宽/)
 })
+
+import { scoreMeasureBoxes, measureBestOf, rotateMeasureChain } from '../server/services/questionBoxMeasure.js'
+// 2026-12-19晚 多测择优回归：量框返回但段题配对不稳定被闸整批拒绝、等6分半无框
+const REVERSED11 = () => ({ ...Object.fromEntries(Object.entries(GOOD11).map(([k, v]) => [k, { ...v }])), q7: { y: 405, height: 55 } })
+test('打分：正常框过闸高分，逆序框被拒且分更低，parts五项齐全', () => {
+  const good = scoreMeasureBoxes(GOOD11, RESTART11, ANCH11)
+  const bad = scoreMeasureBoxes(REVERSED11(), RESTART11, ANCH11)
+  assert.equal(good.ok, true)
+  assert.equal(bad.ok, false)
+  assert.match(bad.error, /逆序|锚点/)
+  assert.ok(good.score > bad.score, `${good.score} 应高于 ${bad.score}`)
+  assert.deepEqual(Object.keys(good.parts).sort(), ['anchor', 'coverage', 'heights', 'monotonic', 'sideBySide'])
+})
+test('多测择优：首测逆序被拒、次测正常 → 同请求内采用正常测，不整请求失败', async () => {
+  const runs = [{ boxes: REVERSED11() }, { boxes: GOOD11 }, { boxes: Object.fromEntries(Object.entries(GOOD11).map(([k, v]) => [k, { y: v.y + 5, height: v.height }])) }]
+  let calls = 0
+  const r = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => runs[calls++] })
+  assert.equal(r.error, null)
+  assert.ok(r.picked, '应有采用测')
+  assert.equal(r.attempts[0].ok, false)
+  assert.ok(Math.abs(r.boxes.q7.y - GOOD11.q7.y) <= 30, `q7框上沿${r.boxes.q7.y}应贴近正常测${GOOD11.q7.y}`)
+  assert.equal(Object.keys(r.boxes).length, 11)
+})
+test('多测择优：全测不合格才失败无框（最多4测），attempts记录每测得分与拒绝原因', async () => {
+  let calls = 0
+  const r = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => { calls++; return { boxes: REVERSED11() } } })
+  assert.equal(calls, 4)
+  assert.deepEqual(r.boxes, {})
+  assert.ok(r.error)
+  assert.equal(r.attempts.length, 4)
+  assert.ok(r.attempts.every(a => a.ok === false && a.error && Number.isFinite(a.score)))
+})
+test('多测择优：全通道冷却立即停轮不陪绑；链轮换百炼永远垫底、失败通道降位', async () => {
+  let calls = 0
+  const r = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => { calls++; return { boxes: {}, error: '通道冷却中（剩52s）' } } })
+  assert.equal(calls, 1)
+  assert.deepEqual(r.boxes, {})
+  const chain = [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'Bailian', model: 'qwen3.8-flash' }]
+  for (let v = 0; v < 4; v++) assert.equal(rotateMeasureChain(chain, v).at(-1).vendor, 'Bailian')
+  assert.equal(rotateMeasureChain(chain, 1)[0].model, 'kimi-k3') // 换首选通道
+  const demoted = rotateMeasureChain(chain, 0, 'gemini-3.8-flash 限流冷却中（剩30s）')
+  assert.notEqual(demoted[0].model, 'gemini-3.8-flash') // 避开刚失败通道
+  assert.equal(demoted.at(-1).vendor, 'Bailian')
+})

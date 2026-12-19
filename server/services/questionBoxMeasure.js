@@ -533,7 +533,7 @@ export function measureCacheSignature (list, imageUrl) {
  *        （魔搭欠费禁用后后者只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家）。
  * @returns {Promise<{boxes: Object<string,{x,y,width,height}>, raw: Object|null, error?: string}>}
  */
-export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4 }) {
+export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '' }) {
   const list = (questions || []).filter(q => q && q.id)
   if (!list.length) return { boxes: {}, raw: null, error: '无题目' }
 
@@ -543,7 +543,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 栏目重启消歧（2026-12-19）：印刷题号会重复（选择1-5、填空1-4…），
   // 清单以「卷面第 i 题」为唯一身份，印刷题号只作定位参考，题干片段核对是哪道。
   const hint = list.map((q, i) => `卷面第${i + 1}题（印刷题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}）：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
-  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。`
+  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')
@@ -684,6 +684,179 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
 
   // 两次尝试都失败
   return { boxes: {}, raw: null, rawText: lastErr, error: lastErr || '两次视觉调用均失败' }
+}
+
+/**
+ * 多测择优（2026-12-19晚实锤）：量框能返回但段题配对不稳定，中位拼框被
+ * 框序闸整批拒绝 → 整请求失败、等前端重试、老师等6分半无框。闸门不放松，
+ * 改为一次请求内多测：每测单独过全部闸门并打分（锚点覆盖/框序单调/段高/
+ * 并排分框/覆盖率），中位拼框也只是一个候选；选过闸且分最高者。一测被拒
+ * 自动换通道顺序/提示再测（预算内），全测不合格才失败无框。
+ */
+export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
+  const boxes = {}
+  for (const [id, b] of Object.entries(boxesIn || {})) {
+    if (!b) continue
+    const left = Number.isFinite(b.left) ? b.left : (Number.isFinite(b.x) ? b.x : 60)
+    const right = Number.isFinite(b.right) ? b.right : left + (Number.isFinite(b.width) ? b.width : 900)
+    boxes[id] = { ...b, x: left, width: right - left, left, right }
+  }
+  splitSideBySideBoxes(boxes, anchorBoxes)
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
+  const present = (list || []).filter(q => boxes[q.id])
+  const coverage = list?.length ? present.length / list.length : 0
+  // 锚点覆盖：框罩住本题答案行（±40）的比例；无锚点时以覆盖率作代理，不虚高
+  const anchored = present.filter(q => Number.isFinite(anchorYs[q.id]))
+  const anchorRatio = anchored.length
+    ? anchored.filter(q => anchorYs[q.id] >= boxes[q.id].y - 40 && anchorYs[q.id] <= boxes[q.id].y + boxes[q.id].height + 40).length / anchored.length
+    : coverage
+  // 框序单调：逆序次数与最大逆序幅度
+  let prev = -Infinity, inversions = 0, maxDrop = 0
+  for (const q of list || []) {
+    const b = boxes[q.id]; if (!b) continue
+    if (b.y < prev - 40) { inversions++; maxDrop = Math.max(maxDrop, prev - b.y) }
+    prev = Math.max(prev, b.y)
+  }
+  const monoScore = Math.max(0, 20 - inversions * 6 - maxDrop / 15)
+  // 段高合理：≥20、不落页脚、非整页大框
+  const heightRatio = present.length
+    ? present.filter(q => { const b = boxes[q.id]; return b.height >= 20 && b.height <= 650 && b.y < 935 }).length / present.length
+    : 0
+  // 并排分框：锚点x分开的同带题对是否左右分开且罩住各自锚点x
+  let sidePairs = 0, sideGood = 0
+  const ids = present.map(q => q.id).filter(id => Number.isFinite(anchors[id]?.center))
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = boxes[ids[i]], b = boxes[ids[j]]
+    if (Math.abs(a.y - b.y) > 40) continue
+    if (Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) < Math.min(a.height, b.height) * 0.6) continue
+    if (Math.abs(anchors[ids[i]].center - anchors[ids[j]].center) < 180) continue
+    sidePairs++
+    const overlapX = Math.min(boxRight(a), boxRight(b)) - Math.max(boxLeft(a), boxLeft(b))
+    const narrower = Math.min(boxRight(a) - boxLeft(a), boxRight(b) - boxLeft(b))
+    const centersIn = [ids[i], ids[j]].every(id => anchors[id].center >= boxLeft(boxes[id]) - 60 && anchors[id].center <= boxRight(boxes[id]) + 60)
+    if (overlapX <= narrower * 0.5 && centersIn) sideGood++
+  }
+  const sideRatio = sidePairs ? sideGood / sidePairs : 1
+  const parts = {
+    coverage: Math.round(coverage * 25),
+    anchor: Math.round(anchorRatio * 30),
+    monotonic: Math.round(monoScore),
+    heights: Math.round(heightRatio * 15),
+    sideBySide: Math.round(sideRatio * 10),
+  }
+  const score = parts.coverage + parts.anchor + parts.monotonic + parts.heights + parts.sideBySide
+  const gates = [validateBoxOrder(boxes, list), validateFinalBoxes(boxes, list),
+    validateAnchorBoxes(boxes, anchorYs), validateSideBySideBoxes(boxes, anchorBoxes)]
+  const failed = gates.find(g => !g.ok)
+  const ok = !failed && coverage >= 0.5 && present.length > 0
+  return { boxes, score, parts, ok, error: ok ? null : (failed?.error || `有效框不足一半（${present.length}/${list?.length || 0}）`) }
+}
+
+/** 中位拼框候选（原端点平铺逻辑下沉）：逐题中位+边界共识平铺，并排对跳过平铺。 */
+export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null) {
+  const runs = (runsBoxes || []).filter(b => b && Object.keys(b).length)
+  if (runs.length < 2) return null
+  const med = (arr) => { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] }
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const boxes = {}
+  for (const q of list || []) {
+    const got = runs.map(r => r[q.id]).filter(Boolean)
+    if (!got.length) continue
+    const y = med(got.map(b => b.y)), bottom = med(got.map(b => b.y + b.height))
+    const left = med(got.map(b => boxLeft(b))), right = med(got.map(b => boxRight(b)))
+    boxes[q.id] = { x: left, y, width: Math.max(80, right - left), height: Math.max(12, bottom - y), left, right }
+  }
+  const orderedQs = (list || []).filter(q => boxes[q.id])
+  const ordered = orderedQs.map(q => boxes[q.id])
+  const orig = ordered.map(b => ({ y: b.y, bottom: b.y + b.height }))
+  const sideBySidePair = (i) => Math.abs(orig[i].y - orig[i + 1].y) <= 40
+    && (Math.abs((anchors[orderedQs[i].id]?.y ?? -999) - (anchors[orderedQs[i + 1].id]?.y ?? 999)) <= 60
+      || Math.abs((anchors[orderedQs[i].id]?.center ?? 0) - (anchors[orderedQs[i + 1].id]?.center ?? 0)) >= 120
+      || boxRight(ordered[i]) <= boxLeft(ordered[i + 1]) + 40)
+  const bounds = orig.slice(0, -1).map((o, i) => {
+    if (sideBySidePair(i)) return null
+    const perRun = runs.map(run => {
+      const a = run[orderedQs[i].id], b = run[orderedQs[i + 1].id]
+      return a && b ? Math.round(((a.y + a.height + 56) + b.y) / 2) : null
+    }).filter(v => v != null)
+    return perRun.length ? med(perRun) : Math.round((o.bottom + orig[i + 1].y) / 2)
+  })
+  for (let i = 0; i < ordered.length; i++) {
+    const top = i > 0 && bounds[i - 1] != null ? bounds[i - 1] : orig[i].y
+    const bottom = i < ordered.length - 1 && bounds[i] != null ? bounds[i] : orig[i].bottom
+    ordered[i].y = Math.max(0, top - 4); ordered[i].height = Math.max(12, bottom - top + 8)
+  }
+  return splitSideBySideBoxes(boxes, anchorBoxes)
+}
+
+/**
+ * 通道链轮换：末位（百炼）永远垫底不提前；其余免费步按 variant 轮换首选，
+ * 上一测错误里点名的失败/冷却通道降到免费步末尾（避开刚失败通道，
+ * 链内冷却跳过机制照常生效）。不新增付费通道。
+ */
+export function rotateMeasureChain (chain, variant = 0, lastError = '') {
+  const steps = [...(chain || [])]
+  if (steps.length < 3) return steps
+  const pinned = steps[steps.length - 1]
+  let free = steps.slice(0, -1)
+  const off = ((variant % free.length) + free.length) % free.length
+  free = [...free.slice(off), ...free.slice(0, off)]
+  const err = String(lastError || '')
+  if (err) {
+    const failed = free.filter(s => s.model && err.includes(s.model))
+    if (failed.length && failed.length < free.length) {
+      free = [...free.filter(s => !failed.includes(s)), ...failed]
+    }
+  }
+  return [...free, pinned]
+}
+
+/**
+ * 一次请求内多测择优编排。measureFn(variant, lastError) 由端点注入
+ * （换通道顺序/提示在此发生）；本函数负责打分、早停、预算与择优。
+ * 早停：两测过闸且框位一致（中位稳定）；或已测≥3且最佳分≥92。
+ * 全通道冷却立即停（防自打限流），等前端按 retryAfter 再来。
+ */
+export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxRuns = 4, deadlineMs = 170000, now = Date.now }) {
+  const started = now()
+  const attempts = []
+  const okRuns = []
+  let lastError = ''
+  for (let i = 0; i < maxRuns; i++) {
+    if (i > 0 && now() - started > deadlineMs) break
+    let r
+    try { r = await measureFn(i, lastError) } catch (e) { r = { boxes: {}, error: String(e?.message || e) } }
+    if (!r || r.error || !Object.keys(r.boxes || {}).length) {
+      lastError = r?.error || '未量到框'
+      attempts.push({ run: i + 1, score: 0, ok: false, error: String(lastError).slice(0, 300) })
+      if (maxCooldownLeftSec(lastError)) break
+      continue
+    }
+    const scored = scoreMeasureBoxes(r.boxes, list, anchorBoxes)
+    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
+    if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
+    else lastError = scored.error
+    if (okRuns.length >= 2 && measureBoxesAgree(okRuns[okRuns.length - 2].boxes, okRuns[okRuns.length - 1].boxes)) break
+    if (attempts.length >= 3 && okRuns.length && Math.max(...okRuns.map(x => x.score)) >= 92) break
+  }
+  const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score }))
+  if (okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) {
+    const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes)
+    if (combined) {
+      const scored = scoreMeasureBoxes(combined, list, anchorBoxes)
+      attempts.push({ run: 'median', score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
+      // 中位边界历史上更稳（漏末行少），同分附近优先；但拼坏被闸拒时绝不采用
+      if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2) })
+    }
+  }
+  if (!candidates.length) {
+    const informative = [...attempts].sort((a, b) => String(b.error || '').length - String(a.error || '').length)[0]
+    return { boxes: {}, error: informative?.error || lastError || '多测均未量到合格框', attempts, picked: null, score: 0 }
+  }
+  candidates.sort((a, b) => b.rank - a.rank)
+  const best = candidates[0]
+  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score }
 }
 
 const clamp = (v) => Math.max(0, Math.min(1000, Number.isFinite(v) ? v : 0))
