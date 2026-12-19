@@ -239,25 +239,104 @@ export function validateFinalBoxes (boxes, list) {
 }
 
 /**
+ * 答案行锚点归一（2026-12-19晚周末卷16映射错乱实锤后补）：
+ * 锚点闸门没拦住的三种形态——①调用方没传（PC image模式旧代码不传）；
+ * ②传了但 bbox 解析严格（越界/字段名不同/0-1坐标系）被前端丢光，entries<3不判；
+ * ③锚点是主OCR平铺占位（y等差恒定），与错框同源自证。
+ * 这里统一：容忍字段名/字符串/0-1坐标系；等差占位锚点整批丢弃（无据不拦，
+ * 但也不许拿占位当证据放行——靠多测分歧闸与框序闸兜底）。
+ */
+export function extractAnchorY (bbox) {
+  let b = bbox
+  if (typeof b === 'string') { try { b = JSON.parse(b) } catch { return null } }
+  if (!b || typeof b !== 'object') return null
+  let y = Number(b.y ?? b.y_min ?? b.top ?? b.yMin)
+  if (!Number.isFinite(y)) return null
+  if (y > 0 && y <= 1.5) y = y * 1000 // 0-1 坐标系
+  if (y < 0 || y > 1000) return null
+  return Math.round(y)
+}
+
+export function normalizeAnchors (raw) {
+  const out = {}
+  for (const [id, v] of Object.entries(raw || {})) {
+    const y = (v && typeof v === 'object') ? extractAnchorY(v) : extractAnchorY({ y: v })
+    if (y != null) out[id] = y
+  }
+  const ys = Object.values(out).sort((a, b) => a - b)
+  if (ys.length >= 4) {
+    const diffs = ys.slice(1).map((y, i) => y - ys[i])
+    // 平铺占位：间距几乎恒定（主OCR照抄schema等差平铺的特征）
+    if (Math.max(...diffs) - Math.min(...diffs) <= 3 && diffs[0] > 20) return {}
+  }
+  return out
+}
+
+/**
+ * 按锚点重排题序：题目清单顺序（入库序/retryAlign序）本身可能与卷面序不一致，
+ * 段按下标配题、框序闸又按同一清单序检查 = 同源自证，错位永远查不出来。
+ * 锚点（答案行实测y）覆盖≥80%且非占位时，以锚点序为卷面序（并排题锚点
+ * 接近，稳定排序保原相对序）。覆盖不足不重排（无据不动）。
+ */
+export function orderQuestionsByAnchors (list, anchors) {
+  const arr = [...(list || [])]
+  const covered = arr.filter(q => Number.isFinite(anchors?.[q.id]))
+  if (covered.length < 3 || covered.length < arr.length * 0.8) return arr
+  return arr
+    .map((q, i) => ({ q, i, y: Number.isFinite(anchors[q.id]) ? anchors[q.id] : 10000 + i }))
+    .sort((a, b) => (a.y - b.y) || (a.i - b.i))
+    .map(x => x.q)
+}
+
+/**
  * 锚点闸门（2026-12-19晚周末卷16实锤）：量框"成功"也可能是段题配错——
  * 第7题框落在选择区、第11题框罩住整个计算区，框序单调/高度/页脚闸门全过，
- * 还入了缓存。调用方手里有每题答案行在答卷图上的位置（retryAlign/marks 的
- * bbox.y，判题对位时 OCR 实测），段框必须罩住本题答案行（容差70，答案行
- * 可在题干同行或段下沿外一行）。锚点≥3个且罩不住的超过1/3（且>1个）
- * → 整批作废不入缓存。锚点不足不判（无据不拦）。
+ * 还入了缓存。段框必须罩住本题答案行（容差40）；且按锚点序（真实卷面序）
+ * 框上沿必须单调——大框罩住锚点也掩盖不了映射非单调（第11题框跑到
+ * 第10题框上方）。单个锚点偏（OCR答案行本身偏）不误杀整批。
  */
 export function validateAnchorBoxes (boxes, anchors) {
-  const entries = Object.entries(anchors || {}).filter(([id, y]) => boxes?.[id] && Number.isFinite(Number(y)))
-  if (entries.length < 3) return { ok: true }
+  const entries = Object.entries(normalizeAnchors(anchors)).filter(([id]) => boxes?.[id])
+  if (entries.length < 3) return { ok: true, anchors: entries.length }
   const outside = entries.filter(([id, y]) => {
     const b = boxes[id]
-    const ay = Number(y)
-    return ay < b.y - 70 || ay > b.y + b.height + 70
+    return y < b.y - 40 || y > b.y + b.height + 40
   })
-  if (outside.length > 1 && outside.length > entries.length / 3) {
-    return { ok: false, error: `段题配对与答案行锚点不符：${outside.length}/${entries.length} 题框罩不住本题答案行，整批作废` }
+  if (outside.length > 1 && outside.length > entries.length / 5) {
+    return { ok: false, anchors: entries.length, error: `段题配对与答案行锚点不符：${outside.length}/${entries.length} 题框罩不住本题答案行，整批作废` }
   }
-  return { ok: true }
+  const byAnchor = [...entries].sort((a, b) => a[1] - b[1])
+  let drops = 0, maxDrop = 0, prevTop = -Infinity
+  for (const [id] of byAnchor) {
+    const top = boxes[id].y
+    if (top < prevTop - 40) { drops++; maxDrop = Math.max(maxDrop, prevTop - top) }
+    prevTop = Math.max(prevTop, top)
+  }
+  if (drops >= 2 || maxDrop > 120) {
+    return { ok: false, anchors: entries.length, error: `框序与答案行锚点序不一致（映射非单调，最大逆序${Math.round(maxDrop)}），段题配错整批作废` }
+  }
+  return { ok: true, anchors: entries.length }
+}
+
+/**
+ * 多测分歧闸：各测段题映射不一致时逐题取中位会拼出非单调的"科学怪人"框
+ * （每测各自单调、拼起来错乱）。>1/3 题各测上沿极差>100且无两测接近
+ * （≤40）→ 整批作废重试，不许中位硬拼。
+ */
+export function measureRunsDisagree (runsBoxes, list) {
+  const runs = (runsBoxes || []).filter(b => b && Object.keys(b).length)
+  if (runs.length < 2) return false
+  let bad = 0, total = 0
+  for (const q of list || []) {
+    const tops = runs.map(r => r[q.id]?.y).filter(v => Number.isFinite(v))
+    if (tops.length < 2) continue
+    total++
+    const spread = Math.max(...tops) - Math.min(...tops)
+    const sorted = [...tops].sort((a, b) => a - b)
+    const hasPair = sorted.some((t, i) => i > 0 && t - sorted[i - 1] <= 40)
+    if (spread > 100 && !hasPair) bad++
+  }
+  return total >= 3 && bad > total / 3
 }
 
 /** 通道类失败（限流冷却/502/额度）：同请求内再测只会再打一轮全链、续冷却，立即停。 */

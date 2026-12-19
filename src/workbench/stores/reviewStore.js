@@ -2177,10 +2177,21 @@ export const useReviewStore = defineStore('review', () => {
       // 答案行锚点：retryAlign 对位框的 y（OCR 实测答案位置），后端核段框配对
       anchorYs = {}
       for (const r of onPage) {
-        const bb = parseBbox(r.text_bbox) || parseBbox(r.block_coordinates) || parseBbox(r.image_bbox)
-        if (bb) anchorYs[r.questionId] = bb.y
+        // 锚点解析放宽（2026-12-19晚：严格parseBbox把越界/字段差异的锚点丢光，
+        // 后端锚点闸门entries<3形同虚设，映射错乱框直接放行）
+        const bb = parseBbox(r.text_bbox, { allowOutOfRange: true }) || parseBbox(r.block_coordinates, { allowOutOfRange: true }) || parseBbox(r.image_bbox, { allowOutOfRange: true })
+        if (bb && Number.isFinite(bb.y)) anchorYs[r.questionId] = bb.y <= 1.5 && bb.y > 0 ? Math.round(bb.y * 1000) : bb.y
       }
       if (!paperQuestionIds.length) { refinedBoxes.value = {}; return }
+    } else if (source.value === 'image') {
+      // image模式此前不传锚点→后端锚点闸门无据不判（映射错乱实锤）。
+      // 用本页题目行坐标作锚点；平铺占位锚点后端会识别丢弃，不误杀。
+      anchorYs = {}
+      for (const q of allQuestions.value || []) {
+        if (Number(q.page_number || 1) !== pageNumber) continue
+        const bb = parseBbox(q.text_bbox, { allowOutOfRange: true }) || parseBbox(q.block_coordinates, { allowOutOfRange: true }) || parseBbox(q.image_bbox, { allowOutOfRange: true })
+        if (bb && Number.isFinite(bb.y)) anchorYs[q.id] = bb.y <= 1.5 && bb.y > 0 ? Math.round(bb.y * 1000) : bb.y
+      }
     }
     if (!reqTaskId) return
 
@@ -2192,7 +2203,7 @@ export const useReviewStore = defineStore('review', () => {
     try {
       const { boxes, error, retryAfterMs } = await refineQuestionBoxes(
         reqTaskId, pageNumber,
-        paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels, anchorYs } : undefined)
+        paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels, anchorYs } : { anchorYs })
       // 期间老师可能已经切页/切卷，结果作废
       if (refinedPageKey.value !== key) return
       refinedBoxes.value = boxes || {}

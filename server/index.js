@@ -3853,8 +3853,8 @@ export const getRefineBoxesDiagnostics = () => _lastRefineBoxes
 // 诊断须覆盖每条出口（2026-12-16）：此前只有真量框写诊断，命中缓存/无图/无题/
 // 下载失败/异常都不写，health.refineBoxes=null 分不清「没请求」还是「请求了没量成」，
 // 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
-const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, error = null, cached = false } = {}) => {
-  _lastRefineBoxes = { at: new Date().toISOString(), page, outcome, cached, questions, boxes, error }
+const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null } = {}) => {
+  _lastRefineBoxes = { at: new Date().toISOString(), page, outcome, cached, questions, boxes, error, anchors, mode, detail }
 }
 // 量框失败备忘（2026-12-19晚自打限流实锤）：PC+移动端+前端定时重试同页连环
 // 请求，每次都真打一轮全链，通道冷却刚到期就被下一发打回冷却，整晚量不出框。
@@ -3874,7 +3874,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV27' : 'refinedBoxesV19' // V27/V19(2026-12-19晚): 段题配错框曾过全部旧闸门入缓存（周末卷16第7题框到选择区），作废重测并加锚点闸门
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV28' : 'refinedBoxesV20' // V28/V20(2026-12-19晚): 锚点闸门没拦住映射错乱（无锚点/锚点被解析丢光/清单序同源自证），作废重测+锚点重排/单调闸/多测分歧闸
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -3927,15 +3927,42 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       qs = orderQuestionsForMeasure(rows) // 入库序=卷面序；题号栏目重启时禁按题号排序打乱配对
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateBoxOrder, validateAnchorBoxes } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateBoxOrder, validateAnchorBoxes, normalizeAnchors, extractAnchorY, orderQuestionsByAnchors } = await import('./services/questionBoxMeasure.js')
+    // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
+    // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
+    // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
+    let anchorYs = normalizeAnchors(req.body?.anchorYs)
+    if (Object.keys(anchorYs).length < 3 && Array.isArray(result.retryAlign)) {
+      const fromAlign = {}
+      for (const r of result.retryAlign) {
+        if (!r?.questionId) continue
+        const y = extractAnchorY(r.text_bbox) ?? extractAnchorY(r.block_coordinates) ?? extractAnchorY(r.image_bbox)
+        if (y != null) fromAlign[r.questionId] = y
+      }
+      const norm = normalizeAnchors(fromAlign)
+      if (Object.keys(norm).length > Object.keys(anchorYs).length) anchorYs = norm
+    }
+    if (Object.keys(anchorYs).length < 3) {
+      const fromRows = {}
+      for (const q of qs) { const y = extractAnchorY(q.block_coordinates); if (y != null) fromRows[q.id] = y }
+      const norm = normalizeAnchors(fromRows)
+      if (Object.keys(norm).length > Object.keys(anchorYs).length) anchorYs = norm
+    }
+    // 清单序可能≠卷面序，段按下标配题+框序闸按清单序查=同源自证；
+    // 锚点覆盖足够时以锚点序（答案行实测序）为卷面序再量框。
+    qs = orderQuestionsByAnchors(qs, anchorYs)
     const cacheSig = measureCacheSignature(qs, pageImg.image_url)
-    // 答案行锚点（调用方 retryAlign/marks 的 bbox.y）：段框必须罩住本题答案行，
-    // 罩不住=段题配错，缓存框同样要过这道闸（错框入缓存后靠它拦截展示）。
-    const anchorYs = (req.body?.anchorYs && typeof req.body.anchorYs === 'object') ? req.body.anchorYs : {}
+    const diagDetail = (boxes) => qs.map((q, i) => ({
+      i: i + 1, no: q.question_number ?? null,
+      top: boxes?.[q.id]?.y ?? null,
+      bottom: boxes?.[q.id] ? boxes[q.id].y + boxes[q.id].height : null,
+      anchor: anchorYs[q.id] ?? null,
+    }))
+    const diagMode = paperIds.length ? 'paper' : 'image'
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) {
-      recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedEntry.boxes).length, cached: true })
+      recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
       return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
     }
     const memoKey = `${taskId}|${pageNumber}|${cacheSig}`
@@ -3982,6 +4009,14 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       if (!okRuns.length && maxCooldownLeftSec(settled[settled.length - 1].error)) break
     }
     const runs = settled.filter(r => !r.error && Object.keys(r.boxes || {}).length)
+    // 多测映射分歧闸：各测配题不一致时中位硬拼出非单调错框，整批作废重试
+    const { measureRunsDisagree } = await import('./services/questionBoxMeasure.js')
+    if (runs.length >= 2 && measureRunsDisagree(runs.map(r => r.boxes), qs)) {
+      const err = '多测段题映射分歧过大，整批作废重试（防中位拼错框）'
+      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: err, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(runs[0].boxes) })
+      _refineFailMemo.set(memoKey, { until: Date.now() + 30000, error: err, retryAfterMs: 30000 })
+      return res.json({ success: true, cached: false, boxes: {}, error: err, retryAfterMs: 30000 })
+    }
     // 全失败时取信息量最大的错误（带各通道明细的那条），别只报第一测的截断文案
     const r1 = [...settled].sort((a, b) => String(b.error || '').length - String(a.error || '').length)[0] || settled[0]
     let r = runs[0] || r1
@@ -4016,7 +4051,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       }
       r = { boxes, error: null }
     }
-    recordRefineBoxesDiag(pageNumber, r.error || !Object.keys(r.boxes || {}).length ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null })
+    recordRefineBoxesDiag(pageNumber, r.error || !Object.keys(r.boxes || {}).length ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes) })
     if (r.error || !Object.keys(r.boxes).length) {
       // 量框失败绝不回退旧缓存框（2026-12-19晚实锤）：旧V3/V4框与现卷面配对
       // 早已错位，前端却当实测蓝框画（第7题框到选择区、第9-11题页脚横条），
@@ -4032,7 +4067,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const shapeGate = orderGate.ok ? validateFinalBoxes(r.boxes, qs) : orderGate
     const finalGate = shapeGate.ok ? validateAnchorBoxes(r.boxes, anchorYs) : shapeGate
     if (!finalGate.ok) { // 错位/塌缩/配错框绝不入缓存（入缓存=永久串题）；返回错误让前端自动重试重测
-      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: finalGate.error })
+      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: finalGate.error, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes) })
       _refineFailMemo.set(memoKey, { until: Date.now() + 45000, error: finalGate.error, retryAfterMs: 45000 })
       return res.json({ success: true, cached: false, boxes: {}, error: finalGate.error, retryAfterMs: 45000 })
     }

@@ -258,3 +258,34 @@ test('通道类失败判定：冷却/502/额度停重试，段数不符可重试
   assert.equal(isChannelMeasureError('段数不符：期望 11 实得 9'), false)
   assert.equal(isChannelMeasureError('返回不可解析'), false)
 })
+
+import { normalizeAnchors, extractAnchorY, orderQuestionsByAnchors, measureRunsDisagree } from '../server/services/questionBoxMeasure.js'
+// 2026-12-19晚 周末卷16映射错乱回归：栏目重启11题（选择1-3/填空1-6/解答1-2）
+const RESTART11 = [1,2,3,1,2,3,4,5,6,1,2].map((n,i)=>({id:'q'+(i+1),question_number:n}))
+const ANCH11 = { q1:150,q2:210,q3:275,q4:360,q5:420,q6:475,q7:535,q8:595,q9:655,q10:745,q11:855 }
+const GOOD11 = Object.fromEntries(RESTART11.map((q,i)=>[q.id,{y:ANCH11[q.id]-25,height:55}]))
+test('重启11题：清单序被打乱时按锚点序重排回卷面序', () => {
+  const scrambled = [RESTART11[6],RESTART11[7],RESTART11[8],RESTART11[9],RESTART11[10],RESTART11[0],RESTART11[1],RESTART11[2],RESTART11[3],RESTART11[4],RESTART11[5]]
+  assert.deepEqual(orderQuestionsByAnchors(scrambled, ANCH11).map(q=>q.id), RESTART11.map(q=>q.id))
+  // 锚点覆盖不足不重排
+  assert.deepEqual(orderQuestionsByAnchors(scrambled, {q1:150}).map(q=>q.id), scrambled.map(q=>q.id))
+})
+test('重启11题：实锤错乱映射（7框选择区/9大框/11框填空区）被锚点闸拦下', () => {
+  const bad = { ...GOOD11, q7:{y:120,height:60}, q8:{y:190,height:30}, q9:{y:630,height:300}, q10:{y:570,height:55}, q11:{y:395,height:170} }
+  assert.equal(validateAnchorBoxes(bad, ANCH11).ok, false)
+  assert.equal(validateAnchorBoxes(GOOD11, ANCH11).ok, true)
+})
+test('锚点归一：0-1坐标/字段名/字符串可解析，平铺占位整批丢弃', () => {
+  assert.equal(extractAnchorY({y_min:0.535}), 535)
+  assert.equal(extractAnchorY('{"top":420}'), 420)
+  assert.deepEqual(normalizeAnchors({a:100,b:250,c:400,d:550,e:700}), {}) // 等差150平铺占位
+  assert.deepEqual(normalizeAnchors({a:0.15,b:0.36,c:0.655}), {a:150,b:360,c:655})
+})
+test('多测映射分歧：各测配题不一致不许中位硬拼，一致/小抖动放行', () => {
+  const runA = GOOD11
+  const runB = Object.fromEntries(RESTART11.map((q,i)=>[q.id,{y:GOOD11[RESTART11[(i+5)%11].id].y,height:55}])) // 整体错位5题的另一套映射
+  const runC = Object.fromEntries(RESTART11.map(q=>[q.id,{y:GOOD11[q.id].y+8,height:55}]))
+  assert.equal(measureRunsDisagree([runA,runB], RESTART11), true)
+  assert.equal(measureRunsDisagree([runA,runC], RESTART11), false)
+  assert.equal(measureRunsDisagree([runA], RESTART11), false)
+})
