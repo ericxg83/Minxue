@@ -2892,7 +2892,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 括号列举：集合 {} 无序、区间/有序对 []/() 有序，括号类型本身是语义
       const bracketList = (v) => {
         const t = clean(v)
-        const m = t.match(/^([a-zA-Z](?:=|∈))?([\(\[\{（【｛])([^\(\)\[\]\{\}（）【】｛｝]+)([\)\]\}）】｝])$/)
+        const m = t.match(/^(点?[A-Za-z]|[a-zA-Z](?:=|∈))?([\(\[\{（【｛])([^\(\)\[\]\{\}（）【】｛｝]+)([\)\]\}）】｝])$/)
         if (!m || !/[,，]/.test(m[3])) return null
         const open = { '(': '(', '（': '(', '[': '[', '【': '[', '{': '{', '｛': '{' }[m[2]]
         const close = { ')': ')', '）': ')', ']': ']', '】': ']', '}': '}', '｝': '}' }[m[4]]
@@ -2902,16 +2902,64 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         return { prefix: m[1] || '', pair: open + close, elems }
       }
       const sBr = bracketList(studentAnswer); const rBr = bracketList(referenceAnswer)
-      if (sBr && rBr && sBr.prefix === rBr.prefix) {
+      if (sBr && rBr) {
         const setEq = [...sBr.elems].sort().join(',') === [...rBr.elems].sort().join(',')
         const orderedEq = sBr.elems.join(',') === rBr.elems.join(',')
+        const eq = sBr.pair === '{}' ? setEq : orderedEq
+        // 前缀（点名/变量∈）两侧都有且不同是确凿不等：A(1,2)对B(1,2)、
+        // x∈(1,2)对y∈(1,2)；一侧无前缀维持宽容（A(1,2)对(1,2)）。
+        const sPre = sBr.prefix.replace(/^点/, ''); const rPre = rBr.prefix.replace(/^点/, '')
+        if (sPre && rPre && sPre !== rPre) {
+          return { isCorrect: false, unrecognized: false }
+        }
         if (sBr.pair !== rBr.pair && setEq) {
           return { isCorrect: false, unrecognized: false }
         }
-        if (sBr.pair === rBr.pair && (sBr.pair === '{}' ? setEq : orderedEq)) {
+        if (sBr.pair === rBr.pair && eq) {
           return { isCorrect: true, unrecognized: false }
         }
+        // 同括号元素不同此前不短路，掉进宽松通道假判对：(1,2)对(1,3)、
+        // (x,2)对(y,2)、A(1,2)对A(1,3)（2026-12-20 08:00 轮实测）。
+        // 元素全为纯数值/单字母时决定性判错；含表达式元素只在对应位
+        // 纯数值不同时判错（(x+1,2)对(x+2,2) 不在此猜，仍走原通道）。
+        if (sBr.pair === rBr.pair && !eq) {
+          const simple = (e) => e.startsWith('n:') || /^s:[A-Za-z]$/.test(e)
+          if ([...sBr.elems, ...rBr.elems].every(simple)) {
+            return { isCorrect: false, unrecognized: false }
+          }
+          if (sBr.pair !== '{}' && sBr.elems.length === rBr.elems.length &&
+              sBr.elems.some((e, i) => e.startsWith('n:') && rBr.elems[i].startsWith('n:') && e !== rBr.elems[i])) {
+            return { isCorrect: false, unrecognized: false }
+          }
+        }
       }
+      // 坐标元素为 x±n 形态时不同即确凿不等：(x+1,2) 对 (x+2,2) 此前
+      // 假判对（2026-12-20 08:00 轮实测）；其余表达式元素不猜。
+      if (sBr && rBr && sBr.pair === rBr.pair && sBr.elems.length === rBr.elems.length) {
+        const lin = (e) => /^s:([a-z])([+-]\d+(?:\.\d+)?)$/.test(e) ? e : null
+        if (sBr.elems.some((e, i) => lin(e) && lin(rBr.elems[i]) && e !== rBr.elems[i])) {
+          return { isCorrect: false, unrecognized: false }
+        }
+      }
+      // 下标变量和换序：x1+x2=5 对 x2+x1=5 此前判错（下标 Unicode 写法
+      // 已通、纯数字下标写法未通）。整串窄形态，项排序后决定性裁决。
+      const subSum = (v) => {
+        const m = clean(v).match(/^([a-z]\d+(?:\+[a-z]\d+)+)(?:=(.+))?$/)
+        if (!m) return null
+        const suffix = m[2] ? canonicalOperand(m[2]) : ''
+        return suffix === null ? null : `${m[1].split('+').sort().join('+')}=${suffix}`
+      }
+      const sSub = subSum(studentAnswer); const rSub = subSum(referenceAnswer)
+      if (sSub && rSub) return { isCorrect: sSub === rSub, unrecognized: false }
+      // ∠X=90° 与 ∠X为/是直角互认（2026-12-20 08:00 轮实测假判错）；
+      // 三字母角名两边可换（∠ABC=∠CBA 同角）。
+      const rightAngle = (v) => {
+        const m = clean(v).match(/^∠([A-Z]{1,3})(?:=90°?|为直角|是直角|为90°?)$/)
+        if (!m) return null
+        return m[1].length === 3 ? m[1][1] + [m[1][0], m[1][2]].sort().join('') : m[1]
+      }
+      const sRA = rightAngle(studentAnswer); const rRA = rightAngle(referenceAnswer)
+      if (sRA && rRA) return { isCorrect: sRA === rRA, unrecognized: false }
       // 线段名反写与平行/垂直/等长对称：AB 与 BA 是同一条线段，
       // AB∥CD 与 CD∥AB、BA∥DC 同义；射线方向不可换，不进此通道。
       const seg = (s) => [...s].sort().join('')
@@ -2945,7 +2993,7 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       }
       // ·/• 是乘号：2·3 与 6、a·b 与 ab、AF·AB 与 AB·AF 同义。
       // 只认整串/等式两侧的纯乘积形态，因素可换序；其余不短路。
-      if (/[·•]/.test(clean(studentAnswer)) || /[·•]/.test(clean(referenceAnswer))) {
+      if (/[·•×]/.test(clean(studentAnswer)) || /[·•×]/.test(clean(referenceAnswer))) {
         const dotCanon = (v) => {
           const t = clean(v).replace(/[·•]/g, '×')
           const sides = t.split('=')
@@ -2964,9 +3012,13 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
         // 防 2·3 粘连成 23（数字×数字不去乘号）
         const stripDotOk = (t) => t && !/\d×\d/.test(t) &&
           (/^[A-Za-z×=]+$/.test(t) || /^\d+×[A-Za-z]/.test(t) || /^\d+[A-Za-z]/.test(t))
+        const stripDot = (t) => {
+          const u = t.replace(/×/g, '')
+          return /^[A-Za-z]+$/.test(u) ? [...u].sort().join('') : u
+        }
         if (sDot && rDot && (sDot === rDot ||
             (stripDotOk(sDot) && stripDotOk(rDot) &&
-             sDot.replace(/×/g, '') === rDot.replace(/×/g, '')))) {
+             stripDot(sDot) === stripDot(rDot)))) {
           return { isCorrect: true, unrecognized: false }
         }
         const sNum = canonicalOperand(clean(studentAnswer).replace(/[·•]/g, '×'))
@@ -4116,6 +4168,17 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
           maximum: '最大值', max: '最大值', '最大值': '最大值',
           minimum: '最小值', min: '最小值', '最小值': '最小值',
           '横坐标': 'x坐标', 'x坐标': 'x坐标', '纵坐标': 'y坐标', 'y坐标': 'y坐标',
+          '无解': '无解', '无实数解': '无解', '无实数根': '无解', '没有实数解': '无解',
+          '无数解': '无数解', '无数个解': '无数解', '无穷多解': '无数解', '无穷多个解': '无数解',
+          '全体实数': '全体实数', 'x∈r': '全体实数', '所有实数': '全体实数',
+          '第一象限': '第一象限', '一象限': '第一象限', '第1象限': '第一象限',
+          '第二象限': '第二象限', '二象限': '第二象限', '第2象限': '第二象限',
+          '第三象限': '第三象限', '三象限': '第三象限', '第3象限': '第三象限',
+          '第四象限': '第四象限', '四象限': '第四象限', '第4象限': '第四象限',
+          '东北方向': '东北', '东北': '东北', '北偏东45°': '东北', '东偏北45°': '东北',
+          '东南方向': '东南', '东南': '东南', '南偏东45°': '东南', '东偏南45°': '东南',
+          '西南方向': '西南', '西南': '西南', '南偏西45°': '西南', '西偏南45°': '西南',
+          '西北方向': '西北', '西北': '西北', '北偏西45°': '西北', '西偏北45°': '西北',
         }
         const biCanon = (v) => BI[clean(v).toLowerCase()] || null
         const sBi = biCanon(studentAnswer); const rBi = biCanon(referenceAnswer)
