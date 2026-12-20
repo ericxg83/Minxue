@@ -16,6 +16,7 @@ import { initNotifications, startNotificationPolling, onNotificationTap } from '
 import { dedupeWrongQuestions } from './domain/questionIdentity'
 import { useUploadFlow } from './hooks/useUploadFlow'
 import { usePolling } from './hooks/usePolling'
+import { isSelfHealing } from './domain/taskAutoRetry'
 import { __pendingUploadStore } from './features/upload/pendingUploadStore'
 import { mockTasks, mockWrongQuestions, mockGeneratedExams } from './data/mockData'
 import StudentSwitcher from './components/StudentSwitcher'
@@ -294,9 +295,13 @@ export default function App() {
   // 不再干等 30s）；全部完成恢复 30s，不空转打后端。页面隐藏时暂停（usePolling）。
   const tasksRef = useRef(tasks)
   tasksRef.current = tasks
-  const hasPendingTasks = (Array.isArray(tasks) ? tasks : []).some(t => !isTaskCompleted(t))
+  // 自愈中任务（failed 但系统马上会重新捡起来）也算 pending 保持 5s 轮询：
+  // 原 ProcessingPage 自设 5s interval 与此处同页双拉（2026-12-21 去重后
+  // 只留这一处），覆盖口径必须含自愈，否则那一行会停在旧状态不刷新。
+  const isPendingTask = (t) => !isTaskCompleted(t) || isSelfHealing(t)
+  const hasPendingTasks = (Array.isArray(tasks) ? tasks : []).some(isPendingTask)
   usePolling(() => {
-    const pendingTasks = (Array.isArray(tasksRef.current) ? tasksRef.current : []).filter(t => !isTaskCompleted(t))
+    const pendingTasks = (Array.isArray(tasksRef.current) ? tasksRef.current : []).filter(isPendingTask)
     if (pendingTasks.length > 0) {
       invalidateCache('tasks', currentStudent?.id)
       loadTasks()
@@ -976,7 +981,6 @@ export default function App() {
                 onRetryTask={handleRetryTask}
                 onDeleteTask={(taskId) => { setDeleteTarget({ type: 'task', id: taskId }); setShowDeleteConfirm(true) }}
                 onOpenReview={(task) => { setReviewTask(task); setShowExamReview(true) }}
-                onRefresh={() => loadTasks(false)}
               />
             )}
 

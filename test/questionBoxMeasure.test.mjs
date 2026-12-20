@@ -285,6 +285,19 @@ test('锚点间距40的顺序题不算同带：周末卷16实锤锚点序须严�
   const sideOffset = { ...anchors, q10: { ...anchors.q10, y: 845 }, q11: { ...anchors.q11, y: 820 } }
   assert.deepEqual(orderQuestionsByAnchors(RESTART11, sideOffset).map(q => q.id).slice(-2), ['q10', 'q11'])
 })
+test('锚点y微差不翻转题序：谭轶轩Day03 Q2/Q3锚点257/256差1px保清单序', () => {
+  const list = [1,2,3,4,5,6].map(n=>({id:'q'+n,question_number:n}))
+  const anchors = {
+    q1:{y:196,left:139,right:252,center:196},
+    q2:{y:257,left:135,right:269,center:202},
+    q3:{y:256,left:268,right:323,center:296},
+    q4:{y:272,left:487,right:573,center:530},
+    q5:{y:480,left:371,right:691,center:531},
+    q6:{y:574,left:196,right:722,center:459},
+  }
+  assert.deepEqual(orderQuestionsByAnchors(list, anchors).map(q=>q.id),
+    ['q1','q2','q3','q4','q5','q6'])
+})
 test('重启11题：实锤错乱映射（7框选择区/9大框/11框填空区）被锚点闸拦下', () => {
   const bad = { ...GOOD11, q7:{y:120,height:60}, q8:{y:190,height:30}, q9:{y:630,height:300}, q10:{y:570,height:55}, q11:{y:395,height:170} }
   assert.equal(validateAnchorBoxes(bad, ANCH11).ok, false)

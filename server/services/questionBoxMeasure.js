@@ -582,9 +582,19 @@ export function orderQuestionsByAnchors (list, anchors) {
     // （2026-12-19 21:20 周末卷16实锤：填空锚点 440/480/520/560 两两差40，
     // 旧「差≤40算同带」把 480 排在 440 前、560 排在 520 前，段按下标配题
     // 两两互换，平铺因框序逆序中止，只剩答案行部分框被闸拒绝、无框）。
-    .sort((a, b) => (Math.abs(a.y - b.y) <= 40 && anchorsTrulySideBySide(a.box, b.box)
-      ? (a.cx - b.cx) || (a.i - b.i)
-      : (a.y - b.y) || (a.cx - b.cx) || (a.i - b.i)))
+    .sort((a, b) => {
+      // 锚点 y 微差（≤12，同一行噪声级）不许翻转题序：2026-12-21 谭轶轩Day03
+      // 实锤 Q2/Q3 锚点 257/256 差1px，非真并排却被排成 1,3,2，平铺把两题
+      // 纵向带互换、框串题。微差时真并排按左右序，否则保清单相对序。
+      if (Math.abs(a.y - b.y) <= 12) {
+        return anchorsTrulySideBySide(a.box, b.box)
+          ? (a.cx - b.cx) || (a.i - b.i)
+          : (a.i - b.i)
+      }
+      return (Math.abs(a.y - b.y) <= 40 && anchorsTrulySideBySide(a.box, b.box)
+        ? (a.cx - b.cx) || (a.i - b.i)
+        : (a.y - b.y) || (a.cx - b.cx) || (a.i - b.i))
+    })
     .map(x => x.q)
 }
 

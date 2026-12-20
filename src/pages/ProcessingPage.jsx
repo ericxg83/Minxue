@@ -1,6 +1,5 @@
 import { AlertCircle, Camera, CheckCircle2, ChevronRight, Clock3, Loader2, RotateCcw } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useEffect, useRef } from 'react'
 import dayjs from 'dayjs'
 import EmptyState from '../components/EmptyState'
 import SwipeableRow from '../components/SwipeableRow'
@@ -152,7 +151,7 @@ function TaskRow({ task, onRetryTask, onOpenReview }) {
   </div>
 }
 
-export default function ProcessingPage({ currentStudent, tasks, filteredTasks, isLoadingTasks, isInitializing, processingFilter, onFilterChange, onRetryTask, onOpenReview, onRefresh, onDeleteTask }) {
+export default function ProcessingPage({ currentStudent, tasks, filteredTasks, isLoadingTasks, isInitializing, processingFilter, onFilterChange, onRetryTask, onOpenReview, onDeleteTask }) {
   const all = (Array.isArray(tasks) ? tasks : []).filter(t => t.student_id === currentStudent?.id)
   const visible = Array.isArray(filteredTasks) ? filteredTasks : []
   const tabs = [
@@ -160,18 +159,12 @@ export default function ProcessingPage({ currentStudent, tasks, filteredTasks, i
     { id: 'homework', label: '作业', count: all.filter(t => !retry(t)).length },
     { id: 'retry', label: '重练', count: all.filter(retry).length }
   ]
-  // 有处理中任务时每 5s 拉一次最新进度（result.progress），让百分比实时上屏；
-  // 全部任务都结束（done / failed / 无等待）就停轮询，避免无效请求。
-  // ⛔ 自愈中的任务（系统马上会重新捡起来）也要算"在途"，否则那一行会一直停在
-  //    「正在处理」，直到用户手动刷新才看到它变成真正的新状态。
+  // 在途判定（处理中/自愈中）保留作口径锚点；5s 轮询已统一到 App 层
+  // （2026-12-21 双5秒去重：本页旧 interval 与 App usePolling 同页同拉
+  // loadTasks，请求翻倍；App 层 pending 含自愈任务，覆盖本页在途口径，
+  // 且页面隐藏时暂停）。本页不再自设 interval。
   const hasInFlight = all.some(t => (active.has(t.status) && stage(t) === 'processing') || stage(t) === 'self-healing')
-  const onRefreshRef = useRef(onRefresh)
-  onRefreshRef.current = onRefresh
-  useEffect(() => {
-    if (!hasInFlight || typeof onRefreshRef.current !== 'function') return
-    const id = setInterval(() => { onRefreshRef.current(false) }, 5000)
-    return () => clearInterval(id)
-  }, [hasInFlight])
+  void hasInFlight
   return <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} className='mobile-page mx-auto w-full max-w-lg px-4 pb-6 pt-5'>
     <MobileSegmentedTabs items={tabs} value={processingFilter} onChange={onFilterChange} ariaLabel='作业类型' />
     {isLoadingTasks || isInitializing
