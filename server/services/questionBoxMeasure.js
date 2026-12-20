@@ -295,9 +295,19 @@ export function extractAnchorBox (bbox) {
   if (center == null) center = left ?? right
   if (left == null) left = center
   if (right == null) right = center
+  // 答案行高度（2026-12-21 谭轶轩Day03实锤）：锚点 y 只是答案行上沿，
+  // 没高度后端不知道答案行下沿在哪，平铺分界切到锚点上方把答案行划进
+  // 下一框（Q2下沿249<锚点257、Q5下沿453<锚点480，score96虚高放行）。
+  // 高度只认合理行高（≤200），整段大框的高度不作答案行证据。
+  let height = scale(b.height ?? b.h)
+  if (height == null && Number.isFinite(Number(b.y_max ?? b.bottom))) {
+    const bot = scale(b.y_max ?? b.bottom)
+    if (bot != null && bot > y) height = bot - y
+  }
+  if (!(height > 0 && height <= 200)) height = null
   const inRange = (v) => v == null || (v >= -50 && v <= 1050)
-  if (!inRange(left) || !inRange(right) || !inRange(center)) return { y, left: null, right: null, center: null }
-  return { y, left, right, center }
+  if (!inRange(left) || !inRange(right) || !inRange(center)) return { y, left: null, right: null, center: null, height }
+  return { y, left, right, center, height }
 }
 
 export function normalizeAnchorBoxes (raw) {
@@ -436,6 +446,16 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     const ys = u.map(q => anchors[q.id]?.y).filter(Number.isFinite)
     return ys.length ? pick(...ys) : null
   }
+  // 精确锚点答案行下沿：带行高且非通用全宽（宽<560）的锚点是 OCR 实测
+  // 答案行，分界不得切到其下沿上方（2026-12-21 谭轶轩Day03 Q2/Q5 答案行
+  // 被划进下一框）。通用全宽粗锚点（周末卷16，锚点比真实行低30~50）
+  // 不设此下限，仍走锚点-55粗定位，防题干首行串上一框的老问题复发。
+  const unitAnchorBottom = (u) => {
+    const bs = u.map(q => anchors[q.id])
+      .filter(a => a && Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right) && a.right - a.left < 560)
+      .map(a => a.y + a.height)
+    return bs.length ? Math.max(...bs) : null
+  }
   const cleanBands = (bands || [])
     .filter(b => Number.isFinite(b?.top) && Number.isFinite(b?.bottom) && b.bottom > b.top && b.bottom - b.top <= 140)
     .sort((a, b) => a.top - b.top)
@@ -460,6 +480,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 上一题有效上沿用已修正的分界（模型上沿本身可能切进题干，
     // 拿它+24当下限会把真分界挡在外面：q7模型上沿524+24=548>真分界545）
     const effPrevTop = boundaries.length ? boundaries[boundaries.length - 1] : unitTop(units[i])
+    // 精确下限只在与下一题锚点有足够纵向空间（≥60）时启用：锚点间距
+    // 极小（如谭轶轩Day03 Q2/Q3 锚点257/256）说明锚点本身噪声大，
+    // 硬顶分界会把下一题整段吞掉，此时只靠部分框检出扣分/拒绝。
+    const prevAnchorBottom = unitAnchorBottom(units[i])
+    const preciseFloor = (prevAnchorBottom != null && prevAnchor != null && nextAnchor != null && nextAnchor - prevAnchor >= 60)
+      ? prevAnchorBottom - 6 : null
     const candidates = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
       const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
@@ -467,6 +493,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       if (width < 4 || mid < nominal - 115 || mid > nominal + 45) continue
       if (mid <= effPrevTop + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
       if (prevAnchor != null && mid <= prevAnchor - 55) continue
+      if (preciseFloor != null && mid <= preciseFloor) continue
       if (nextAnchor != null && mid >= nextAnchor - 4) continue
       candidates.push({ mid, width })
     }
@@ -477,17 +504,20 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       // 答案行之下、下一题首行之上，约锚点-30），两距离和最小者胜。
       const maxW = Math.max(...candidates.map(c => c.width))
       if (prevAnchor != null) {
-        const score = (mid) => Math.abs(mid - (prevAnchor - 30)) + Math.abs(mid - nominal)
+        // 精确锚点时分界预期在答案行下沿之下约一行内，不再用粗锚点的-30
+        const expect = preciseFloor != null ? prevAnchorBottom + 8 : prevAnchor - 30
+        const score = (mid) => Math.abs(mid - expect) + Math.abs(mid - nominal)
         const chosen = [...candidates].sort((a, b) => score(a.mid) - score(b.mid))[0]
         // 名义分界本身更接近锚点预期时不吸附（候选多为下一题内部行距，
         // 吸附反而把分界推进下一题题干）；同分取间隙（落在空白缝不压字）
-        if (score(chosen.mid) <= Math.abs(nominal - (prevAnchor - 30)) + 6) nominal = chosen.mid
+        if (score(chosen.mid) <= Math.abs(nominal - expect) + 6) nominal = chosen.mid
       } else {
         nominal = (candidates.find(c => c.width >= Math.max(8, maxW * 0.55)) || candidates[0]).mid
       }
     }
     let lo = effPrevTop + 24, hi = unitBottom(units[i + 1]) - 24
     if (prevAnchor != null) lo = Math.max(lo, prevAnchor - 55)
+    if (preciseFloor != null) lo = Math.max(lo, preciseFloor)
     if (nextAnchor != null) hi = Math.min(hi, nextAnchor - 4)
     if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
     boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
@@ -526,6 +556,13 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null) {
     if (a && Number.isFinite(a.left) && Number.isFinite(a.right) && a.right - a.left >= 500
       && boxRight(b) - boxLeft(b) < (a.right - a.left) * 0.68) {
       issues.push(`题${q.question_number}通用全宽锚点却只框${Math.round(boxRight(b) - boxLeft(b))}宽（误切半）`)
+    }
+    // 精确锚点（带行高、非通用全宽）答案行被框下沿切掉（2026-12-21
+    // 谭轶轩Day03 Q2/Q5：下沿在锚点上方、答案行划进下一框，锚点闸±40
+    // 容差放行、score虚高）。粗锚点（通用全宽/无行高）不查，防误杀周末卷16型。
+    if (a && Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right)
+      && a.right - a.left < 560 && b.y + b.height < a.y + a.height - 6) {
+      issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点${a.y}..${a.y + a.height}）`)
     }
     if (a && Number.isFinite(a.y)) {
       const diffs = []

@@ -355,8 +355,8 @@ test('单列上下叠题不误切：上下沿与锚点y拉开时保持全宽', (
   assert.equal(validateSideBySideBoxes(out, anchors).ok, true)
 })
 test('锚点横向解析：x/width、x_min/x_max、0-1坐标系、left/right/center', () => {
-  assert.deepEqual(extractAnchorBox({ y: 820, x: 150, width: 230 }), { y: 820, left: 150, right: 380, center: 265 })
-  assert.deepEqual(extractAnchorBox({ y: 0.82, x_min: 0.62, x_max: 0.85 }), { y: 820, left: 620, right: 850, center: 735 })
+  assert.deepEqual(extractAnchorBox({ y: 820, x: 150, width: 230 }), { y: 820, left: 150, right: 380, center: 265, height: null })
+  assert.deepEqual(extractAnchorBox({ y: 0.82, x_min: 0.62, x_max: 0.85 }), { y: 820, left: 620, right: 850, center: 735, height: null })
   assert.equal(normalizeAnchorBoxes(SIDE_ANCHORS).q11.center, 735)
 })
 test('量框提示词要求并排左右分段、单列全宽', () => {
@@ -530,4 +530,28 @@ test('间隙择优不选上一题内部行距：模型分界467时真分界490�
   ]
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
   assert.ok(out.q7.y >= 486 && out.q7.y <= 495, `q7上沿${out.q7.y}应在q6行486与q7首行495之间`)
+})
+
+test('精确锚点分界不切答案行：谭轶轩Day03 Q5型下沿453<锚点480被顶回答案行下', () => {
+  // 2026-12-21实锤：Q5锚点480（精确答案行），平铺分界453把答案行划进Q6框。
+  const list = [5, 6].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q5: { x: 60, y: 380, width: 900, height: 73, left: 60, right: 960 },
+    q6: { x: 60, y: 453, width: 900, height: 140, left: 60, right: 960 },
+  }
+  const anchors = {
+    q5: { y: 480, left: 150, right: 420, center: 285, height: 22 },
+    q6: { y: 560, left: 150, right: 420, center: 285, height: 22 },
+  }
+  const bands = [{ top: 440, bottom: 452 }, { top: 480, bottom: 502 }, { top: 520, bottom: 540 }]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q5.y + out.q5.height >= 496, `q5下沿${out.q5.y + out.q5.height}应罩住答案行480..502`)
+  assert.equal(out.q5.y + out.q5.height, out.q6.y)
+  assert.deepEqual(partialBoxIssues(out, list, anchors).filter(x => x.includes('切掉')), [])
+  // 切掉答案行的框被部分框检出（多测择优扣分/残留拒绝的依据）
+  const cut = { q5: { x: 60, y: 380, width: 900, height: 73, left: 60, right: 960 }, q6: { x: 60, y: 453, width: 900, height: 140, left: 60, right: 960 } }
+  assert.ok(partialBoxIssues(cut, list, anchors).some(x => x.includes('切掉本题答案行')))
+  // 通用全宽粗锚点带行高也不设精确下限（周末卷16型不误顶）
+  const coarse = { q5: { ...anchors.q5, left: 130, right: 870, center: 500 }, q6: { ...anchors.q6, left: 130, right: 870, center: 500 } }
+  assert.deepEqual(partialBoxIssues(cut, list, coarse).filter(x => x.includes('切掉')), [])
 })

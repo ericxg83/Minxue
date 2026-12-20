@@ -2195,7 +2195,7 @@ export const useReviewStore = defineStore('review', () => {
           const scale = (v) => (v <= 1.5 && v > 0 ? Math.round(v * 1000) : v)
           anchorYs[r.questionId] = scale(bb.y)
           const left = scale(bb.x ?? 0), right = scale((bb.x ?? 0) + (bb.width ?? 0))
-          anchorBoxes[r.questionId] = { y: anchorYs[r.questionId], left, right, center: Math.round((left + right) / 2) }
+          anchorBoxes[r.questionId] = { y: anchorYs[r.questionId], left, right, center: Math.round((left + right) / 2), height: scale(bb.height ?? 0) || null }
         }
       }
       if (!paperQuestionIds.length) return { clearBoxes: true }
@@ -2211,7 +2211,7 @@ export const useReviewStore = defineStore('review', () => {
           const scale = (v) => (v <= 1.5 && v > 0 ? Math.round(v * 1000) : v)
           anchorYs[q.id] = scale(bb.y)
           const left = scale(bb.x ?? 0), right = scale((bb.x ?? 0) + (bb.width ?? 0))
-          anchorBoxes[q.id] = { y: anchorYs[q.id], left, right, center: Math.round((left + right) / 2) }
+          anchorBoxes[q.id] = { y: anchorYs[q.id], left, right, center: Math.round((left + right) / 2), height: scale(bb.height ?? 0) || null }
         }
       }
     }
