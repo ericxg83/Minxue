@@ -3142,6 +3142,157 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 最高/最低温、同比/环比、各类率、进出口额同值异标签与胜负/对错
+  // 互换假判对窄拦 + 平年闰年/季节英文/毛钱/对折/点半/差N分/标准
+  // 大气压/沸点熔点假判错互认（2026-12-20 20:00 轮探针 127+31 项）：
+  // 形态确凿才裁决，标签只认表内、余部全同才判错。
+  {
+    const clean = (v) => String(v ?? '').trim().replace(/[\s]/g, '').replace(/＝/g, '=')
+    const sT = clean(studentAnswer); const rT = clean(referenceAnswer)
+    const LABELS = [
+      '最高温度', '最低温度', '最高气温', '最低气温', '最高温', '最低温',
+      '同比增长', '环比增长', '同比下降', '环比下降', '增长率', '降低率', '下降率',
+      '不合格率', '合格率', '优良率', '出勤率', '缺勤率', '成活率', '死亡率',
+      '含盐率', '含水率', '未命中率', '命中率', '发芽率', '出粉率', '出油率',
+      '进口额', '出口额',
+    ]
+    const labeled = (t) => {
+      for (const label of LABELS) {
+        if (t.startsWith(label)) {
+          const rest = t.slice(label.length).replace(/^(?:是|为|=|:|：)/, '')
+          if (rest) return { label, rest }
+        }
+      }
+      return null
+    }
+    const sLab = labeled(sT); const rLab = labeled(rT)
+    if (sLab && rLab && sLab.label !== rLab.label && sLab.rest === rLab.rest) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 胜负/赢输/对错两段互换：胜3场负2场 对 胜2场负3场、赢3场输2场
+    // 对 赢2场输3场、对3题错2题 对 对2题错3题此前判对（数字袋相同）。
+    // 两侧同标签集才按归属裁决，顺序换归属同仍判对。
+    const pairMap = (t) => {
+      const m = t.match(/^(胜|负|赢|输|对|错)(\d+)(?:场|题)?(胜|负|赢|输|对|错)(\d+)(?:场|题)?$/)
+      if (!m || m[1] === m[3]) return null
+      return { [m[1]]: Number(m[2]), [m[3]]: Number(m[4]) }
+    }
+    const sPair = pairMap(sT); const rPair = pairMap(rT)
+    if (sPair && rPair) {
+      const keys = Object.keys(sPair)
+      if (keys.length === 2 && keys.every(k => k in rPair)) {
+        return { isCorrect: keys.every(k => sPair[k] === rPair[k]), unrecognized: false }
+      }
+    }
+    // 平年=365天、闰年=366天此前判错（平年有365天已通，漏整串）。
+    const YEAR_DAYS = { 平年: '365天', 闰年: '366天' }
+    const yearPair = YEAR_DAYS[sT] ? [YEAR_DAYS[sT], rT]
+      : YEAR_DAYS[rT] ? [YEAR_DAYS[rT], sT] : null
+    if (yearPair && /^\d+天$/.test(yearPair[1])) {
+      return { isCorrect: yearPair[0] === yearPair[1], unrecognized: false }
+    }
+    // 季节英文与中文互认：spring 对 春天、summer/autumn/fall/winter
+    // 同理此前判错（Monday/January 已通）。
+    const SEASONS = {
+      spring: ['春天', '春'], summer: ['夏天', '夏'],
+      autumn: ['秋天', '秋'], fall: ['秋天', '秋'], winter: ['冬天', '冬'],
+    }
+    const sSeason = SEASONS[sT.toLowerCase()]; const rSeason = SEASONS[rT.toLowerCase()]
+    if (sSeason && /^[\u4e00-\u9fff]{1,2}$/.test(rT)) {
+      return { isCorrect: sSeason.includes(rT), unrecognized: false }
+    }
+    if (rSeason && /^[\u4e00-\u9fff]{1,2}$/.test(sT)) {
+      return { isCorrect: rSeason.includes(sT), unrecognized: false }
+    }
+    // 毛钱与角/元互认：一毛钱=1角、五毛钱=5角此前判错（一毛/五毛已通）。
+    const maoValue = (t) => {
+      const m = t.match(/^([一二三四五六七八九十\d]+)毛钱?$/)
+      if (!m) return null
+      const n = /^\d+$/.test(m[1]) ? Number(m[1]) : parseChineseNumeral(m[1])
+      return n == null ? null : n / 10
+    }
+    const moneyValue = (t) => {
+      const m = t.match(/^(-?\d+(?:\.\d+)?)(元|角)$/)
+      return m ? Number(m[1]) * (m[2] === '角' ? 0.1 : 1) : null
+    }
+    const sMao = maoValue(sT); const rMao = maoValue(rT)
+    const sMoney = moneyValue(sT); const rMoney = moneyValue(rT)
+    if (sMao != null && rMoney != null) {
+      return { isCorrect: Math.abs(sMao - rMoney) < 1e-9, unrecognized: false }
+    }
+    if (rMao != null && sMoney != null) {
+      return { isCorrect: Math.abs(rMao - sMoney) < 1e-9, unrecognized: false }
+    }
+    // 对折=五折=50% 此前判错（五折对50%已通）。
+    const foldValue = (t) => {
+      if (t === '对折') return 0.5
+      const m = t.match(/^([一二三四五六七八九十\d]+(?:\.\d+)?)折$/)
+      if (m) {
+        const n = /^\d/.test(m[1]) ? Number(m[1]) : parseChineseNumeral(m[1])
+        return n == null ? null : n / 10
+      }
+      const p = t.match(/^(\d+(?:\.\d+)?)%$/)
+      return p ? Number(p[1]) / 100 : null
+    }
+    const sFold = foldValue(sT); const rFold = foldValue(rT)
+    if ((sT === '对折' || rT === '对折') && sFold != null && rFold != null) {
+      return { isCorrect: Math.abs(sFold - rFold) < 1e-9, unrecognized: false }
+    }
+    // 点半与差N分时刻互认：八点半=8:30、差五分八点=7:55、
+    // 差一刻九点=8:45 此前判错（八点一刻/差一刻8点已通）。
+    const clockValue = (t) => {
+      let m = t.match(/^(\d{1,2}):(\d{2})$/)
+      if (m) return Number(m[1]) * 60 + Number(m[2])
+      m = t.match(/^([一二三四五六七八九十\d]+)点半$/)
+      if (m) {
+        const h = /^\d+$/.test(m[1]) ? Number(m[1]) : parseChineseNumeral(m[1])
+        return h == null ? null : h * 60 + 30
+      }
+      m = t.match(/^差([一二三四五六七八九十\d]+)(?:分钟|分)([一二三四五六七八九十\d]+)点$/)
+      if (m) {
+        const n = /^\d+$/.test(m[1]) ? Number(m[1]) : parseChineseNumeral(m[1])
+        const h = /^\d+$/.test(m[2]) ? Number(m[2]) : parseChineseNumeral(m[2])
+        return n == null || h == null ? null : h * 60 - n
+      }
+      m = t.match(/^差一刻(?:钟)?([一二三四五六七八九十\d]+)点$/)
+      if (m) {
+        const h = /^\d+$/.test(m[1]) ? Number(m[1]) : parseChineseNumeral(m[1])
+        return h == null ? null : h * 60 - 15
+      }
+      return null
+    }
+    const sClock = clockValue(sT); const rClock = clockValue(rT)
+    if (sClock != null && rClock != null &&
+        (/点半|差/.test(sT) || /点半|差/.test(rT))) {
+      return { isCorrect: sClock === rClock, unrecognized: false }
+    }
+    // 标准大气压=760mmHg/760毫米汞柱此前判错。只认确切值，
+    // 1.013×10⁵Pa 是近似值不放行。
+    const isStdAtm = (t) => /^(?:1|一|一个)?标准大气压$/.test(t)
+    const mmHgValue = (t) => {
+      const m = t.match(/^(\d+(?:\.\d+)?)(?:mmHg|毫米汞柱)$/)
+      return m ? Number(m[1]) : null
+    }
+    if (isStdAtm(sT) && mmHgValue(rT) != null) {
+      return { isCorrect: mmHgValue(rT) === 760, unrecognized: false }
+    }
+    if (isStdAtm(rT) && mmHgValue(sT) != null) {
+      return { isCorrect: mmHgValue(sT) === 760, unrecognized: false }
+    }
+    // 水的沸点=100℃、冰的熔点/水的凝固点=0℃ 此前判错（标准大气压下）。
+    const PHASE_TEMP = { 水的沸点: 100, 冰的熔点: 0, 水的凝固点: 0, 水的冰点: 0 }
+    const tempValue = (t) => {
+      const m = t.match(/^(-?\d+(?:\.\d+)?)(?:℃|°C|摄氏度)$/)
+      return m ? Number(m[1]) : null
+    }
+    if (sT in PHASE_TEMP && tempValue(rT) != null) {
+      return { isCorrect: PHASE_TEMP[sT] === tempValue(rT), unrecognized: false }
+    }
+    if (rT in PHASE_TEMP && tempValue(sT) != null) {
+      return { isCorrect: PHASE_TEMP[rT] === tempValue(sT), unrecognized: false }
+    }
+  }
+
   // 概率/频率标签 + 中文分数（概率为三分之一 对 1/3 此前判错；
   // 概率为1/3、概率是50% 已通，漏的是标签后接中文分数）。至少一侧
   // 带标签、两侧都解析成确切数值才裁决。
