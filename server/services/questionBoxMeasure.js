@@ -501,10 +501,15 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       if (width < 4 || mid < nominal - 115 || mid > nominal + 45) continue
       if (mid <= effPrevTop + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
       if (prevAnchor != null && mid <= prevAnchor - 55) continue
-      if (preciseFloor != null && mid <= preciseFloor) continue
+      // 精确下限是答案墨迹下沿的代理：锚点上沿之后真实墨迹间隙（宽≥8）
+      // 本身证明分界不切墨迹，可越过下限上移——陈昊煜Day07 Q2锚点235、
+      // 下限253切进Q3题干，答案行与Q3题干间隙在253上方（2026-12-21）。
+      // 间隙须在锚点上沿+4之下（锚点上方间隙会把答案行划进下一框，谭卷Q5型）。
+      if (preciseFloor != null && mid <= preciseFloor && !(width >= 8 && mid > prevAnchor + 4)) continue
       if (nextAnchor != null && !anchorOverlap && mid >= nextAnchor - 4) continue
       candidates.push({ mid, width })
     }
+    let chosenFromBand = false
     if (candidates.length) {
       // 候选间隙择优：最早宽间隙会选到上一题内部行距（q6/q7实测选458、
       // 上一题整行468..486串进q7框）。真分界应同时接近模型名义分界与
@@ -513,19 +518,20 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       const maxW = Math.max(...candidates.map(c => c.width))
       if (prevAnchor != null) {
         // 精确锚点时分界预期在答案行下沿之下约一行内，不再用粗锚点的-30
-        const expect = preciseFloor != null ? prevAnchor + 24 : prevAnchor - 30
+        const expect = preciseFloor != null ? prevAnchor + 12 : prevAnchor - 30
         const score = (mid) => Math.abs(mid - expect) + Math.abs(mid - nominal)
         const chosen = [...candidates].sort((a, b) => score(a.mid) - score(b.mid))[0]
         // 名义分界本身更接近锚点预期时不吸附（候选多为下一题内部行距，
         // 吸附反而把分界推进下一题题干）；同分取间隙（落在空白缝不压字）
-        if (score(chosen.mid) <= Math.abs(nominal - expect) + 6) nominal = chosen.mid
+        if (score(chosen.mid) <= Math.abs(nominal - expect) + 6) { nominal = chosen.mid; chosenFromBand = true }
       } else {
         nominal = (candidates.find(c => c.width >= Math.max(8, maxW * 0.55)) || candidates[0]).mid
+        chosenFromBand = true
       }
     }
     let lo = effPrevTop + 24, hi = unitBottom(units[i + 1]) - 24
     if (prevAnchor != null) lo = Math.max(lo, prevAnchor - 55)
-    if (preciseFloor != null) lo = Math.max(lo, preciseFloor)
+    if (preciseFloor != null && !chosenFromBand) lo = Math.max(lo, preciseFloor)
     if (nextAnchor != null && !anchorOverlap) hi = Math.min(hi, nextAnchor - 4)
     if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
     boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
@@ -568,10 +574,11 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null) {
     // 精确锚点（带行高、非通用全宽）答案行被框下沿切掉（2026-12-21
     // 谭轶轩Day03 Q2/Q5：下沿在锚点上方、答案行划进下一框，锚点闸±40
     // 容差放行、score虚高）。粗锚点（通用全宽/无行高）不查，防误杀周末卷16型。
-    // 只查下沿切到锚点上沿上方：锚点高42~137是整块答案区（2026-12-21实测），
+    // 只查下沿切到锚点上沿+4上方：锚点高42~137是整块答案区（2026-12-21实测），
+    // 下沿落在锚点上沿后真实墨迹间隙（陈昊煜Day07 Q2型）不算切答案；
     // 下沿在锚点块内不等于切答案，拿块下沿当判据会误杀合格框（Q6下沿675<块底711）。
     if (a && Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right)
-      && a.right - a.left < 560 && b.y + b.height < a.y + 18) {
+      && a.right - a.left < 560 && b.y + b.height < a.y + 4) {
       issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点上沿${a.y}）`)
     }
     if (a && Number.isFinite(a.y)) {
@@ -901,7 +908,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       continue
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${list.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${list.length - bad} 条正常出框`)
-    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj }
+    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands }
   }
 
   // 两次尝试都失败
@@ -915,7 +922,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
  * 并排分框/覆盖率），中位拼框也只是一个候选；选过闸且分最高者。一测被拒
  * 自动换通道顺序/提示再测（预算内），全测不合格才失败无框。
  */
-export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
+export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []) {
   const boxes = {}
   for (const [id, b] of Object.entries(boxesIn || {})) {
     if (!b) continue
@@ -924,7 +931,9 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
     boxes[id] = { ...b, x: left, width: right - left, left, right }
   }
   const rawIssues = partialBoxIssues(boxes, list, anchorBoxes) // 修复前部分框检出，扣完整性分
-  tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes)
+  // 二次平铺必须带同一页墨迹行带：无行带时精确下限把已吸附到间隙的
+  // 分界重新顶回锚点+18切下一题题干（2026-12-21陈昊煜Day07实锤）。
+  tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
   const residualIssues = partialBoxIssues(boxes, list, anchorBoxes) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
@@ -982,7 +991,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null) {
 }
 
 /** 中位拼框候选（原端点平铺逻辑下沉）：逐题中位+边界共识平铺，并排对跳过平铺。 */
-export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null) {
+export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands = []) {
   const runs = (runsBoxes || []).filter(b => b && Object.keys(b).length)
   if (runs.length < 2) return null
   const med = (arr) => { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] }
@@ -1015,7 +1024,7 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null) {
     const bottom = i < ordered.length - 1 && bounds[i] != null ? bounds[i] : orig[i].bottom
     ordered[i].y = Math.max(0, top - 4); ordered[i].height = Math.max(12, bottom - top + 8)
   }
-  return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes)
+  return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
 }
 
 /**
@@ -1054,6 +1063,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   const started = now()
   const attempts = []
   const okRuns = []
+  let pageBands = [] // 同一页图行带各测相同，任一测带回即可供打分/拼框二次平铺
   let lastError = ''
   for (let i = 0; i < maxRuns; i++) {
     if (i > 0 && now() - started > deadlineMs) break
@@ -1065,7 +1075,8 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       if (maxCooldownLeftSec(lastError)) break
       continue
     }
-    const scored = scoreMeasureBoxes(r.boxes, list, anchorBoxes)
+    if (Array.isArray(r.bands) && r.bands.length) pageBands = r.bands
+    const scored = scoreMeasureBoxes(r.boxes, list, anchorBoxes, pageBands)
     attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
     else lastError = scored.error
@@ -1074,9 +1085,9 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   }
   const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score }))
   if (okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) {
-    const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes)
+    const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes, pageBands)
     if (combined) {
-      const scored = scoreMeasureBoxes(combined, list, anchorBoxes)
+      const scored = scoreMeasureBoxes(combined, list, anchorBoxes, pageBands)
       attempts.push({ run: 'median', score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
       // 中位边界历史上更稳（漏末行少），同分附近优先；但拼坏被闸拒时绝不采用
       if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2) })

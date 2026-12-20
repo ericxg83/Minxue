@@ -571,3 +571,22 @@ test('锚点重叠时精确下限仍生效：谭轶轩Day03 Q2/Q3锚点257/256�
   assert.ok(out.q2.y + out.q2.height > 268, `q2下沿${out.q2.y + out.q2.height}应罩住答案行255..268`)
   assert.ok(out.q3.y <= 275, `q3上沿${out.q3.y}应含题干首行275`)
 })
+
+test('精确下限不切下一题题干：陈昊煜Day07 Q2/Q3型墨迹间隙越过下限上移', () => {
+  // 2026-12-21实锤：Q2锚点235（精确，宽265高55），旧分界=下限253切进
+  // Q3题干（题干约250起）；Q2答案墨迹与Q3题干间隙在242..250。
+  const list = [2, 3].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q2: { x: 60, y: 175, width: 900, height: 78, left: 60, right: 960 },
+    q3: { x: 60, y: 253, width: 900, height: 83, left: 60, right: 960 },
+  }
+  const anchors = {
+    q2: { y: 235, left: 165, right: 430, center: 298, height: 55 },
+    q3: { y: 315, left: 165, right: 280, center: 223, height: 30 },
+  }
+  const bands = [{ top: 228, bottom: 242 }, { top: 250, bottom: 268 }, { top: 275, bottom: 292 }, { top: 315, bottom: 330 }]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q3.y <= 250, `q3上沿${out.q3.y}应含题干250，不得被下限253切掉`)
+  assert.ok(out.q2.y + out.q2.height > 242, 'q2仍罩住答案墨迹242')
+  assert.deepEqual(partialBoxIssues(out, list, anchors).filter(x => x.includes('切掉')), [])
+})
