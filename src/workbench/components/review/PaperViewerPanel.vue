@@ -97,10 +97,15 @@
           >下一页 ›</el-button>
         </template>
         <span v-else class="page-indicator">第 1 页</span>
-        <!-- 实测框取不到时不再静默"没有框"（旧口径的占位框会把框画到别的题上，
-             所以宁可不出框）。这里明说原因，免得老师以为是页面坏了。 -->
-        <span v-if="store.source === 'image' && store.refineStatus === 'error'" class="bbox-hint">
-          定位框生成失败，已暂时隐藏
+        <!-- 量框状态明说（2026-12-21）：生成中显示已等秒数，失败显示后端原因、
+             第几次重试约几秒后再试，并给手动「重新量框」；image/paper 都显示，
+             不再静默没框让老师以为页面坏了（占位框会画到别的题上，宁可不出框）。 -->
+        <span v-if="store.refineStatus === 'loading'" class="bbox-hint bbox-hint-loading">
+          定位框生成中…已等 {{ refineElapsedSec }} 秒
+        </span>
+        <span v-else-if="store.refineStatus === 'error'" class="bbox-hint">
+          定位框生成失败{{ store.refineError ? `：${store.refineError}` : '' }}<template v-if="store.refineNextRetryAt">；第 {{ store.refineFailedCount + 1 }} 次重试约 {{ refineRetryInSec }} 秒后</template><template v-else>；已停止自动重试</template>
+          <el-button size="small" text type="primary" @click="store.retryRefinedBoxes()">重新量框</el-button>
         </span>
       </div>
 
@@ -159,7 +164,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useReviewStore } from '../../stores/reviewStore'
 import { Picture, WarningFilled, View, ArrowRight } from '@element-plus/icons-vue'
 // bbox 判据统一走共享实现（2026-09-18）：
@@ -438,6 +443,25 @@ watch(() => store.refineStatus, (s) => {
   const q = store.currentReviewQuestion
   if (q) nextTick(() => jumpToBbox(q))
 })
+
+// 量框状态秒数（2026-12-21）：生成中/等重试时每秒刷新「已等 N 秒/约 N 秒后重试」
+const refineNow = ref(Date.now())
+let refineTickTimer = null
+const refineElapsedSec = computed(() =>
+  store.refineStartedAt ? Math.max(0, Math.floor((refineNow.value - store.refineStartedAt) / 1000)) : 0)
+const refineRetryInSec = computed(() =>
+  store.refineNextRetryAt ? Math.max(0, Math.ceil((store.refineNextRetryAt - refineNow.value) / 1000)) : 0)
+watch(() => [store.refineStatus, store.refineNextRetryAt], () => {
+  const active = store.refineStatus === 'loading' || (store.refineStatus === 'error' && store.refineNextRetryAt)
+  if (active && !refineTickTimer) {
+    refineNow.value = Date.now()
+    refineTickTimer = setInterval(() => { refineNow.value = Date.now() }, 1000)
+  } else if (!active && refineTickTimer) {
+    clearInterval(refineTickTimer)
+    refineTickTimer = null
+  }
+}, { immediate: true })
+onUnmounted(() => { if (refineTickTimer) clearInterval(refineTickTimer) })
 
 // ─── 缩放控制 ─────────────────────────────────────────────
 
@@ -728,6 +752,9 @@ const switchToPage = (page) => {
   margin-left: 10px;
   font-size: 12px;
   color: var(--wb-warning);
+}
+.bbox-hint-loading {
+  color: var(--wb-text-secondary, #909399);
 }
 
 /* ── 待复核试卷缩略图 ── */

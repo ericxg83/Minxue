@@ -24,6 +24,7 @@ import { readAutoAdvance, readAutoNextPaper, writeAutoAdvance, writeAutoNextPape
 // 批改页题目列表必须按【卷面顺序】排列，否则老师看到的第 N 题 ≠ 学生卷面第 N 题。
 import { buildRetryPaperOrder } from '../../utils/retryPaperOrder'
 import { parseBbox } from '../../utils/questionBbox'
+import { refineRetryDelayMs, refineCanAutoRetry } from '../../utils/refineRetry'
 
 export const useReviewStore = defineStore('review', () => {
   // 学生列表
@@ -2145,12 +2146,20 @@ export const useReviewStore = defineStore('review', () => {
   const refinedBoxes = ref({})        // { [questionId]: {x,y,width,height} }
   const refineStatus = ref('idle')    // idle | loading | done | error
   const refinedPageKey = ref(null)    // `${taskId}|${pageNumber}`，避免重复请求
+  // 量框状态可见（2026-12-21）：老师报线框等几分钟没提示。失败原因/已失败次数/
+  // 下次自动重试时刻/本次开始时刻都留给卷面显示，不再把 error 文案丢掉。
+  const refineError = ref(null)       // 后端失败原因（人话），成功/切页清掉
+  const refineFailedCount = ref(0)    // 当前页已连续失败次数
+  const refineNextRetryAt = ref(null) // 下次自动重试的 epoch ms；null=不再自动重试
+  const refineStartedAt = ref(null)   // 本次量框开始 epoch ms（卷面显示已等秒数）
+  let refineRetryTimer = null
+  const prefetchedRefineKeys = new Set() // 已预取过的下一页 key，只预取一页、不重试
 
-  /** 取当前页的实测定位框；同一页只请求一次 */
-  const ensureRefinedBoxes = async () => {
-    if (source.value !== 'image' && source.value !== 'paper') return
+  /** 组装某一页的量框请求参数；组不出来返回 null（clearBoxes=当前页应清框） */
+  const buildRefineRequest = (pageIndex) => {
+    if (source.value !== 'image' && source.value !== 'paper') return null
     const pages = currentPaperPages.value
-    const page = pages.length ? pages[Math.min(currentPageIndex.value, pages.length - 1)] : null
+    const page = pages.length ? pages[Math.min(pageIndex, pages.length - 1)] : null
     const pageNumber = Number(page?.page_number || 1)
 
     // [2026-10-09] paper（错题重练）也走「实测切段」量框。
@@ -2168,7 +2177,7 @@ export const useReviewStore = defineStore('review', () => {
     if (source.value === 'paper') {
       // 页图任务 id（currentPaperPages 展开行内 images 时 id 会带 `::pN` 后缀）
       reqTaskId = String(page?.id || '').split('::')[0]
-      if (!reqTaskId) { refinedBoxes.value = {}; return }
+      if (!reqTaskId) return { clearBoxes: true }
       const recs = parsePageAlignRecords(page)
       const onPage = recs.filter(r => r && r.questionId && Number(r.pageNumber || 1) === pageNumber)
       paperQuestionIds = onPage.map(r => r.questionId)
@@ -2189,7 +2198,7 @@ export const useReviewStore = defineStore('review', () => {
           anchorBoxes[r.questionId] = { y: anchorYs[r.questionId], left, right, center: Math.round((left + right) / 2) }
         }
       }
-      if (!paperQuestionIds.length) { refinedBoxes.value = {}; return }
+      if (!paperQuestionIds.length) return { clearBoxes: true }
     } else if (source.value === 'image') {
       // image模式此前不传锚点→后端锚点闸门无据不判（映射错乱实锤）。
       // 用本页题目行坐标作锚点；平铺占位锚点后端会识别丢弃，不误杀。
@@ -2206,30 +2215,93 @@ export const useReviewStore = defineStore('review', () => {
         }
       }
     }
-    if (!reqTaskId) return
+    if (!reqTaskId) return null
+    return {
+      key: `${reqTaskId}|${pageNumber}|${source.value}`,
+      reqTaskId,
+      pageNumber,
+      opts: paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels, anchorYs, anchorBoxes } : { anchorYs, anchorBoxes },
+    }
+  }
 
-    const key = `${reqTaskId}|${pageNumber}|${source.value}`
+  const clearRefineRetryTimer = () => {
+    if (refineRetryTimer) { clearTimeout(refineRetryTimer); refineRetryTimer = null }
+  }
+
+  // 当前页量到框后预取下一页（只预取一页、失败不重试）：后端按页缓存，
+  // 老师翻到下一页时直接命中缓存秒出框，不再现场等量框。
+  const prefetchNextPageBoxes = () => {
+    const pages = currentPaperPages.value
+    if (!pages.length || currentPageIndex.value + 1 >= pages.length) return
+    const next = buildRefineRequest(currentPageIndex.value + 1)
+    if (!next || next.clearBoxes || next.key === refinedPageKey.value) return
+    if (prefetchedRefineKeys.has(next.key)) return
+    prefetchedRefineKeys.add(next.key)
+    refineQuestionBoxes(next.reqTaskId, next.pageNumber, next.opts).catch(() => {})
+  }
+
+  /** 取当前页的实测定位框；同一页只请求一次，失败按节奏自动重试并显示原因 */
+  const ensureRefinedBoxes = async () => {
+    const req = buildRefineRequest(currentPageIndex.value)
+    if (!req) return
+    if (req.clearBoxes) { refinedBoxes.value = {}; return }
+    const { key } = req
     if (refinedPageKey.value === key && refineStatus.value !== 'error') return
+    if (refinedPageKey.value !== key) {
+      // 切页/切卷：上一页的失败计数与待重试定时器作废，从零开始
+      clearRefineRetryTimer()
+      refineFailedCount.value = 0
+      refineError.value = null
+      refineNextRetryAt.value = null
+    }
     refinedPageKey.value = key
     refinedBoxes.value = {}
     refineStatus.value = 'loading'
+    refineStartedAt.value = Date.now()
+    let boxes = {}, error = null, retryAfterMs = null
     try {
-      const { boxes, error, retryAfterMs } = await refineQuestionBoxes(
-        reqTaskId, pageNumber,
-        paperQuestionIds ? { questionIds: paperQuestionIds, questionLabels: paperQuestionLabels, anchorYs, anchorBoxes } : { anchorYs, anchorBoxes })
-      // 期间老师可能已经切页/切卷，结果作废
-      if (refinedPageKey.value !== key) return
-      refinedBoxes.value = boxes || {}
-      refineStatus.value = error ? 'error' : 'done'
-      // 量框失败自动重试（2026-12-16 框选消失）：通道降级/段数不符多为瞬时，
-      // 旧逻辑失败后同页不再请求，老师整页看不到框。6 秒后重试，最多 2 次。
-      if (error && (ensureRefinedBoxes._retries = (ensureRefinedBoxes._retries || 0) + 1) <= 20) {
-        // 等通道冷却结束再重试（后端retryAfterMs），固定15s只会撞冷却空转
-        setTimeout(() => { if (refinedPageKey.value === key) ensureRefinedBoxes() }, Math.max(15000, retryAfterMs || 0))
-      } else if (!error) ensureRefinedBoxes._retries = 0
-    } catch {
-      if (refinedPageKey.value === key) refineStatus.value = 'error'
+      ;({ boxes, error, retryAfterMs } = await refineQuestionBoxes(req.reqTaskId, req.pageNumber, req.opts))
+    } catch (e) {
+      error = e?.message || '定位框生成失败'
     }
+    // 期间老师可能已经切页/切卷，结果作废
+    if (refinedPageKey.value !== key) return
+    refinedBoxes.value = boxes || {}
+    if (!error) {
+      refineStatus.value = 'done'
+      refineError.value = null
+      refineFailedCount.value = 0
+      refineNextRetryAt.value = null
+      prefetchNextPageBoxes()
+      return
+    }
+    // 失败：原因留给卷面显示；前3次照常重试、之后拉长间隔（见 utils/refineRetry），
+    // 到顶停自动重试，老师可点「重新量框」手动再来，不再无提示连环等十几分钟。
+    refineStatus.value = 'error'
+    refineError.value = error
+    refineFailedCount.value += 1
+    if (refineCanAutoRetry(refineFailedCount.value)) {
+      const delay = refineRetryDelayMs(refineFailedCount.value, retryAfterMs)
+      refineNextRetryAt.value = Date.now() + delay
+      clearRefineRetryTimer()
+      refineRetryTimer = setTimeout(() => {
+        refineRetryTimer = null
+        if (refinedPageKey.value === key) ensureRefinedBoxes()
+      }, delay)
+    } else {
+      refineNextRetryAt.value = null
+    }
+  }
+
+  /** 手动「重新量框」：清待重试定时器与失败计数，立刻重测当前页 */
+  const retryRefinedBoxes = () => {
+    clearRefineRetryTimer()
+    refineFailedCount.value = 0
+    refineNextRetryAt.value = null
+    refineError.value = null
+    if (refineStatus.value === 'error') refineStatus.value = 'idle'
+    refinedPageKey.value = null
+    ensureRefinedBoxes()
   }
 
   return {
@@ -2348,7 +2420,12 @@ export const useReviewStore = defineStore('review', () => {
     // 题目定位框「实测」（image 模式，来自 POST /questions/task/:id/refine-boxes）
     refinedBoxes,
     refineStatus,
+    refineError,
+    refineFailedCount,
+    refineNextRetryAt,
+    refineStartedAt,
     ensureRefinedBoxes,
+    retryRefinedBoxes,
     // 重练答卷覆盖度（卷面题数 vs 答卷图上有记录的题数），供缺页/缺题提示使用
     retryCoverage,
     // 每题在答卷图上的页码（1-based 索引），供左侧列表「第N页」页标使用

@@ -1,0 +1,62 @@
+// 回归测试：定位框量框失败的重试节奏与状态可见（2026-12-21 夜间队列①）。
+//
+// 事故背景：老师 2026-12-20 截图报陈昊煜 Day07 卷线框等几分钟才出现、页面无
+// 生成中/失败提示。旧逻辑：失败后每 ≥15 秒重试最多 20 次、error 文案被丢弃、
+// 界面只在 image 模式显示一句「生成失败已暂时隐藏」，最坏连环等 12-23 分钟。
+//
+// 锁住的判据：
+//   ① 前 3 次重试照常（最短 15 秒且不早于后端冷却），之后拉长到 60/120 秒；
+//   ② 自动重试上限 10 次，到顶停自动重试（界面给手动「重新量框」）；
+//   ③ store 保留后端 error 文案/重试次数/下次重试时刻并导出，手动重试清定时器；
+//   ④ 卷面显示「定位框生成中…已等 N 秒」与失败原因+第几次重试+手动按钮，
+//      image 与 paper 两种模式都显示（不再只 image）。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { refineRetryDelayMs, refineCanAutoRetry, REFINE_MAX_AUTO_RETRIES } from '../src/utils/refineRetry.js'
+
+const ROOT = resolve(import.meta.dirname, '..')
+const storeSrc = readFileSync(resolve(ROOT, 'src/workbench/stores/reviewStore.js'), 'utf8')
+const panelSrc = readFileSync(resolve(ROOT, 'src/workbench/components/review/PaperViewerPanel.vue'), 'utf8')
+
+test('重试节奏：前3次照常、之后拉长、后端冷却优先', () => {
+  assert.equal(refineRetryDelayMs(1, null), 15_000)
+  assert.equal(refineRetryDelayMs(3, null), 15_000)
+  assert.equal(refineRetryDelayMs(4, null), 60_000)
+  assert.equal(refineRetryDelayMs(6, null), 60_000)
+  assert.equal(refineRetryDelayMs(7, null), 120_000)
+  assert.equal(refineRetryDelayMs(10, null), 120_000)
+  // 后端冷却比下限长时等冷却结束，不撞冷却空转
+  assert.equal(refineRetryDelayMs(1, 45_000), 45_000)
+  assert.equal(refineRetryDelayMs(5, 90_000), 90_000)
+  // 后端冷却比下限短时按下限
+  assert.equal(refineRetryDelayMs(5, 5_000), 60_000)
+})
+
+test('自动重试上限10次，到顶停自动重试', () => {
+  assert.equal(REFINE_MAX_AUTO_RETRIES, 10)
+  assert.equal(refineCanAutoRetry(0), true)
+  assert.equal(refineCanAutoRetry(9), true)
+  assert.equal(refineCanAutoRetry(10), false)
+  assert.equal(refineCanAutoRetry(20), false)
+})
+
+test('store：保留失败原因/次数/下次重试时刻，手动重试清定时器并导出', () => {
+  assert.match(storeSrc, /refineError/)
+  assert.match(storeSrc, /refineNextRetryAt/)
+  assert.match(storeSrc, /refineStartedAt/)
+  assert.match(storeSrc, /retryRefinedBoxes/)
+  assert.match(storeSrc, /refineRetryDelayMs/)
+  // 旧的 20 次无提示连环重试不得回来
+  assert.doesNotMatch(storeSrc, /_retries.*<=\s*20/)
+})
+
+test('卷面：生成中已等秒数、失败原因与手动重新量框，两种模式都显示', () => {
+  assert.match(panelSrc, /定位框生成中/)
+  assert.match(panelSrc, /已等/)
+  assert.match(panelSrc, /重新量框/)
+  assert.match(panelSrc, /refineError/)
+  // 旧提示只在 image 模式显示，paper 模式失败时老师什么都看不到
+  assert.doesNotMatch(panelSrc, /source === 'image' && store\.refineStatus === 'error'/)
+})
