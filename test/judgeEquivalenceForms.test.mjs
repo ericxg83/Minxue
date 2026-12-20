@@ -1290,3 +1290,50 @@ test('几何定义/百分点/概率中文分数/半径直径/冗余或（2026-12
   assert.equal(j('5个以上', '≥5'), true)
   assert.equal(j('5个以上', '≤5'), false)
 })
+
+test('百分数比较/到与了/序数/前后/量名标签假判对窄拦与折扣/半年/角分类/坐标轴/绝对值方程/一刻互认（2026-12-20 14:00 轮）', () => {
+  // 百分数基准不同、方向相反：数字袋此前假判对
+  assert.equal(j('甲比乙多5%', '乙比甲少5%'), false)
+  assert.equal(j('甲比乙多5%', '甲比乙少5%'), false)
+  assert.equal(j('甲比乙多5', '乙比甲少5'), true) // 绝对量互换等价，不误伤
+  // 到=终值、了=增量
+  assert.equal(j('上升到5℃', '上升了5℃'), false)
+  assert.equal(j('下降了3度', '下降到3度'), false)
+  // 序数≠数量、前后方向
+  assert.equal(j('第5天', '5天'), false)
+  assert.equal(j('第5年', '5年'), false)
+  assert.equal(j('5天后', '5天前'), false)
+  // 量名标签不同同值
+  assert.equal(j('x的系数是3', 'x的次数是3'), false)
+  assert.equal(j('常数项是5', '一次项系数是5'), false)
+  assert.equal(j('与x轴交点是(1,0)', '与y轴交点是(1,0)'), false)
+  // 半价/折扣/降价
+  assert.equal(j('半价', '五折'), true)
+  assert.equal(j('半价', '50%'), true)
+  assert.equal(j('打八折', '降价20%'), true)
+  assert.equal(j('打八折', '降价80%'), false)
+  assert.equal(j('降价百分之二十', '八折'), true)
+  // 半年
+  assert.equal(j('半年', '6个月'), true)
+  assert.equal(j('半年', '一年'), false)
+  // 角的分类与范围/等式
+  assert.equal(j('α是钝角', '90°<α<180°'), true)
+  assert.equal(j('α是锐角', '0°<α<90°'), true)
+  assert.equal(j('α是直角', 'α=90°'), true)
+  assert.equal(j('α是钝角', '0°<α<90°'), false)
+  assert.equal(j('β是钝角', '90°<α<180°'), false) // 变量不同不裁决为对
+  // 坐标轴与方程
+  assert.equal(j('x轴', 'y=0'), true)
+  assert.equal(j('y轴', 'x=0'), true)
+  assert.equal(j('x轴', 'x=0'), false)
+  // 绝对值方程解集
+  assert.equal(j('|x-1|=2', 'x=3或x=-1'), true)
+  assert.equal(j('|x+1|=2', 'x=1或x=-3'), true)
+  assert.equal(j('|x-1|=2', 'x=3'), false)
+  assert.equal(j('|x-1|=2', 'y=3或y=-1'), false)
+  // 一刻钟表
+  assert.equal(j('8点一刻', '8:15'), true)
+  assert.equal(j('差一刻8点', '7:45'), true)
+  assert.equal(j('9点三刻', '9:45'), true)
+  assert.equal(j('8点一刻', '8:45'), false)
+})

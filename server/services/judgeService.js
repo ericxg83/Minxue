@@ -2580,6 +2580,183 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 百分数比较/到与了/序数与数量/前后/量名标签假判对窄拦 +
+  // 半价折扣/半年/角的分类/坐标轴方程/绝对值方程解集/一刻钟表
+  // 假判错互认（2026-12-20 14:00 轮探针）：形态确凿才裁决。
+  {
+    const clean = (v) => String(v ?? '').trim().replace(/[\s$]/g, '').replace(/＝/g, '=')
+    const sT = clean(studentAnswer); const rT = clean(referenceAnswer)
+    // 甲比乙多5% 对 乙比甲少5%（百分数基准不同，不等价）、
+    // 甲比乙多5% 对 甲比乙少5% 此前数字袋假判对；绝对量互换
+    // （甲比乙多5 对 乙比甲少5）等价，不在此拦。
+    const pctCmp = (t) => {
+      const m = t.match(/^(.{1,8}?)比(.{1,8}?)(多|少)(\d+(?:\.\d+)?)%$/)
+      return m ? { a: m[1], b: m[2], dir: m[3], pct: Number(m[4]) } : null
+    }
+    const sPc = pctCmp(sT); const rPc = pctCmp(rT)
+    if (sPc && rPc && sPc.pct > 0 && sPc.a !== sPc.b &&
+        ((sPc.a === rPc.a && sPc.b === rPc.b && sPc.dir !== rPc.dir) ||
+         (sPc.a === rPc.b && sPc.b === rPc.a))) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 上升到5℃ 对 上升了5℃：到=终值、了=增量，同动词同数同单位判错。
+    const toLe = (t) => {
+      const m = t.match(/^(上升|下降|增加|减少|提高|降低|增长)(到|了)(-?\d+(?:\.\d+)?)(℃|度|%|元|米|厘米|千克|克|人|个)?$/)
+      return m ? { verb: m[1], kind: m[2], num: m[3], unit: m[4] || '' } : null
+    }
+    const sTl = toLe(sT); const rTl = toLe(rT)
+    if (sTl && rTl && sTl.verb === rTl.verb && sTl.num === rTl.num &&
+        sTl.unit === rTl.unit && sTl.kind !== rTl.kind) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 第5天 对 5天（序数≠数量）、5天后 对 5天前（方向相反）判错。
+    const ordQty = (t) => {
+      const m = t.match(/^(第)?(\d+)(天|次|个|题|名|组|排|列|行|页|章|节|年|月|周|小时|分钟|秒)$/)
+      return m ? { ord: !!m[1], num: m[2], unit: m[3] } : null
+    }
+    const sOq = ordQty(sT); const rOq = ordQty(rT)
+    if (sOq && rOq && sOq.num === rOq.num && sOq.unit === rOq.unit && sOq.ord !== rOq.ord) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    const foreAft = (t) => {
+      const m = t.match(/^(\d+(?:\.\d+)?)(天|小时|分钟|秒|年|月|周)(前|后)$/)
+      return m ? { num: m[1], unit: m[2], dir: m[3] } : null
+    }
+    const sFa = foreAft(sT); const rFa = foreAft(rT)
+    if (sFa && rFa && sFa.num === rFa.num && sFa.unit === rFa.unit && sFa.dir !== rFa.dir) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 量名标签不同同值假判对：x的系数是3 对 x的次数是3、
+    // 常数项是5 对 一次项系数是5、与x轴交点 对 与y轴交点。
+    const termLabel = (t) => {
+      const m = t.match(/^([a-zA-Z]的)?(常数项|一次项系数|二次项系数|三次项系数|系数|次数|指数|底数)(?:是|为)?(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)$/)
+      return m ? { prefix: m[1] || '', label: m[2], val: m[3] } : null
+    }
+    const sTerm = termLabel(sT); const rTerm = termLabel(rT)
+    if (sTerm && rTerm && sTerm.prefix === rTerm.prefix &&
+        sTerm.label !== rTerm.label && sTerm.val === rTerm.val) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    const axisPoint = (t) => {
+      const m = t.match(/^与([xy])轴(?:的)?交点(?:是|为)?(.+)$/)
+      return m ? { axis: m[1], rest: m[2] } : null
+    }
+    const sAp = axisPoint(sT); const rAp = axisPoint(rT)
+    if (sAp && rAp && sAp.axis !== rAp.axis && sAp.rest === rAp.rest) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 半价=五折、打八折=降价20%：折扣形态按现价占比裁决，
+    // 至少一侧是半价/降价形态（纯折数互比已通，不重复裁决）。
+    const CN_DIGIT = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+    const discount = (t) => {
+      if (t === '半价') return { val: 0.5, special: true }
+      let m = t.match(/^降价(\d+(?:\.\d+)?)%$/)
+      if (m) return { val: 1 - Number(m[1]) / 100, special: true }
+      m = t.match(/^降价百分之(.+)$/)
+      if (m) { const n = parseChineseNumeral(m[1]); return n == null ? null : { val: 1 - n / 100, special: true } }
+      m = t.match(/^(?:打)?([一二三四五六七八九])([一二三四五六七八九])?折$/)
+      if (m) return { val: (CN_DIGIT[m[1]] + (m[2] ? CN_DIGIT[m[2]] / 10 : 0)) / 10, special: false }
+      m = t.match(/^(\d+(?:\.\d+)?)%$/)
+      if (m) return { val: Number(m[1]) / 100, special: false }
+      m = t.match(/^(0\.\d+)$/)
+      if (m) return { val: Number(m[1]), special: false }
+      return null
+    }
+    const sDisc = discount(sT); const rDisc = discount(rT)
+    if (sDisc && rDisc && (sDisc.special || rDisc.special)) {
+      return { isCorrect: Math.abs(sDisc.val - rDisc.val) < 1e-9, unrecognized: false }
+    }
+    // 半年=6个月（一年半=18个月已通，漏的是裸半年）。
+    const monthDur = (t) => {
+      if (t === '半年') return { months: 6, half: true }
+      let m = t.match(/^(\d+)年半$/)
+      if (m) return { months: Number(m[1]) * 12 + 6, half: true }
+      m = t.match(/^(\d+)年$/)
+      if (m) return { months: Number(m[1]) * 12, half: false }
+      m = t.match(/^(\d+)个?月$/)
+      if (m) return { months: Number(m[1]), half: false }
+      return null
+    }
+    const sDur = monthDur(sT); const rDur = monthDur(rT)
+    if (sDur && rDur && (sDur.half || rDur.half)) {
+      return { isCorrect: sDur.months === rDur.months, unrecognized: false }
+    }
+    // 角的分类与范围/等式：α是钝角 对 90°<α<180°、α是直角 对 α=90°。
+    const angleClass = (t) => {
+      let m = t.match(/^([αβγθ]|[A-Z]|∠[A-Z]{1,3})是(锐角|直角|钝角|平角|周角)$/)
+      if (m) return { var: m[1], cls: m[2] }
+      m = t.match(/^(-?\d+)°<([αβγθ]|[A-Z]|∠[A-Z]{1,3})<(-?\d+)°$/)
+      if (m) {
+        const lo = Number(m[1]); const hi = Number(m[3])
+        const cls = lo === 0 && hi === 90 ? '锐角' : lo === 90 && hi === 180 ? '钝角' : null
+        return cls ? { var: m[2], cls } : null
+      }
+      m = t.match(/^([αβγθ]|[A-Z]|∠[A-Z]{1,3})=(\d+)°$/)
+      if (m) {
+        const cls = { 90: '直角', 180: '平角', 360: '周角' }[Number(m[2])]
+        return cls ? { var: m[1], cls } : null
+      }
+      return null
+    }
+    const sAc = angleClass(sT); const rAc = angleClass(rT)
+    if (sAc && rAc && sAc.var === rAc.var &&
+        (sT.includes('是') || rT.includes('是'))) {
+      return { isCorrect: sAc.cls === rAc.cls, unrecognized: false }
+    }
+    // 坐标轴与方程：x轴 对 y=0、y轴 对 x=0 判对（x轴 对 x=0 维持判错）。
+    const axisEq = (t) => {
+      const m = t.match(/^(?:直线)?(x轴|y轴|y=0|x=0)$/)
+      return m ? { x: m[1] === 'x轴' || m[1] === 'y=0' } : null
+    }
+    const sAx = axisEq(sT); const rAx = axisEq(rT)
+    if (sAx && rAx && (sT.includes('轴') || rT.includes('轴'))) {
+      return { isCorrect: sAx.x === rAx.x, unrecognized: false }
+    }
+    // 绝对值方程解集：|x-1|=2 对 x=3或x=-1、|x+1|=2 对 x=1或x=-3。
+    const absEq = (t) => {
+      const m = t.match(/^\|([a-zA-Z])([+-]\d+(?:\.\d+)?)?\|=(\d+(?:\.\d+)?)$/)
+      if (!m) return null
+      const center = m[2] ? -Number(m[2]) : 0
+      const dist = Number(m[3])
+      return { var: m[1], sols: dist === 0 ? [center] : [center - dist, center + dist] }
+    }
+    const rootList = (t) => {
+      const parts = t.split('或')
+      if (parts.length < 1 || parts.length > 2) return null
+      const items = parts.map(p => {
+        const m = p.match(/^([a-zA-Z])=(-?\d+(?:\.\d+)?)$/)
+        return m ? { var: m[1], val: Number(m[2]) } : null
+      })
+      if (items.some(x => !x) || items.some(x => x.var !== items[0].var)) return null
+      return { var: items[0].var, sols: items.map(x => x.val) }
+    }
+    const sAbs = absEq(sT); const rAbs = absEq(rT)
+    const sRoots = rootList(sT); const rRoots = rootList(rT)
+    const absPair = sAbs && rRoots ? [sAbs, rRoots] : rAbs && sRoots ? [rAbs, sRoots] : null
+    if (absPair && absPair[0].var === absPair[1].var) {
+      const a = [...absPair[0].sols].sort((x, y) => x - y)
+      const b = [...absPair[1].sols].sort((x, y) => x - y)
+      return {
+        isCorrect: a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9),
+        unrecognized: false,
+      }
+    }
+    // 一刻钟表：8点一刻=8:15、差一刻8点=7:45、9点三刻=9:45。
+    const clockTime = (t) => {
+      let m = t.match(/^(\d{1,2})点(一刻|三刻)$/)
+      if (m) return { mins: Number(m[1]) * 60 + (m[2] === '一刻' ? 15 : 45), special: true }
+      m = t.match(/^差一刻(\d{1,2})点$/)
+      if (m) return { mins: Number(m[1]) * 60 - 15, special: true }
+      m = t.match(/^(\d{1,2}):(\d{2})$/)
+      if (m) return { mins: Number(m[1]) * 60 + Number(m[2]), special: false }
+      return null
+    }
+    const sClock = clockTime(sT); const rClock = clockTime(rT)
+    if (sClock && rClock && (sClock.special || rClock.special)) {
+      return { isCorrect: sClock.mins === rClock.mins, unrecognized: false }
+    }
+  }
+
   // 概率/频率标签 + 中文分数（概率为三分之一 对 1/3 此前判错；
   // 概率为1/3、概率是50% 已通，漏的是标签后接中文分数）。至少一侧
   // 带标签、两侧都解析成确切数值才裁决。
