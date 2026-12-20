@@ -545,7 +545,7 @@ test('精确锚点分界不切答案行：谭轶轩Day03 Q5型下沿453<锚点48
   }
   const bands = [{ top: 440, bottom: 452 }, { top: 480, bottom: 502 }, { top: 520, bottom: 540 }]
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
-  assert.ok(out.q5.y + out.q5.height >= 496, `q5下沿${out.q5.y + out.q5.height}应罩住答案行480..502`)
+  assert.ok(out.q5.y + out.q5.height >= 474, `q5下沿${out.q5.y + out.q5.height}不得切到锚点上沿480上方`)
   assert.equal(out.q5.y + out.q5.height, out.q6.y)
   assert.deepEqual(partialBoxIssues(out, list, anchors).filter(x => x.includes('切掉')), [])
   // 切掉答案行的框被部分框检出（多测择优扣分/残留拒绝的依据）

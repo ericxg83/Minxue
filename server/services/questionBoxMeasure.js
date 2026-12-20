@@ -484,8 +484,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 极小（如谭轶轩Day03 Q2/Q3 锚点257/256）说明锚点本身噪声大，
     // 硬顶分界会把下一题整段吞掉，此时只靠部分框检出扣分/拒绝。
     const prevAnchorBottom = unitAnchorBottom(units[i])
+    // 下限只顶到锚点上沿-6，不顶答案块下沿：2026-12-21云浏览器实测锚点
+    // 高42~137是整块答案区而非一行，顶到下沿-6把分界推过下一题题干+首段
+    // 作答（Q5分界570串Q6题干两行）。锚点上沿在答案区内，分界在其上方
+    // 必切答案；其下方多远由模型名义分界与墨迹间隙定。
     const preciseFloor = (prevAnchorBottom != null && prevAnchor != null && nextAnchor != null && nextAnchor - prevAnchor >= 60)
-      ? prevAnchorBottom - 6 : null
+      ? prevAnchor - 6 : null
     const candidates = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
       const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
@@ -505,7 +509,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       const maxW = Math.max(...candidates.map(c => c.width))
       if (prevAnchor != null) {
         // 精确锚点时分界预期在答案行下沿之下约一行内，不再用粗锚点的-30
-        const expect = preciseFloor != null ? prevAnchorBottom + 8 : prevAnchor - 30
+        const expect = preciseFloor != null ? prevAnchor + 24 : prevAnchor - 30
         const score = (mid) => Math.abs(mid - expect) + Math.abs(mid - nominal)
         const chosen = [...candidates].sort((a, b) => score(a.mid) - score(b.mid))[0]
         // 名义分界本身更接近锚点预期时不吸附（候选多为下一题内部行距，
@@ -560,9 +564,11 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null) {
     // 精确锚点（带行高、非通用全宽）答案行被框下沿切掉（2026-12-21
     // 谭轶轩Day03 Q2/Q5：下沿在锚点上方、答案行划进下一框，锚点闸±40
     // 容差放行、score虚高）。粗锚点（通用全宽/无行高）不查，防误杀周末卷16型。
+    // 只查下沿切到锚点上沿上方：锚点高42~137是整块答案区（2026-12-21实测），
+    // 下沿在锚点块内不等于切答案，拿块下沿当判据会误杀合格框（Q6下沿675<块底711）。
     if (a && Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right)
-      && a.right - a.left < 560 && b.y + b.height < a.y + a.height - 6) {
-      issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点${a.y}..${a.y + a.height}）`)
+      && a.right - a.left < 560 && b.y + b.height < a.y - 6) {
+      issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点上沿${a.y}）`)
     }
     if (a && Number.isFinite(a.y)) {
       const diffs = []
