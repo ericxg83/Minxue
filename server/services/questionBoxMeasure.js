@@ -1028,25 +1028,23 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
 }
 
 /**
- * 通道链轮换：末位（百炼）永远垫底不提前；其余免费步按 variant 轮换首选，
- * 上一测错误里点名的失败/冷却通道降到免费步末尾（避开刚失败通道，
- * 链内冷却跳过机制照常生效）。不新增付费通道。
+ * 通道链轮换：全链按 variant 轮换首选（百炼额度2026-12-21已重置，
+ * 同页实测其量框质量后决定去留，不再垫底钉死），上一测错误里点名的
+ * 失败/冷却通道降到链尾（避开刚失败通道，链内冷却跳过机制照常生效）。
  */
 export function rotateMeasureChain (chain, variant = 0, lastError = '') {
   const steps = [...(chain || [])]
   if (steps.length < 3) return steps
-  const pinned = steps[steps.length - 1]
-  let free = steps.slice(0, -1)
-  const off = ((variant % free.length) + free.length) % free.length
-  free = [...free.slice(off), ...free.slice(0, off)]
+  const off = ((variant % steps.length) + steps.length) % steps.length
+  let rotated = [...steps.slice(off), ...steps.slice(0, off)]
   const err = String(lastError || '')
   if (err) {
-    const failed = free.filter(s => s.model && err.includes(s.model))
-    if (failed.length && failed.length < free.length) {
-      free = [...free.filter(s => !failed.includes(s)), ...failed]
+    const failed = rotated.filter(s => s.model && err.includes(s.model))
+    if (failed.length && failed.length < rotated.length) {
+      rotated = [...rotated.filter(s => !failed.includes(s)), ...failed]
     }
   }
-  return [...free, pinned]
+  return rotated
 }
 
 /**

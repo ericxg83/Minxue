@@ -401,11 +401,13 @@ test('多测择优：全通道冷却立即停轮不陪绑；链轮换百炼永�
   assert.equal(calls, 1)
   assert.deepEqual(r.boxes, {})
   const chain = [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'Bailian', model: 'qwen3.8-flash' }]
-  for (let v = 0; v < 4; v++) assert.equal(rotateMeasureChain(chain, v).at(-1).vendor, 'Bailian')
+  // 百炼重置后不再垫底钉死：全链轮换，variant0 以链首（百炼）为首选
+  const bailianFirst = [chain[3], chain[0], chain[1], chain[2]]
+  assert.equal(rotateMeasureChain(bailianFirst, 0)[0].vendor, 'Bailian')
   assert.equal(rotateMeasureChain(chain, 1)[0].model, 'kimi-k3') // 换首选通道
   const demoted = rotateMeasureChain(chain, 0, 'gemini-3.8-flash 限流冷却中（剩30s）')
   assert.notEqual(demoted[0].model, 'gemini-3.8-flash') // 避开刚失败通道
-  assert.equal(demoted.at(-1).vendor, 'Bailian')
+  assert.equal(demoted.at(-1).model, 'gemini-3.8-flash') // 失败通道降链尾
 })
 
 import { anchorsTrulySideBySide, tileSequentialBoxes, partialBoxIssues } from '../server/services/questionBoxMeasure.js'

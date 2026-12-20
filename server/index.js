@@ -3879,7 +3879,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV39' : 'refinedBoxesV31' // V39/V31(2026-12-21): 墨迹间隙越精确下限+行带贯穿打分二次平铺(陈昊煜Day07分界253切Q3题干)，作废V38错框重测 // V38/V30(2026-12-21): 精确下限顶锚点上沿+18(+8分界265仍切Q2答案行)，作废V37错框重测 // V37/V29(2026-12-21): 精确下限顶锚点上沿+8(顶-6分界253仍切Q2答案行score100虚高)，作废V36错框重测 // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV40' : 'refinedBoxesV32' // V40/V32(2026-12-21): 百炼重置后提前首选同页实测，作废V39框重测 // V39/V31(2026-12-21): 墨迹间隙越精确下限+行带贯穿打分二次平铺(陈昊煜Day07分界253切Q3题干)，作废V38错框重测 // V38/V30(2026-12-21): 精确下限顶锚点上沿+18(+8分界265仍切Q2答案行)，作废V37错框重测 // V37/V29(2026-12-21): 精确下限顶锚点上沿+8(顶-6分界253仍切Q2答案行score100虚高)，作废V36错框重测 // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -4012,7 +4012,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 一次请求内最多4测，每测单独过闸打分，中位拼框只作候选，选过闸分最高者；
     // 被拒自动换通道顺序（百炼永远垫底）+换提示再测，总时长上限170s。
     const { measureBestOf, rotateMeasureChain, maxCooldownLeftSec } = await import('./services/questionBoxMeasure.js')
-    const MEASURE_CHAIN = [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.5-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'ZenMux', model: 'sapiens-ai/agnes-2.0-flash' }, { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }] // 百炼额度2026-12-21重置前滞后垫底（用户2026-12-16定），重置后再提前
+    const MEASURE_CHAIN = [{ vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'HuihuiyunGemini', model: 'gemini-3.5-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'SenseNova', model: 'deepseek-flash' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'ZenMux', model: 'sapiens-ai/agnes-2.0-flash' }] // 百炼额度2026-12-21已重置（quotaDegraded=[]）：同页实测提前首选量框质量（qwen坐标基准好、陈/陆卷gemini段整体下移），实测不好再退回垫底
     const MEASURE_VARIANT_HINTS = [
       '',
       '上一测因段序逆序/段题配对错位被作废。本测逐段核对：segments 必须严格按卷面自上而下，y_top 逐段递增（左右并排题相等除外），每段 y_top 必须落在清单对应题的印刷题号行上沿，绝不许任何一段跑到上一题上方。',
