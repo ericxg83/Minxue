@@ -555,3 +555,19 @@ test('精确锚点分界不切答案行：谭轶轩Day03 Q5型下沿453<锚点48
   const coarse = { q5: { ...anchors.q5, left: 130, right: 870, center: 500 }, q6: { ...anchors.q6, left: 130, right: 870, center: 500 } }
   assert.deepEqual(partialBoxIssues(cut, list, coarse).filter(x => x.includes('切掉')), [])
 })
+
+test('锚点重叠时精确下限仍生效：谭轶轩Day03 Q2/Q3锚点257/256分界不切Q2答案', () => {
+  const list = [2, 3].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q2: { x: 60, y: 220, width: 900, height: 29, left: 60, right: 960 },
+    q3: { x: 60, y: 249, width: 900, height: 68, left: 60, right: 960 },
+  }
+  const anchors = {
+    q2: { y: 257, left: 135, right: 269, center: 202, height: 46 },
+    q3: { y: 256, left: 268, right: 323, center: 296, height: 55 },
+  }
+  const bands = [{ top: 222, bottom: 240 }, { top: 255, bottom: 268 }, { top: 275, bottom: 292 }]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q2.y + out.q2.height > 268, `q2下沿${out.q2.y + out.q2.height}应罩住答案行255..268`)
+  assert.ok(out.q3.y <= 275, `q3上沿${out.q3.y}应含题干首行275`)
+})

@@ -488,8 +488,11 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 高42~137是整块答案区而非一行，顶到下沿-6把分界推过下一题题干+首段
     // 作答（Q5分界570串Q6题干两行）。锚点上沿在答案区内，分界在其上方
     // 必切答案；其下方多远由模型名义分界与墨迹间隙定。
-    const preciseFloor = (prevAnchorBottom != null && prevAnchor != null && nextAnchor != null && nextAnchor - prevAnchor >= 60)
-      ? prevAnchor - 6 : null
+    // 锚点间距极小（谭轶轩Day03 Q2/Q3 锚点257/256）时下限照样启用：
+    // 下限只顶锚点上沿-6不会吞下一题；真正挡路的是拿下一题锚点-4当分界
+    // 上限——锚点重叠时该上限在上一题答案行上方，须一并放开（见下 hi）。
+    const preciseFloor = (prevAnchorBottom != null && prevAnchor != null) ? prevAnchor - 6 : null
+    const anchorOverlap = preciseFloor != null && nextAnchor != null && nextAnchor - prevAnchor < 60
     const candidates = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
       const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
@@ -498,7 +501,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       if (mid <= effPrevTop + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
       if (prevAnchor != null && mid <= prevAnchor - 55) continue
       if (preciseFloor != null && mid <= preciseFloor) continue
-      if (nextAnchor != null && mid >= nextAnchor - 4) continue
+      if (nextAnchor != null && !anchorOverlap && mid >= nextAnchor - 4) continue
       candidates.push({ mid, width })
     }
     if (candidates.length) {
@@ -522,7 +525,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     let lo = effPrevTop + 24, hi = unitBottom(units[i + 1]) - 24
     if (prevAnchor != null) lo = Math.max(lo, prevAnchor - 55)
     if (preciseFloor != null) lo = Math.max(lo, preciseFloor)
-    if (nextAnchor != null) hi = Math.min(hi, nextAnchor - 4)
+    if (nextAnchor != null && !anchorOverlap) hi = Math.min(hi, nextAnchor - 4)
     if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
     boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
   }
