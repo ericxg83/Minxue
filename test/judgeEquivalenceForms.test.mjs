@@ -1198,3 +1198,36 @@ test('坐标/括号列举元素不同决定性判错、同义说法互认（2026
   assert.equal(j('北偏东45°', '东北方向'), true)
   assert.equal(j('东北方向', '西南方向'), false)
 })
+
+test('中文不等词扩表/平行符号/互余互补/中点（2026-12-20 10:00 轮）', () => {
+  // 假判对：不超过/不少于、超过/少于、不低于/不高于、最低/最高此前数字袋放行
+  assert.equal(j('不超过5', '不少于5'), false)
+  assert.equal(j('x不超过5', 'x不少于5'), false)
+  assert.equal(j('超过5', '少于5'), false)
+  assert.equal(j('不低于5', '不高于5'), false)
+  assert.equal(j('最低5', '最高5'), false)
+  // 假判错：中文不等词与符号互认
+  assert.equal(j('x≤5', 'x不超过5'), true)
+  assert.equal(j('x≥5', 'x不少于5'), true)
+  assert.equal(j('x≤5', '不超过5'), true)
+  assert.equal(j('y不超过5', 'x≤5'), false)
+  // // 平行写法与与…平行/垂直
+  assert.equal(j('AB//CD', 'AB平行于CD'), true)
+  assert.equal(j('AB//CD', 'CD//AB'), true)
+  assert.equal(j('l1//l2', 'l1平行于l2'), true)
+  assert.equal(j('AB与CD平行', 'AB//CD'), true)
+  assert.equal(j('AB与CD垂直', 'AB⊥CD'), true)
+  assert.equal(j('AB//CD', 'AB⊥CD'), false)
+  // 三角形中文名全等/相似、等于、互余/互补、中点、坐标原点
+  assert.equal(j('△ABC≌△DEF', '三角形ABC全等于三角形DEF'), true)
+  assert.equal(j('△ABC∽△DEF', '三角形ABC相似于三角形DEF'), true)
+  assert.equal(j('AB=CD', 'AB等于CD'), true)
+  assert.equal(j('∠A=∠B', '∠A等于∠B'), true)
+  assert.equal(j('∠A+∠B=90°', '∠A与∠B互余'), true)
+  assert.equal(j('∠A+∠B=180°', '∠A与∠B互补'), true)
+  assert.equal(j('∠A与∠B互余', '∠B与∠A互余'), true)
+  assert.equal(j('∠A与∠B互余', '∠A与∠B互补'), false)
+  assert.equal(j('∠A与∠B互余', '∠A与∠C互余'), false)
+  assert.equal(j('AB的中点是M', 'M是AB中点'), true)
+  assert.equal(j('原点', '坐标原点'), true)
+})
