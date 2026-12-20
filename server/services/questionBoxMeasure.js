@@ -484,14 +484,15 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 极小（如谭轶轩Day03 Q2/Q3 锚点257/256）说明锚点本身噪声大，
     // 硬顶分界会把下一题整段吞掉，此时只靠部分框检出扣分/拒绝。
     const prevAnchorBottom = unitAnchorBottom(units[i])
-    // 下限只顶到锚点上沿-6，不顶答案块下沿：2026-12-21云浏览器实测锚点
+    // 下限顶到锚点上沿+8（答案首行上半），不顶答案块下沿：2026-12-21实测锚点
     // 高42~137是整块答案区而非一行，顶到下沿-6把分界推过下一题题干+首段
     // 作答（Q5分界570串Q6题干两行）。锚点上沿在答案区内，分界在其上方
     // 必切答案；其下方多远由模型名义分界与墨迹间隙定。
     // 锚点间距极小（谭轶轩Day03 Q2/Q3 锚点257/256）时下限照样启用：
-    // 下限只顶锚点上沿-6不会吞下一题；真正挡路的是拿下一题锚点-4当分界
+    // 下限顶锚点上沿+8不会吞下一题（顶-6时分界253仍切Q2答案行、score100虚高）；
+    // 真正挡路的是拿下一题锚点-4当分界
     // 上限——锚点重叠时该上限在上一题答案行上方，须一并放开（见下 hi）。
-    const preciseFloor = (prevAnchorBottom != null && prevAnchor != null) ? prevAnchor - 6 : null
+    const preciseFloor = (prevAnchorBottom != null && prevAnchor != null) ? prevAnchor + 8 : null
     const anchorOverlap = preciseFloor != null && nextAnchor != null && nextAnchor - prevAnchor < 60
     const candidates = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
@@ -570,7 +571,7 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null) {
     // 只查下沿切到锚点上沿上方：锚点高42~137是整块答案区（2026-12-21实测），
     // 下沿在锚点块内不等于切答案，拿块下沿当判据会误杀合格框（Q6下沿675<块底711）。
     if (a && Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right)
-      && a.right - a.left < 560 && b.y + b.height < a.y - 6) {
+      && a.right - a.left < 560 && b.y + b.height < a.y + 8) {
       issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点上沿${a.y}）`)
     }
     if (a && Number.isFinite(a.y)) {

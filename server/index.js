@@ -3879,7 +3879,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV36' : 'refinedBoxesV28' // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV37' : 'refinedBoxesV29' // V37/V29(2026-12-21): 精确下限顶锚点上沿+8(顶-6分界253仍切Q2答案行score100虚高)，作废V36错框重测 // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
