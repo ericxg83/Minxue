@@ -2972,6 +2972,176 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 公因数/公倍数、溶质/溶剂/溶液、边长/周长、坡度/坡角、图上/实际
+  // 距离与同数异单位假判对窄拦 + 非负非正/pH/英文序数/阶乘/同义术语
+  // 假判错互认（2026-12-20 18:00 轮探针）：形态确凿才裁决。
+  // 注：质因数对因数是更具体说法、折扣对降价说法有歧义、x₁/x₂
+  // 互换是同一组根，均不拦；一亩/一盏茶/一学期是近似或不定长，不放行。
+  {
+    const clean = (v) => String(v ?? '').trim().replace(/[\s]/g, '').replace(/＝/g, '=')
+    const sT = clean(studentAnswer); const rT = clean(referenceAnswer)
+    // 同值异量名：公因数是6 对 公倍数是6、溶质质量是5g 对 溶液质量是5g、
+    // 边长是5 对 周长是5、坡度是1:2 对 坡角是1:2、图上距离1cm 对
+    // 实际距离1cm 此前判对。标签须两侧都在表内且不同、余部全同才判错；
+    // 同义标签（公因数/公约数、平均数/算术平均数）先归一，不误拦。
+    const LABEL_ALIAS = { 公约数: '公因数', 最大公约数: '最大公因数', 算术平均数: '平均数' }
+    const LABELS = [
+      '最大公因数', '最小公倍数', '公因数', '公倍数', '公约数', '最大公约数',
+      '溶质质量', '溶剂质量', '溶液质量', '溶质', '溶剂', '溶液',
+      '边长', '周长', '坡度', '坡角', '图上距离', '实际距离',
+      '算术平均数', '平均数',
+    ]
+    const labeled = (t) => {
+      for (const label of LABELS) {
+        if (t.startsWith(label)) {
+          const rest = t.slice(label.length).replace(/^(?:是|为|=|:|：)/, '')
+          if (rest) return { label: LABEL_ALIAS[label] || label, rest }
+        }
+      }
+      return null
+    }
+    const sLab = labeled(sT); const rLab = labeled(rT)
+    if (sLab && rLab && sLab.label !== rLab.label && sLab.rest === rLab.rest) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 同数异单位：5N 对 5Pa、5℃ 对 5K、5mol 对 5g 此前判对
+    // （5A 对 5V、5J 对 5W 已判错）。同义单位先归一（千克=kg、米=m、
+    // 分钟=min、升=L、平方米=m²、℃=°C），归一后仍不同且数值相同判错；
+    // 数值不同不裁决（5000g=5kg、0℃=273.15K 等换算留给既有逻辑）。
+    const UNIT_ALIAS = {
+      千克: 'kg', 克: 'g', 毫克: 'mg', 吨: 't', 千米: 'km', 米: 'm',
+      厘米: 'cm', 毫米: 'mm', 分钟: 'min', 小时: 'h', 秒: 's',
+      升: 'L', 毫升: 'mL', 平方米: 'm²', 平方厘米: 'cm²', 立方米: 'm³',
+      '°C': '℃', 摄氏度: '℃',
+    }
+    const KNOWN_UNITS = new Set([
+      'kg', 'g', 'mg', 't', 'km', 'm', 'cm', 'mm', 'min', 'h', 's',
+      'L', 'mL', 'm²', 'cm²', 'm³', 'cm³', 'N', 'Pa', 'W', 'J', 'V',
+      'A', 'Ω', 'Hz', 'K', '℃', 'mol', 'km/h', 'm/s', '元', '角',
+      ...Object.keys(UNIT_ALIAS),
+    ])
+    const unitQuantity = (t) => {
+      const m = t.match(/^(-?\d+(?:\.\d+)?)(.+)$/)
+      if (!m || !KNOWN_UNITS.has(m[2])) return null
+      return { num: Number(m[1]), unit: UNIT_ALIAS[m[2]] || m[2] }
+    }
+    const sUq = unitQuantity(sT); const rUq = unitQuantity(rT)
+    if (sUq && rUq && sUq.num === rUq.num && sUq.unit !== rUq.unit) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 同义术语整串互认：质数=素数、互质=互素、平均数=算术平均数、
+    // 最大公因数=最大公约数、公因数=公约数此前部分判错。
+    const SYNONYMS = [
+      ['质数', '素数'], ['互质', '互素'], ['平均数', '算术平均数'],
+      ['最大公因数', '最大公约数'], ['公因数', '公约数'],
+    ]
+    for (const [x, y] of SYNONYMS) {
+      if ((sT === x && rT === y) || (sT === y && rT === x)) {
+        return { isCorrect: true, unrecognized: false }
+      }
+    }
+    // 数的分类与不等式/定义短语：非负数 对 ≥0/x≥0/大于等于0的数、
+    // 非正数、正数、负数同理；钝角/互余/互补/等边/等腰/直角三角形
+    // 的标准定义短语整串互认。锐角「小于90°的角」不完整，不放行。
+    const DEFINITIONS = {
+      非负数: ['≥0', 'x≥0', '大于等于0的数', '不小于0的数'],
+      非正数: ['≤0', 'x≤0', '小于等于0的数', '不大于0的数'],
+      正数: ['>0', 'x>0', '大于0的数'],
+      负数: ['<0', 'x<0', '小于0的数'],
+      钝角: ['大于90°小于180°的角', '大于90度小于180度的角'],
+      互余: ['两角和为90°', '和为90°', '两个角的和为90°'],
+      互补: ['两角和为180°', '和为180°', '两个角的和为180°'],
+      等边三角形: ['三边相等的三角形', '三条边都相等的三角形'],
+      等腰三角形: ['两边相等的三角形', '有两边相等的三角形'],
+      直角三角形: ['有一个角是直角的三角形', '有一个直角的三角形'],
+      熔化: ['由固态变为液态', '固态变为液态'],
+      凝固: ['由液态变为固态', '液态变为固态'],
+      汽化: ['由液态变为气态', '液态变为气态'],
+      液化: ['由气态变为液态', '气态变为液态'],
+      升华: ['由固态直接变为气态', '固态直接变为气态'],
+      凝华: ['由气态直接变为固态', '气态直接变为固态'],
+      第一象限: ['x>0,y>0'], 第二象限: ['x<0,y>0'],
+      第三象限: ['x<0,y<0'], 第四象限: ['x>0,y<0'],
+    }
+    const defMatch = (a, b) => (DEFINITIONS[a] || []).includes(b)
+    if (defMatch(sT, rT) || defMatch(rT, sT)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    // pH 与酸碱性：pH<7 对 酸性、pH>7 对 碱性、pH=7 对 中性此前判错。
+    const PH = { 酸性: 'pH<7', 酸性溶液: 'pH<7', 碱性: 'pH>7', 碱性溶液: 'pH>7', 中性: 'pH=7', 中性溶液: 'pH=7' }
+    const phPair = PH[sT] && /^pH[<>=]7$/.test(rT) ? [PH[sT], rT]
+      : PH[rT] && /^pH[<>=]7$/.test(sT) ? [PH[rT], sT] : null
+    if (phPair) return { isCorrect: phPair[0] === phPair[1], unrecognized: false }
+    // 英文序数与中文序数互认：first 对 第一/第1、1st 对 第一此前判错
+    // （1st 对 first 已通）。中文序数只认一至二十的整串形态。
+    const EN_ORDINAL = {
+      first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6,
+      seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11,
+      twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15,
+      sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19,
+      twentieth: 20,
+    }
+    const ordinalValue = (raw) => {
+      const t = clean(raw)
+      const low = t.toLowerCase()
+      if (low in EN_ORDINAL) return EN_ORDINAL[low]
+      let m = low.match(/^(\d+)(?:st|nd|rd|th)$/)
+      if (m) return Number(m[1])
+      m = t.match(/^第([一二三四五六七八九十]+|\d+)$/)
+      if (m) return /^\d+$/.test(m[1]) ? Number(m[1]) : parseChineseNumeral(m[1])
+      return null
+    }
+    const sOrd = ordinalValue(studentAnswer); const rOrd = ordinalValue(referenceAnswer)
+    if (sOrd != null && rOrd != null) {
+      return { isCorrect: sOrd === rOrd, unrecognized: false }
+    }
+    // 裸 hundred/thousand 与数字互认：hundred=100、a thousand=1000
+    // 此前判错（one hundred 已通）。
+    const bareScale = (raw) => {
+      const low = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+      if (low === 'hundred' || low === 'a hundred') return 100
+      if (low === 'thousand' || low === 'a thousand') return 1000
+      return null
+    }
+    const plainNumber = (t) => {
+      const m = t.match(/^(-?\d+(?:\.\d+)?)$/)
+      return m ? Number(m[1]) : null
+    }
+    const sBs = bareScale(studentAnswer); const rBs = bareScale(referenceAnswer)
+    const sPn2 = plainNumber(sT); const rPn2 = plainNumber(rT)
+    if (sBs != null && rPn2 != null) return { isCorrect: sBs === rPn2, unrecognized: false }
+    if (rBs != null && sPn2 != null) return { isCorrect: rBs === sPn2, unrecognized: false }
+    // 阶乘与确切值：5!=120、0!=1 此前判错。只认 0–10 的整串阶乘。
+    const factorial = (t) => {
+      const m = t.match(/^(\d+)!$/) || t.match(/^(\d+)！$/)
+      if (!m || Number(m[1]) > 10) return null
+      let v = 1
+      for (let i = 2; i <= Number(m[1]); i++) v *= i
+      return v
+    }
+    const sFact = factorial(sT); const rFact = factorial(rT)
+    if (sFact != null && rPn2 != null) return { isCorrect: sFact === rPn2, unrecognized: false }
+    if (rFact != null && sPn2 != null) return { isCorrect: rFact === sPn2, unrecognized: false }
+    // 卤素单质化学式与中文名：Cl₂ 对 氯气、Br₂ 对 溴、I₂ 对 碘此前
+    // 判错（O₂/H₂/N₂ 已通）。下标先归一，大小写敏感防 CO/Co 混。
+    const HALOGEN = { Cl2: '氯气', Br2: '溴', I2: '碘' }
+    const deSub = (t) => t.replace(/[₀₁₂₃₄₅₆₇₈₉]/g, (c) => '₀₁₂₃₄₅₆₇₈₉'.indexOf(c))
+    const sHal = HALOGEN[deSub(sT)]; const rHal = HALOGEN[deSub(rT)]
+    if (sHal && /^[\u4e00-\u9fff]+$/.test(rT)) {
+      return { isCorrect: sHal === rT, unrecognized: false }
+    }
+    if (rHal && /^[\u4e00-\u9fff]+$/.test(sT)) {
+      return { isCorrect: rHal === sT, unrecognized: false }
+    }
+    // 传统确切时长：一礼拜=7天、一时辰=2小时此前判错。
+    const TRAD_TIME = { 一礼拜: '7天', 一时辰: '2小时' }
+    const tradPair = TRAD_TIME[sT] ? [TRAD_TIME[sT], rT]
+      : TRAD_TIME[rT] ? [TRAD_TIME[rT], sT] : null
+    if (tradPair && /^\d+(?:天|小时|分钟)$/.test(tradPair[1])) {
+      return { isCorrect: tradPair[0] === tradPair[1], unrecognized: false }
+    }
+  }
+
   // 概率/频率标签 + 中文分数（概率为三分之一 对 1/3 此前判错；
   // 概率为1/3、概率是50% 已通，漏的是标签后接中文分数）。至少一侧
   // 带标签、两侧都解析成确切数值才裁决。
