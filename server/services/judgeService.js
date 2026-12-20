@@ -2757,6 +2757,221 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     }
   }
 
+  // 奇偶/∈∉/余角补角/货币/平移方向/路程位移假判对窄拦 +
+  // 分数单位量/度电中文数/节日日期/英文数词/打/万分之/字母比式
+  // 假判错互认（2026-12-20 16:00 轮探针）：形态确凿才裁决。
+  // 注：2x=4 对 x=2 是既有锁定等价口径，不在此改；8时 对 8小时
+  // 方向有歧义（小学「时」亦作时长单位），只拦参考为时刻、
+  // 学生写成时长的一向。
+  {
+    const clean = (v) => String(v ?? '').trim().replace(/[\s]/g, '').replace(/＝/g, '=')
+    const sT = clean(studentAnswer); const rT = clean(referenceAnswer)
+    // 5是奇数 对 5是偶数（裸奇数/偶数已判错，带数带「是」此前数字袋判对）。
+    const parity = (t) => {
+      const m = t.match(/^(\d+)是(奇数|偶数)$/)
+      return m ? { num: m[1], label: m[2] } : null
+    }
+    const sPar = parity(sT); const rPar = parity(rT)
+    if (sPar && rPar && sPar.num === rPar.num && sPar.label !== rPar.label) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 2∈A 对 2∉A 此前判对（x∈R 对 x∉R 已判错，数字元素漏拦）。
+    const member = (t) => {
+      const m = t.match(/^(.{1,6})(∈|∉)(.{1,6})$/)
+      return m ? { left: m[1], sym: m[2], right: m[3] } : null
+    }
+    const sMem = member(sT); const rMem = member(rT)
+    if (sMem && rMem && sMem.left === rMem.left && sMem.right === rMem.right &&
+        sMem.sym !== rMem.sym) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // ∠B的余角为60° 对 ∠B的补角为60° 此前判对（裸余角是30°已判错）。
+    const supComp = (t) => {
+      const m = t.match(/^(∠[A-Z]{1,3}的)?(余角|补角)(?:是|为)(.+)$/)
+      return m ? { prefix: m[1] || '', label: m[2], rest: m[3] } : null
+    }
+    const sSc = supComp(sT); const rSc = supComp(rT)
+    if (sSc && rSc && sSc.prefix === rSc.prefix && sSc.label !== rSc.label &&
+        sSc.rest === rSc.rest) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 参考是时刻（8时/8时30分）、学生写时长（8小时/8小时30分）判错；
+    // 反向（参考时长、学生写N时）有小学时长用法歧义，不拦。
+    const clockForm = rT.match(/^(\d{1,2})时(?:(\d{1,2})分)?$/)
+    const durForm = sT.match(/^(\d+)小时(?:(\d+)分(?:钟)?)?$/)
+    if (clockForm && durForm && Number(clockForm[1]) === Number(durForm[1]) &&
+        Number(clockForm[2] || 0) === Number(durForm[2] || 0)) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 货币不同种同额假判对：¥5 对 $5、€5 对 £5、5美元 对 5欧元。
+    // clean 保留 $¥€£（上游 clean 会剥 $，故本块自备）。
+    const curSym = (t) => {
+      const m = t.match(/^([¥$€£])(\d+(?:\.\d+)?)$/)
+      return m ? { sym: m[1], num: m[2] } : null
+    }
+    const sCur = curSym(sT); const rCur = curSym(rT)
+    if (sCur && rCur && sCur.num === rCur.num && sCur.sym !== rCur.sym) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    const curName = (t) => {
+      const m = t.match(/^(\d+(?:\.\d+)?)(美元|欧元|英镑|日元|韩元|人民币|港币|澳元|加元)$/)
+      return m ? { num: m[1], name: m[2] } : null
+    }
+    const sCn = curName(sT); const rCn = curName(rT)
+    if (sCn && rCn && sCn.num === rCn.num && sCn.name !== rCn.name) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 左移/上移短式方向相反此前判对（向左平移长式已判错）。
+    const shift = (t) => {
+      const m = t.match(/^(?:向)?(左|右|上|下)(?:平移|移)(\d+(?:\.\d+)?)(?:个单位)?$/)
+      return m ? { dir: m[1], num: m[2] } : null
+    }
+    const sSh = shift(sT); const rSh = shift(rT)
+    if (sSh && rSh && sSh.num === rSh.num && sSh.dir !== rSh.dir) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 路程是10米 对 位移是10米 此前判对（物理量名不同）。
+    const distLabel = (t) => {
+      const m = t.match(/^(路程|位移)(?:是|为)?(.+)$/)
+      return m ? { label: m[1], rest: m[2] } : null
+    }
+    const sDl = distLabel(sT); const rDl = distLabel(rT)
+    if (sDl && rDl && sDl.label !== rDl.label && sDl.rest === rDl.rest) {
+      return { isCorrect: false, unrecognized: false }
+    }
+    // 分数单位量：3/4小时=45分钟、3/4千克=750克、1/2天=12小时此前判错
+    // （1/2米=50厘米已通）。至少一侧分数形态才裁决，不覆盖既有单位逻辑。
+    const UNIT_FACTOR = {
+      天: ['time', 86400], 周: ['time', 604800], 小时: ['time', 3600],
+      分钟: ['time', 60], 分: ['time', 60], 秒: ['time', 1],
+      吨: ['mass', 1e6], 千克: ['mass', 1000], 克: ['mass', 1],
+      千米: ['len', 1000], 米: ['len', 1], 厘米: ['len', 0.01], 毫米: ['len', 0.001],
+      升: ['vol', 1000], 毫升: ['vol', 1],
+    }
+    const quantity = (t) => {
+      let m = t.match(/^(\d+)\/(\d+)(小时|分钟|千克|千米|厘米|毫米|毫升|天|周|分|秒|吨|克|米|升)$/)
+      if (m && Number(m[2]) !== 0) {
+        const [dim, f] = UNIT_FACTOR[m[3]]
+        return { dim, val: Number(m[1]) / Number(m[2]) * f, frac: true }
+      }
+      m = t.match(/^(\d+(?:\.\d+)?)(小时|分钟|千克|千米|厘米|毫米|毫升|天|周|分|秒|吨|克|米|升)$/)
+      if (m) {
+        const [dim, f] = UNIT_FACTOR[m[2]]
+        return { dim, val: Number(m[1]) * f, frac: false }
+      }
+      return null
+    }
+    const sQ = quantity(sT); const rQ = quantity(rT)
+    if (sQ && rQ && sQ.dim === rQ.dim && (sQ.frac || rQ.frac)) {
+      return { isCorrect: Math.abs(sQ.val - rQ.val) < 1e-9, unrecognized: false }
+    }
+    // 一度电=1kWh 此前判错（2度电已通，漏中文数词）。
+    const kwh = (t) => {
+      let m = t.match(/^([一二两三四五六七八九十]+)度电$/)
+      if (m) { const n = parseChineseNumeral(m[1]); return n == null ? null : { val: n, cn: true } }
+      m = t.match(/^(\d+(?:\.\d+)?)(?:kWh|千瓦时|度电)$/)
+      if (m) return { val: Number(m[1]), cn: false }
+      return null
+    }
+    const sKw = kwh(sT); const rKw = kwh(rT)
+    if (sKw && rKw && (sKw.cn || rKw.cn)) {
+      return { isCorrect: sKw.val === rKw.val, unrecognized: false }
+    }
+    // 节日与日期互认：元旦=1月1日、国庆节=10月1日等此前判错。
+    const FESTIVAL = {
+      元旦: '1月1日', 情人节: '2月14日', 妇女节: '3月8日', 植树节: '3月12日',
+      劳动节: '5月1日', 青年节: '5月4日', 儿童节: '6月1日', 建军节: '8月1日',
+      教师节: '9月10日', 国庆节: '10月1日', 圣诞节: '12月25日',
+    }
+    const festPair = FESTIVAL[sT] && /^\d+月\d+日$/.test(rT) ? [FESTIVAL[sT], rT]
+      : FESTIVAL[rT] && /^\d+月\d+日$/.test(sT) ? [FESTIVAL[rT], sT] : null
+    if (festPair) {
+      return { isCorrect: festPair[0] === festPair[1], unrecognized: false }
+    }
+    // 英文数词与数字互认：twenty=20、twenty-one=21、a dozen=12此前判错。
+    const EN_ONES = {
+      zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
+      eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+      fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+    }
+    const EN_TENS = {
+      twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+    }
+    const enNumber = (t) => {
+      // 数词短语靠空格分词（one hundred），不能用已剥空格的 sT/rT。
+      const low = String(t ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+      if (low === 'a dozen' || low === 'dozen') return 12
+      const words = low.replace(/-/g, ' ').split(' ').filter(Boolean)
+      if (!words.length || words.length > 4) return null
+      let total = 0; let current = 0; let saw = false
+      for (const w of words) {
+        if (w in EN_ONES) { current += EN_ONES[w]; saw = true }
+        else if (w in EN_TENS) { current += EN_TENS[w]; saw = true }
+        else if (w === 'hundred' && current > 0) { current *= 100; saw = true }
+        else if (w === 'thousand' && current > 0) { total += current * 1000; current = 0; saw = true }
+        else if (w === 'and' && saw) { /* one hundred and five */ }
+        else return null
+      }
+      return saw ? total + current : null
+    }
+    const plainNum = (t) => {
+      const m = t.match(/^(-?\d+(?:\.\d+)?)(?:个|只|元|人)?$/)
+      return m ? Number(m[1]) : null
+    }
+    const sEn = enNumber(studentAnswer); const rEn = enNumber(referenceAnswer)
+    const sPn = plainNum(sT); const rPn = plainNum(rT)
+    if (sEn != null && rPn != null) return { isCorrect: sEn === rPn, unrecognized: false }
+    if (rEn != null && sPn != null) return { isCorrect: rEn === sPn, unrecognized: false }
+    // 打（dozen）中文数：一打=12、两打=24、半打=6此前判错。
+    const dozen = (t) => {
+      if (t === '半打') return 6
+      const m = t.match(/^([一二两三四五六七八九十]+)打$/)
+      if (!m) return null
+      const n = parseChineseNumeral(m[1])
+      return n == null ? null : n * 12
+    }
+    const sDz = dozen(sT); const rDz = dozen(rT)
+    if (sDz != null && rPn != null) return { isCorrect: sDz === rPn, unrecognized: false }
+    if (rDz != null && sPn != null) return { isCorrect: rDz === sPn, unrecognized: false }
+    // 万分之五=0.05%=0.0005 此前判错（千分之已通）。
+    const perMyriad = (t) => {
+      const m = t.match(/^万分之(.+)$/)
+      if (!m) return null
+      const n = /^\d+(?:\.\d+)?$/.test(m[1]) ? Number(m[1]) : parseChineseNumeral(m[1])
+      return n == null ? null : n / 10000
+    }
+    const pctOrNum = (t) => {
+      let m = t.match(/^(-?\d+(?:\.\d+)?)%$/)
+      if (m) return Number(m[1]) / 100
+      m = t.match(/^(-?\d+(?:\.\d+)?)$/)
+      return m ? Number(m[1]) : null
+    }
+    const sPm = perMyriad(sT); const rPm = perMyriad(rT)
+    const sPct = pctOrNum(sT); const rPct = pctOrNum(rT)
+    if (sPm != null && rPct != null) {
+      return { isCorrect: Math.abs(sPm - rPct) < 1e-12, unrecognized: false }
+    }
+    if (rPm != null && sPct != null) {
+      return { isCorrect: Math.abs(rPm - sPct) < 1e-12, unrecognized: false }
+    }
+    // 字母比式与分式：a:b 对 a/b 此前判错（数字2:3 对 2/3已通）；
+    // 顺序互换判错。
+    const letterRatio = (t) => {
+      const m = t.match(/^([a-zA-Z]):([a-zA-Z])$/)
+      return m ? [m[1], m[2]] : null
+    }
+    const letterFrac = (t) => {
+      const m = t.match(/^([a-zA-Z])\/([a-zA-Z])$/)
+      return m ? [m[1], m[2]] : null
+    }
+    const ratioFracPair = letterRatio(sT) && letterFrac(rT) ? [letterRatio(sT), letterFrac(rT)]
+      : letterRatio(rT) && letterFrac(sT) ? [letterRatio(rT), letterFrac(sT)] : null
+    if (ratioFracPair) {
+      const [ratio, frac] = ratioFracPair
+      return { isCorrect: ratio[0] === frac[0] && ratio[1] === frac[1], unrecognized: false }
+    }
+  }
+
   // 概率/频率标签 + 中文分数（概率为三分之一 对 1/3 此前判错；
   // 概率为1/3、概率是50% 已通，漏的是标签后接中文分数）。至少一侧
   // 带标签、两侧都解析成确切数值才裁决。
