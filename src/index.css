@@ -195,15 +195,15 @@ button {
   color: var(--text);
 }
 .text-meta {
-  font-size: 11px;
-  color: var(--text-tertiary);
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .text-meta-highlight {
   font-size: 11px;
   color: var(--text-secondary);
 }
 .text-badge {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
 }
 .text-body {
@@ -225,7 +225,7 @@ button {
   padding: 1px 8px;
   height: 18px;
   border-radius: var(--radius-full);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
 }
 .tab-pill {
@@ -288,7 +288,7 @@ button {
   align-items: center;
   padding: 2px 8px;
   border-radius: var(--radius-full);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
