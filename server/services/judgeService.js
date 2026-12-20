@@ -2330,6 +2330,117 @@ export function parseChineseNumeral(raw) {
   return Number.isFinite(value) ? Math.round(value * 1e9) / 1e9 : null
 }
 
+// 几何定义结论与定义等式互认（2026-12-20 12:00 轮排查）：OC平分∠AOB
+// 对 ∠AOC=∠BOC / ∠AOC=∠AOB/2、M是AB的中点 对 AM=MB / AM=AB/2
+// 此前全判错（M是线段AB的中点对 AB=2AM 还被散文结论闸转人工）。
+// 窄口径：两侧都解析成同一角平分线/同一中点（顶点、平分射线、两边
+// 或线段端点、中点字母全对上）才判对；对不上返回 null 走原通道，
+// 不凭这一条判错（AM=MC 与 M 是 AB 中点并不矛盾）。
+function geometryDefinitionKey(raw) {
+  const t = String(raw ?? '').trim().replace(/[\s$]/g, '')
+    .replace(/[−–—]/g, '-').replace(/＝/g, '=').replace(/[。.；;]$/g, '')
+  let m = t.match(/^(?:射线)?([A-Z])([A-Z])(?:是|为)?∠([A-Z])([A-Z])([A-Z])的?(?:角)?平分线$/) ||
+    t.match(/^(?:射线)?([A-Z])([A-Z])平分∠([A-Z])([A-Z])([A-Z])$/)
+  if (m) {
+    const [, v1, ray, s1, v2, s2] = m
+    if (v1 !== v2 || ray === s1 || ray === s2 || s1 === s2) return null
+    return `bis:${v1}:${ray}:${[s1, s2].sort().join('')}`
+  }
+  m = t.match(/^∠([A-Z])([A-Z])([A-Z])的?(?:角)?平分线(?:是|为)(?:射线)?([A-Z])([A-Z])$/)
+  if (m) {
+    const [, s1, v, s2, v1, ray] = m
+    if (v1 !== v || ray === s1 || ray === s2 || s1 === s2) return null
+    return `bis:${v}:${ray}:${[s1, s2].sort().join('')}`
+  }
+  // ∠AOC=∠BOC：两角同顶点、共用一条边，共用边即平分线
+  m = t.match(/^∠([A-Z])([A-Z])([A-Z])=∠([A-Z])([A-Z])([A-Z])$/)
+  if (m) {
+    const [, a1, v1, a2, b1, v2, b2] = m
+    if (v1 !== v2) return null
+    const armsA = [a1, a2]; const armsB = [b1, b2]
+    const shared = armsA.filter(x => armsB.includes(x))
+    if (shared.length !== 1) return null
+    const ray = shared[0]
+    const sides = [armsA.find(x => x !== ray), armsB.find(x => x !== ray)]
+    if (sides.includes(undefined) || sides[0] === sides[1]) return null
+    return `bis:${v1}:${ray}:${sides.sort().join('')}`
+  }
+  // ∠AOC=∠AOB/2、∠AOC=1/2∠AOB、2∠AOC=∠AOB 及左右互换
+  const halfForms = [
+    /^∠([A-Z])([A-Z])([A-Z])=∠([A-Z])([A-Z])([A-Z])\/2$/,
+    /^∠([A-Z])([A-Z])([A-Z])=(?:1\/2)∠([A-Z])([A-Z])([A-Z])$/,
+    /^∠([A-Z])([A-Z])([A-Z])\/2=∠([A-Z])([A-Z])([A-Z])$/,
+    /^(?:1\/2)∠([A-Z])([A-Z])([A-Z])=∠([A-Z])([A-Z])([A-Z])$/,
+  ]
+  for (const re of halfForms) {
+    m = t.match(re)
+    if (!m) continue
+    // 前两式小角在左、整角在右；后两式相反，统一成小角/整角
+    const swap = re === halfForms[2] || re === halfForms[3]
+    const small = swap ? m.slice(4, 7) : m.slice(1, 4)
+    const whole = swap ? m.slice(1, 4) : m.slice(4, 7)
+    if (small[1] !== whole[1]) return null
+    const ray = [small[0], small[2]].find(x => x !== whole[0] && x !== whole[2])
+    const sideInSmall = [small[0], small[2]].find(x => x === whole[0] || x === whole[2])
+    if (!ray || !sideInSmall || whole[0] === whole[2]) return null
+    return `bis:${whole[1]}:${ray}:${[whole[0], whole[2]].sort().join('')}`
+  }
+  m = t.match(/^2∠([A-Z])([A-Z])([A-Z])=∠([A-Z])([A-Z])([A-Z])$/) ||
+    t.match(/^∠([A-Z])([A-Z])([A-Z])=2∠([A-Z])([A-Z])([A-Z])$/)
+  if (m) {
+    const wholeFirst = t.startsWith('∠')
+    const small = wholeFirst ? m.slice(4, 7) : m.slice(1, 4)
+    const whole = wholeFirst ? m.slice(1, 4) : m.slice(4, 7)
+    if (small[1] !== whole[1]) return null
+    const ray = [small[0], small[2]].find(x => x !== whole[0] && x !== whole[2])
+    const sideInSmall = [small[0], small[2]].find(x => x === whole[0] || x === whole[2])
+    if (!ray || !sideInSmall || whole[0] === whole[2]) return null
+    return `bis:${whole[1]}:${ray}:${[whole[0], whole[2]].sort().join('')}`
+  }
+  // 中点散文：M是AB的中点 / M是线段AB的中点 / AB的中点是M / 点M为AB中点
+  m = t.match(/^(?:点)?([A-Z])(?:是|为)(?:线段)?([A-Z])([A-Z])的?中点$/) ||
+    t.match(/^(?:线段)?([A-Z])([A-Z])的?中点(?:是|为)(?:点)?([A-Z])$/)
+  if (m) {
+    const isFirst = /^(?:点)?[A-Z](?:是|为)/.test(t)
+    const mid = isFirst ? m[1] : m[3]
+    const ends = isFirst ? [m[2], m[3]] : [m[1], m[2]]
+    if (ends[0] === ends[1] || ends.includes(mid)) return null
+    return `mid:${ends.sort().join('')}:${mid}`
+  }
+  // AM=MB：两线段共用中点字母，另两字母即端点
+  m = t.match(/^([A-Z])([A-Z])=([A-Z])([A-Z])$/)
+  if (m) {
+    const left = [m[1], m[2]]; const right = [m[3], m[4]]
+    const shared = left.filter(x => right.includes(x))
+    if (shared.length !== 1) return null
+    const mid = shared[0]
+    const ends = [left.find(x => x !== mid), right.find(x => x !== mid)]
+    if (ends.includes(undefined) || ends[0] === ends[1]) return null
+    return `mid:${ends.sort().join('')}:${mid}`
+  }
+  // AM=AB/2、AM=1/2AB、AB=2AM、2AM=AB 及左右互换
+  const midHalf = [
+    /^([A-Z])([A-Z])=([A-Z])([A-Z])\/2$/,
+    /^([A-Z])([A-Z])=(?:1\/2)([A-Z])([A-Z])$/,
+    /^([A-Z])([A-Z])\/2=([A-Z])([A-Z])$/,
+    /^(?:1\/2)([A-Z])([A-Z])=([A-Z])([A-Z])$/,
+    /^([A-Z])([A-Z])=2([A-Z])([A-Z])$/,
+    /^2([A-Z])([A-Z])=([A-Z])([A-Z])$/,
+  ]
+  for (let i = 0; i < midHalf.length; i++) {
+    m = t.match(midHalf[i])
+    if (!m) continue
+    // i<2 半段在左整段在右；i>=2 整段在左半段在右（2AM=AB 半段带系数在左）
+    const half = (i < 2 || i === 5) ? [m[1], m[2]] : [m[3], m[4]]
+    const whole = (i < 2 || i === 5) ? [m[3], m[4]] : [m[1], m[2]]
+    const mid = half.find(x => x !== whole[0] && x !== whole[1])
+    const endInHalf = half.find(x => x === whole[0] || x === whole[1])
+    if (!mid || !endInHalf || whole[0] === whole[1]) return null
+    return `mid:${[...whole].sort().join('')}:${mid}`
+  }
+  return null
+}
+
 export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options) {
   const rawAnswer = String(studentAnswer || '').trim()
   const hasAnswer = rawAnswer !== '' && rawAnswer !== '未作答'
@@ -2442,6 +2553,146 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   //   · 参考是**纯等式**（无中文叙述、无"即"字解释）
   //   · 学生答案里出现「是线段…的比例中项」这类中文结论
   // 缺任一条都不生效；学生若写纯等式（与参考逐字相同）仍走原通道判对。
+  // 几何定义结论与定义等式确凿等价（角平分线/中点，见
+  // geometryDefinitionKey）：须在散文结论闸之前，定义等式可核对，
+  // 不是无法验证的中文结论。只判对，对不上走原通道。
+  {
+    const sGeoDef = geometryDefinitionKey(studentAnswer)
+    if (sGeoDef && sGeoDef === geometryDefinitionKey(referenceAnswer)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+  }
+
+  // 百分点与 % 不是一回事（2026-12-20 12:00 轮排查）：增加了5个百分点
+  // 对 增加了5%、5个百分点 对 5% 此前数字袋假判对。两侧一为百分点、
+  // 一为 % 且去掉该词后其余逐字相同，确凿判错。
+  {
+    const ppCore = (v) => String(v ?? '').trim().replace(/[\s$]/g, '')
+      .replace(/个百分点$/, '').replace(/百分点$/, '')
+    const pctCore = (v) => String(v ?? '').trim().replace(/[\s$]/g, '')
+      .replace(/%$/, '')
+    const sRaw = String(studentAnswer ?? ''); const rRaw = String(referenceAnswer ?? '')
+    if ((sRaw.includes('百分点') && rRaw.includes('%') && !rRaw.includes('百分点') &&
+         ppCore(sRaw) === pctCore(rRaw)) ||
+        (rRaw.includes('百分点') && sRaw.includes('%') && !sRaw.includes('百分点') &&
+         ppCore(rRaw) === pctCore(sRaw))) {
+      return { isCorrect: false, unrecognized: false }
+    }
+  }
+
+  // 概率/频率标签 + 中文分数（概率为三分之一 对 1/3 此前判错；
+  // 概率为1/3、概率是50% 已通，漏的是标签后接中文分数）。至少一侧
+  // 带标签、两侧都解析成确切数值才裁决。
+  {
+    const probValue = (v) => {
+      let t = String(v ?? '').trim().replace(/[\s$]/g, '')
+      const labeled = /^(?:概率|频率)(?:为|是)?/.test(t)
+      t = t.replace(/^(?:概率|频率)(?:为|是)?/, '')
+      let m = t.match(/^百分之(.+)$/)
+      if (m) { const n = parseChineseNumeral(m[1]); return n == null ? null : { labeled, val: n / 100 } }
+      m = t.match(/^(.+)分之(.+)$/)
+      if (m) {
+        const den = parseChineseNumeral(m[1]); const num = parseChineseNumeral(m[2])
+        return den == null || num == null || den === 0 ? null : { labeled, val: num / den }
+      }
+      m = t.match(/^(-?\d+(?:\.\d+)?)(%|\/(-?\d+(?:\.\d+)?))?$/)
+      if (m) {
+        const val = m[2] === '%' ? Number(m[1]) / 100
+          : m[3] != null ? Number(m[1]) / Number(m[3]) : Number(m[1])
+        return Number.isFinite(val) ? { labeled, val } : null
+      }
+      return null
+    }
+    const sProb = probValue(studentAnswer); const rProb = probValue(referenceAnswer)
+    if (sProb && rProb && (sProb.labeled || rProb.labeled) &&
+        (/分之/.test(String(studentAnswer)) || /分之/.test(String(referenceAnswer)))) {
+      return { isCorrect: Math.abs(sProb.val - rProb.val) < 1e-9, unrecognized: false }
+    }
+  }
+
+  // 半径与直径互认（半径是3cm 对 直径是6cm 此前判错）：两侧都带
+  // 半径/直径标签、单位写法一致才按直径=2×半径裁决。
+  {
+    const rdParse = (v) => {
+      const m = String(v ?? '').trim().replace(/[\s$]/g, '')
+        .match(/^(半径|直径)(?:为|是)?(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(cm|mm|dm|m|厘米|毫米|分米|米)?$/)
+      if (!m) return null
+      const [a, b] = m[2].split('/')
+      const n = b ? Number(a) / Number(b) : Number(a)
+      return { kind: m[1], val: m[1] === '直径' ? n / 2 : n, unit: m[3] || '' }
+    }
+    const sRd = rdParse(studentAnswer); const rRd = rdParse(referenceAnswer)
+    if (sRd && rRd && sRd.unit === rRd.unit && sRd.kind !== rRd.kind) {
+      return { isCorrect: Math.abs(sRd.val - rRd.val) < 1e-9, unrecognized: false }
+    }
+  }
+
+  // 冗余或不等式（x>2或x>5 对 x>2、x<2或x<5 对 x<5 此前判错；
+  // 且的冗余界已通、或漏）。同变量同方向两射线取较弱界，只判对。
+  {
+    const rayOr = (v) => {
+      const parts = String(v ?? '').trim().replace(/[\s$]/g, '').split('或')
+      if (parts.length !== 2) return null
+      const rays = parts.map(p => {
+        const m = p.match(/^([a-zA-Z])(>|<|≥|≤)(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)$/)
+        if (!m) return null
+        const [a, b] = m[3].split('/')
+        return { var: m[1], op: m[2], val: b ? Number(a) / Number(b) : Number(a), raw: m[3] }
+      })
+      if (rays.some(r => !r) || rays[0].var !== rays[1].var) return null
+      const lower = rays.every(r => r.op === '>' || r.op === '≥')
+      const upper = rays.every(r => r.op === '<' || r.op === '≤')
+      if (!lower && !upper) return null
+      const weak = lower
+        ? rays.reduce((w, r) => (r.val < w.val || (r.val === w.val && r.op === '≥') ? r : w))
+        : rays.reduce((w, r) => (r.val > w.val || (r.val === w.val && r.op === '≤') ? r : w))
+      return canonicalInequality(`${weak.var}${weak.op}${weak.raw}`)
+    }
+    const sRay = rayOr(studentAnswer); const rRay = rayOr(referenceAnswer)
+    if ((sRay && sRay === canonicalInequality(referenceAnswer)) ||
+        (rRay && rRay === canonicalInequality(studentAnswer))) {
+      return { isCorrect: true, unrecognized: false }
+    }
+  }
+
+  // 单调性叙述标点/「的」差异、点在象限标签、第N个列举
+  // （当x>1时，y随x增大而增大 对 当x>1时y随x的增大而增大、
+  // 点A在第一象限 对 第一象限、第1个是3，第2个是5 对 3,5 此前判错）。
+  {
+    const monoCanon = (v) => String(v ?? '').trim().replace(/[\s$，,、；;]/g, '')
+      .replace(/随([a-zA-Z])的(增大|减小)/g, '随$1$2')
+    const sMono = monoCanon(studentAnswer); const rMono = monoCanon(referenceAnswer)
+    if (sMono && sMono === rMono && /随[a-zA-Z](?:增大|减小)而/.test(sMono)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    const quadCanon = (v) => String(v ?? '').trim().replace(/[\s$]/g, '')
+      .replace(/^(?:点)?[A-Z](?:点)?在(?=第[一二三四]象限$)/, '')
+      .replace(/^点在(?=第[一二三四]象限$)/, '')
+    const sQuad = quadCanon(studentAnswer); const rQuad = quadCanon(referenceAnswer)
+    if (sQuad === rQuad && /^第[一二三四]象限$/.test(sQuad)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    const ordinalList = (v) => {
+      const t = String(v ?? '').trim().replace(/[\s$]/g, '')
+      const parts = t.split(/[，,；;、]/).filter(Boolean)
+      if (parts.length < 2) return null
+      const items = parts.map(p => {
+        const m = p.match(/^第(\d+)个(?:是|为)?(-?\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)$/)
+        return m ? { n: Number(m[1]), val: m[2] } : null
+      })
+      if (items.some(x => !x)) return null
+      items.sort((x, y) => x.n - y.n)
+      if (items.some((x, i) => x.n !== i + 1)) return null
+      return items.map(x => x.val).join(',')
+    }
+    const sOrd = ordinalList(studentAnswer); const rOrd = ordinalList(referenceAnswer)
+    const bareList = (v) => String(v ?? '').trim().replace(/[\s$]/g, '').replace(/[，、]/g, ',')
+    if ((sOrd && sOrd === bareList(referenceAnswer)) ||
+        (rOrd && rOrd === bareList(studentAnswer))) {
+      return { isCorrect: true, unrecognized: false }
+    }
+  }
+
   if (isProseConclusionAgainstEquation(studentAnswer, referenceAnswer)) {
     return { isCorrect: null, unrecognized: true }
   }
@@ -4849,11 +5100,15 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
       // 大于/不小于/至少等中文不等词与符号互认。
       const wordIneq = (v) => {
         const t = clean(v)
-        let m = t.match(/^([a-zA-Z])?(大于|小于|不小于|不大于|不少于|不超过|不低于|不高于|超过|少于|高于|低于|至少|至多)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/)
+        // 大于等于/小于等于裸式、量词尾巴（不超过5个/至少5人）、
+        // N个以内/以下/以上（2026-12-20 12:00 轮实测全判错）
+        let m = t.match(/^([a-zA-Z])?(大于或等于|大于等于|小于或等于|小于等于|大于|小于|不小于|不大于|不少于|不超过|不低于|不高于|超过|少于|高于|低于|至少|至多)(-?\d+(?:\.\d+)?(?:\/\d+)?)(?:个|人|次|道|题|本|张|条|块|瓶|盒|袋|双|对|套|组|班|岁|元)?$/)
         if (m) {
-          const OP = { '大于': '>', '超过': '>', '高于': '>', '小于': '<', '少于': '<', '低于': '<', '不小于': '≥', '不少于': '≥', '不低于': '≥', '至少': '≥', '不大于': '≤', '不超过': '≤', '不高于': '≤', '至多': '≤' }
+          const OP = { '大于': '>', '超过': '>', '高于': '>', '小于': '<', '少于': '<', '低于': '<', '不小于': '≥', '不少于': '≥', '不低于': '≥', '至少': '≥', '大于或等于': '≥', '大于等于': '≥', '不大于': '≤', '不超过': '≤', '不高于': '≤', '至多': '≤', '小于或等于': '≤', '小于等于': '≤' }
           return { var: m[1] || '', canon: `${OP[m[2]]}${m[3]}` }
         }
+        m = t.match(/^(-?\d+(?:\.\d+)?(?:\/\d+)?)(?:个|人|次|道|题|本|张|条|块|瓶|盒|袋|双|对|套|组|班|岁|元)?(以内|以下|以上)$/)
+        if (m) return { var: '', canon: `${m[2] === '以上' ? '≥' : '≤'}${m[1]}` }
         m = t.match(/^([a-zA-Z])?(>|<|≥|≤)(-?\d+(?:\.\d+)?(?:\/\d+)?)$/)
         return m ? { var: m[1] || '', canon: `${m[2]}${m[3]}` } : null
       }
