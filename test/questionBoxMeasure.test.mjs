@@ -815,3 +815,22 @@ test('间隙择优平局偏向模型分界：周末卷16 Q3漏选项/Q4装标题
   assert.equal(out.q5.y, out.q4.y + out.q4.height)
   assert.ok(out.q5.y + out.q5.height >= 454 && out.q5.y + out.q5.height <= 469, `q5下沿${out.q5.y + out.q5.height}应罩本题439..454且不串q6行469`)
 })
+
+test('两整行合并带不外扩：谭轶轩Day03 Q2串Q3整行题干回归', () => {
+  // 2026-12-21 22:00轮云浏览器逐题+health原样：合并带253..302高49
+  // （Q2演算行+Q3题干行），分界约277本在行间，旧外扩把Q2下沿扩到305
+  // 串Q3整行、Q3上沿扩到250串Q2演算。高>42信分界不外扩。
+  const list = [1, 2, 3, 4, 5, 6].map(n => ({ id: 'q' + n, question_number: n }))
+  const segs = [[145, 218], [218, 270], [270, 325], [325, 385], [425, 545], [545, 720]]
+  const boxes = {}
+  segs.forEach((s, i) => { boxes['q' + (i + 1)] = { x: 60, y: s[0], width: 900, height: s[1] - s[0], left: 60, right: 960 } })
+  const ay = [196, 257, 256, 272, 480, 574], ah = [45, 46, 55, 42, 95, 137]
+  const al = [139, 135, 268, 487, 371, 196], ar = [252, 269, 323, 573, 691, 722]
+  const anchors = {}
+  ay.forEach((y, i) => { anchors['q' + (i + 1)] = { y, left: al[i], right: ar[i], center: (al[i] + ar[i]) / 2, height: ah[i] } })
+  const bands = [[225, 244], [253, 302], [317, 371], [383, 386], [396, 409], [420, 433], [439, 450], [456, 480], [484, 495], [497, 505], [508, 514], [529, 533], [540, 591], [595, 608], [614, 660], [689, 700], [908, 912]]
+    .map(b => ({ top: b[0], bottom: b[1] }))
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q2.y + out.q2.height < 290, `q2下沿${out.q2.y + out.q2.height}不得外扩串Q3整行题干（旧305）`)
+  assert.ok(out.q3.y > 260, `q3上沿${out.q3.y}不得外扩串Q2演算（旧250）`)
+})

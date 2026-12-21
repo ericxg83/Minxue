@@ -588,9 +588,13 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   const tops = units.map((u, i) => i === 0 ? firstTop : boundaries[i - 1])
   const bottoms = units.map((u, i) => i === units.length - 1 ? unitBottom(u) : boundaries[i])
   boundaries.forEach((bd, i) => {
-    // 只认多行合并带（高≥28）：单行带内分界多是精确下限有意落点
-    // （谭轶轩Day03 Q5分界498落在答案行480..502内），外扩反而串行。
-    const band = cleanBands.find(b => b.top < bd && bd < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 80)
+    // 只认多行合并带（高28..42）：单行带内分界多是精确下限有意落点
+    // （谭轶轩Day03 Q5分界498落在答案行480..502内），外扩反而串行；
+    // 高>42是两整行墨迹合并（2026-12-21 22:00轮谭轶轩Day03 Q2/Q3
+    // 合并带253..302高49=Q2演算行+Q3题干行，分界277本在行间，外扩到
+    // 带边±3把Q3整行题干串进Q2框、Q2演算串进Q3框，16:00轮无外扩时
+    // 本卷6/6对准），此时信分界不外扩。Day08合并带413..452高39保留。
+    const band = cleanBands.find(b => b.top < bd && bd < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 42)
     if (!band) return
     bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + 28))
     tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - 28))
