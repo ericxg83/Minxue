@@ -59,14 +59,14 @@ test('生成层：normalizeGeneratedAnswer 内容命中选项时存字母', () =
 })
 
 test('调用层：主链路与 slim 链路都把 options 透传给判题', () => {
-  assert.match(WORKER, /judgeAnswer\(studentAnswer, answer, questionType, options\)/,
+  assert.match(WORKER, /judgeAnswer\(studentAnswer, answer, questionType, options, \{ stem \}\)/,
     'resolveGradingResult 必须把 options 传给 judgeAnswer')
   const resolveCalls = WORKER.match(/resolveGradingResult\(\{\s+studentAnswer:[^}]+\}\)/g) || []
   assert.ok(resolveCalls.length >= 2, '找不到 resolveGradingResult 调用点')
   for (const call of resolveCalls) {
     assert.match(call, /options: q\.options/, `调用点漏传 options：${call}`)
   }
-  assert.match(WORKER, /judgeAnswer\(studentAnswer, stored\.answer, stored\.question_type, stored\.options\)/,
+  assert.match(WORKER, /judgeAnswer\(studentAnswer, stored\.answer, stored\.question_type, stored\.options, \{ stem: stored\.content \}\)/,
     'slim 重练客观题判题必须传 stored.options')
 })
 

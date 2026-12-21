@@ -187,6 +187,65 @@ export function placeholderReferenceSql(column, { includeSubjective = true } = {
   return `(lower(regexp_replace(btrim(${column}), '[。.；;，,、[:space:]]+$', '')) IN (${values}) OR ${column} ~ '${PLACEHOLDER_REFERENCE_META_PATTERN}')`
 }
 
+/**
+ * 开放题题干识别（2026-12-21 用户截图：04-1214 第1题「写出一个符合要求
+ * 的方程」，学生 3x²-3x=0 满足全部条件却被判错）。
+ * 根因：判题只看参考答案文本——参考带「（答案不唯一）」时上道闸能拦，
+ * 但参考只存其中一个合法解（如 x²-3x+2=0）时无任何标记，学生写另一个
+ * 合法解就被逐字比对判错。题干才是开放性的权威信号，必须进判题闸门：
+ * 开放题只许判对（与参考一致或条件验算通过），其余一律判不出转人工，
+ * 绝不判错。SQL 侧同口径见 unjudgedRejudgeSweep 的开放题清扫。
+ */
+export const OPEN_ENDED_STEM_PATTERN =
+  '(写出|给出|举出|任写|构造)一个[^。；]{0,30}(符合|满足|方程|式子|分数|整数|例子|反例|函数|多项式|单项式)|不唯一'
+const OPEN_ENDED_STEM_RE = new RegExp(OPEN_ENDED_STEM_PATTERN)
+export function isOpenEndedStem(stem) {
+  const t = String(stem ?? '').trim()
+  return !!t && OPEN_ENDED_STEM_RE.test(t)
+}
+
+function parseSimpleNumber(v) {
+  const t = String(v ?? '').trim()
+  if (!t) return null
+  const m = t.match(/^([+-]?\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/)
+  if (!m) return null
+  const n = Number(m[1]) / (m[2] ? Number(m[2]) : 1)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * 「写出一个一元二次方程：有一个根是 r、一次项系数是 b」条件验算。
+ * 学生方程 ax²+bx+c=0 满足 a≠0、一次项系数=b、代入 x=r 得 0 才判对；
+ * 解析不了/不满足一律返回 false（调用方转人工，不判错，防 OCR 误读）。
+ */
+export function verifyQuadraticConstruction(studentAnswer, stem) {
+  const t = String(stem ?? '')
+  if (!/一元二次方程/.test(t)) return false
+  const rootM = t.match(/根是\s*([+-]?\d+(?:\.\d+)?(?:\/\d+)?)/)
+  const coefM = t.match(/一次项系数是\s*([+-]?\d+(?:\.\d+)?(?:\/\d+)?)/)
+  if (!rootM || !coefM) return false
+  const root = parseSimpleNumber(rootM[1])
+  const wantB = parseSimpleNumber(coefM[1])
+  if (root == null || wantB == null) return false
+  const stu = String(studentAnswer ?? '')
+    .replace(/²/g, '^2').replace(/³/g, '^3')
+    .replace(/[\s$]/g, '').replace(/＝/g, '=').replace(/[−－]/g, '-')
+  const m = stu.match(/^([+-]?(?:\d+(?:\.\d+)?(?:\/\d+)?)?)x\^2(?:([+-](?:\d+(?:\.\d+)?(?:\/\d+)?)?)x)?(?:([+-]\d+(?:\.\d+)?(?:\/\d+)?))?=0$/)
+  if (!m) return false
+  const coef = (v, dflt) => {
+    if (v === undefined || v === '') return dflt
+    if (v === '+') return 1
+    if (v === '-') return -1
+    return parseSimpleNumber(v)
+  }
+  const a = coef(m[1], 1)
+  const b = m[2] === undefined ? 0 : coef(m[2], 1)
+  const c = m[3] === undefined ? 0 : parseSimpleNumber(m[3])
+  if (a == null || b == null || c == null || a === 0) return false
+  if (Math.abs(b - wantB) > 1e-9) return false
+  return Math.abs(a * root * root + b * root + c) < 1e-9
+}
+
 export function detectUnverifiableReference(referenceAnswer) {
   const raw = String(referenceAnswer ?? '').trim()
   if (!raw) return null
@@ -2441,7 +2500,7 @@ function geometryDefinitionKey(raw) {
   return null
 }
 
-export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options) {
+export function judgeAnswer(studentAnswer, referenceAnswer, questionType, options, context) {
   const rawAnswer = String(studentAnswer || '').trim()
   const hasAnswer = rawAnswer !== '' && rawAnswer !== '未作答'
 
@@ -2457,6 +2516,21 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   // 参考答案本身无法自动核对（"证明略""见解析""答案不唯一"…）→ 判不出，交人工。
   // 必须在任何比对之前拦下：往下走只会得到一个没有依据的 true/false。
   if (isPlaceholderReference(referenceAnswer)) {
+    return { isCorrect: null, unrecognized: true }
+  }
+  // 开放题闸门（2026-12-21）：题干要求「写出一个…」时参考只是合法解之一，
+  // 与参考不一致不等于错。条件能验算（如一元二次方程构造）或与参考
+  // （去掉「答案不唯一」尾注后）一致才判对，其余判不出转人工，绝不判错。
+  const stem = context?.stem ?? context?.content ?? null
+  if (isOpenEndedStem(stem)) {
+    if (verifyQuadraticConstruction(rawAnswer, stem)) {
+      return { isCorrect: true, unrecognized: false }
+    }
+    const norm = (v) => String(v ?? '').replace(/[（(]\s*答案不唯一\s*[）)]/g, '')
+      .replace(/[\s$]/g, '').replace(/＝/g, '=').toLowerCase()
+    if (norm(rawAnswer) && norm(rawAnswer) === norm(referenceAnswer)) {
+      return { isCorrect: true, unrecognized: false }
+    }
     return { isCorrect: null, unrecognized: true }
   }
   if (detectUnverifiableReference(referenceAnswer)) {

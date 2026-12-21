@@ -2853,7 +2853,7 @@ app.post('/api/questions/:id/rejudge', async (req, res) => {
     const { student_answer, answer, question_type, student_id, is_correct: oldIsCorrect } = q
 
     // Re-judge using pure logic (no AI)
-    const { isCorrect } = judgeAnswer(student_answer, answer, question_type, q.options)
+    const { isCorrect } = judgeAnswer(student_answer, answer, question_type, q.options, { stem: q.content })
 
     if (student_id) {
       const settlement = await finalizeRejudgeResult({
@@ -3181,7 +3181,7 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
           WHERE id = $2 AND deleted_at IS NULL`,
         [nextAnswer, q.id]
       )
-      const { isCorrect } = judgeAnswer(q.student_answer, nextAnswer, q.question_type, q.options)
+      const { isCorrect } = judgeAnswer(q.student_answer, nextAnswer, q.question_type, q.options, { stem: q.content })
       if (q.student_id) {
         // 结算失败不能吞掉「答案已写库」这个主结果（口径同 recompute-answer）。
         try {

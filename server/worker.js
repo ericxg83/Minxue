@@ -28,7 +28,7 @@ import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAss
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
 // 上一行原先还导了 TEXT_SIMILARITY_THRESHOLD（worker 内零引用，已删）：
 // 当前产品口径是「错题按身份键精确匹配」，相似度阈值不得用于自动合并错题。
-import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, isPlaceholderReference, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, isPlaceholderReference, isOpenEndedStem, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
 import { aiJudgeAnswer, selectJudgeCandidates, AI_JUDGE_ENABLED } from './services/aiJudgeService.js'
 import { normalizeSectionName, splitOcrQuestionsBySubNo, isSubRowConsistentWithWhole, mergeCrossPageContinuation, buildCrossPageHint } from './services/answerParseService.js'
 import { classifyQuestionLocally } from './utils/localTagger.js'
@@ -1051,10 +1051,10 @@ export function determineAnswerSource(rawStudentAnswer) {
  * 注意：OCR 仍需识别并剔除教师笔迹 —— 那是为了让 student_answer / answer 只包含
  * 学生笔迹与参考答案，属于识别阶段的防污染闸门，与判定无关，不可一并删除。
  */
-export function resolveGradingResult({ studentAnswer, answer, questionType, options }) {
+export function resolveGradingResult({ studentAnswer, answer, questionType, options, stem }) {
   // options 必须透传：参考答案存成选项内容（m+n）时，靠选项表才能认出
   // 学生选的 A 是对的（2026-12-15 截图；此前主链路漏传，选对判错）。
-  const judgment = judgeAnswer(studentAnswer, answer, questionType, options)
+  const judgment = judgeAnswer(studentAnswer, answer, questionType, options, { stem })
   return {
     isCorrect: judgment.isCorrect,
     unjudgedReason: judgment.isCorrect === null
@@ -1893,7 +1893,8 @@ const recognizeQuestions = async (imageBase64, taskId, retryCount = 0, forceMode
         studentAnswer: cleanedStudentAnswer,
         answer: standardAnswer,
         questionType: q.question_type,
-        options: q.options
+        options: q.options,
+        stem: q.content
       })
       const isCorrect = gradingResult.isCorrect
       const status = isCorrect === true ? 'correct' : (isCorrect === false ? 'wrong' : 'pending')
@@ -3931,9 +3932,10 @@ export const processSlimGrading = async (job) => {
       // isDecisiveSolutionSetMismatch 里，证明/过程/含参数仍旧转人工。
       const qType = (stored.question_type || '').toLowerCase()
       if (SUBJECTIVE_TYPES.has(qType)) {
-        const subjectiveJudgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type)
+        const subjectiveJudgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type, stored.options, { stem: stored.content })
         const subjectiveConfidence = ocr?.confidence != null ? Number(ocr.confidence) : 0
         if (subjectiveConfidence >= CONFIDENCE_THRESHOLD &&
+            !isOpenEndedStem(stored.content) &&
             isDecisiveSolutionSetMismatch(studentAnswer, stored.answer)) {
           results.push({ questionId: stored.id, isCorrect: false, source: 'ocr', confidence: subjectiveConfidence, studentAnswer })
           alignRec.isCorrect = false
@@ -3953,7 +3955,7 @@ export const processSlimGrading = async (job) => {
         continue
       }
 
-      const judgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type, stored.options)
+      const judgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type, stored.options, { stem: stored.content })
       const confidence = synthesizeConfidence({ selfReported: ocr?.confidence, matchedBy })
       const highConfidence = confidence >= CONFIDENCE_THRESHOLD
 
@@ -7027,7 +7029,7 @@ ${FIGURE_OPTION_OCR_RULES}
 
         const hasAnswer = q.student_answer && q.student_answer !== 'null' && q.student_answer !== '未作答'
         if (hasAnswer) {
-          const judgment = judgeAnswer(q.student_answer, q.answer, q.question_type, q.options)
+          const judgment = judgeAnswer(q.student_answer, q.answer, q.question_type, q.options, { stem: q.content })
           q.is_correct = judgment.isCorrect
           if (q.is_correct === false) wrongCount++
           // 答案库给的参考答案也可能是"证明略""答案不唯一"这类无从核对的值，
@@ -8037,7 +8039,8 @@ await job.updateProgress(80)
               studentAnswer: q.student_answer,
               answer: q.answer,
               questionType: q.question_type,
-              options: q.options
+              options: q.options,
+              stem: q.content
             })
             if (q._exactMatchSuspect && gradingResult.isCorrect === true && !(Number(q.confidence) >= 0.9) &&
                 ['fill', 'answer'].includes(String(q.question_type || '').toLowerCase())) {

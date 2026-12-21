@@ -6,7 +6,7 @@
  * finalize 结算；判不出（null）留人工，不猜。人工结论不推翻。
  */
 import { query, TABLES } from '../config/neon.js'
-import { judgeAnswer, normalizeMathScripts, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, UNJUDGED_REASONS } from './judgeService.js'
+import { judgeAnswer, normalizeMathScripts, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, isOpenEndedStem, OPEN_ENDED_STEM_PATTERN, UNJUDGED_REASONS } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 import {
   AI_SUBJECTIVE_JUDGE_ENABLED, isSubjectiveArbitrationCandidate,
@@ -164,7 +164,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     const { rows } = await query(CANDIDATE_SQL, [limit])
     let judged = 0
     for (const q of rows) {
-      const judgment = judgeAnswer(String(q.student_answer).trim(), q.answer, q.question_type, q.options)
+      const judgment = judgeAnswer(String(q.student_answer).trim(), q.answer, q.question_type, q.options, { stem: q.content })
       if (judgment.isCorrect !== true && judgment.isCorrect !== false) continue
       try {
         await finalizeRejudgeResult({
@@ -212,7 +212,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
       let arbitrationAccepted = 0
       const arbitrationAudit = []
       for (const b of blockedAll) {
-        const judgment = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options)
+        const judgment = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options, { stem: b.content })
         const verdict = decideBlockedClear({
           reason: b.answer_exception_reason,
           questionType: b.question_type,
@@ -292,7 +292,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
       for (const b of blocked) {
         const reason = String(b.answer_exception_reason || '(无原因)').trim().slice(0, 60) || '(无原因)'
         reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1)
-        const j = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options)
+        const j = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options, { stem: b.content })
         summaryRows.push({
           task_id: b.task_id, task_status: b.task_status, task_deleted_at: b.task_deleted_at,
           confidence: b.confidence, reason: b.answer_exception_reason, isCorrect: j.isCorrect,
@@ -330,7 +330,52 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     // （含上下标写法差异）却判错的，按用户指令翻正，含人工标记错——
     // 逐字相同无自由裁量空间。只翻这一类，不做泛化自动翻案。
     let falseWrongFlipped = 0
+    let openEndedFalseWrong = { scanned: 0, withdrawn: 0, flippedCorrect: 0, manualPreserved: 0 }
     try {
+      // 开放题/答案不唯一存量判错定向清扫（2026-12-21 截图 04-1214 第1题）：
+      // 旧清扫只在「全部判错 LIMIT 2000」里顺带捞，题多时会被截断饿死，
+      // 且撤判 UPDATE 会把人工 review_status 一并清掉（推翻人工结论）。
+      // 现定向捞这一类：人工判过的保留不动只计数；系统判的先按题干条件
+      // 验算（judgeAnswer 带 stem），验算通过翻正，其余撤判定转人工。
+      const { rows: ow } = await query(`
+        SELECT q.id, q.student_id, q.task_id, q.content, q.options, q.answer,
+               q.student_answer, q.question_type, q.is_correct, q.review_status,
+               q.confidence, q.status, q.subject
+          FROM ${TABLES.QUESTIONS} q
+          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+         WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
+           AND q.is_correct IS FALSE
+           AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
+           AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
+           AND (q.answer ~ '不唯一|见(解析|答案|课本|详解|教材|上文|下文)|(过程|证明|解答|步骤|作图|画图|推导|说明|计算)略'
+                OR COALESCE(q.content, '') ~ $1)
+         ORDER BY q.updated_at DESC
+         LIMIT 2000`, [OPEN_ENDED_STEM_PATTERN])
+      openEndedFalseWrong.scanned = ow.length
+      for (const q of ow) {
+        if (!detectUnverifiableReference(q.answer) && !isOpenEndedStem(q.content)) continue
+        if (q.review_status) { openEndedFalseWrong.manualPreserved++; continue }
+        try {
+          const j = judgeAnswer(String(q.student_answer).trim(), q.answer, q.question_type, q.options, { stem: q.content })
+          if (j.isCorrect === true) {
+            await finalizeRejudgeResult({
+              question: q, isCorrect: true, oldIsCorrect: false,
+              source: 'auto_backfill', manualOverride: false, confidence: q.confidence,
+            })
+            openEndedFalseWrong.flippedCorrect++
+          } else {
+            await query(`UPDATE ${TABLES.QUESTIONS}
+                SET is_correct = NULL, status = 'pending',
+                    answer_exception = TRUE,
+                    answer_exception_reason = '开放题/参考答案不唯一，请人工核对学生答案是否满足条件',
+                    updated_at = NOW()
+              WHERE id = $1 AND is_correct IS FALSE AND review_status IS NULL`, [q.id])
+            await query(`DELETE FROM ${TABLES.WRONG_QUESTIONS} WHERE student_id = $1 AND question_id = $2`, [q.student_id, q.id])
+            openEndedFalseWrong.withdrawn++
+          }
+          falseWrongFlipped++
+        } catch (e) { console.error(`[${logTag}] 开放题判错清扫失败 q=${String(q.id).slice(0,8)}:`, e.message) }
+      }
       const { rows: fw } = await query(`
         SELECT q.id, q.student_id, q.task_id, q.content, q.options, q.answer,
                q.student_answer, q.question_type, q.is_correct, q.review_status,
@@ -347,21 +392,12 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         // 参考明确「答案不唯一」等无法自动比对却判错（2026-12-17 截图）：
         // 判错无依据，撤判定转人工（不自动判对，学生答案是否满足条件
         // 须人工核），错题本行一并移除。
-        if (detectUnverifiableReference(q.answer)) {
-          try {
-            await query(`UPDATE ${TABLES.QUESTIONS}
-                SET is_correct = NULL, review_status = NULL, status = 'pending',
-                    answer_exception = TRUE,
-                    answer_exception_reason = '参考答案不唯一/无法自动比对，请人工核对学生答案是否满足条件',
-                    updated_at = NOW()
-              WHERE id = $1 AND is_correct IS FALSE`, [q.id])
-            await query(`DELETE FROM ${TABLES.WRONG_QUESTIONS} WHERE student_id = $1 AND question_id = $2`, [q.student_id, q.id])
-            falseWrongFlipped++
-          } catch (e) { console.error(`[${logTag}] 不唯一判错撤判定失败 q=${String(q.id).slice(0,8)}:`, e.message) }
+        if (detectUnverifiableReference(q.answer) || isOpenEndedStem(q.content)) {
+          // 已由上方定向清扫处理；人工结论绝不推翻（旧实现清 review_status 是错的）
           continue
         }
         const identical = normId(q.student_answer) === normId(q.answer)
-        const labeledRoots = judgeAnswer(String(q.student_answer).trim(), q.answer, q.question_type, q.options).isCorrect === true
+        const labeledRoots = judgeAnswer(String(q.student_answer).trim(), q.answer, q.question_type, q.options, { stem: q.content }).isCorrect === true
           && /[xX][₁₂₃₄_]/u.test(String(q.student_answer))
         if (!identical && !labeledRoots) continue
         try {
@@ -373,7 +409,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         } catch (e) { console.error(`[${logTag}] 假判错翻正失败 q=${String(q.id).slice(0,8)}:`, e.message) }
       }
     } catch (e) { console.error(`[${logTag}] 假判错翻正失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, subjectiveArbitration }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, subjectiveArbitration }
     if (judged > 0 || blockedCleared > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}，blocked 清扫 ${blockedCleared}，剩余 blocked ${blockedException}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }

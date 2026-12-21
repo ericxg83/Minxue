@@ -357,7 +357,7 @@ JSON.stringify({ via: 'worksheet_answer_bank', unit: bankHit.unit, questionNo: b
 bankJudgementSource]
 ).catch(() => { /* 审计写失败不阻塞主流程 */})
 console.log(`[${TAG}] 题目 ${String(id).slice(0, 8)} 命中练习册答案库（unit="${bankHit.unit}" 题号${bankHit.questionNo}），跳过 AI 引擎`)
-const judged = judgeAnswer(q.student_answer || '', bankAnswer, q.question_type || 'answer', q.options)
+const judged = judgeAnswer(q.student_answer || '', bankAnswer, q.question_type || 'answer', q.options, { stem: q.content })
 // ⛔ 2026-12-15：命中答案库也要走结算（旧实现只写 answer 不回写判定，
 // 题永久悬空、补扫被 already-has-answer 挡住）。与引擎路径同口径。
 if (q.student_id) {
@@ -539,7 +539,7 @@ return { outcome: 'construction', hasFigure: true}
   )
 
   // 用新答案重判对错并走结算（错题本/掌握度同步）。
-  const { isCorrect } = judgeAnswer(q.student_answer, finalAnswer, q.question_type, q.options)
+  const { isCorrect } = judgeAnswer(q.student_answer, finalAnswer, q.question_type, q.options, { stem: q.content })
   if (q.student_id) {
     // 结算失败不能吞掉「答案已写库」这个主结果：答案已经算出来并落库了，
     // 错题本/掌握度同步失败只告警，仍把新答案返回给老师（否则老师会以为白跑了）。
