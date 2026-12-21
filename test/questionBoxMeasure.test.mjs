@@ -693,3 +693,41 @@ test('锚点落在下一题题干行时精确下限作废：陈昊煜Day07第1�
   assert.ok(out.q4.y <= 320, `q4上沿${out.q4.y}应含题干323，不得被下限336切掉`)
   assert.ok(out.q2.y + out.q2.height >= 230, 'q2仍罩住本题作答')
 })
+
+test('第2页分界吸附真间隙+首题上沿补行带：陈昊煜Day07第7/8题实测', () => {
+  // 2026-12-21 health：原始段[50,155][155,530]，锚点Q7=10（页顶）/Q8=450；
+  // 旧预期22致间隙81与146同分取81，Q7只剩题干行、作答串Q8；上沿50切手写首行。
+  const list = [{ id: 'q7', question_number: '5(3)' }, { id: 'q8', question_number: 6 }]
+  const boxes = {
+    q7: { x: 60, y: 50, width: 900, height: 105, left: 60, right: 960 },
+    q8: { x: 60, y: 155, width: 900, height: 375, left: 60, right: 960 },
+  }
+  const anchors = {
+    q7: { y: 10, left: 500, right: 800, center: 650, height: 150 },
+    q8: { y: 450, left: 350, right: 600, center: 475, height: 100 },
+  }
+  const bands = [
+    { top: 0, bottom: 30 }, { top: 32, bottom: 53 }, { top: 60, bottom: 79 },
+    { top: 83, bottom: 101 }, { top: 111, bottom: 114 }, { top: 116, bottom: 129 },
+    { top: 163, bottom: 176 }, { top: 184, bottom: 195 }, { top: 407, bottom: 432 },
+  ]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q7.y <= 36, `q7上沿${out.q7.y}应补齐手写首行行带32..53`)
+  assert.ok(out.q8.y >= 130 && out.q8.y <= 163, `q8上沿${out.q8.y}应在Q7作答129与Q8题干163之间`)
+})
+
+test('锚点落在下一题题干行时不判切答案：陈昊煜Day07第1页整页无框回归', () => {
+  const list = [2, 3, 4].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q2: { x: 60, y: 170, width: 900, height: 65, left: 60, right: 960 },
+    q3: { x: 60, y: 235, width: 900, height: 61, left: 60, right: 960 },
+    q4: { x: 60, y: 296, width: 900, height: 128, left: 60, right: 960 },
+  }
+  const anchors = {
+    q2: { y: 235, left: 165, right: 430, center: 298, height: 55 },
+    q3: { y: 315, left: 165, right: 280, center: 223, height: 30 },
+    q4: { y: 355, left: 160, right: 710, center: 435, height: 100 },
+  }
+  const bands = [{ top: 266, bottom: 293 }, { top: 295, bottom: 315 }, { top: 323, bottom: 334 }]
+  assert.deepEqual(partialBoxIssues(boxes, list, anchors, bands).filter(x => x.includes('切掉')), [])
+})

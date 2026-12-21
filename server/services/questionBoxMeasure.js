@@ -534,8 +534,15 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       // 答案行之下、下一题首行之上，约锚点-30），两距离和最小者胜。
       const maxW = Math.max(...candidates.map(c => c.width))
       if (prevAnchor != null) {
-        // 精确锚点时分界预期在答案行下沿之下约一行内，不再用粗锚点的-30
-        const expect = preciseFloor != null ? prevAnchor + 12 : prevAnchor - 30
+        // 精确锚点时分界预期在答案行下沿之下约一行内，不再用粗锚点的-30。
+        // 预期钳在名义分界±45内（2026-12-21陈昊煜Day07第2页实锤：锚点10在
+        // 页顶、预期22离名义155太远，间隙81与146同分取早者，分界切进本题
+        // 作答、后两行串下一框；钳后真间隙146胜出）。
+        // 只钳精确锚点预期：粗锚点预期远低于名义是框下移吞首行的信号
+        // （q9/q10型预期625/名义742，钳后间隙724胜680切题干），不钳。
+        const expect = preciseFloor != null
+          ? Math.max(nominal - 45, Math.min(nominal + 45, prevAnchor + 12))
+          : prevAnchor - 30
         const score = (mid) => Math.abs(mid - expect) + Math.abs(mid - nominal)
         const chosen = [...candidates].sort((a, b) => score(a.mid) - score(b.mid))[0]
         // 名义分界本身更接近锚点预期时不吸附（候选多为下一题内部行距，
@@ -553,8 +560,13 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
     boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
   }
+  // 首题上沿补齐被切的行带（2026-12-21陈昊煜Day07第7题：模型上沿50切进
+  // 题干上方手写首行行带32..53，只剩下半行）：上沿落在行带内时上提到该带
+  // 上沿-4，只补这一带、不连环上吞页眉。
+  const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom)
+  const firstTop = firstBand ? Math.max(0, firstBand.top - 4) : unitTop(units[0])
   units.forEach((u, i) => {
-    const top = i === 0 ? unitTop(u) : boundaries[i - 1]
+    const top = i === 0 ? firstTop : boundaries[i - 1]
     const bottom = i === units.length - 1 ? unitBottom(u) : boundaries[i]
     for (const q of u) {
       const b = boxes[q.id]
@@ -594,8 +606,14 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null, bands = []) {
     // 只查下沿切到锚点上沿+4上方：锚点高42~137是整块答案区（2026-12-21实测），
     // 下沿落在锚点上沿后真实墨迹间隙（陈昊煜Day07 Q2型）不算切答案；
     // 下沿在锚点块内不等于切答案，拿块下沿当判据会误杀合格框（Q6下沿675<块底711）。
+    // 锚点可信才查切答案（与平铺精确下限同口径，2026-12-21陈昊煜Day07第1页：
+    // 锚点235/315落在下一题题干行、无行带罩住，框下沿235/296被判切答案两处
+    // 残留整批拒绝、整页无框）：锚点在下一框上沿上方、或行带罩住锚点才可信。
+    const nextTop = i < present.length - 1 ? boxes[present[i + 1].id].y : Infinity
+    const anchorInBand = a && (!(bands || []).length || (bands || []).some(bd => bd.top <= a.y && a.y < bd.bottom))
     if (a && Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right)
-      && a.right - a.left < 560 && b.y + b.height < a.y + 4) {
+      && a.right - a.left < 560 && b.y + b.height < a.y + 4
+      && (a.y < nextTop - 6 || anchorInBand)) {
       issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点上沿${a.y}）`)
     }
     // 大片空白框（2026-12-21陈昊煜Day07第7题实锤：框罩页面下半空白、
