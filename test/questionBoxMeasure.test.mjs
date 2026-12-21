@@ -789,3 +789,23 @@ test('合并带内真分界不吸附带边：陆晨曦Day08分界430被吸413再
   assert.equal(snapBoundaryToGap(192, bands, 40), 195, '单行带内小幅吸附照常')
   assert.equal(snapBoundaryToGap(300, bands, 40), 300, '带外不吸附')
 })
+test('间隙择优平局偏向模型分界：周末卷16 Q3漏选项/Q4装标题/Q5串题回归', () => {
+  // 2026-12-21 18:00轮云浏览器逐题实锤+health attempts/bands原样：模型原始段
+  // Q3 283..378（含选项349..373）、Q4 402..432 本来是对的，平铺却把分界拖到
+  // 344/406——间隙在expect(锚点-30)与nominal之间时两距离和恒定，Q3选项上方
+  // 间隙343宽11靠宽度奖励以0.5分胜真分界378宽10。名义距离加权1.25后回正。
+  const segs = [[152,200],[200,283],[283,378],[402,432],[432,462],[462,492],[492,545],[545,605],[605,665]]
+  const anchorsY = [150,210,310,440,480,520,560,620,680]
+  const heights = [60,100,100,40,40,40,60,60,60]
+  const list = segs.map((_, i) => ({ id: 'q' + (i + 1), question_number: i + 1 }))
+  const boxes = Object.fromEntries(segs.map(([t, b], i) => ['q' + (i + 1), { x: 60, y: t, width: 900, height: b - t, left: 60, right: 960 }]))
+  const anchors = Object.fromEntries(anchorsY.map((y, i) => ['q' + (i + 1), { y, left: 130, right: 870, center: 500, height: heights[i] }]))
+  const bands = [[47,129],[133,178],[180,203],[205,227],[229,283],[287,308],[313,338],[349,373],[383,403],[409,424],[426,430],[433,437],[439,454],[460,465],[469,486],[495,542],[553,568],[572,600],[612,700]]
+    .map(([top, bottom]) => ({ top, bottom }))
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q3.y + out.q3.height >= 373, `q3下沿${out.q3.y + out.q3.height}须含选项行349..373`)
+  assert.ok(out.q4.y >= 373 && out.q4.y <= 409, `q4上沿${out.q4.y}应在选项373与本题题干409之间`)
+  assert.ok(out.q4.y + out.q4.height >= 430 && out.q4.y + out.q4.height <= 439, `q4下沿${out.q4.y + out.q4.height}应罩本题409..430且不串q5题干439`)
+  assert.equal(out.q5.y, out.q4.y + out.q4.height)
+  assert.ok(out.q5.y + out.q5.height >= 454 && out.q5.y + out.q5.height <= 469, `q5下沿${out.q5.y + out.q5.height}应罩本题439..454且不串q6行469`)
+})

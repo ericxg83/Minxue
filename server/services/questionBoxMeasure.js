@@ -551,7 +551,13 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
         // 间隙越宽越像题间空白（2026-12-21陈昊煜Day07第2页：间隙106/115/146
         // 同分取早者106切进作答，且二次平铺分界逐轮上爬57；真间隙129..163
         // 宽34，宽度奖励后胜出且重平铺稳定）。奖励封顶防超宽空白带喧宾夺主。
-        const score = (c) => Math.abs(c.mid - expect) + Math.abs(c.mid - nominal) - Math.min(c.width, 40) * 0.5
+        // 名义分界距离多加0.25权重（2026-12-21周末卷16 Q3/Q4/Q5实锤）：
+        // 间隙落在expect与nominal之间时两距离和恒定（=nominal-expect），
+        // 择优只剩宽度奖励——Q3选项上方间隙343宽11以0.5分胜真分界378宽10，
+        // Q3漏选项、Q4框装选项+大题标题、Q5串Q4，模型原始段283..378/
+        // 402..432本来是对的。加权后平局偏向模型名义分界；救援型上移
+        // （q6/q7名义524→间隙490）仍过下方吸附阈值，不受影响。
+        const score = (c) => Math.abs(c.mid - expect) + Math.abs(c.mid - nominal) * 1.25 - Math.min(c.width, 40) * 0.5
         const chosen = [...candidates].sort((a, b) => score(a) - score(b))[0]
         // 名义分界本身更接近锚点预期时不吸附（候选多为下一题内部行距，
         // 吸附反而把分界推进下一题题干）；同分取间隙（落在空白缝不压字）
