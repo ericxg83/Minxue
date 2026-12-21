@@ -476,14 +476,14 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     const nextTop = unitTop(units[i + 1])
     const gap = nextTop - prevBottom
     // 名义分界：留白大部归下一题（题干在留白里），重叠时取中点。
-    // 例外：上一框下沿已外扩过合并带带底、下一框上沿在带内（本函数
-    // 上一轮只外扩下沿的成品，见下方外扩注释），重叠是外扩产物不是
-    // 模型段重叠，分界须钉在下一框上沿，否则二次平铺取中点会让
-    // 下一题上沿逐轮下爬切进自身题干。
-    const expandedBand = gap < 0
-      ? cleanBands.find(b => b.top < nextTop && nextTop < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 42 && prevBottom >= b.bottom)
+    // 例外：上下框在合并带内小幅重叠（≤28，本函数上一轮±12外扩的成品，
+    // 见下方外扩注释），重叠是外扩产物不是模型段重叠，分界钉在重叠
+    // 中点且不再做间隙吸附，否则二次平铺会把分界吸到带边间隙逐轮漂移。
+    const midOverlap = (prevBottom + nextTop) / 2
+    const expandedBand = gap < 0 && gap >= -28
+      ? cleanBands.find(b => b.top < midOverlap && midOverlap < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 60)
       : null
-    let nominal = expandedBand ? nextTop
+    let nominal = expandedBand ? midOverlap
       : gap > 8 ? prevBottom + Math.max(4, Math.min(28, gap * 0.25)) : (prevBottom + nextTop) / 2
     const prevAnchor = unitAnchor(units[i], Math.max)
     const nextAnchor = unitAnchor(units[i + 1], Math.min)
@@ -540,7 +540,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       candidates.push({ mid, width })
     }
     let chosenFromBand = false
-    if (candidates.length) {
+    if (candidates.length && !expandedBand) {
       // 候选间隙择优：最早宽间隙会选到上一题内部行距（q6/q7实测选458、
       // 上一题整行468..486串进q7框）。真分界应同时接近模型名义分界与
       // 「上一题锚点上方约一行半」（锚点比真实答案行低30~50，分界在
@@ -587,25 +587,24 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   // 上沿-4，只补这一带、不连环上吞页眉。
   const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom)
   const firstTop = firstBand ? Math.max(0, firstBand.top - 4) : unitTop(units[0])
-  // 分界切进行带时只外扩上一框下沿到带边（2026-12-21陆晨曦Day08 Q4/Q5
-  // 实锤：分界430落在413..452合并带内，Q4末行x=15/4被下沿切掉）。
-  // 旧版上下框各外扩到带边±3，结果双向串行：Q4下沿串Q5整行题干、
-  // Q5上沿切/串Q4末行（22:00轮云浏览器复检）。只外扩下沿保上题末行
-  // 完整，下一题上沿信分界不串上题末行——串邻行只剩一处、不切本题行。
+  // 分界切进合并带时上下框各小幅外扩12（2026-12-22 06:00轮三卷逐题
+  // 复检：Day08分界430落在413..452合并带，Q4末行与Q5题干行纵向重叠，
+  // 任一单分界必切一行——只外扩下沿到带底时Q4串Q5整行题干、Q5上沿
+  // 切自身题干上半；谭轶轩Day03 Q2/Q3合并带253..302高49不外扩时两题
+  // 各切自身手写行）。成品框只画当前题：宁可邻行露一截，不切本题行；
+  // 外扩封顶12不扩到带边（扩到带边±3曾互串整行，22:00轮实锤）。
   // 分界落在空白间隙时不外扩，不引入普遍串题。
   const tops = units.map((u, i) => i === 0 ? firstTop : boundaries[i - 1])
   const bottoms = units.map((u, i) => i === units.length - 1 ? unitBottom(u) : boundaries[i])
   boundaries.forEach((bd, i) => {
-    // 只认多行合并带（高28..42）：单行带内分界多是精确下限有意落点
+    // 只认多行合并带（高28..60）：单行带内分界多是精确下限有意落点
     // （谭轶轩Day03 Q5分界498落在答案行480..502内），外扩反而串行；
-    // 高>42是两整行墨迹合并（2026-12-21 22:00轮谭轶轩Day03 Q2/Q3
-    // 合并带253..302高49=Q2演算行+Q3题干行，分界277本在行间，外扩到
-    // 带边±3把Q3整行题干串进Q2框、Q2演算串进Q3框，16:00轮无外扩时
-    // 本卷6/6对准），此时信分界不外扩。Day08合并带413..452高39保留。
-    const band = cleanBands.find(b => b.top < bd && bd < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 42)
+    // 高>60多为标题+题图墨迹合并（周末卷16带612..700），外扩只会
+    // 多串标题/题图，不外扩。
+    const band = cleanBands.find(b => b.top < bd && bd < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 60)
     if (!band) return
-    bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + 28))
-    // 下一题上沿不外扩：信分界，防串上一题末行（见上方注释）
+    bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + 12))
+    tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - 12))
   })
   units.forEach((u, i) => {
     const top = tops[i]

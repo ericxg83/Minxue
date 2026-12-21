@@ -750,11 +750,11 @@ test('窄行距间隙不得远拖分界：陆晨曦Day08 Q4/Q5分界382串作答
   const bands = [[180, 195], [199, 216], [238, 263], [289, 295], [298, 317], [326, 379], [385, 411], [413, 452], [456, 467], [478, 497], [505, 518], [529, 533], [535, 574], [576, 595], [604, 630], [642, 647], [649, 655], [668, 683], [717, 739], [758, 762], [818, 827], [886, 889]]
     .map(b => ({ top: b[0], bottom: b[1] }))
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
-  // 分界430落在413..452合并带内：只外扩Q4下沿到带底+3罩住末行x=15/4，
-  // Q5上沿信分界不外扩（旧版上下各外扩双向串行：Q4串Q5题干、Q5串Q4
-  // 末行，2026-12-21 22:00轮云浏览器复检；只外扩下沿后串邻行只剩一处）。
-  assert.ok(out.q4.y + out.q4.height >= 452, `q4下沿${out.q4.y + out.q4.height}须罩住合并带413..452末行，不得切行`)
-  assert.ok(out.q5.y >= 420 && out.q5.y <= 445, `q5上沿${out.q5.y}应信分界430附近，不得外扩到带顶410串Q4末行，也不得被窄间隙拖到382`)
+  // 分界430落在413..452合并带内：上下各外扩12（2026-12-22复检：只扩
+  // 下沿到带底时Q4串Q5整行题干、Q5切自身题干上半）。Q4下沿442保末行
+  // x=15/4完整且不串整行题干，Q5上沿418保自身题干完整。
+  assert.ok(out.q4.y + out.q4.height >= 440 && out.q4.y + out.q4.height < 452, `q4下沿${out.q4.y + out.q4.height}应外扩到442附近保末行、不串Q5整行题干`)
+  assert.ok(out.q5.y >= 410 && out.q5.y < 430, `q5上沿${out.q5.y}应外扩到418附近保自身题干，不得切题干上半、不得被窄间隙拖到382`)
   const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
   assert.equal(again.q5.y, out.q5.y, '二次平铺上沿须稳定')
   assert.equal(again.q4.y + again.q4.height, out.q4.y + out.q4.height, '二次平铺下沿须稳定')
@@ -782,8 +782,8 @@ test('离群满分测不得压过共识：陆晨曦Day08 run2段下移score100�
   let calls = 0
   const r = await measureBestOf({ list, anchorBoxes: anchors, measureFn: async () => runs[calls++] })
   assert.notEqual(r.picked, 'run2', `离群测不得被选中，实际picked=${r.picked}`)
-  assert.ok(r.boxes.q5.y >= 420 && r.boxes.q5.y <= 445, `q5上沿${r.boxes.q5.y}应在共识分界430附近（只外扩下沿、上沿信分界不串Q4末行）`)
-  assert.ok(r.boxes.q4.y + r.boxes.q4.height >= 452, `q4下沿${r.boxes.q4.y + r.boxes.q4.height}须罩住末行不切行`)
+  assert.ok(r.boxes.q5.y >= 410 && r.boxes.q5.y < 430, `q5上沿${r.boxes.q5.y}应在共识分界430上方12内保自身题干完整`)
+  assert.ok(r.boxes.q4.y + r.boxes.q4.height >= 440 && r.boxes.q4.y + r.boxes.q4.height < 452, `q4下沿${r.boxes.q4.y + r.boxes.q4.height}应外扩保末行不切行、不串Q5整行题干`)
   assert.ok(r.boxes.q6.y >= 520 && r.boxes.q6.y <= 550, `q6上沿${r.boxes.q6.y}应在535附近，不得串Q6题干`)
 })
 
@@ -815,10 +815,11 @@ test('间隙择优平局偏向模型分界：周末卷16 Q3漏选项/Q4装标题
   assert.ok(out.q5.y + out.q5.height >= 454 && out.q5.y + out.q5.height <= 469, `q5下沿${out.q5.y + out.q5.height}应罩本题439..454且不串q6行469`)
 })
 
-test('两整行合并带不外扩：谭轶轩Day03 Q2串Q3整行题干回归', () => {
+test('两整行合并带小幅外扩：谭轶轩Day03 Q2/Q3互串整行与切手写回归', () => {
   // 2026-12-21 22:00轮云浏览器逐题+health原样：合并带253..302高49
-  // （Q2演算行+Q3题干行），分界约277本在行间，旧外扩把Q2下沿扩到305
-  // 串Q3整行、Q3上沿扩到250串Q2演算。高>42信分界不外扩。
+  // （Q2演算行+Q3题干行），分界约277。扩到带边±3曾互串整行（Q2下沿
+  // 305/Q3上沿250）；完全不外扩时两题各切自身手写行（2026-12-22复检）。
+  // 现上下各外扩12：保本题行完整、邻行只露一截。
   const list = [1, 2, 3, 4, 5, 6].map(n => ({ id: 'q' + n, question_number: n }))
   const segs = [[145, 218], [218, 270], [270, 325], [325, 385], [425, 545], [545, 720]]
   const boxes = {}
@@ -830,6 +831,9 @@ test('两整行合并带不外扩：谭轶轩Day03 Q2串Q3整行题干回归', (
   const bands = [[225, 244], [253, 302], [317, 371], [383, 386], [396, 409], [420, 433], [439, 450], [456, 480], [484, 495], [497, 505], [508, 514], [529, 533], [540, 591], [595, 608], [614, 660], [689, 700], [908, 912]]
     .map(b => ({ top: b[0], bottom: b[1] }))
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
-  assert.ok(out.q2.y + out.q2.height < 290, `q2下沿${out.q2.y + out.q2.height}不得外扩串Q3整行题干（旧305）`)
-  assert.ok(out.q3.y > 260, `q3上沿${out.q3.y}不得外扩串Q2演算（旧250）`)
+  assert.ok(out.q2.y + out.q2.height > 280 && out.q2.y + out.q2.height < 295, `q2下沿${out.q2.y + out.q2.height}应小幅外扩保自身手写、不串Q3整行题干（旧305）`)
+  assert.ok(out.q3.y > 258 && out.q3.y < 272, `q3上沿${out.q3.y}应小幅外扩保自身手写、不串Q2整行演算（旧250）`)
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q3.y, out.q3.y, '二次平铺上沿须稳定')
+  assert.equal(again.q2.y + again.q2.height, out.q2.y + out.q2.height, '二次平铺下沿须稳定')
 })
