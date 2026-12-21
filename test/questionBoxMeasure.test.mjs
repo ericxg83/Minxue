@@ -653,3 +653,18 @@ test('切卷藏旧图：PaperViewerPanel 新图到达前不显示旧图与框', 
   assert.ok(src.includes('试卷图加载中'))
   assert.ok(/watch\(\(\) => store\.currentPageImage[\s\S]{0,200}imgLoaded\.value = false/.test(src))
 })
+
+test('量框诊断带模型原始段界与墨迹行带（分界取证）', async () => {
+  const list = [1, 2].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q1: { x: 60, y: 100, width: 900, height: 80, left: 60, right: 960 },
+    q2: { x: 60, y: 200, width: 900, height: 80, left: 60, right: 960 },
+  }
+  const bands = [{ top: 110, bottom: 130 }, { top: 210, bottom: 230 }]
+  const r = await measureBestOf({
+    list, maxRuns: 1,
+    measureFn: async () => ({ boxes, bands, raw: { segments: [{ no: 1, y_top: 98, y_bottom: 182 }, { no: 2, y_top: 198, y_bottom: 282 }] } }),
+  })
+  assert.deepEqual(r.attempts[0].rawSegs, [[98, 182], [198, 282]])
+  assert.deepEqual(r.bands, bands)
+})

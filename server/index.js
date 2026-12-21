@@ -3854,8 +3854,8 @@ export const getRefineBoxesDiagnostics = () => _lastRefineBoxes
 // 诊断须覆盖每条出口（2026-12-16）：此前只有真量框写诊断，命中缓存/无图/无题/
 // 下载失败/异常都不写，health.refineBoxes=null 分不清「没请求」还是「请求了没量成」，
 // 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
-const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null } = {}) => {
-  _lastRefineBoxes = { at: new Date().toISOString(), page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score }
+const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null } = {}) => {
+  _lastRefineBoxes = { at: new Date().toISOString(), page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score, bands }
 }
 // 量框失败备忘（2026-12-19晚自打限流实锤）：PC+移动端+前端定时重试同页连环
 // 请求，每次都真打一轮全链，通道冷却刚到期就被下一发打回冷却，整晚量不出框。
@@ -3880,7 +3880,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV43' : 'refinedBoxesV35' // V43/V35(2026-12-21): 小题号5(3)剥成53致第2页题序互换每测逆序被拒+零墨迹只扣分不拒整测，作废V42错框重测 // V42/V34(2026-12-21): 零墨迹细条框检出(陈昊煜Day07第7题高<160空白细条躲过大片空白检出)，作废V41错框重测 // V41/V33(2026-12-21): 大片空白框检出扣分(陈昊煜Day07第7题巨框罩空白)，作废V40错框重测 // V40/V32(2026-12-21): 百炼重置后提前首选同页实测，作废V39框重测 // V39/V31(2026-12-21): 墨迹间隙越精确下限+行带贯穿打分二次平铺(陈昊煜Day07分界253切Q3题干)，作废V38错框重测 // V38/V30(2026-12-21): 精确下限顶锚点上沿+18(+8分界265仍切Q2答案行)，作废V37错框重测 // V37/V29(2026-12-21): 精确下限顶锚点上沿+8(顶-6分界253仍切Q2答案行score100虚高)，作废V36错框重测 // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV44' : 'refinedBoxesV36' // V44/V36(2026-12-21): 量框诊断带模型原始段界+墨迹行带,作废旧框重测取分界证据 // V43/V35(2026-12-21): 小题号5(3)剥成53致第2页题序互换每测逆序被拒+零墨迹只扣分不拒整测，作废V42错框重测 // V42/V34(2026-12-21): 零墨迹细条框检出(陈昊煜Day07第7题高<160空白细条躲过大片空白检出)，作废V41错框重测 // V41/V33(2026-12-21): 大片空白框检出扣分(陈昊煜Day07第7题巨框罩空白)，作废V40错框重测 // V40/V32(2026-12-21): 百炼重置后提前首选同页实测，作废V39框重测 // V39/V31(2026-12-21): 墨迹间隙越精确下限+行带贯穿打分二次平铺(陈昊煜Day07分界253切Q3题干)，作废V38错框重测 // V38/V30(2026-12-21): 精确下限顶锚点上沿+18(+8分界265仍切Q2答案行)，作废V37错框重测 // V37/V29(2026-12-21): 精确下限顶锚点上沿+8(顶-6分界253仍切Q2答案行score100虚高)，作废V36错框重测 // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -4031,7 +4031,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         extraInstruction: MEASURE_VARIANT_HINTS[variant] || '',
       }),
     })
-    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score })
+    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
     if (r.error || !Object.keys(r.boxes).length) {
       // 量框失败绝不回退旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
       // 本请求内已多测择优仍全不合格，备忘30s防重试风暴自打限流。

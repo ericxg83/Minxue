@@ -1119,7 +1119,12 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     }
     if (Array.isArray(r.bands) && r.bands.length) pageBands = r.bands
     const scored = scoreMeasureBoxes(r.boxes, list, anchorBoxes, pageBands)
-    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
+    // 诊断（2026-12-21）：模型原始段界进 attempts，health 可见段本身下移还是
+    // 平铺分界推过下一题题干（陈昊煜Day07第2/3、7/8分界一线之差无据可查）。
+    const rawSegs = Array.isArray(r.raw?.segments)
+      ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
+      : null
+    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs })
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
     else lastError = scored.error
     if (okRuns.length >= 2 && measureBoxesAgree(okRuns[okRuns.length - 2].boxes, okRuns[okRuns.length - 1].boxes)) break
@@ -1137,11 +1142,11 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   }
   if (!candidates.length) {
     const informative = [...attempts].sort((a, b) => String(b.error || '').length - String(a.error || '').length)[0]
-    return { boxes: {}, error: informative?.error || lastError || '多测均未量到合格框', attempts, picked: null, score: 0 }
+    return { boxes: {}, error: informative?.error || lastError || '多测均未量到合格框', attempts, picked: null, score: 0, bands: pageBands }
   }
   candidates.sort((a, b) => b.rank - a.rank)
   const best = candidates[0]
-  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score }
+  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands }
 }
 
 const clamp = (v) => Math.max(0, Math.min(1000, Number.isFinite(v) ? v : 0))
