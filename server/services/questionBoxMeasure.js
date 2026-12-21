@@ -579,9 +579,25 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   // 上沿-4，只补这一带、不连环上吞页眉。
   const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom)
   const firstTop = firstBand ? Math.max(0, firstBand.top - 4) : unitTop(units[0])
+  // 分界切进行带时上下框各外扩到带边（2026-12-21陆晨曦Day08 Q4/Q5实锤：
+  // 分界430落在413..452合并带内，Q4末行x=15/4被下沿切掉；模型分界穿行
+  // 说明这一带不是上一题末行就是下一题首行（或两行墨迹合并），
+  // 共享分界无论落哪都切一行。成品框只画当前题一框，上下框在这一处
+  // 允许重叠：各外扩到带边±3（封顶28防巨带串整段），宁可邻题多露一行、
+  // 不切本题行。分界落在空白间隙时不外扩，不引入普遍串题。
+  const tops = units.map((u, i) => i === 0 ? firstTop : boundaries[i - 1])
+  const bottoms = units.map((u, i) => i === units.length - 1 ? unitBottom(u) : boundaries[i])
+  boundaries.forEach((bd, i) => {
+    // 只认多行合并带（高≥28）：单行带内分界多是精确下限有意落点
+    // （谭轶轩Day03 Q5分界498落在答案行480..502内），外扩反而串行。
+    const band = cleanBands.find(b => b.top < bd && bd < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 80)
+    if (!band) return
+    bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + 28))
+    tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - 28))
+  })
   units.forEach((u, i) => {
-    const top = i === 0 ? firstTop : boundaries[i - 1]
-    const bottom = i === units.length - 1 ? unitBottom(u) : boundaries[i]
+    const top = tops[i]
+    const bottom = bottoms[i]
     for (const q of u) {
       const b = boxes[q.id]
       b.y = Math.max(0, Math.round(top))
