@@ -475,8 +475,16 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     const prevBottom = unitBottom(units[i])
     const nextTop = unitTop(units[i + 1])
     const gap = nextTop - prevBottom
-    // 名义分界：留白大部归下一题（题干在留白里），重叠时取中点
-    let nominal = gap > 8 ? prevBottom + Math.max(4, Math.min(28, gap * 0.25)) : (prevBottom + nextTop) / 2
+    // 名义分界：留白大部归下一题（题干在留白里），重叠时取中点。
+    // 例外：上一框下沿已外扩过合并带带底、下一框上沿在带内（本函数
+    // 上一轮只外扩下沿的成品，见下方外扩注释），重叠是外扩产物不是
+    // 模型段重叠，分界须钉在下一框上沿，否则二次平铺取中点会让
+    // 下一题上沿逐轮下爬切进自身题干。
+    const expandedBand = gap < 0
+      ? cleanBands.find(b => b.top < nextTop && nextTop < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 42 && prevBottom >= b.bottom)
+      : null
+    let nominal = expandedBand ? nextTop
+      : gap > 8 ? prevBottom + Math.max(4, Math.min(28, gap * 0.25)) : (prevBottom + nextTop) / 2
     const prevAnchor = unitAnchor(units[i], Math.max)
     const nextAnchor = unitAnchor(units[i + 1], Math.min)
     // 墨迹间隙吸附：分界落在行间空白带上；取上一题答案行之后、
@@ -579,12 +587,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   // 上沿-4，只补这一带、不连环上吞页眉。
   const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom)
   const firstTop = firstBand ? Math.max(0, firstBand.top - 4) : unitTop(units[0])
-  // 分界切进行带时上下框各外扩到带边（2026-12-21陆晨曦Day08 Q4/Q5实锤：
-  // 分界430落在413..452合并带内，Q4末行x=15/4被下沿切掉；模型分界穿行
-  // 说明这一带不是上一题末行就是下一题首行（或两行墨迹合并），
-  // 共享分界无论落哪都切一行。成品框只画当前题一框，上下框在这一处
-  // 允许重叠：各外扩到带边±3（封顶28防巨带串整段），宁可邻题多露一行、
-  // 不切本题行。分界落在空白间隙时不外扩，不引入普遍串题。
+  // 分界切进行带时只外扩上一框下沿到带边（2026-12-21陆晨曦Day08 Q4/Q5
+  // 实锤：分界430落在413..452合并带内，Q4末行x=15/4被下沿切掉）。
+  // 旧版上下框各外扩到带边±3，结果双向串行：Q4下沿串Q5整行题干、
+  // Q5上沿切/串Q4末行（22:00轮云浏览器复检）。只外扩下沿保上题末行
+  // 完整，下一题上沿信分界不串上题末行——串邻行只剩一处、不切本题行。
+  // 分界落在空白间隙时不外扩，不引入普遍串题。
   const tops = units.map((u, i) => i === 0 ? firstTop : boundaries[i - 1])
   const bottoms = units.map((u, i) => i === units.length - 1 ? unitBottom(u) : boundaries[i])
   boundaries.forEach((bd, i) => {
@@ -597,7 +605,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     const band = cleanBands.find(b => b.top < bd && bd < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 42)
     if (!band) return
     bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + 28))
-    tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - 28))
+    // 下一题上沿不外扩：信分界，防串上一题末行（见上方注释）
   })
   units.forEach((u, i) => {
     const top = tops[i]
