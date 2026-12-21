@@ -781,3 +781,11 @@ test('离群满分测不得压过共识：陆晨曦Day08 run2段下移score100�
   assert.ok(r.boxes.q5.y >= 415 && r.boxes.q5.y <= 445, `q5上沿${r.boxes.q5.y}应在共识分界430附近`)
   assert.ok(r.boxes.q6.y >= 520 && r.boxes.q6.y <= 550, `q6上沿${r.boxes.q6.y}应在535附近，不得串Q6题干`)
 })
+
+test('合并带内真分界不吸附带边：陆晨曦Day08分界430被吸413再拖382回归', async () => {
+  const { snapBoundaryToGap } = await import('../server/services/questionBoxMeasure.js')
+  const bands = [{ top: 180, bottom: 195 }, { top: 413, bottom: 452 }]
+  assert.equal(snapBoundaryToGap(430, bands, 40), 430, '合并带内距边17不得吸附')
+  assert.equal(snapBoundaryToGap(192, bands, 40), 195, '单行带内小幅吸附照常')
+  assert.equal(snapBoundaryToGap(300, bands, 40), 300, '带外不吸附')
+})

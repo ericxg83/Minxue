@@ -921,18 +921,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       maxSnap = Math.round(lineH * 3)
     } catch { /* 版面分析失败就不吸附，不影响主流程 */ }
 
-    const snapToGap = (y) => {
-      if (!bands.length) return y
-      for (let i = 0; i < bands.length; i++) {
-        const b = bands[i]
-        if (y > b.top && y < b.bottom) {
-          // 落在某一行文字内部 → 推到更近的那条边（空白缝）
-          const cand = (y - b.top) <= (b.bottom - y) ? b.top : b.bottom
-          return Math.abs(cand - y) <= maxSnap ? cand : y
-        }
-      }
-      return y
-    }
+    const snapToGap = (y) => snapBoundaryToGap(y, bands, maxSnap)
 
     // ── 组装 + 局部剔除 ──
     // [2026-09-20 泛化] 模型偶尔给个别题越出页面的坐标（如 y_bottom=1420，常见于
@@ -994,6 +983,25 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
  * 并排分框/覆盖率），中位拼框也只是一个候选；选过闸且分最高者。一测被拒
  * 自动换通道顺序/提示再测（预算内），全测不合格才失败无框。
  */
+/**
+ * 段界落行带内时推到更近的带边（空白缝不压字）。吸附幅度封顶12：
+ * 落在单行带内距带边≤约8，距边更远说明落在多行合并带内部（如
+ * 2026-12-21陆晨曦Day08 Q4/Q5真分界430落在413..452合并带内，
+ * 旧版吸到带顶413，平铺再吸附382，Q4末尾两行串进Q5）——
+ * 此时模型原值比带边可信，不吸附。
+ */
+export function snapBoundaryToGap (y, bands, maxSnap = 40) {
+  if (!bands?.length) return y
+  const cap = Math.min(maxSnap, 12)
+  for (const b of bands) {
+    if (y > b.top && y < b.bottom) {
+      const cand = (y - b.top) <= (b.bottom - y) ? b.top : b.bottom
+      return Math.abs(cand - y) <= cap ? cand : y
+    }
+  }
+  return y
+}
+
 export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []) {
   const boxes = {}
   for (const [id, b] of Object.entries(boxesIn || {})) {
