@@ -999,6 +999,10 @@ export const useReviewStore = defineStore('review', () => {
     // 门禁：存在未入册错题则拦截，弹清单等用户处理（不标记复核、不跳转）
     // 先等在途复核写入落库 + 以库中错题本为准重拉，避免用旧快照误报
     const list = await prepareWrongGate()
+    // prepareWrongGate 要等在途写入+重拉错题本（网络耗时），期间老师可能已切卷：
+    // 复检卷身份，变了就放弃本次自动完成（回原卷时 selectTask 会重新触发），
+    // 否则会拿新卷/新学生去结算旧卷，闪现「保存失败：studentId 与试卷归属不一致」。
+    if (capturedTask && currentTask.value?.id !== capturedTask.id) return
     if (list.length > 0) {
       openWrongGate(list)
       return
@@ -1032,15 +1036,18 @@ export const useReviewStore = defineStore('review', () => {
       reviewAllDone.value = true
       return
     }
-    // 原有单试卷流程
+    // 原有单试卷流程（结算捕获的那份卷，不用可能已切换的 currentTask）
+    const taskToPersist = capturedTask || currentTask.value
     try {
-      await persistTaskCompletion(currentTask.value)
+      await persistTaskCompletion(taskToPersist)
     } catch (e) {
       console.error('自动完成复核保存失败:', e)
       saveError.value = { message: e?.response?.data?.error || e?.message || '保存失败，请重试', at: Date.now() }
       return
     }
-    markTaskReviewedLocally(currentTask.value)
+    // 结算期间切了卷：落库已完成，但不要再动本地列表/自动跳下一份把老师拽走
+    if (currentTask.value?.id !== taskToPersist.id) return
+    markTaskReviewedLocally(taskToPersist)
     if (currentStudent.value?.id) {
       clearStudentCaches(currentStudent.value.id)
     }
@@ -1154,6 +1161,10 @@ export const useReviewStore = defineStore('review', () => {
       image_url: pages[0]?.image_url || '',
       // paper 专属：题目 ID 列表 + 多页图任务
       _questionIds: exam.question_ids || [],
+      // 卷主人随卷走：结算 gradeGeneratedExam 必须用卷主 id，不能拿
+      // currentStudent 凑——切卷竞态下当前学生已换人，服务端守卫会报
+      // 「studentId 与试卷归属不一致」闪现保存失败（2026-12-21 实测）。
+      student_id: exam.student_id || pages[0]?.student_id || null,
       _pageTasks: pages,
       _isPaper: true,
       // 「自动复核」派生标记：paper 模式标记落在其中一张答卷任务上
@@ -1824,8 +1835,22 @@ export const useReviewStore = defineStore('review', () => {
           }
         })
         .filter(r => r.isCorrect != null)
-      if (results.length > 0 && currentStudent.value?.id) {
-        await gradeGeneratedExam(task.id, currentStudent.value.id, results)
+      // 结算学生 = 卷主（task.student_id 随卷走），不是 currentStudent：
+      // 切卷竞态下当前学生可能已是别人，拿他结算本卷必被服务端守卫拦下。
+      const ownerId = task.student_id || task.studentId || currentStudent.value?.id
+      // 结果只取本卷题目：allQuestions 若已被切卷换成另一份卷的题，
+      // 混送会被服务端「results 含不在本卷内的题目」拦下；全对不上说明
+      // 已切卷，抛错中止（不标记 reviewed），回原卷可重新完成。
+      const ownQids = new Set((Array.isArray(task._questionIds) ? task._questionIds : [])
+        .map(x => String(typeof x === 'object' && x ? x.id : x)))
+      const ownResults = ownQids.size > 0
+        ? results.filter(r => ownQids.has(String(r.questionId)))
+        : results
+      if (ownQids.size > 0 && allQuestions.value.length > 0 && ownResults.length === 0) {
+        throw new Error('试卷已切换，本次完成已取消，请回到原卷重新确认')
+      }
+      if (ownResults.length > 0 && ownerId) {
+        await gradeGeneratedExam(task.id, ownerId, ownResults)
       }
       // [2026-09-17] 老师拍板也要落到**答卷 task** 上（普通批改任务就是这么做的：
       // 确认后 task.status → reviewed）。重练卷的状态判定
@@ -1874,16 +1899,18 @@ export const useReviewStore = defineStore('review', () => {
       return
     }
 
-    // 原有单试卷逻辑
-    await persistTaskCompletion(currentTask.value)
-    markTaskReviewedLocally(currentTask.value)
+    // 原有单试卷逻辑（捕获点击时那份卷；结算期间切卷则只落库、不动本地列表）
+    const taskToPersist = currentTask.value
+    await persistTaskCompletion(taskToPersist)
+    if (currentTask.value?.id !== taskToPersist.id) return
+    markTaskReviewedLocally(taskToPersist)
     if (currentStudent.value?.id) {
       clearStudentCaches(currentStudent.value.id)
       await loadStudentTasks(currentStudent.value.id)
     }
     // 确保刚复核的试卷始终在 studentTasks 中（即使服务端返回有延迟）
-    if (currentTask.value && !studentTasks.value.some(t => t.id === currentTask.value.id)) {
-      studentTasks.value.push({ ...currentTask.value })
+    if (taskToPersist && !studentTasks.value.some(t => t.id === taskToPersist.id)) {
+      studentTasks.value.push({ ...taskToPersist })
       const sorter = { done: 0, reviewed: 1 }
       studentTasks.value.sort((a, b) => (sorter[a.status] ?? 99) - (sorter[b.status] ?? 99))
     }
