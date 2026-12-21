@@ -516,6 +516,11 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
       const width = end - start, mid = (start + end) / 2
       if (width < 4 || mid < nominal - 115 || mid > nominal + 45) continue
+      // 窄间隙（宽<8，行距级）不得把分界从模型名义分界拖走>40：2026-12-21
+      // 陆晨曦Day08 Q4/Q5模型三测分界430/435/430一致，粗锚点预期360把
+      // 分界吸附到379..385的6宽行距间隙382，Q4末尾两行作答串进Q5框。
+      // 远距离吸附只认宽间隙（题间空白，如周末卷16 q9分界680宽空白上移62）。
+      if (width < 8 && Math.abs(mid - nominal) > 40) continue
       if (mid <= effPrevTop + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
       if (prevAnchor != null && mid <= prevAnchor - 55) continue
       // 精确下限是答案墨迹下沿的代理：锚点上沿之后真实墨迹间隙（宽≥8）

@@ -735,3 +735,23 @@ test('锚点落在下一题题干行时不判切答案：陈昊煜Day07第1页�
   const bands = [{ top: 266, bottom: 293 }, { top: 295, bottom: 315 }, { top: 323, bottom: 334 }]
   assert.deepEqual(partialBoxIssues(boxes, list, anchors, bands).filter(x => x.includes('切掉')), [])
 })
+
+test('窄行距间隙不得远拖分界：陆晨曦Day08 Q4/Q5分界382串作答回归', () => {
+  // 2026-12-21 health实测：模型三测Q4/Q5分界430/435/430，粗锚点Q4=390
+  // 预期360，旧版吸附379..385的6宽行距间隙→分界382，Q4末尾两行
+  // (-4x=-15、x=15/4)串进Q5框。窄间隙远拖>40须拒绝，信模型名义分界。
+  const list = [1, 2, 3, 4, 5, 6].map(n => ({ id: 'q' + n, question_number: n }))
+  const segs = [[150, 198], [198, 245], [245, 295], [325, 430], [430, 535], [535, 710]]
+  const boxes = {}
+  segs.forEach((s, i) => { boxes['q' + (i + 1)] = { x: 60, y: s[0], width: 900, height: s[1] - s[0], left: 60, right: 960 } })
+  const ay = [170, 250, 305, 390, 585, 725], ah = [70, 45, 45, 185, 130, 95]
+  const anchors = {}
+  ay.forEach((y, i) => { anchors['q' + (i + 1)] = { y, left: 92, right: 937, center: 515, height: ah[i] } })
+  const bands = [[180, 195], [199, 216], [238, 263], [289, 295], [298, 317], [326, 379], [385, 411], [413, 452], [456, 467], [478, 497], [505, 518], [529, 533], [535, 574], [576, 595], [604, 630], [642, 647], [649, 655], [668, 683], [717, 739], [758, 762], [818, 827], [886, 889]]
+    .map(b => ({ top: b[0], bottom: b[1] }))
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q5.y >= 420 && out.q5.y <= 440, `q5上沿${out.q5.y}应在模型分界430附近，不得被窄间隙拖到382`)
+  assert.equal(out.q4.y + out.q4.height, out.q5.y)
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q5.y, out.q5.y, '二次平铺分界须稳定')
+})
