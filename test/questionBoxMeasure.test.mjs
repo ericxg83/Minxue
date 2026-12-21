@@ -184,6 +184,13 @@ test('题号唯一乱序 → 按题号升序', () => {
   const qs=[4,5,1,2,6,3].map(n=>({id:'q'+n,question_number:n}))
   assert.deepEqual(orderQuestionsForMeasure(qs).map(q=>q.question_number),[1,2,3,4,5,6])
 })
+test('小题号标签5(3)不剥成53：第2页[5(3),6]保序、乱序也排对', () => {
+  const qs=[{id:'a',question_number:'5(3)'},{id:'b',question_number:'6'}]
+  assert.deepEqual(orderQuestionsForMeasure(qs).map(q=>q.id),['a','b'])
+  assert.deepEqual(orderQuestionsForMeasure([...qs].reverse()).map(q=>q.id),['a','b'])
+  const page1=[1,2,3,4,'5(1)','5(2)'].map((n,i)=>({id:'q'+i,question_number:n}))
+  assert.deepEqual(orderQuestionsForMeasure(page1).map(q=>q.id), page1.map(q=>q.id))
+})
 test('框序逆序（第10题框到卷面上部）→ 闸门拦下不入缓存', () => {
   const qs=[8,9,10].map(n=>({id:'q'+n,question_number:n}))
   const boxes={q8:{y:600},q9:{y:700},q10:{y:150}}
@@ -624,6 +631,18 @@ test('零墨迹细条框检出：高<160的空白细条不再躲过大片空白�
   const good = { q7: { x: 60, y: 70, width: 900, height: 50, left: 60, right: 960 }, q8: strip.q8 }
   assert.deepEqual(partialBoxIssues(good, list, null, bands).filter(x => x.includes('几乎无墨迹')), [])
   assert.deepEqual(partialBoxIssues(strip, list, null).filter(x => x.includes('几乎无墨迹')), [])
+})
+
+test('零墨迹只扣分不拒整测：浅色印刷漏检行带时正常框仍过闸', () => {
+  const list = [1, 2].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q1: { x: 60, y: 108, width: 900, height: 62, left: 60, right: 960 },
+    q2: { x: 60, y: 170, width: 900, height: 83, left: 60, right: 960 },
+  }
+  const bandsFar = [{ top: 600, bottom: 620 }, { top: 700, bottom: 730 }]
+  const r = scoreMeasureBoxes(boxes, list, null, bandsFar)
+  assert.equal(r.ok, true)
+  assert.ok(r.parts.completeness < 20, '零墨迹应扣完整性分')
 })
 
 test('切卷藏旧图：PaperViewerPanel 新图到达前不显示旧图与框', async () => {

@@ -197,14 +197,25 @@ export function validateMeasureSegments (segs, expected) {
  */
 export function orderQuestionsForMeasure (list) {
   const arr = [...(list || [])]
-  const nums = arr.map(q => parseFloat(String(q?.question_number ?? '').replace(/[^0-9.]/g, '')))
-  const finite = nums.filter(n => Number.isFinite(n) && n > 0)
-  if (new Set(finite).size !== finite.length) return arr
+  // 题号解析只取首段数字+括号小题号：旧口径把「5(3)」剥成53，陈昊煜
+  // Day07第2页[5(3),6]被排成[6,5(3)]，模型按清单序给段、段序逆序闸
+  // 每测必拒、整页无框（2026-12-21实锤 seg y_top 158/57）。
+  const keyOf = (q) => {
+    const s = String(q?.question_number ?? '')
+    const main = parseFloat((s.match(/^\s*(\d+(?:\.\d+)?)/) || [])[1])
+    const subInLabel = (s.match(/[(（]\s*(\d+)\s*[)）]/) || [])[1]
+    const sub = subInLabel != null ? Number(subInLabel)
+      : (Number.isFinite(parseFloat(q?.sub_no)) ? parseFloat(q.sub_no) : 0)
+    return { main, sub }
+  }
+  const keys = arr.map(keyOf)
+  const finite = keys.filter(k => Number.isFinite(k.main) && k.main > 0)
+  const sig = finite.map(k => `${k.main}(${k.sub})`)
+  if (new Set(sig).size !== sig.length) return arr // 题号重启（重复）保卷面序
   return arr.sort((a, b) => {
-    const na = parseFloat(String(a.question_number).replace(/[^0-9.]/g, '')) || 0
-    const nb = parseFloat(String(b.question_number).replace(/[^0-9.]/g, '')) || 0
-    if (na !== nb) return na - nb
-    return String(a.sub_no || '').localeCompare(String(b.sub_no || ''), undefined, { numeric: true })
+    const ka = keyOf(a), kb = keyOf(b)
+    if (ka.main !== kb.main) return (ka.main || 0) - (kb.main || 0)
+    return ka.sub - kb.sub
   })
 }
 
@@ -1014,7 +1025,11 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   const gates = [validateBoxOrder(boxes, list), validateFinalBoxes(boxes, list),
     validateAnchorBoxes(boxes, anchorYs), validateSideBySideBoxes(boxes, anchorBoxes)]
   const failed = gates.find(g => !g.ok)
-  const partialFailed = residualIssues.length >= 2 || residualIssues.some(x => x.includes('误切半'))
+  // 零墨迹只扣完整性分、不进残留拒绝计数：行带检出对浅色印刷题干可能
+  // 整行漏检（2026-12-21陈昊煜Day07第1/2题正常框墨迹=0），拿它凑满
+  // ≥2残留会把每测都拒掉整页无框；多测择优靠扣分选真框即可。
+  const gatingResidual = residualIssues.filter(x => !x.includes('几乎无墨迹'))
+  const partialFailed = gatingResidual.length >= 2 || gatingResidual.some(x => x.includes('误切半'))
   const ok = !failed && !partialFailed && coverage >= 0.5 && present.length > 0
   return { boxes, score, parts, ok, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }
 }
