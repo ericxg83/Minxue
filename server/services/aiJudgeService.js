@@ -166,29 +166,37 @@ export function decideSubjectiveArbitration(calls) {
     Number(c?.confidence) >= SUBJECTIVE_ARBITRATION_MIN_CONFIDENCE)
 }
 
+// 双槽通道链（导出供回归锁：两槽模型不得重叠、末槽须有快兜底）。
+// 2026-12-22 04:00 轮实测：槽1 glm-4-flash 三道全 correct 把握1，
+// 槽2 落到 BigModel glm-4.5-flash 时两道 30 秒超时、整槽作废留人工，
+// 仲裁自上线 accepted 一直为 0 的一因在此。修：glm-4.5-flash 单通道
+// 超时压到 15 秒让路，槽2 末尾加百炼 qwen3.8-flash（关思考、实测
+// 秒级、12-21 额度已重置）作最后兜底；判对标准不变（双槽都 correct
+// 且把握 ≥0.9），只是不再因一条慢通道整槽陪葬。
+export const SUBJECTIVE_ARBITRATION_SLOTS = [
+  [{ vendor: JUDGE_VENDOR, model: 'deepseek-v4-flash' }, { vendor: 'BigModel', model: 'glm-4-flash' }],
+  [{ vendor: JUDGE_VENDOR, model: 'glm-5.2' },
+   // ZenMux 免费文本实测无权限（payg），改 SenseNova deepseek-flash（0 计费，
+   // 须 reasoning_effort:'none' 否则思考吃满预算拿不到正文）
+   { vendor: 'SenseNova', model: 'deepseek-flash', extraBody: { reasoning_effort: 'none' } },
+   // SenseNova 池与量框/批改共享、实测 rpm/tpm exhausted，再落 BigModel
+   // 另一免费文本模型（与槽1 glm-4-flash 不同模型，保持双调用独立性）
+   { vendor: 'BigModel', model: 'glm-4.5-flash', timeout: 15000 },
+   { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }],
+]
+
 export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, referenceAnswer }) {
   const userText = [
     content ? `题目：${String(content).trim().slice(0, 600)}` : null,
     `标准答案：${String(referenceAnswer).trim()}`,
     `学生答案：${String(studentAnswer).trim()}`,
   ].filter(Boolean).join('\n')
-  // 双槽独立调用（不同模型），每槽首选 Huihuiyun 文本模型、失败落免费
-  // 文本通道（BigModel glm-4-flash / ZenMux glm-4.7-flash-free）。
-  // 2026-12-19 22:00 轮实测 Huihuiyun 组 RPM 限流+ResourcePoolNoMatchingBinding，
-  // 单通道仲裁全灭，故加免费兜底；任一槽全失败即留人工。
-  const slots = [
-    [{ vendor: JUDGE_VENDOR, model: 'deepseek-v4-flash' }, { vendor: 'BigModel', model: 'glm-4-flash' }],
-    [{ vendor: JUDGE_VENDOR, model: 'glm-5.2' },
-     // ZenMux 免费文本实测无权限（payg），改 SenseNova deepseek-flash（0 计费，
-     // 须 reasoning_effort:'none' 否则思考吃满预算拿不到正文）
-     { vendor: 'SenseNova', model: 'deepseek-flash', extraBody: { reasoning_effort: 'none' } },
-     // SenseNova 池与量框/批改共享、实测 rpm/tpm exhausted，再落 BigModel
-     // 另一免费文本模型（与槽1 glm-4-flash 不同模型，保持双调用独立性）
-     { vendor: 'BigModel', model: 'glm-4.5-flash' }],
-  ]
+  // 双槽独立调用（不同模型，链见 SUBJECTIVE_ARBITRATION_SLOTS）；
+  // 任一槽全失败即留人工。
   const calls = []
-  for (const slot of slots) {
+  for (const slot of SUBJECTIVE_ARBITRATION_SLOTS) {
     let slotCall = null
+    const attempts = []
     for (const ch of slot) {
       try {
         const { content: reply, model } = await callVendorTextCompletion({
@@ -197,17 +205,23 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
           systemPrompt: SUBJECTIVE_JUDGE_SYSTEM_PROMPT,
           userText,
           temperature: 0.1,
-          maxTokens: 4096,
-          timeout: JUDGE_TIMEOUT_MS,
+          maxTokens: 2048,
+          timeout: ch.timeout ?? JUDGE_TIMEOUT_MS,
           extraBody: ch.extraBody ?? null,
         })
-        slotCall = { ...parseJudgeVerdict(reply), model, vendor: ch.vendor }
+        slotCall = { ...parseJudgeVerdict(reply), model, vendor: ch.vendor, attempts }
         break
       } catch (e) {
+        // 各通道失败原因全留（此前只留最后一槽，health 里看不出前面
+        // 哪条通道为什么挂，排查只能靠猜——同 12-19 诊断截断教训）。
+        attempts.push({
+          vendor: ch.vendor, model: ch.model,
+          reason: String(e.response?.data?.error?.message || e.message).slice(0, 120),
+        })
         slotCall = {
           verdict: 'uncertain', confidence: null,
-          reason: `仲裁调用失败: ${String(e.response?.data?.error?.message || e.message).slice(0, 160)}`,
-          model: ch.model, vendor: ch.vendor,
+          reason: `仲裁调用失败: ${attempts[attempts.length - 1].reason}`,
+          model: ch.model, vendor: ch.vendor, attempts,
         }
       }
     }

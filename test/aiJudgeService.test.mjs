@@ -9,7 +9,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseJudgeVerdict, selectJudgeCandidates, isSubjectiveArbitrationCandidate, decideSubjectiveArbitration } from '../server/services/aiJudgeService.js'
+import { parseJudgeVerdict, selectJudgeCandidates, isSubjectiveArbitrationCandidate, decideSubjectiveArbitration, SUBJECTIVE_ARBITRATION_SLOTS } from '../server/services/aiJudgeService.js'
 
 // ── parseJudgeVerdict ──────────────────────────────────────────────
 
@@ -128,4 +128,18 @@ test('parseJudgeVerdict: confidence 解析与钳制', () => {
   assert.equal(parseJudgeVerdict('{"verdict":"correct","confidence":0.95,"reason":"等价"}').confidence, 0.95)
   assert.equal(parseJudgeVerdict('{"verdict":"correct","confidence":7,"reason":"x"}').confidence, 1)
   assert.equal(parseJudgeVerdict('{"verdict":"correct","reason":"x"}').confidence, null)
+})
+
+test('SUBJECTIVE_ARBITRATION_SLOTS: 双槽模型不重叠、慢通道限时、末槽快兜底', () => {
+  // 2026-12-22 04:00 实测槽2 glm-4.5-flash 两道 30s 超时整槽作废；
+  // 锁住：两槽无共同模型（独立性）、glm-4.5-flash 超时 ≤15s 让路、
+  // 槽2 末尾是百炼关思考快兜底。
+  const [s1, s2] = SUBJECTIVE_ARBITRATION_SLOTS
+  const m1 = new Set(s1.map(c => c.model))
+  assert.equal(s2.some(c => m1.has(c.model)), false)
+  const slow = s2.find(c => c.model === 'glm-4.5-flash')
+  assert.ok(slow.timeout <= 15000)
+  const last = s2[s2.length - 1]
+  assert.equal(last.vendor, 'Bailian')
+  assert.equal(last.extraBody.enable_thinking, false)
 })

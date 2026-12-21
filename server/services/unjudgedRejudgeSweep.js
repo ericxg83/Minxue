@@ -276,6 +276,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
                 accepted: arb.isCorrect === true,
                 calls: arb.calls.map(c => ({
                   verdict: c.verdict, confidence: c.confidence, reason: c.reason, model: c.model,
+                  attempts: c.attempts || [],
                 })),
               })
               if (arb.isCorrect === true) {
