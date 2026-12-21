@@ -668,3 +668,28 @@ test('量框诊断带模型原始段界与墨迹行带（分界取证）', async
   assert.deepEqual(r.attempts[0].rawSegs, [[98, 182], [198, 282]])
   assert.deepEqual(r.bands, bands)
 })
+
+test('锚点落在下一题题干行时精确下限作废：陈昊煜Day07第1页原始段界实测', () => {
+  // 2026-12-21 health原始段界四测一致：Q2 183..235、Q3 235..290、Q4 315..425；
+  // 锚点Q2=235/Q3=315正落在下一题题干行，行带266起（浅色印刷漏检）；
+  // 旧下限253/336把Q3/Q4题干整行划进上一框。
+  const list = [2, 3, 4].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q2: { x: 60, y: 183, width: 900, height: 52, left: 60, right: 960 },
+    q3: { x: 60, y: 235, width: 900, height: 55, left: 60, right: 960 },
+    q4: { x: 60, y: 315, width: 900, height: 110, left: 60, right: 960 },
+  }
+  const anchors = {
+    q2: { y: 235, left: 165, right: 430, center: 298, height: 55 },
+    q3: { y: 315, left: 165, right: 280, center: 223, height: 30 },
+    q4: { y: 355, left: 160, right: 710, center: 435, height: 100 },
+  }
+  const bands = [
+    { top: 266, bottom: 293 }, { top: 295, bottom: 315 }, { top: 323, bottom: 334 },
+    { top: 338, bottom: 356 }, { top: 368, bottom: 420 },
+  ]
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q3.y <= 240, `q3上沿${out.q3.y}应含题干235，不得被下限253切掉`)
+  assert.ok(out.q4.y <= 320, `q4上沿${out.q4.y}应含题干323，不得被下限336切掉`)
+  assert.ok(out.q2.y + out.q2.height >= 230, 'q2仍罩住本题作答')
+})

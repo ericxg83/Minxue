@@ -503,7 +503,13 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 下限顶锚点上沿+18不会吞下一题（顶-6/+8时分界253/265仍切Q2答案行、score100虚高）；
     // 真正挡路的是拿下一题锚点-4当分界
     // 上限——锚点重叠时该上限在上一题答案行上方，须一并放开（见下 hi）。
-    const preciseFloor = (prevAnchorBottom != null && prevAnchor != null) ? prevAnchor + 18 : null
+    // 下限启用须有据（2026-12-21陈昊煜Day07第1页原始段界实锤）：模型四测
+    // 分界一致235/约302，锚点上沿235/315正落在下一题题干行上（锚点块实为
+    // 下一题区域），下限253/336把下一题题干整行划进上一框。锚点落在模型
+    // 本题段内、或墨迹行带罩住锚点上沿（谭轶轩Day03答案行型）才启用下限；
+    // 锚点在段外且无行带证明是本题答案墨迹时，下限作废、信模型分界。
+    const anchorInBand = prevAnchor != null && cleanBands.some(b => b.top <= prevAnchor && prevAnchor < b.bottom)
+    const preciseFloor = (prevAnchorBottom != null && prevAnchor != null && (prevAnchor < nextTop - 6 || anchorInBand)) ? prevAnchor + 18 : null
     const anchorOverlap = preciseFloor != null && nextAnchor != null && nextAnchor - prevAnchor < 60
     const candidates = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
