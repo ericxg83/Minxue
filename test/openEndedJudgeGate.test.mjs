@@ -24,3 +24,13 @@ test('非开放题不受影响：照常判错', () => {
   assert.equal(judgeAnswer('3x²-3x=0', 'x²-3x+2=0', 'fill', null, { stem: '解方程' }).isCorrect, false)
   assert.equal(judgeAnswer('2', '3', 'fill').isCorrect, false)
 })
+
+import { isProofStem } from '../server/services/judgeService.js'
+test('证明题：过程错结论碰巧对，末行通道不判对', () => {
+  const stem = '求证：方程 x²+(2k+1)x+k-1=0 有两个不相等的实数根'
+  assert.equal(isProofStem(stem), true)
+  const stu = 'Δ=(2k+1)²-4k+1>0\n4k²+2>0\n4k²>5\nk²>-5/4'
+  assert.notEqual(judgeAnswer(stu, 'k²>-5/4', 'answer', null, { stem }).isCorrect, true)
+  // 非证明题多行过程末行结论等价仍判对（原通道不误伤）
+  assert.equal(judgeAnswer('x²-3x+2=0\n(x-1)(x-2)=0\nx=1或x=2', 'x=1或x=2', 'answer', null, { stem: '解方程' }).isCorrect, true)
+})

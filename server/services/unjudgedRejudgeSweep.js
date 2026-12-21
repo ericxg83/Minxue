@@ -6,7 +6,7 @@
  * finalize 结算；判不出（null）留人工，不猜。人工结论不推翻。
  */
 import { query, TABLES } from '../config/neon.js'
-import { judgeAnswer, normalizeMathScripts, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, isOpenEndedStem, OPEN_ENDED_STEM_PATTERN, UNJUDGED_REASONS } from './judgeService.js'
+import { judgeAnswer, normalizeMathScripts, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, isOpenEndedStem, OPEN_ENDED_STEM_PATTERN, isProofStem, PROOF_STEM_PATTERN, UNJUDGED_REASONS } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 import {
   AI_SUBJECTIVE_JUDGE_ENABLED, isSubjectiveArbitrationCandidate,
@@ -331,6 +331,8 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     // 逐字相同无自由裁量空间。只翻这一类，不做泛化自动翻案。
     let falseWrongFlipped = 0
     let openEndedFalseWrong = { scanned: 0, withdrawn: 0, flippedCorrect: 0, manualPreserved: 0 }
+    let proofAutoCorrect = { scanned: 0, withdrawn: 0, manualPreserved: 0 }
+    let subjectiveReferenceForms = null
     try {
       // 开放题/答案不唯一存量判错定向清扫（2026-12-21 截图 04-1214 第1题）：
       // 旧清扫只在「全部判错 LIMIT 2000」里顺带捞，题多时会被截断饿死，
@@ -376,6 +378,59 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
           falseWrongFlipped++
         } catch (e) { console.error(`[${logTag}] 开放题判错清扫失败 q=${String(q.id).slice(0,8)}:`, e.message) }
       }
+      // 证明题存量自动判对清扫（2026-12-21 第4题）：证明判过程不判结论，
+      // 系统此前可能只凭末行结论判对（过程错也放行）。人工判过的保留不动
+      // 只计数；系统判对的撤回转人工看过程，不自动改判错。
+      const { rows: pw } = await query(`
+        SELECT q.id, q.content, q.question_type, q.review_status
+          FROM ${TABLES.QUESTIONS} q
+          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+         WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
+           AND q.is_correct IS TRUE
+           AND lower(COALESCE(q.question_type, '')) IN ('answer', 'essay', 'proof')
+           AND COALESCE(q.content, '') ~ $1
+         ORDER BY q.updated_at DESC
+         LIMIT 2000`, [PROOF_STEM_PATTERN])
+      proofAutoCorrect.scanned = pw.length
+      for (const q of pw) {
+        if (!isProofStem(q.content)) continue
+        if (q.review_status) { proofAutoCorrect.manualPreserved++; continue }
+        try {
+          const r = await query(`UPDATE ${TABLES.QUESTIONS}
+              SET is_correct = NULL, status = 'pending',
+                  answer_exception = TRUE,
+                  answer_exception_reason = '证明题需人工核对过程（结论对不等于证明对）',
+                  updated_at = NOW()
+            WHERE id = $1 AND is_correct IS TRUE AND review_status IS NULL`, [q.id])
+          if (r.rowCount > 0) proofAutoCorrect.withdrawn++
+        } catch (e) { console.error(`[${logTag}] 证明题自动判对撤回失败 q=${String(q.id).slice(0,8)}:`, e.message) }
+      }
+      // 解答题参考答案形态普查（2026-12-21 第4题追问）：AI 解答若普遍只有
+      // 一句结论、没有推导，判题只能拿学生过程跟结论比对。计数三类：
+      // 只有结论（短且无过程标记）/有过程（长或带∵∴解：等标记）/占位不可核对。
+      // 结论本身算没算错无法全库自动验算（需逐题重算），此处只报形态实数，
+      // 不冒充已验算；人工确认过的参考不擅自改。
+      try {
+        const { rows: rf } = await query(`
+          SELECT
+            count(*)::int AS total,
+            count(*) FILTER (WHERE ${placeholderReferenceSql('q.answer')}
+              OR q.answer ~ '不唯一|见(解析|答案|课本|详解|教材)')::int AS unverifiable,
+            count(*) FILTER (WHERE NOT (${placeholderReferenceSql('q.answer')}
+              OR q.answer ~ '不唯一|见(解析|答案|课本|详解|教材)')
+              AND (char_length(btrim(q.answer)) > 60
+                   OR q.answer ~ '∵|∴|因为|所以|解[:：]|证明[:：]|步骤'))::int AS has_process,
+            count(*) FILTER (WHERE NOT (${placeholderReferenceSql('q.answer')}
+              OR q.answer ~ '不唯一|见(解析|答案|课本|详解|教材)')
+              AND char_length(btrim(q.answer)) <= 60
+              AND q.answer !~ '∵|∴|因为|所以|解[:：]|证明[:：]|步骤')::int AS conclusion_only
+            FROM ${TABLES.QUESTIONS} q
+            JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+           WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
+             AND lower(COALESCE(q.question_type, '')) IN ('answer', 'essay', 'proof')
+             AND q.answer IS NOT NULL AND btrim(q.answer) <> ''`)
+        subjectiveReferenceForms = rf[0] || null
+      } catch (e) { console.error(`[${logTag}] 参考形态普查失败:`, e.message) }
       const { rows: fw } = await query(`
         SELECT q.id, q.student_id, q.task_id, q.content, q.options, q.answer,
                q.student_answer, q.question_type, q.is_correct, q.review_status,
@@ -409,7 +464,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         } catch (e) { console.error(`[${logTag}] 假判错翻正失败 q=${String(q.id).slice(0,8)}:`, e.message) }
       }
     } catch (e) { console.error(`[${logTag}] 假判错翻正失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, subjectiveArbitration }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, proofAutoCorrect, subjectiveReferenceForms, subjectiveArbitration }
     if (judged > 0 || blockedCleared > 0) console.log(`⚖️ [${logTag}] 有答案未判定重判：扫描 ${rows.length}，判定 ${judged}，blocked 清扫 ${blockedCleared}，剩余 blocked ${blockedException}`)
     return { scanned: rows.length, judged }
   } finally { _running = false }

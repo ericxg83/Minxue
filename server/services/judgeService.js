@@ -246,6 +246,19 @@ export function verifyQuadraticConstruction(studentAnswer, stem) {
   return Math.abs(a * root * root + b * root + c) < 1e-9
 }
 
+/**
+ * 证明类题干识别（2026-12-21 同卷第4题求证 Δ>0：学生推导多处错误、
+ * 结论方向碰巧对）。证明题判的是过程，结论对≠证明对：末行结论通道
+ * 与主观题自动判对都不得放行证明题，一律转人工看过程；过程对但
+ * 结论写法不同同样不自动判错。SQL 侧同口径见清扫 proofAutoCorrect。
+ */
+export const PROOF_STEM_PATTERN = '求证|证明|试说明|说明理由|论证'
+const PROOF_STEM_RE = new RegExp(PROOF_STEM_PATTERN)
+export function isProofStem(stem) {
+  const t = String(stem ?? '').trim()
+  return !!t && PROOF_STEM_RE.test(t)
+}
+
 export function detectUnverifiableReference(referenceAnswer) {
   const raw = String(referenceAnswer ?? '').trim()
   if (!raw) return null
@@ -6100,7 +6113,8 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
   // 量纲/语义区分在整串通道才有，末行通道不得绕过（2026-12-17 全量红项）。
   {
     const lines = String(studentAnswer).split(/\r?\n/).map(v => v.trim()).filter(Boolean)
-    if (lines.length >= 2) {
+    // 证明题禁用末行通道：过程错、结论碰巧对不得自动判对（2026-12-21 第4题）
+    if (lines.length >= 2 && !isProofStem(context?.stem ?? context?.content)) {
       const lastLine = lines[lines.length - 1]
         .replace(/^[∴∵]\s*/, '')
         .replace(/^(?:答|解|结果)\s*[:：]\s*/, '')

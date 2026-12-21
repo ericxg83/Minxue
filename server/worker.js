@@ -28,7 +28,7 @@ import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAss
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
 // 上一行原先还导了 TEXT_SIMILARITY_THRESHOLD（worker 内零引用，已删）：
 // 当前产品口径是「错题按身份键精确匹配」，相似度阈值不得用于自动合并错题。
-import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, isPlaceholderReference, isOpenEndedStem, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, isPlaceholderReference, isOpenEndedStem, isProofStem, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
 import { aiJudgeAnswer, selectJudgeCandidates, AI_JUDGE_ENABLED } from './services/aiJudgeService.js'
 import { normalizeSectionName, splitOcrQuestionsBySubNo, isSubRowConsistentWithWhole, mergeCrossPageContinuation, buildCrossPageHint } from './services/answerParseService.js'
 import { classifyQuestionLocally } from './utils/localTagger.js'
@@ -3935,7 +3935,7 @@ export const processSlimGrading = async (job) => {
         const subjectiveJudgment = judgeAnswer(studentAnswer, stored.answer, stored.question_type, stored.options, { stem: stored.content })
         const subjectiveConfidence = ocr?.confidence != null ? Number(ocr.confidence) : 0
         if (subjectiveConfidence >= CONFIDENCE_THRESHOLD &&
-            !isOpenEndedStem(stored.content) &&
+            !isOpenEndedStem(stored.content) && !isProofStem(stored.content) && qType !== 'proof' &&
             isDecisiveSolutionSetMismatch(studentAnswer, stored.answer)) {
           results.push({ questionId: stored.id, isCorrect: false, source: 'ocr', confidence: subjectiveConfidence, studentAnswer })
           alignRec.isCorrect = false
@@ -3943,7 +3943,9 @@ export const processSlimGrading = async (job) => {
           autoCount++
           continue
         }
-        if (subjectiveJudgment.isCorrect === true && subjectiveConfidence >= CONFIDENCE_THRESHOLD) {
+        // 证明题过程决定对错：结论等价不等于证明成立，不自动判对，转人工看过程
+        if (subjectiveJudgment.isCorrect === true && subjectiveConfidence >= CONFIDENCE_THRESHOLD &&
+            !isProofStem(stored.content) && qType !== 'proof') {
           results.push({ questionId: stored.id, isCorrect: true, source: 'ocr', confidence: subjectiveConfidence, studentAnswer })
           alignRec.isCorrect = true
           alignRec.confidence = subjectiveConfidence
