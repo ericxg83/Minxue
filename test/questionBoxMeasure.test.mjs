@@ -709,11 +709,15 @@ test('第2页分界吸附真间隙+首题上沿补行带：陈昊煜Day07第7/8�
   const bands = [
     { top: 0, bottom: 30 }, { top: 32, bottom: 53 }, { top: 60, bottom: 79 },
     { top: 83, bottom: 101 }, { top: 111, bottom: 114 }, { top: 116, bottom: 129 },
-    { top: 163, bottom: 176 }, { top: 184, bottom: 195 }, { top: 407, bottom: 432 },
+    { top: 163, bottom: 176 }, { top: 184, bottom: 195 }, { top: 201, bottom: 212 },
+    { top: 220, bottom: 231 }, { top: 236, bottom: 248 }, { top: 407, bottom: 432 },
   ]
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
   assert.ok(out.q7.y <= 36, `q7上沿${out.q7.y}应补齐手写首行行带32..53`)
   assert.ok(out.q8.y >= 130 && out.q8.y <= 163, `q8上沿${out.q8.y}应在Q7作答129与Q8题干163之间`)
+  // 二次平铺（中位拼框/打分都会再平铺）分界不得逐轮上爬（旧版106→81→57）
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q8.y, out.q8.y)
 })
 
 test('锚点落在下一题题干行时不判切答案：陈昊煜Day07第1页整页无框回归', () => {

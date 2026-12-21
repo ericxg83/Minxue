@@ -543,11 +543,14 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
         const expect = preciseFloor != null
           ? Math.max(nominal - 45, Math.min(nominal + 45, prevAnchor + 12))
           : prevAnchor - 30
-        const score = (mid) => Math.abs(mid - expect) + Math.abs(mid - nominal)
-        const chosen = [...candidates].sort((a, b) => score(a.mid) - score(b.mid))[0]
+        // 间隙越宽越像题间空白（2026-12-21陈昊煜Day07第2页：间隙106/115/146
+        // 同分取早者106切进作答，且二次平铺分界逐轮上爬57；真间隙129..163
+        // 宽34，宽度奖励后胜出且重平铺稳定）。奖励封顶防超宽空白带喧宾夺主。
+        const score = (c) => Math.abs(c.mid - expect) + Math.abs(c.mid - nominal) - Math.min(c.width, 40) * 0.5
+        const chosen = [...candidates].sort((a, b) => score(a) - score(b))[0]
         // 名义分界本身更接近锚点预期时不吸附（候选多为下一题内部行距，
         // 吸附反而把分界推进下一题题干）；同分取间隙（落在空白缝不压字）
-        if (score(chosen.mid) <= Math.abs(nominal - expect) + 6) { nominal = chosen.mid; chosenFromBand = true }
+        if (score(chosen) <= Math.abs(nominal - expect) + 6) { nominal = chosen.mid; chosenFromBand = true }
       } else {
         nominal = (candidates.find(c => c.width >= Math.max(8, maxW * 0.55)) || candidates[0]).mid
         chosenFromBand = true
