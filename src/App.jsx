@@ -10,7 +10,7 @@ import {
 import { AnimatePresence } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStudentStore, useTaskStore, useWrongQuestionStore, useExamStore } from './store'
-import {     apiRequest,     getStudents,     getTasksByStudent,     getGeneratedExamsByStudent,     generatedExamsCacheKey,     getGeneratedExamById,     invalidateCache,     getQuestionsByIds,     deleteTask,     deleteGeneratedExam,     deleteWrongQuestion,     recalculateTaskStats,     peekCache,     writeCache,     fetchWrongQuestionsPage,     getTasksSummary,     markNotificationsRead,     getTaskById     } from './services/apiService'
+import {     apiRequest,     getStudents,     getTasksByStudent,     getGeneratedExamsByStudent,     generatedExamsCacheKey,     getGeneratedExamById,     invalidateCache,     getQuestionsByIds,     deleteTask,     deleteGeneratedExamWithRollback,     deleteWrongQuestion,     recalculateTaskStats,     peekCache,     writeCache,     fetchWrongQuestionsPage,     getTasksSummary,     markNotificationsRead,     getTaskById     } from './services/apiService'
 import { warmUpConnection, warmUpInBackground, getNetworkHealth } from './services/httpCore'
 import { initNotifications, startNotificationPolling, onNotificationTap } from './services/notificationService'
 import { dedupeWrongQuestions } from './domain/questionIdentity'
@@ -759,15 +759,16 @@ export default function App() {
   //   ③ 技术上也进不去：重练答卷走 processSlimGrading，不建 questions 行，按 task_id 取数为空。
   // 因此这里不再提供「查看批改结果」入口（原按钮只会弹出「暂无题目数据」空态）。
 
-  // Delete exam
+  // Delete exam：带回滚删除（拿错卷作答时判定/掌握度/错题档位一并恢复到交卷前）。
+  // 后端说不清的情况会 409 拒绝，原因原样展示，不假装删成功。
   const handleDeleteExam = async (examId) => {
     try {
-      await deleteGeneratedExam(examId)
+      await deleteGeneratedExamWithRollback(examId)
       setGeneratedExams((Array.isArray(generatedExams) ? generatedExams : []).filter(e => e.id !== examId))
-      Toast.show({ message: '删除成功', type: 'success' })
+      Toast.show({ message: '已删除，判定与掌握度已恢复到交卷前', type: 'success' })
     } catch (error) {
       console.error('删除失败:', error)
-      Toast.show({ message: '删除失败', type: 'error' })
+      Toast.show({ message: error?.message || '删除失败', type: 'error', duration: 4000 })
     }
   }
 

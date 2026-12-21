@@ -137,6 +137,10 @@
               <el-dropdown-item command="undo" :disabled="!store.canUndo">回退上次判定（仅本页显示）</el-dropdown-item>
               <el-dropdown-item v-if="canConvertRoute" command="convert" divided>改批改方式</el-dropdown-item>
               <el-dropdown-item command="retry" :disabled="!store.currentTask || retryLoading">重新处理</el-dropdown-item>
+              <!-- 拿错试卷作答：删卷并把判定/掌握度/错题档位恢复到交卷前 -->
+              <el-dropdown-item v-if="store.currentTask?.generated_exam_id" command="delete-exam" divided>
+                删除这份卷（拿错卷作答）
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -267,7 +271,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useReviewStore } from '../../stores/reviewStore'
-import { retryTask, TASK_ROUTE_CONVERT_ENABLED } from '../../../services/apiService'
+import { retryTask, deleteGeneratedExamWithRollback, TASK_ROUTE_CONVERT_ENABLED } from '../../../services/apiService'
 import ConvertRouteDialog from './ConvertRouteDialog.vue'
 import { WRONG_BOOK_SKIP_REASONS } from '../../../utils/reviewDecision'
 import { RETRY_PAPER_STATE } from '../../utils/retryPaperState'
@@ -500,6 +504,33 @@ const completeDisabledReason = computed(() => {
   return `还差 ${unconfirmed} 题（第 ${missing.join('、')}${unconfirmed > missing.length ? '…' : ''} 题），逐题确认后即可完成`
 })
 
+// 拿错试卷作答：删卷并回滚。服务端把答卷、题目判定、掌握度、错题档位
+// 恢复到交卷前；说不清的情况（人工改判过等）服务端拒绝，原因原样展示。
+const handleDeleteExam = async () => {
+  const examId = store.currentTask?.generated_exam_id
+  if (!examId) return
+  const name = store.currentTask?.original_name || '这份卷'
+  try {
+    await ElMessageBox.confirm(
+      `确定删除「${name}」吗？\n答卷会一并删除，这份卷造成的对错判定、掌握度和错题档位会恢复到交卷前。`,
+      '删除这份卷',
+      { confirmButtonText: '删除并恢复', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch { return }
+  try {
+    await deleteGeneratedExamWithRollback(examId)
+    ElMessage.success('已删除，判定与掌握度已恢复到交卷前')
+    if (store.currentStudent?.id) {
+      await store.loadStudentTasks(store.currentStudent.id)
+      const target = await store.autoSelectPendingTask()
+      selectedTaskId.value = target?.id || ''
+    }
+    noti.fetchSummary()
+  } catch (err) {
+    ElMessage.error(err?.response?.data?.error || err?.message || '删除失败，请重试')
+  }
+}
+
 const handleMoreCommand = (cmd) => {
   if (cmd === 'undo') handleUndoLast()
   else if (cmd === 'toggle-auto-advance') {
@@ -519,6 +550,7 @@ const handleMoreCommand = (cmd) => {
   }
   else if (cmd === 'convert') openConvertRoute()
   else if (cmd === 'retry') handleRetryTask()
+  else if (cmd === 'delete-exam') handleDeleteExam()
   // [B2-3] 快捷键速查浮层（与 ? 键同源）
   else if (cmd === 'shortcuts') store.shortcutsVisible = true
 }

@@ -567,7 +567,7 @@ export const finalizeGeneratedExamResults = async ({
   }
 
   const { rows: existingWqRows } = await query(
-    `SELECT id, question_id, lifecycle_status, error_count, updated_at
+    `SELECT id, question_id, status, lifecycle_status, error_count, practice_count, updated_at
      FROM ${TABLES.WRONG_QUESTIONS}
      WHERE student_id = $1 AND question_id = ANY($2::uuid[])`,
     [studentId, questionIds]
@@ -746,8 +746,12 @@ export const finalizeGeneratedExamResults = async ({
     // 结算审计（settlement_key 是幂等判据）：必须在事务内落库。
     // [2026-11-04 补交对账] 翻案题追加审计行（同 key 下每题可有多条，取最新为准），
     //   metadata 带 reversal + prior_value，回放对账时能区分「首判」与「撤销上次结算」。
+    // [2026-12-21 删卷回滚] metadata 带 wrong_book_before 结算前快照：学生拿错
+    //   试卷作答时删卷要把错题档位原样恢复，档位逆推有歧义（mastered 判对可能
+    //   原本就是 mastered），只能靠结算时留的快照，见 generatedExamRollbackService。
     for (const result of [...pendingResults, ...reversalResults]) {
       const isReversal = result.priorSettledAt != null
+      const wqBefore = wqByQuestionId.get(result.questionId)
       await client.query(
         `INSERT INTO ${TABLES.JUDGEMENTS}
          (question_id, student_id, source, is_correct, metadata)
@@ -765,6 +769,15 @@ export const finalizeGeneratedExamResults = async ({
              : ((result.skipWrongBook || result.notAttempted) ? 'skip' : 'settle'),
            not_attempted: result.notAttempted === true,
            reversal: isReversal,
+           wrong_book_before: wqBefore
+             ? {
+                 exists: true,
+                 status: wqBefore.status,
+                 lifecycle_status: wqBefore.lifecycle_status,
+                 error_count: wqBefore.error_count,
+                 practice_count: wqBefore.practice_count,
+               }
+             : { exists: false },
            ...(isReversal ? { prior_value: false } : {})
          })]
       )

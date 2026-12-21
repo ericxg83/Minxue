@@ -849,6 +849,16 @@ export const deleteGeneratedExam = async (id) => {
   return apiRequest(`/generated-exams/${id}`, { method: 'DELETE' })
 }
 
+// 删除重练卷并回滚（拿错试卷作答）：答卷、题目判定、掌握度、错题档位
+// 一并恢复到交卷前；说不清的情况后端 409 拒绝并说明原因。
+export const deleteGeneratedExamWithRollback = async (id) => {
+  // 写操作不重试：删成功后重试只会撞 404，把成功报成失败
+  return apiRequest(`/generated-exams/${id}/delete-with-rollback`, {
+    method: 'POST',
+    body: JSON.stringify({ confirm: true })
+  }, 1)
+}
+
 /**
  * 组卷列表缓存 key（带版本）。
  * v2（2026-09-14）：缓存里改为保存**原始 exam.status + 答卷行 answer_sheets**。

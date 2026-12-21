@@ -170,6 +170,7 @@ import {
   getRelationStats
 } from './services/kpRelationService.js'
 import { finalizeRejudgeResult, finalizeGeneratedExamResults } from './services/gradingFinalizer.js'
+import { deleteGeneratedExamWithRollback } from './services/generatedExamRollbackService.js'
 import { getPendingReviewPaperCount } from './services/pendingReviewService.js'
 import { assertImageUrlAllowed } from './utils/urlGuard.js'
 
@@ -5018,6 +5019,28 @@ app.delete('/api/generated-exams/:id', async (req, res) => {
   } catch (error) {
     console.error('删除错题卷失败:', error)
     res.status(500).json({ error: error.message })
+  }
+})
+
+// 删除重练卷并回滚（拿错试卷作答）：答卷软删、题目判定恢复到交卷前、
+// 本卷判定流水删除、掌握度扣减、错题档位按结算前快照恢复。
+// 说不清的情况（人工改判过 / 旧卷已结算无快照 / 别的卷动过同一题）
+// 服务端 409 拒绝并说明原因，绝不猜测恢复。见 generatedExamRollbackService。
+app.post('/api/generated-exams/:id/delete-with-rollback', async (req, res) => {
+  try {
+    const { id } = req.params
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    if (!uuidRegex.test(id)) {
+      return res.status(400).json({ error: '无效的试卷ID' })
+    }
+    if (req.body?.confirm !== true) {
+      return res.status(400).json({ error: '删除并回滚需要确认（confirm=true）' })
+    }
+    const summary = await deleteGeneratedExamWithRollback({ examId: id })
+    res.json({ success: true, message: '试卷已删除，判定与掌握度已恢复到交卷前', summary })
+  } catch (error) {
+    console.error('删除错题卷并回滚失败:', error)
+    res.status(error.statusCode || 500).json({ error: error.message })
   }
 })
 

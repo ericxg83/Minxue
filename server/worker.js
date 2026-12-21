@@ -35,7 +35,7 @@ import { classifyQuestionLocally } from './utils/localTagger.js'
 // buildTaggingInput：打标输入口径的唯一实现（parent_stem + content + 选项）。
 // 2026-10-05 抽出，因「小问只看 content」导致 681 道多小问大题的知识点关联判错。
 import { buildTaggingInput } from './services/knowledgeService.js'
-import { finalizeGradingBatch } from './services/gradingFinalizer.js'
+import { finalizeGradingBatch, finalizeGeneratedExamResults } from './services/gradingFinalizer.js'
 // 重练卷空题「落库 is_correct 必须 null」的唯一口径（2026-11-05，见文件头注释）。
 // 不在这里内联判断，否则展示层与判题层又会各写一套（陈昊煜红叉事故根因）。
 import { isRetryBlankResult, resolveRetryStoreIsCorrect } from './utils/retryBlankCaliber.js'
@@ -4104,11 +4104,17 @@ export const processSlimGrading = async (job) => {
       }))
     const allAuto = manualCount === 0 && autoCount > 0
     if (settledResults.length > 0) {
-      const gradePayload = { id: generatedExamId, studentId, results: settledResults }
       // 不能用 .catch() 吞掉：这条调用是「组卷已结算」的唯一落库入口，
       // 失败时若仍打印"已标记 graded"会误导排查（2026-09-14 事故里就是这么掩盖的）。
+      // ⛔ 2026-12-21：直调结算函数，不再 HTTP 回环 /generated-exams/:id/grade。
+      //   12-15 应用内单口令罩住全部 /api 后，回环调用没带口令恒 401，
+      //   批完即结算静默失效（陆晨曦 Day09/Day10 实锤：判定预填了、
+      //   错题档位与掌握度没推进、卷停在 grading）。worker 与 API 同仓同库，
+      //   results 由本管线按卷面题单构造，不需要再绕一圈 HTTP 鉴权。
       try {
-        await callGradeEndpoint(gradePayload)
+        await finalizeGeneratedExamResults({
+          generatedExamId, studentId, results: settledResults,
+        })
         console.log(
           allAuto
             ? `\n🔹 [Slim] 全自动判定完成：${autoCount} 题，组卷已结算`
@@ -4196,22 +4202,6 @@ export const processSlimGrading = async (job) => {
     await updateTaskStatus(taskId, TASK_STATUS.FAILED, { error: error.message, last_error: error.message, failedAt: new Date().toISOString() }).catch(() => {})
     throw error
   }
-}
-
-// 调用 /generated-exams/:id/grade（复用组卷批改掌握度进阶逻辑）
-const callGradeEndpoint = async ({ id, studentId, results }) => {
-  const base = process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 4000}`
-  const url = `${base}/api/generated-exams/${id}/grade`
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ studentId, results })
-  })
-  if (!resp.ok) {
-    const body = await resp.json().catch(() => ({}))
-    throw new Error(body.error || `HTTP ${resp.status}`)
-  }
-  return resp.json()
 }
 
 // ── 练习册批改管线 ──
