@@ -1176,6 +1176,23 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     const informative = [...attempts].sort((a, b) => String(b.error || '').length - String(a.error || '').length)[0]
     return { boxes: {}, error: informative?.error || lastError || '多测均未量到合格框', attempts, picked: null, score: 0, bands: pageBands }
   }
+  // 共识偏离罚分（2026-12-21陆晨曦Day08实锤）：run2模型段整体下移一题
+  // （Q4段355..510吞Q5题干），却因无部分框检出拿满分100，压过两测一致
+  // 的96分与中位98分被选中，Q4/Q5/Q6连环串题。单测打分看不出段题配错，
+  // 多测共识能：与中位拼框任一题上沿偏离>20的候选按偏离扣rank，
+  // 离群测不得靠满分压过共识。
+  const medianCand = candidates.find(c => c.label === 'median')
+  if (medianCand) {
+    for (const c of candidates) {
+      if (c === medianCand) continue
+      let maxDev = 0
+      for (const q of list || []) {
+        const a = c.boxes[q.id], b = medianCand.boxes[q.id]
+        if (a && b) maxDev = Math.max(maxDev, Math.abs(a.y - b.y))
+      }
+      if (maxDev > 20) c.rank -= (maxDev - 20) / 2
+    }
+  }
   candidates.sort((a, b) => b.rank - a.rank)
   const best = candidates[0]
   return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands }

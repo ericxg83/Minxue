@@ -755,3 +755,29 @@ test('窄行距间隙不得远拖分界：陆晨曦Day08 Q4/Q5分界382串作答
   const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
   assert.equal(again.q5.y, out.q5.y, '二次平铺分界须稳定')
 })
+
+test('离群满分测不得压过共识：陆晨曦Day08 run2段下移score100回归', async () => {
+  // 2026-12-21 health实测三测原始段：run1/run3一致（Q4/Q5分界428/430），
+  // run2段整体下移（Q4 355..510吞Q5题干）却score100被选中连环串题。
+  const list = [1, 2, 3, 4, 5, 6].map(n => ({ id: 'q' + n, question_number: n }))
+  const mk = (segs) => {
+    const boxes = {}
+    segs.forEach((s, i) => { boxes['q' + (i + 1)] = { x: 60, y: s[0], width: 900, height: s[1] - s[0], left: 60, right: 960 } })
+    return { boxes, bands, raw: { segments: segs.map(s => ({ y_top: s[0], y_bottom: s[1] })) } }
+  }
+  const bands = [[180, 195], [199, 216], [238, 263], [289, 295], [298, 317], [326, 379], [385, 411], [413, 452], [456, 467], [478, 497], [505, 518], [529, 533], [535, 574], [576, 595], [604, 630], [642, 647], [649, 655], [668, 683], [717, 739], [758, 762], [818, 827], [886, 889]]
+    .map(b => ({ top: b[0], bottom: b[1] }))
+  const runs = [
+    mk([[148, 195], [195, 243], [243, 325], [325, 428], [428, 532], [532, 715]]),
+    mk([[140, 195], [195, 240], [240, 310], [355, 510], [510, 558], [558, 725]]),
+    mk([[150, 195], [195, 240], [240, 325], [325, 430], [430, 535], [535, 710]]),
+  ]
+  const ay = [170, 250, 305, 390, 585, 725], ah = [70, 45, 45, 185, 130, 95]
+  const anchors = {}
+  ay.forEach((y, i) => { anchors['q' + (i + 1)] = { y, left: 92, right: 937, center: 515, height: ah[i] } })
+  let calls = 0
+  const r = await measureBestOf({ list, anchorBoxes: anchors, measureFn: async () => runs[calls++] })
+  assert.notEqual(r.picked, 'run2', `离群测不得被选中，实际picked=${r.picked}`)
+  assert.ok(r.boxes.q5.y >= 415 && r.boxes.q5.y <= 445, `q5上沿${r.boxes.q5.y}应在共识分界430附近`)
+  assert.ok(r.boxes.q6.y >= 520 && r.boxes.q6.y <= 550, `q6上沿${r.boxes.q6.y}应在535附近，不得串Q6题干`)
+})
