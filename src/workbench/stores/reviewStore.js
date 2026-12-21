@@ -2180,6 +2180,7 @@ export const useReviewStore = defineStore('review', () => {
   const refineNextRetryAt = ref(null) // 下次自动重试的 epoch ms；null=不再自动重试
   const refineStartedAt = ref(null)   // 本次量框开始 epoch ms（卷面显示已等秒数）
   let refineRetryTimer = null
+  let refineForceNext = false // 手动「重新量框」置位：下一次请求带 force 跳过后端缓存真重测
   const prefetchedRefineKeys = new Set() // 已预取过的下一页 key，只预取一页、不重试
 
   /** 组装某一页的量框请求参数；组不出来返回 null（clearBoxes=当前页应清框） */
@@ -2285,9 +2286,12 @@ export const useReviewStore = defineStore('review', () => {
     refinedBoxes.value = {}
     refineStatus.value = 'loading'
     refineStartedAt.value = Date.now()
+    // 手动重测才带 force（跳后端缓存）；自动重试/预取不带，不自打通道
+    const force = refineForceNext
+    refineForceNext = false
     let boxes = {}, error = null, retryAfterMs = null
     try {
-      ;({ boxes, error, retryAfterMs } = await refineQuestionBoxes(req.reqTaskId, req.pageNumber, req.opts))
+      ;({ boxes, error, retryAfterMs } = await refineQuestionBoxes(req.reqTaskId, req.pageNumber, force ? { ...req.opts, force: true } : req.opts))
     } catch (e) {
       error = e?.message || '定位框生成失败'
     }
@@ -2320,12 +2324,18 @@ export const useReviewStore = defineStore('review', () => {
     }
   }
 
-  /** 手动「重新量框」：清待重试定时器与失败计数，立刻重测当前页 */
+  /**
+   * 手动「重新量框」：清待重试定时器与失败计数，立刻重测当前页。
+   * 框已生成但老师看不对时也可用（2026-12-21）：带 force 跳过后端缓存真重测，
+   * 否则只会把同一套缓存错框原样拿回来。量框中不重复触发。
+   */
   const retryRefinedBoxes = () => {
+    if (refineStatus.value === 'loading') return
     clearRefineRetryTimer()
     refineFailedCount.value = 0
     refineNextRetryAt.value = null
     refineError.value = null
+    refineForceNext = true
     if (refineStatus.value === 'error') refineStatus.value = 'idle'
     refinedPageKey.value = null
     ensureRefinedBoxes()

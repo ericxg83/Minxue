@@ -19,6 +19,7 @@ import { refineRetryDelayMs, refineCanAutoRetry, REFINE_MAX_AUTO_RETRIES } from 
 const ROOT = resolve(import.meta.dirname, '..')
 const storeSrc = readFileSync(resolve(ROOT, 'src/workbench/stores/reviewStore.js'), 'utf8')
 const panelSrc = readFileSync(resolve(ROOT, 'src/workbench/components/review/PaperViewerPanel.vue'), 'utf8')
+const apiSrc = readFileSync(resolve(ROOT, 'src/services/apiService.js'), 'utf8')
 
 test('重试节奏：前3次照常、之后拉长、后端冷却优先', () => {
   assert.equal(refineRetryDelayMs(1, null), 15_000)
@@ -59,4 +60,15 @@ test('卷面：生成中已等秒数、失败原因与手动重新量框，两�
   assert.match(panelSrc, /refineError/)
   // 旧提示只在 image 模式显示，paper 模式失败时老师什么都看不到
   assert.doesNotMatch(panelSrc, /source === 'image' && store\.refineStatus === 'error'/)
+})
+
+test('手动重新量框常驻：框已生成也能点，且带 force 跳缓存真重测', () => {
+  // 2026-12-21：此前按钮只在失败时出现，成功出框后框不对只能等缓存升版；
+  // 且手动重试不带 force 时后端直接回同一套缓存框，点了等于没点。
+  assert.match(panelSrc, /refineStatus === 'done'[\s\S]{0,200}框不对？重新量框/)
+  assert.match(storeSrc, /refineForceNext = true/)
+  assert.match(storeSrc, /force \? \{ \.\.\.req\.opts, force: true \}/)
+  // 量框中防重复触发，避免叠发打通道
+  assert.match(storeSrc, /retryRefinedBoxes = \(\) => \{\s*\n\s*if \(refineStatus\.value === 'loading'\) return/)
+  assert.match(apiSrc, /opts\.force === true\) body\.force = true/)
 })

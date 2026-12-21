@@ -436,6 +436,9 @@ export const refineQuestionBoxes = async (taskId, pageNumber, opts = {}) => {
     if (opts.anchorYs && Object.keys(opts.anchorYs).length) body.anchorYs = opts.anchorYs
     // 答案行锚点横向范围 {qid:{y,left,right,center}}：同行并排小题左右分框依据
     if (opts.anchorBoxes && Object.keys(opts.anchorBoxes).length) body.anchorBoxes = opts.anchorBoxes
+    // 手动「重新量框」（2026-12-21）：老师看框不对时强制重测，后端跳过缓存与
+    // 失败备忘重新量（server/index.js refine-boxes 已支持 force）；自动流程不传。
+    if (opts.force === true) body.force = true
     // 量框是长请求（后端多测择优上限170s）：必须放宽超时且不自动重发。
     // 旧口径默认30s超时+3次尝试，前端掐断后重发、后端旧请求还在量，
     // 同页叠出多轮量框连环打通道→全通道冷却（2026-12-19晚周末卷16实锤：

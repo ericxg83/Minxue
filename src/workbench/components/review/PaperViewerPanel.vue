@@ -117,6 +117,11 @@
           定位框生成失败{{ store.refineError ? `：${store.refineError}` : '' }}<template v-if="store.refineNextRetryAt">；第 {{ store.refineFailedCount + 1 }} 次重试约 {{ refineRetryInSec }} 秒后</template><template v-else>；已停止自动重试</template>
           <el-button size="small" text type="primary" @click="store.retryRefinedBoxes()">重新量框</el-button>
         </span>
+        <!-- 框已生成但对不准时也能手动重测（2026-12-21）：此前按钮只在失败时出现，
+             成功出框后老师看框不对只能等缓存升版。点击带 force 跳缓存真重测。 -->
+        <span v-else-if="store.refineStatus === 'done'" class="bbox-hint">
+          <el-button size="small" text type="primary" @click="store.retryRefinedBoxes()">框不对？重新量框</el-button>
+        </span>
       </div>
 
       <!-- 其他待复核页图缩略图（同一份练习卷的其他答题卡页，仅练习批改保留） -->
