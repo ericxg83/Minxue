@@ -250,6 +250,10 @@ test('锚点闸门：段题配错（框罩不住本题答案行）→ 整批作�
   assert.equal(validateAnchorBoxes(good, anchors).ok, true)
   // 锚点不足3个不判；单个锚点偏（OCR答案行本身偏）不误杀整批
   assert.equal(validateAnchorBoxes(boxes, { q7:520 }).ok, true)
+  // 2题页（陈昊煜Day07第2页）：框落空白细条、锚点远在框外>120 → 作废；
+  // 小偏（≤120）放行不误杀
+  assert.equal(validateAnchorBoxes({ q7:{y:800,height:40}, q8:{y:60,height:700} }, { q7:120, q8:700 }).ok, false)
+  assert.equal(validateAnchorBoxes({ q7:{y:60,height:200}, q8:{y:300,height:400} }, { q7:120, q8:700 }).ok, true)
   assert.equal(validateAnchorBoxes(good, { ...anchors, q7:100 }).ok, true)
 })
 test('通道类失败判定：冷却/502/额度停重试，段数不符可重试', () => {
@@ -600,11 +604,26 @@ test('大片空白框检出：陈昊煜Day07第7题型巨框罩空白扣完整�
     q7: { x: 60, y: 480, width: 900, height: 420, left: 60, right: 960 },
     q8: { x: 60, y: 60, width: 900, height: 300, left: 60, right: 960 },
   }
-  assert.ok(partialBoxIssues(blank, list, null, bands).some(x => x.includes('大片空白')))
+  assert.ok(partialBoxIssues(blank, list, null, bands).some(x => x.includes('大片空白') || x.includes('几乎无墨迹')))
   // 正常框墨迹覆盖足不误报；无行带不查（不拿缺数据扣分）
   const good = { q7: { x: 60, y: 60, width: 900, height: 180, left: 60, right: 960 }, q8: blank.q8 }
   assert.deepEqual(partialBoxIssues(good, list, null, bands).filter(x => x.includes('大片空白')), [])
   assert.deepEqual(partialBoxIssues(blank, list, null).filter(x => x.includes('大片空白')), [])
+})
+
+test('零墨迹细条框检出：高<160的空白细条不再躲过大片空白检出', () => {
+  const list = [7, 8].map(n => ({ id: 'q' + n, question_number: n }))
+  const bands = [{ top: 80, bottom: 100 }, { top: 110, bottom: 140 }, { top: 200, bottom: 230 }, { top: 300, bottom: 360 }]
+  // 陈昊煜Day07第7题新形态：框落空白细条（高60<160），题干作答全在框外
+  const strip = {
+    q7: { x: 60, y: 400, width: 900, height: 60, left: 60, right: 960 },
+    q8: { x: 60, y: 60, width: 900, height: 300, left: 60, right: 960 },
+  }
+  assert.ok(partialBoxIssues(strip, list, null, bands).some(x => x.includes('几乎无墨迹')))
+  // 正常小框罩住一行题干（墨迹≥8）不误报；无行带不查
+  const good = { q7: { x: 60, y: 70, width: 900, height: 50, left: 60, right: 960 }, q8: strip.q8 }
+  assert.deepEqual(partialBoxIssues(good, list, null, bands).filter(x => x.includes('几乎无墨迹')), [])
+  assert.deepEqual(partialBoxIssues(strip, list, null).filter(x => x.includes('几乎无墨迹')), [])
 })
 
 test('切卷藏旧图：PaperViewerPanel 新图到达前不显示旧图与框', async () => {

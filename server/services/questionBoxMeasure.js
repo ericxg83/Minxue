@@ -586,9 +586,15 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null, bands = []) {
     // 覆盖<32%判部分框，多测择优扣完整性分优先选真框；单处只扣分不整批
     // 拒绝（学生少写的解答题留白大也可能命中，宁扣分不无框）。
     const inkBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && Number.isFinite(bd?.bottom) && bd.bottom > bd.top && bd.bottom - bd.top <= 140)
-    if (inkBands.length && b.height >= 160) {
+    if (inkBands.length && b.height >= 40) {
       const ink = inkBands.reduce((sum, bd) => sum + Math.max(0, Math.min(bd.bottom, b.y + b.height) - Math.max(bd.top, b.y)), 0)
-      if (ink / b.height < 0.32) {
+      // 零墨迹细条框（2026-12-21陈昊煜Day07第7题新形态：巨框被扣分后
+      // 模型改给空白细条、高<160躲过上条）：印刷题干必有墨迹，框高≥40
+      // 而框内墨迹<8（一行字都罩不住）必是错位到空白区。只扣分不整批
+      // 拒绝，多测择优优先选罩住题干的真框，防全测被拒无框。
+      if (ink < 8) {
+        issues.push(`题${q.question_number}框高${Math.round(b.height)}框内几乎无墨迹（仅${Math.round(ink)}，疑框错位到空白区）`)
+      } else if (b.height >= 160 && ink / b.height < 0.32) {
         issues.push(`题${q.question_number}框高${Math.round(b.height)}墨迹覆盖仅${Math.round(ink / b.height * 100)}%（大片空白，疑框错位到空白区）`)
       }
     }
@@ -672,6 +678,18 @@ export function orderQuestionsByAnchors (list, anchors) {
  */
 export function validateAnchorBoxes (boxes, anchors) {
   const entries = Object.entries(normalizeAnchors(anchors)).filter(([id]) => boxes?.[id])
+  // 2题页（陈昊煜Day07第2页只有5(3)/6两题）旧口径 entries<3 整闸停用，
+  // 第7题框落空白细条、答案行锚点在页顶远在框外仍入缓存永久命中。
+  // 2锚点时只拦极端偏离（锚点距框>120，远超OCR答案行本身偏差量级），
+  // 小偏仍放行不误杀；1锚点无据不判。
+  if (entries.length === 2) {
+    const far = entries.filter(([id, y]) => {
+      const b = boxes[id]
+      return y < b.y - 120 || y > b.y + b.height + 120
+    })
+    if (far.length) return { ok: false, anchors: 2, error: `2题页段题配对与答案行锚点极端不符：${far.length}/2 题框远离本题答案行，整批作废` }
+    return { ok: true, anchors: 2 }
+  }
   if (entries.length < 3) return { ok: true, anchors: entries.length }
   const outside = entries.filter(([id, y]) => {
     const b = boxes[id]
