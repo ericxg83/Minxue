@@ -27,11 +27,12 @@
             alt="试卷原图"
             draggable="false"
             class="paper-image"
+            :style="{ visibility: imgLoaded ? 'visible' : 'hidden' }"
           />
 
           <!-- 仅当前选中题目显示定位框（坐标系与当前页图一致时才画，优雅降级） -->
           <div
-            v-if="showBbox && store.currentReviewQuestion && getDisplayBox(store.currentReviewQuestion)"
+            v-if="imgLoaded && showBbox && store.currentReviewQuestion && getDisplayBox(store.currentReviewQuestion)"
             class="question-overlay overlay-current"
             :style="getOverlayStyle(store.currentReviewQuestion)"
             :title="`第${overlayNumberLabel}题`"
@@ -69,6 +70,15 @@
           <el-icon size="32"><Picture /></el-icon>
           <strong>{{ emptyImageTitle }}</strong>
           <span>{{ emptyImageHint }}</span>
+        </div>
+
+        <!-- 切卷/切页图加载中：旧图位图在新图到达前仍留在 DOM 里，
+             不遮住会把上一卷的图配上本卷的框给老师看（2026-12-21
+             陆晨曦Day08打开后约30秒仍显示陈昊煜Day07旧图实锤）。
+             imgLoaded 在 src 变化时清零、@load 后置真，期间藏图藏框。 -->
+        <div v-if="store.currentPageImage && !imgLoaded && !imgError" class="img-empty-overlay">
+          <strong>试卷图加载中…</strong>
+          <span>图到达后定位框自动显示</span>
         </div>
 
         <!-- 图片加载失败提示（有 URL 但加载失败，如 OSS 过期 / 网络异常） -->
@@ -398,6 +408,7 @@ const retryLoad = () => {
   // 无图时不要把 src 设成空串 —— 空串会再次触发 @error，空态提示会闪回「加载失败」
   if (!store.currentPageImage) return
   imgError.value = false
+  imgLoaded.value = false
   if (imgRef.value) {
     imgRef.value.src = store.currentPageImage
   }
@@ -420,6 +431,7 @@ const nextPage = () => store.setPageIndex(store.currentPageIndex + 1)
 // 切换页图后重置自适应（等图片自然尺寸更新由 onImgLoad 处理，这里兜底）
 watch(() => store.currentPageImage, () => {
   imgError.value = false
+  imgLoaded.value = false // 新图未到达前藏旧图与框，防上一卷图配本卷框
 })
 
 // 切换选中题目 → 自动滚动：让 bbox 中心到容器中央

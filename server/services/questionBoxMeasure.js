@@ -555,7 +555,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
  * ③框高明显小于锚点间距（只罩答案行）。
  * 评分按检出数扣完整性分；平铺/恢复全宽后仍残留的整批拒绝再测。
  */
-export function partialBoxIssues (boxes, list, anchorBoxes = null) {
+export function partialBoxIssues (boxes, list, anchorBoxes = null, bands = []) {
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const present = (list || []).filter(q => boxes?.[q.id])
   const issues = []
@@ -580,6 +580,17 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null) {
     if (a && Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right)
       && a.right - a.left < 560 && b.y + b.height < a.y + 4) {
       issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点上沿${a.y}）`)
+    }
+    // 大片空白框（2026-12-21陈昊煜Day07第7题实锤：框罩页面下半空白、
+    // 题干作答全在框外，锚点闸±40与段高闸全放行）：框高≥160而墨迹行带
+    // 覆盖<32%判部分框，多测择优扣完整性分优先选真框；单处只扣分不整批
+    // 拒绝（学生少写的解答题留白大也可能命中，宁扣分不无框）。
+    const inkBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && Number.isFinite(bd?.bottom) && bd.bottom > bd.top && bd.bottom - bd.top <= 140)
+    if (inkBands.length && b.height >= 160) {
+      const ink = inkBands.reduce((sum, bd) => sum + Math.max(0, Math.min(bd.bottom, b.y + b.height) - Math.max(bd.top, b.y)), 0)
+      if (ink / b.height < 0.32) {
+        issues.push(`题${q.question_number}框高${Math.round(b.height)}墨迹覆盖仅${Math.round(ink / b.height * 100)}%（大片空白，疑框错位到空白区）`)
+      }
     }
     if (a && Number.isFinite(a.y)) {
       const diffs = []
@@ -930,11 +941,11 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
     const right = Number.isFinite(b.right) ? b.right : left + (Number.isFinite(b.width) ? b.width : 900)
     boxes[id] = { ...b, x: left, width: right - left, left, right }
   }
-  const rawIssues = partialBoxIssues(boxes, list, anchorBoxes) // 修复前部分框检出，扣完整性分
+  const rawIssues = partialBoxIssues(boxes, list, anchorBoxes, bands) // 修复前部分框检出，扣完整性分
   // 二次平铺必须带同一页墨迹行带：无行带时精确下限把已吸附到间隙的
   // 分界重新顶回锚点+18切下一题题干（2026-12-21陈昊煜Day07实锤）。
   tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
-  const residualIssues = partialBoxIssues(boxes, list, anchorBoxes) // 修复后仍残留 → 闸门拒绝
+  const residualIssues = partialBoxIssues(boxes, list, anchorBoxes, bands) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
   const present = (list || []).filter(q => boxes[q.id])

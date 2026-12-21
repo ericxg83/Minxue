@@ -592,3 +592,26 @@ test('精确下限不切下一题题干：陈昊煜Day07 Q2/Q3型墨迹间隙越
   assert.ok(out.q2.y + out.q2.height > 242, 'q2仍罩住答案墨迹242')
   assert.deepEqual(partialBoxIssues(out, list, anchors).filter(x => x.includes('切掉')), [])
 })
+
+test('大片空白框检出：陈昊煜Day07第7题型巨框罩空白扣完整性分', () => {
+  const list = [7, 8].map(n => ({ id: 'q' + n, question_number: n }))
+  const bands = [{ top: 80, bottom: 100 }, { top: 110, bottom: 140 }, { top: 200, bottom: 230 }, { top: 300, bottom: 360 }]
+  const blank = {
+    q7: { x: 60, y: 480, width: 900, height: 420, left: 60, right: 960 },
+    q8: { x: 60, y: 60, width: 900, height: 300, left: 60, right: 960 },
+  }
+  assert.ok(partialBoxIssues(blank, list, null, bands).some(x => x.includes('大片空白')))
+  // 正常框墨迹覆盖足不误报；无行带不查（不拿缺数据扣分）
+  const good = { q7: { x: 60, y: 60, width: 900, height: 180, left: 60, right: 960 }, q8: blank.q8 }
+  assert.deepEqual(partialBoxIssues(good, list, null, bands).filter(x => x.includes('大片空白')), [])
+  assert.deepEqual(partialBoxIssues(blank, list, null).filter(x => x.includes('大片空白')), [])
+})
+
+test('切卷藏旧图：PaperViewerPanel 新图到达前不显示旧图与框', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/workbench/components/review/PaperViewerPanel.vue', import.meta.url), 'utf8')
+  assert.ok(src.includes("visibility: imgLoaded ? 'visible' : 'hidden'"))
+  assert.ok(src.includes('v-if="imgLoaded && showBbox'))
+  assert.ok(src.includes('试卷图加载中'))
+  assert.ok(/watch\(\(\) => store\.currentPageImage[\s\S]{0,200}imgLoaded\.value = false/.test(src))
+})
