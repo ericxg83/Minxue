@@ -18,6 +18,26 @@ import {
 const SUBJECTIVE_ARBITRATION_PER_SWEEP = 3
 const _arbitrationAttemptedAt = new Map()
 
+// 2026-12-22 02:00 轮实测：同一次开机内靠内存冷却能轮到下一批，但免费
+// 后端闲置即睡、醒来冷却记录清零，每次开机都从候选头 3 道重试，排在
+// 后面的候选长期轮不到、还白打模型。选批改为按时间槽（5 分钟一槽，与
+// 清扫间隔同长）确定性轮转：重启后落在哪个槽就从哪一批开始，连续槽
+// 覆盖全部候选；内存冷却仍防同一次开机内重复送。纯函数便于单测。
+export function selectArbitrationBatch(eligibleIds = [], attemptedAt = new Map(), now = Date.now(), perSweep = SUBJECTIVE_ARBITRATION_PER_SWEEP) {
+  const ids = [...eligibleIds].sort()
+  if (!ids.length) return { selected: [], cooldownSkipped: 0 }
+  const slot = Math.floor(now / (5 * 60_000))
+  const start = (slot * perSweep) % ids.length
+  const rotated = [...ids.slice(start), ...ids.slice(0, start)]
+  const selected = []
+  let cooldownSkipped = 0
+  for (const id of rotated) {
+    if (attemptedAt.has(id) && now - attemptedAt.get(id) <= 24 * 3600_000) { cooldownSkipped++; continue }
+    if (selected.length < perSweep) selected.push(id)
+  }
+  return { selected, cooldownSkipped }
+}
+
 export const UNJUDGED_REJUDGE_LIMIT = 200
 export const CANDIDATE_SQL = `
   SELECT q.id, q.student_id, q.task_id, q.content, q.options, q.answer,
@@ -211,6 +231,27 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
       let arbitrationAttempted = 0
       let arbitrationAccepted = 0
       const arbitrationAudit = []
+      // 仲裁选批先行：符合送裁条件的候选全集 + 时间槽轮转选出的本批。
+      // eligible 数进诊断，老师/巡检能看见「共几道符合、这轮送了几道」，
+      // 不再只有 attempted 一个数猜不出池子大小。
+      const arbitrationEligibleIds = []
+      if (AI_SUBJECTIVE_JUDGE_ENABLED) {
+        for (const b of blockedAll) {
+          if (String(b.answer_exception_reason || '').trim() !== UNJUDGED_REASONS.subjective) continue
+          if (!isSubjectiveArbitrationCandidate(b)) continue
+          const judgment = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options, { stem: b.content })
+          const verdict = decideBlockedClear({
+            reason: b.answer_exception_reason,
+            questionType: b.question_type,
+            confidence: b.confidence,
+            judgment,
+            decisiveMismatch: isDecisiveSolutionSetMismatch(String(b.student_answer).trim(), b.answer),
+          })
+          if (verdict === null) arbitrationEligibleIds.push(b.id)
+        }
+      }
+      const arbitrationBatch = selectArbitrationBatch(arbitrationEligibleIds, _arbitrationAttemptedAt, Date.now())
+      const arbitrationSelected = new Set(arbitrationBatch.selected)
       for (const b of blockedAll) {
         const judgment = judgeAnswer(String(b.student_answer).trim(), b.answer, b.question_type, b.options, { stem: b.content })
         const verdict = decideBlockedClear({
@@ -223,12 +264,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         if (verdict === null) {
           // 主观题等价仲裁小范围试：规则判不出 + 原因正是解答题未能确认
           // + 候选闸全过 → 双调用高把握才判对，其余原样留人工。
-          const lastAttempt = _arbitrationAttemptedAt.get(b.id) || 0
-          if (AI_SUBJECTIVE_JUDGE_ENABLED &&
-              String(b.answer_exception_reason || '').trim() === UNJUDGED_REASONS.subjective &&
-              arbitrationAttempted < SUBJECTIVE_ARBITRATION_PER_SWEEP &&
-              Date.now() - lastAttempt > 24 * 3600_000 &&
-              isSubjectiveArbitrationCandidate(b)) {
+          if (arbitrationSelected.has(b.id)) {
             arbitrationAttempted++
             _arbitrationAttemptedAt.set(b.id, Date.now())
             try {
@@ -281,7 +317,12 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         }
       }
       blockedException = blocked.length
-      subjectiveArbitration = { attempted: arbitrationAttempted, accepted: arbitrationAccepted, audit: arbitrationAudit }
+      subjectiveArbitration = {
+        attempted: arbitrationAttempted, accepted: arbitrationAccepted,
+        eligible: arbitrationEligibleIds.length,
+        cooldownSkipped: arbitrationBatch.cooldownSkipped,
+        audit: arbitrationAudit,
+      }
       // 2026-12-17：只暴露聚合计数（原因分布 + 现行 judgeAnswer 可判性），
       // 不下发任何学生/参考答案内容。exception 原因有的是「当时判不出」
       // 的历史快照（参考后补、判题规则已升级），有的是必须人工的

@@ -104,3 +104,33 @@ test('classifyUnjudgedCoverage：各池分桶与 orphan 原因', async () => {
   assert.equal(c.orphanReasons['placeholderRef/taskStatus=reviewed'], 1)
   assert.ok(src.includes('coverage'), 'health 诊断须带 coverage')
 })
+
+test('仲裁选批时间槽轮转：重启不从头、连续槽覆盖全部候选', async () => {
+  const { selectArbitrationBatch } = await import('../server/services/unjudgedRejudgeSweep.js')
+  const ids = Array.from({ length: 17 }, (_, i) => `q${String(i).padStart(2, '0')}`)
+  const slotMs = 5 * 60_000
+  // 不同时间槽（模拟不同次开机醒来）选出的批次不同，不永远重试头 3 道
+  const a = selectArbitrationBatch(ids, new Map(), 1000 * slotMs).selected
+  const b = selectArbitrationBatch(ids, new Map(), 1001 * slotMs).selected
+  assert.equal(a.length, 3)
+  assert.notDeepEqual(a, b)
+  // 连续槽覆盖全部 17 道候选（排后面的也能轮到）
+  const seen = new Set()
+  for (let s = 0; s < 17; s++) {
+    for (const id of selectArbitrationBatch(ids, new Map(), (2000 + s) * slotMs).selected) seen.add(id)
+  }
+  assert.equal(seen.size, 17)
+  // 同一次开机内 24 小时冷却的题跳过、顺延下一道，不占本批名额
+  const now = 3000 * slotMs
+  const cooled = new Map([[a[0], now - 60_000]])
+  const withCooldown = selectArbitrationBatch(ids, new Map(ids.map(id => [id, now - 60_000])), now)
+  assert.deepEqual(withCooldown.selected, [])
+  assert.equal(withCooldown.cooldownSkipped, 17)
+  const partial = selectArbitrationBatch(ids, cooled, 1000 * slotMs)
+  assert.equal(partial.selected.length, 3)
+  assert.ok(!partial.selected.includes(a[0]))
+  assert.equal(partial.cooldownSkipped, 1)
+  // 候选少于每批上限 / 空池不报错
+  assert.equal(selectArbitrationBatch(['q01'], new Map(), now).selected.length, 1)
+  assert.deepEqual(selectArbitrationBatch([], new Map(), now), { selected: [], cooldownSkipped: 0 })
+})
