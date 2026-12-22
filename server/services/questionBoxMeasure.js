@@ -1332,8 +1332,30 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
     }
   }
+  // 锚点系统性缩放签名：框外锚点≥3且≥80%同侧（段题配错是两侧乱偏）。
+  const anchorSuspectSig = (boxes) => {
+    const anchors = normalizeAnchorBoxes(anchorBoxes)
+    let below = 0, above = 0
+    for (const q of list || []) {
+      const b = boxes[q.id], a = anchors[q.id]
+      if (!b || !a) continue
+      if (a.y > b.y + b.height + 40) below++
+      else if (a.y < b.y - 40) above++
+    }
+    const outside = below + above
+    return outside >= 3 && Math.max(below, above) / outside >= 0.8
+      ? { outside, same: Math.max(below, above) } : null
+  }
+  const hasAgreeingPartner = (run) => anchorGateRuns.some(o => o !== run && measureBoxesAgree(run.boxes, o.boxes, 20))
   const shouldStop = () => {
     if (attempts.some(a => maxCooldownLeftSec(a.error))) return true // 全通道冷却不陪绑再测
+    // 锚点可疑已坐实（≥2测只被锚点闸拒、框位一致、缩放签名齐）立即停测
+    // 走下方兜底（2026-12-22晚）：旧口径测满4轮——锚点整体放大时正常测
+    // 永远过不了锚点闸，白等两轮串行调用（整页可超前端210s超时、首次
+    // 请求失败靠重试才出框）；更糟的是照锚点把段拉到页脚的坏测可能过闸
+    // 被选中。停测后兜底判据不变，不放宽任何闸门。
+    if (!okRuns.length && anchorGateRuns.length >= 2 &&
+      anchorGateRuns.some(r => hasAgreeingPartner(r) && anchorSuspectSig(r.boxes))) return true
     if (okRuns.length >= 2) {
       const [a, b] = okRuns.slice(-2)
       if (measureBoxesAgree(a.boxes, b.boxes)) return true
@@ -1371,18 +1393,13 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   // 签名，段题配错是两侧乱偏）。齐了才丢锚点重打分，其余闸门照常全过
   // 才采用；attempts 留痕，不静默放行。
   if (!candidates.length && anchorGateRuns.length >= 2) {
-    const anchors = normalizeAnchorBoxes(anchorBoxes)
-    const pair = anchorGateRuns.find((a, i) => anchorGateRuns.slice(i + 1).some(b => measureBoxesAgree(a.boxes, b.boxes, 20)))
-    if (pair) {
-      let below = 0, above = 0
-      for (const q of list || []) {
-        const b = pair.boxes[q.id], a = anchors[q.id]
-        if (!b || !a) continue
-        if (a.y > b.y + b.height + 40) below++
-        else if (a.y < b.y - 40) above++
-      }
-      const outside = below + above
-      if (outside >= 3 && Math.max(below, above) / outside >= 0.8) {
+    // 逐个试有一一致伙伴的测（分高优先）：旧口径只试第一对，该对残留/
+    // 闸门不过就整页失败等前端重试，另一测本可过（2026-12-22晚）。
+    const tries = anchorGateRuns.filter(r => hasAgreeingPartner(r)).sort((a, b) => b.score - a.score)
+    for (const pair of tries) {
+      const sig = anchorSuspectSig(pair.boxes)
+      if (sig) {
+        const { outside, same } = sig
         // 直接采用该测已平铺/并排分框的成品框（再丢锚点重平铺会把并排题
         // 竖切成上下全宽框）；只复核非锚点闸门与非锚点残留。
         const gates = [validateBoxOrder(pair.boxes, list), validateFinalBoxes(pair.boxes, list), validateSideBySideBoxes(pair.boxes, anchorBoxes)]
@@ -1390,8 +1407,8 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
         const residual = [...new Set(partialBoxIssues(pair.boxes, list, anchorBoxes, pageBands)
           .filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('切掉本题答案行') && !x.includes('只罩答案行')))]
         const ok = !failed && residual.length < 2 && !residual.some(x => x.includes('误切半'))
-        attempts.push({ run: 'anchor-suspect', score: pair.score, ok, error: ok ? `锚点坐标系可疑（框外${outside}个同侧${Math.max(below, above)}个、两测框位一致），丢锚点闸采用run${pair.run}` : (failed?.error || `部分框未修回：${residual.join('；')}`) })
-        if (ok) candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, rank: pair.score })
+        attempts.push({ run: 'anchor-suspect', score: pair.score, ok, error: ok ? `锚点坐标系可疑（框外${outside}个同侧${same}个、两测框位一致），丢锚点闸采用run${pair.run}` : (failed?.error || `部分框未修回：${residual.join('；')}`) })
+        if (ok) { candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, rank: pair.score }); break }
       }
     }
   }

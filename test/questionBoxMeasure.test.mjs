@@ -1017,4 +1017,14 @@ test('锚点坐标系整体放大：两测一致且只被锚点闸拒 → 丢锚
     measureFn: async (variant) => ({ boxes: mkBoxes(variant * 80), bands: [], vendor: 'Bailian', model: 'qwen3.8-flash' }),
   })
   assert.equal(Object.keys(r2.boxes).length, 0)
+  // 早停（2026-12-22晚）：锚点可疑两测坐实后不再测满4轮——旧口径白等
+  // 两轮串行调用，整页可超前端210s超时、首次请求失败靠重试才出框。
+  let calls = 0
+  const r3 = await measureBestOf({
+    list, anchorBoxes: anchors, maxRuns: 4,
+    measureFn: async (variant) => { calls++; return { boxes: mkBoxes(variant * 3), bands: [], vendor: 'Bailian', model: 'qwen3.8-flash' } },
+  })
+  assert.equal(calls, 2, `锚点可疑坐实应2测停测，实际${calls}测`)
+  assert.equal(Object.keys(r3.boxes).length, 15)
+  assert.match(r3.picked, /noanchor/)
 })
