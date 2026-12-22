@@ -133,4 +133,14 @@ test('仲裁选批时间槽轮转：重启不从头、连续槽覆盖全部候�
   // 候选少于每批上限 / 空池不报错
   assert.equal(selectArbitrationBatch(['q01'], new Map(), now).selected.length, 1)
   assert.deepEqual(selectArbitrationBatch([], new Map(), now), { selected: [], cooldownSkipped: 0 })
+  // 2026-12-23 实测：候选 24 道时纯轮转周期 40 分钟，整点每 2 小时
+  // 开机（24 个槽）落回同一批。1 小时/2 小时/24 小时后醒来都不得
+  // 与当前批相同（无冷却记录模拟每次冷启动首扫）。
+  const ids24 = Array.from({ length: 24 }, (_, i) => `q${String(i).padStart(2, '0')}`)
+  const baseSlot = 5993328 // 2026-12-23 04:00 CST 对应的 5 分钟槽
+  const base = selectArbitrationBatch(ids24, new Map(), baseSlot * slotMs).selected
+  for (const dh of [1, 2, 24]) {
+    const later = selectArbitrationBatch(ids24, new Map(), (baseSlot + dh * 12) * slotMs).selected
+    assert.notDeepEqual(later, base, `${dh} 小时后冷启动不得重试同一批`)
+  }
 })

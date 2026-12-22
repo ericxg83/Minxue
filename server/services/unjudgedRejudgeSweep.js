@@ -23,11 +23,17 @@ const _arbitrationAttemptedAt = new Map()
 // 后面的候选长期轮不到、还白打模型。选批改为按时间槽（5 分钟一槽，与
 // 清扫间隔同长）确定性轮转：重启后落在哪个槽就从哪一批开始，连续槽
 // 覆盖全部候选；内存冷却仍防同一次开机内重复送。纯函数便于单测。
+// 2026-12-23 04:00 轮实测补洞：纯 slot*perSweep 的周期是
+// 候选数/perSweep 个槽，候选 24 道时周期 40 分钟，整点每 2 小时开机
+// （00:00/02:00/04:00 三轮 health 实锤）必然落回同一批头 3 道，其余
+// 21 道在这种醒法下永远轮不到。起点再叠每小时 +1、每天 +5 的漂移，
+// 打破 1 小时/2 小时/24 小时整倍数醒法与轮转周期的共振；同一次开机内
+// 仍靠冷却顺延保证逐批覆盖全部候选。
 export function selectArbitrationBatch(eligibleIds = [], attemptedAt = new Map(), now = Date.now(), perSweep = SUBJECTIVE_ARBITRATION_PER_SWEEP) {
   const ids = [...eligibleIds].sort()
   if (!ids.length) return { selected: [], cooldownSkipped: 0 }
   const slot = Math.floor(now / (5 * 60_000))
-  const start = (slot * perSweep) % ids.length
+  const start = (slot * perSweep + Math.floor(slot / 12) + Math.floor(slot / 288) * 5) % ids.length
   const rotated = [...ids.slice(start), ...ids.slice(0, start)]
   const selected = []
   let cooldownSkipped = 0
