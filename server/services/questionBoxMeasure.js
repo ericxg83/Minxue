@@ -698,9 +698,13 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 标题留两框之间。上一题手写延伸进条带型模型段底会罩住手写、
     // 段间无此条带，不触发。
     const prevBottom = unitBottom(units[i])
-    const mergedBottom = cleanBands.find(b => b.top < prevBottom - 12 && b.bottom - b.top > 28
-      && b.bottom > prevBottom + 12 && b.bottom <= nextTop + 6 && b.bottom >= nextTop - 6
-      && bottoms[i] >= b.bottom && tops[i + 1] >= b.bottom - 2)
+    // 模型段本身吞标题型（2026-12-23 06:20轮run2段Q9 625..718/Q10顶745，
+    // 段底已在带底700下方、成品701罩标题整行且score100被选）同认：
+    // 判据落在成品框与带的关系上，不要求段底在带内。
+    const mergedBottom = cleanBands.find(b => b.bottom - b.top > 28
+      && b.top < bottoms[i] - 40 && b.bottom - unitTop(units[i]) > 40
+      && b.bottom <= tops[i + 1] + 2 && b.bottom >= tops[i + 1] - 6
+      && bottoms[i] >= b.bottom)
     if (mergedBottom) bottoms[i] = Math.min(prevBottom + 3, mergedBottom.bottom - 30)
     const title = cleanBands.find(b => b.top >= bd + 4 && b.bottom - b.top >= 12 && b.bottom - b.top <= 28
       && nextTop >= b.bottom - 6 && nextTop <= b.bottom + 2 && bottoms[i] <= b.top && tops[i + 1] < b.bottom)
@@ -1298,8 +1302,8 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
       || (p.bTop - p.aBottom >= 16 && bd.top >= p.aBottom - 2 && bd.top < p.bTop && bd.bottom > p.bTop + 28)
       // 下沿合并型（2026-12-23周末卷16 Q9：标题与上一题图墨迹合并
       // 612..700、带底贴下一段顶）：上下界分开，防拼框把下沿拉回标题。
-      || (p.bTop - p.aBottom >= 16 && bd.top < p.aBottom - 12 && bd.bottom - bd.top > 28
-        && bd.bottom > p.aBottom + 12 && bd.bottom <= p.bTop + 6 && bd.bottom >= p.bTop - 6)))
+      || (p.bTop - p.aBottom >= 16 && bd.bottom - bd.top > 28
+        && bd.top < p.aBottom - 40 && bd.bottom <= p.bTop + 2 && bd.bottom >= p.bTop - 6)))
     if (pairs.length && titleRuns.length * 2 >= pairs.length) {
       return { bottom: med(pairs.map(p => p.aBottom)), top: med(pairs.map(p => p.bTop)) + 4 }
     }
