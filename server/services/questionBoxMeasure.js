@@ -694,14 +694,14 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 段间30是「三、解答题」，标题与Q9线段图墨迹合并成612..700大带、
     // 带底贴下一段顶，分界吸附带底空白缝701后标题整行罩进Q9框底部）：
     // 合并带贯穿模型段底、带底贴下一段顶、成品下沿已被拉到带底时，
-    // 下沿信模型段底（封顶带底-22防二次平铺逐轮下漂罩回标题），
+    // 下沿信模型段底（封顶带底-30：标题行高约28，-22时下沿678仍切标题字上部，2026-12-23云浏览器实锤；封顶防二次平铺逐轮下漂罩回标题），
     // 标题留两框之间。上一题手写延伸进条带型模型段底会罩住手写、
     // 段间无此条带，不触发。
     const prevBottom = unitBottom(units[i])
     const mergedBottom = cleanBands.find(b => b.top < prevBottom - 12 && b.bottom - b.top > 28
       && b.bottom > prevBottom + 12 && b.bottom <= nextTop + 6 && b.bottom >= nextTop - 6
       && bottoms[i] >= b.bottom && tops[i + 1] >= b.bottom - 2)
-    if (mergedBottom) bottoms[i] = Math.min(prevBottom + 3, mergedBottom.bottom - 22)
+    if (mergedBottom) bottoms[i] = Math.min(prevBottom + 3, mergedBottom.bottom - 30)
     const title = cleanBands.find(b => b.top >= bd + 4 && b.bottom - b.top >= 12 && b.bottom - b.top <= 28
       && nextTop >= b.bottom - 6 && nextTop <= b.bottom + 2 && bottoms[i] <= b.top && tops[i + 1] < b.bottom)
     if (!title) {
