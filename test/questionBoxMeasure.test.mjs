@@ -881,8 +881,15 @@ test('间隙择优平局偏向模型分界：周末卷16 Q3漏选项/Q4装标题
   const bands = [[47,129],[133,178],[180,203],[205,227],[229,283],[287,308],[313,338],[349,373],[383,403],[409,424],[426,430],[433,437],[439,454],[460,465],[469,486],[495,542],[553,568],[572,600],[612,700]]
     .map(([top, bottom]) => ({ top, bottom }))
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
-  assert.ok(out.q3.y + out.q3.height >= 373, `q3下沿${out.q3.y + out.q3.height}须含选项行349..373`)
-  assert.ok(out.q4.y >= 373 && out.q4.y <= 409, `q4上沿${out.q4.y}应在选项373与本题题干409之间`)
+  assert.ok(out.q3.y + out.q3.height >= 373 && out.q3.y + out.q3.height <= 383, `q3下沿${out.q3.y + out.q3.height}须含选项行349..373且不包栏目题383`)
+  // 2026-12-22 16:00轮残留：第4题框含「二、填空题」栏目题整行（分界378、
+  // 栏目题带383..403、模型段顶402、题干409）。上沿应落栏目题下方。
+  assert.ok(out.q4.y >= 404 && out.q4.y <= 409, `q4上沿${out.q4.y}应在栏目题403与本题题干409之间（旧378包栏目题）`)
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q4.y, out.q4.y, '二次平铺q4上沿须稳定、不再包栏目题')
+  const med = combineMeasureRuns([out, JSON.parse(JSON.stringify(out))], list, anchors, bands)
+  assert.ok(med.q4.y >= 404 && med.q4.y <= 409, `中位拼框q4上沿${med.q4.y}不得把栏目题包回来`)
+  assert.ok(med.q3.y + med.q3.height <= 383, `中位拼框q3下沿${med.q3.y + med.q3.height}不得包栏目题`)
   assert.ok(out.q4.y + out.q4.height >= 430 && out.q4.y + out.q4.height <= 439, `q4下沿${out.q4.y + out.q4.height}应罩本题409..430且不串q5题干439`)
   assert.equal(out.q5.y, out.q4.y + out.q4.height)
   assert.ok(out.q5.y + out.q5.height >= 454 && out.q5.y + out.q5.height <= 469, `q5下沿${out.q5.y + out.q5.height}应罩本题439..454且不串q6行469`)

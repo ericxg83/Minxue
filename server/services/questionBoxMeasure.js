@@ -667,6 +667,25 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + amt))
     tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - amt))
   })
+  // 段间栏目题不划给下一题（2026-12-22周末卷16实锤：第3/4题分界378在
+  // 「二、填空题」带383..403上方、模型第4题段顶402本就在栏目题下方、
+  // 题干带409..424紧跟其后，平铺把栏目题整行包进第4题框，与第1/10题
+  // 栏目题在框外不一致）。窄认：单行带下沿贴模型段顶（段顶在带底
+  // 上方6内至下方2内，模型是故意把栏目题留在段外）、带下紧跟题干带；
+  // 模型漏题干首行型段顶在题干带下方更远，不触发、照常上扩救援。
+  // 上一题下沿仍停分界，栏目题留两框之间不切字。
+  boundaries.forEach((bd, i) => {
+    const nextTop = unitTop(units[i + 1])
+    // 模型段间须留未认领条带≥16（第4题段间378..402）；段 contiguous 时
+    // 带内是下一题题干首行被模型上沿切进（第8题段顶564切题干553..568），
+    // 排除会漏题干，绝不触发。
+    if (nextTop - unitBottom(units[i]) < 16) return
+    const title = cleanBands.find(b => b.top >= bd + 4 && b.bottom - b.top >= 12 && b.bottom - b.top <= 28
+      && nextTop >= b.bottom - 6 && nextTop <= b.bottom + 2 && bottoms[i] <= b.top && tops[i + 1] < b.bottom)
+    if (!title) return
+    const stem = cleanBands.find(b => b.top >= title.bottom + 2 && b.top <= title.bottom + 14)
+    if (stem) tops[i + 1] = title.bottom + 1
+  })
   units.forEach((u, i) => {
     const top = tops[i]
     const bottom = bottoms[i]
@@ -1210,17 +1229,28 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
     && anchorsTrulySideBySide(anchors[orderedQs[i].id], anchors[orderedQs[i + 1].id])
   const bounds = orig.slice(0, -1).map((o, i) => {
     if (sideBySidePair(i)) return null
-    const perRun = runs.map(run => {
+    const pairs = runs.map(run => {
       const a = run[orderedQs[i].id], b = run[orderedQs[i + 1].id]
-      if (!a || !b) return null
-      const gapRun = b.y - (a.y + a.height) // 留白大部归下一题含题干，不取中点（中点仍漏题干首行）
-      return Math.round(gapRun > 8 ? a.y + a.height + Math.max(4, Math.min(28, gapRun * 0.25)) : (a.y + a.height + b.y) / 2)
-    }).filter(v => v != null)
-    return perRun.length ? med(perRun) : Math.round((o.bottom + orig[i + 1].y) / 2)
+      return a && b ? { aBottom: a.y + a.height, bTop: b.y } : null
+    }).filter(Boolean)
+    // 段间栏目题条带（周末卷16第3/4题：各测下沿378/上沿404、栏目题带
+    // 383..403在两框之间）：单分界拼框会把上沿拉回栏目题上方再包进来，
+    // 上下界分开取各测中位，保留栏目题在两框之间的证据给平铺窄规则。
+    const titleRuns = pairs.filter(p => (bands || []).some(bd => bd.top >= p.aBottom + 2
+      && bd.bottom <= p.bTop + 2 && bd.bottom >= p.bTop - 6 && bd.bottom - bd.top >= 12 && bd.bottom - bd.top <= 28))
+    if (pairs.length && titleRuns.length * 2 >= pairs.length) {
+      return { bottom: med(pairs.map(p => p.aBottom)), top: med(pairs.map(p => p.bTop)) + 4 }
+    }
+    const perRun = pairs.map(p => {
+      const gapRun = p.bTop - p.aBottom // 留白大部归下一题含题干，不取中点（中点仍漏题干首行）
+      return Math.round(gapRun > 8 ? p.aBottom + Math.max(4, Math.min(28, gapRun * 0.25)) : (p.aBottom + p.bTop) / 2)
+    })
+    const bound = perRun.length ? med(perRun) : Math.round((o.bottom + orig[i + 1].y) / 2)
+    return { bottom: bound, top: bound }
   })
   for (let i = 0; i < ordered.length; i++) {
-    const top = i > 0 && bounds[i - 1] != null ? bounds[i - 1] : orig[i].y
-    const bottom = i < ordered.length - 1 && bounds[i] != null ? bounds[i] : orig[i].bottom
+    const top = i > 0 && bounds[i - 1] != null ? bounds[i - 1].top : orig[i].y
+    const bottom = i < ordered.length - 1 && bounds[i] != null ? bounds[i].bottom : orig[i].bottom
     // 首题上沿不-4：各测上沿已平铺定版，-4会把上沿推进上方卷头合并带，
     // 随后平铺整带吞入包卷头（2026-12-22周末卷16上沿131→127→43实锤）；
     // 题间分界-4是邻行露一截的外扩，保留。
