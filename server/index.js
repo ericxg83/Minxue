@@ -4029,6 +4029,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         imageBuffer: buf, questions: qs, anchorBoxes, maxAttempts: 1,
         vendorChain: rotateMeasureChain(MEASURE_CHAIN, variant, lastError),
         extraInstruction: MEASURE_VARIANT_HINTS[variant] || '',
+        anchorHint: variant >= 1, // 重测给答案行坐标对齐（首测不给，防段顶吸到答案行）
       }),
     })
     recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })

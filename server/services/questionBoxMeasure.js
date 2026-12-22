@@ -335,6 +335,22 @@ export function normalizeAnchorBoxes (raw) {
   return out
 }
 
+/**
+ * 重测锚点提示（2026-12-22谭轶轩期末复习3实锤）：15题页模型段整体纵向压缩
+ * （段顶165..865、答案行锚点185..993，偏移随题号20→128递增），三测同错
+ * 被锚点闸整批作废、前端重试8次仍无框。首测不给锚点（防模型把段顶吸到
+ * 答案行切题干）；重测把每题答案行的大致 y 告诉模型作对齐参照，段必须
+ * 罩住该行、段顶仍须在题干第一行之上。锚点<3或平铺占位（归一后为空）
+ * 不给提示，无据不误导。
+ */
+export function anchorHintText (list, anchorBoxes) {
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const rows = (list || []).map((q, i) => ({ i: i + 1, a: anchors[q.id] })).filter(x => x.a && Number.isFinite(x.a.y))
+  if (rows.length < 3) return ''
+  const items = rows.map(x => `第${x.i}题答案行约在 y=${x.a.y}${x.a.height ? `..${Math.min(1000, x.a.y + x.a.height)}` : ''}`).join('；')
+  return `上一测段界与答案行位置系统性对不上（整体压缩/偏移）。OCR 实测各题答案行纵坐标（0-1000）供对齐：${items}。每段必须罩住本题答案行（y_top 在该行上方、y_bottom 在该行下方），但 y_top 绝不许落在答案行上——题干在答案行上方，y_top 必须在印刷题干第一行之上；坐标系以整页高度为1000，末尾题答案行接近页底时段界也要相应落到页底附近，不要把整页段界压缩在上部。`
+}
+
 const boxLeft = (b) => Number.isFinite(b?.left) ? b.left : b.x
 const boxRight = (b) => Number.isFinite(b?.right) ? b.right : b.x + b.width
 export function withLeftRight (boxes) {
@@ -962,7 +978,7 @@ export function measureCacheSignature (list, imageUrl) {
  *        （魔搭欠费禁用后后者只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家）。
  * @returns {Promise<{boxes: Object<string,{x,y,width,height}>, raw: Object|null, error?: string}>}
  */
-export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '', timeoutMs = 60000 }) {
+export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '', timeoutMs = 60000, anchorHint = false }) {
   const list = (questions || []).filter(q => q && q.id)
   if (!list.length) return { boxes: {}, raw: null, error: '无题目' }
 
@@ -972,7 +988,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 栏目重启消歧（2026-12-19）：印刷题号会重复（选择1-5、填空1-4…），
   // 清单以「卷面第 i 题」为唯一身份，印刷题号只作定位参考，题干片段核对是哪道。
   const hint = list.map((q, i) => `卷面第${i + 1}题（印刷题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}）：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
-  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
+  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}${anchorHint && anchorHintText(list, anchorBoxes) ? '\n' + anchorHintText(list, anchorBoxes) : ''}`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')

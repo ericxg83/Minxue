@@ -990,3 +990,20 @@ test('分界不横切栏目题：周末卷16 Q9下沿/Q10上沿切「三、解�
     assert.ok(vo.q10.y >= 700 && vo.q10.y <= 702, `变体q10上沿${vo.q10.y}应在标题带下空白700..702`)
   }
 })
+
+import { anchorHintText } from '../server/services/questionBoxMeasure.js'
+test('重测锚点提示：给答案行坐标对齐、段顶不许落答案行（2026-12-22谭轶轩期末复习3段界整体压缩）', () => {
+  const list = Array.from({ length: 15 }, (_, i) => ({ id: 'q' + (i + 1) }))
+  const ay = [185, 272, 372, 451, 526, 626, 747, 747, 792, 792, 835, 883, 920, 956, 993]
+  const anchors = {}
+  ay.forEach((y, i) => { anchors['q' + (i + 1)] = { y, left: 194, right: 970, center: 582, height: 35 } })
+  const hint = anchorHintText(list, anchors)
+  assert.match(hint, /第1题答案行约在 y=185\.\.220/)
+  assert.match(hint, /第15题答案行约在 y=993\.\.1000/)
+  assert.match(hint, /y_top 绝不许落在答案行上/)
+  // 锚点不足3个 / 平铺占位锚点：不给提示，无据不误导
+  assert.equal(anchorHintText(list, { q1: { y: 100 }, q2: { y: 300 } }), '')
+  const flat = {}
+  list.forEach((q, i) => { flat[q.id] = { y: 100 + i * 50 } })
+  assert.equal(anchorHintText(list, flat), '')
+})
