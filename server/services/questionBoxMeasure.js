@@ -616,7 +616,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   // 多次平铺+中位拼框-4把上沿推进带内127，旧版整带吞到43包卷头姓名栏
   // 与栏目题），不整带吞；补到的位置也不越上一带下沿（-4落进上一带时
   // 下一轮平铺会再吞上一带逐轮上爬，陈昊煜Day07带0..30/32..53型）。
-  const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom && b.bottom - b.top <= 60)
+  // 合并带（高>28）里上沿距带底还有一整行以上时不补：带内多为栏目题在上、
+  // 题干在下，模型段顶本就落在两者之间（2026-12-22周末卷16带133..178、
+  // 段顶150，补到131把「一、选择题」栏目题包进第1题框）；上沿切进带内
+  // 最后一行（距带底≤24）才整带补，保题干首行完整优先于排除栏目题。
+  const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom
+    && b.bottom - b.top <= 60 && (b.bottom - b.top <= 28 || unitTop(units[0]) >= b.bottom - 24))
   // 首题上沿小幅上补（2026-12-22陆晨曦Day08实锤：模型段顶150/成品顶146
   // 横穿首行手写上部，题干+手写行浅色未进墨迹行带、firstBand补不到；
   // 答案锚点170，框顶距锚点仅24——题干行+手写行至少约36，顶太贴锚点

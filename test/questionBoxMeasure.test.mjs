@@ -775,9 +775,9 @@ test('首题框不吞卷头合并带：周末卷16第1题上沿43包卷头回归
   }
   let out = JSON.parse(JSON.stringify(raw))
   for (let i = 0; i < 4; i++) out = tileSequentialBoxes(out, list, anchors, bands)
-  assert.ok(out.q1.y >= 130 && out.q1.y <= 133, `q1上沿${out.q1.y}应在卷头带129与题干带133之间`)
+  assert.ok(out.q1.y >= 148 && out.q1.y <= 155, `q1上沿${out.q1.y}应贴模型段顶152、栏目题下方`)
   const med = combineMeasureRuns([out, JSON.parse(JSON.stringify(out))], list, anchors, bands)
-  assert.ok(med.q1.y >= 130 && med.q1.y <= 133, `中位拼框q1上沿${med.q1.y}不得吞卷头合并带`)
+  assert.ok(med.q1.y >= 148 && med.q1.y <= 155, `中位拼框q1上沿${med.q1.y}不得吞卷头/栏目题合并带`)
   // 上沿已被推进合并带内时也不整带吞、不再上补
   const pushed = JSON.parse(JSON.stringify(raw)); pushed.q1.y = 127; pushed.q1.height = 76
   const out2 = tileSequentialBoxes(pushed, list, anchors, bands)
