@@ -335,22 +335,6 @@ export function normalizeAnchorBoxes (raw) {
   return out
 }
 
-/**
- * 重测锚点提示（2026-12-22谭轶轩期末复习3实锤）：15题页模型段整体纵向压缩
- * （段顶165..865、答案行锚点185..993，偏移随题号20→128递增），三测同错
- * 被锚点闸整批作废、前端重试8次仍无框。首测不给锚点（防模型把段顶吸到
- * 答案行切题干）；重测把每题答案行的大致 y 告诉模型作对齐参照，段必须
- * 罩住该行、段顶仍须在题干第一行之上。锚点<3或平铺占位（归一后为空）
- * 不给提示，无据不误导。
- */
-export function anchorHintText (list, anchorBoxes) {
-  const anchors = normalizeAnchorBoxes(anchorBoxes)
-  const rows = (list || []).map((q, i) => ({ i: i + 1, a: anchors[q.id] })).filter(x => x.a && Number.isFinite(x.a.y))
-  if (rows.length < 3) return ''
-  const items = rows.map(x => `第${x.i}题答案行约在 y=${x.a.y}${x.a.height ? `..${Math.min(1000, x.a.y + x.a.height)}` : ''}`).join('；')
-  return `上一测段界与答案行位置系统性对不上（整体压缩/偏移）。OCR 实测各题答案行纵坐标（0-1000）供对齐：${items}。每段必须罩住本题答案行（y_top 在该行上方、y_bottom 在该行下方），但 y_top 绝不许落在答案行上——题干在答案行上方，y_top 必须在印刷题干第一行之上；坐标系以整页高度为1000，末尾题答案行接近页底时段界也要相应落到页底附近，不要把整页段界压缩在上部。`
-}
-
 const boxLeft = (b) => Number.isFinite(b?.left) ? b.left : b.x
 const boxRight = (b) => Number.isFinite(b?.right) ? b.right : b.x + b.width
 export function withLeftRight (boxes) {
@@ -978,7 +962,7 @@ export function measureCacheSignature (list, imageUrl) {
  *        （魔搭欠费禁用后后者只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家）。
  * @returns {Promise<{boxes: Object<string,{x,y,width,height}>, raw: Object|null, error?: string}>}
  */
-export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '', timeoutMs = 60000, anchorHint = false }) {
+export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '', timeoutMs = 60000 }) {
   const list = (questions || []).filter(q => q && q.id)
   if (!list.length) return { boxes: {}, raw: null, error: '无题目' }
 
@@ -988,7 +972,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 栏目重启消歧（2026-12-19）：印刷题号会重复（选择1-5、填空1-4…），
   // 清单以「卷面第 i 题」为唯一身份，印刷题号只作定位参考，题干片段核对是哪道。
   const hint = list.map((q, i) => `卷面第${i + 1}题（印刷题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}）：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
-  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}${anchorHint && anchorHintText(list, anchorBoxes) ? '\n' + anchorHintText(list, anchorBoxes) : ''}`
+  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')
@@ -1315,6 +1299,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   const started = now()
   const attempts = []
   const okRuns = []
+  const anchorGateRuns = [] // 只被锚点闸拒的测（锚点本身可疑时兜底，见下）
   let pageBands = [] // 同一页图行带各测相同，任一测带回即可供打分/拼框二次平铺
   let lastError = ''
   // 单测执行+记账（结果按 run 序入账，并行首对也保持确定性）。
@@ -1342,7 +1327,10 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       : null
     attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, ...diag })
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
-    else lastError = scored.error
+    else {
+      lastError = scored.error
+      if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
+    }
   }
   const shouldStop = () => {
     if (attempts.some(a => maxCooldownLeftSec(a.error))) return true // 全通道冷却不陪绑再测
@@ -1373,6 +1361,38 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       attempts.push({ run: 'median', score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
       // 中位边界历史上更稳（漏末行少），同分附近优先；但拼坏被闸拒时绝不采用
       if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2) })
+    }
+  }
+  // 锚点坐标系可疑兜底（2026-12-22谭轶轩期末复习3实锤）：原图核对末题
+  // 题干约88%、页脚约91%，模型三测段界865..900是对的；答案行锚点却整体
+  // 放大（末题993、偏移随题号20→128递增），锚点闸把对框整批作废、前端
+  // 重试8次无框。判据须三条齐：①≥2测只被锚点闸拒；②其中两测框位一致
+  // （±20，独立测互相印证段界）；③框外锚点几乎全在同一侧（系统性缩放
+  // 签名，段题配错是两侧乱偏）。齐了才丢锚点重打分，其余闸门照常全过
+  // 才采用；attempts 留痕，不静默放行。
+  if (!candidates.length && anchorGateRuns.length >= 2) {
+    const anchors = normalizeAnchorBoxes(anchorBoxes)
+    const pair = anchorGateRuns.find((a, i) => anchorGateRuns.slice(i + 1).some(b => measureBoxesAgree(a.boxes, b.boxes, 20)))
+    if (pair) {
+      let below = 0, above = 0
+      for (const q of list || []) {
+        const b = pair.boxes[q.id], a = anchors[q.id]
+        if (!b || !a) continue
+        if (a.y > b.y + b.height + 40) below++
+        else if (a.y < b.y - 40) above++
+      }
+      const outside = below + above
+      if (outside >= 3 && Math.max(below, above) / outside >= 0.8) {
+        // 直接采用该测已平铺/并排分框的成品框（再丢锚点重平铺会把并排题
+        // 竖切成上下全宽框）；只复核非锚点闸门与非锚点残留。
+        const gates = [validateBoxOrder(pair.boxes, list), validateFinalBoxes(pair.boxes, list), validateSideBySideBoxes(pair.boxes, anchorBoxes)]
+        const failed = gates.find(g => !g.ok)
+        const residual = [...new Set(partialBoxIssues(pair.boxes, list, anchorBoxes, pageBands)
+          .filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('切掉本题答案行') && !x.includes('只罩答案行')))]
+        const ok = !failed && residual.length < 2 && !residual.some(x => x.includes('误切半'))
+        attempts.push({ run: 'anchor-suspect', score: pair.score, ok, error: ok ? `锚点坐标系可疑（框外${outside}个同侧${Math.max(below, above)}个、两测框位一致），丢锚点闸采用run${pair.run}` : (failed?.error || `部分框未修回：${residual.join('；')}`) })
+        if (ok) candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, rank: pair.score })
+      }
     }
   }
   if (!candidates.length) {

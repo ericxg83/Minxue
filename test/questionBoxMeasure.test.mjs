@@ -991,19 +991,30 @@ test('分界不横切栏目题：周末卷16 Q9下沿/Q10上沿切「三、解�
   }
 })
 
-import { anchorHintText } from '../server/services/questionBoxMeasure.js'
-test('重测锚点提示：给答案行坐标对齐、段顶不许落答案行（2026-12-22谭轶轩期末复习3段界整体压缩）', () => {
-  const list = Array.from({ length: 15 }, (_, i) => ({ id: 'q' + (i + 1) }))
-  const ay = [185, 272, 372, 451, 526, 626, 747, 747, 792, 792, 835, 883, 920, 956, 993]
+test('锚点坐标系整体放大：两测一致且只被锚点闸拒 → 丢锚点采用（2026-12-22谭轶轩期末复习3）', async () => {
+  const list = Array.from({ length: 15 }, (_, i) => ({ id: 'q' + (i + 1), question_number: i + 1 }))
+  const segs = [[165,224],[224,300],[300,357],[357,418],[418,527],[527,636],[660,694],[660,694],[694,720],[694,720],[720,774],[774,804],[804,832],[832,866],[866,900]]
+  const ay = [185,272,372,451,526,626,747,747,792,792,835,883,920,956,993]
   const anchors = {}
-  ay.forEach((y, i) => { anchors['q' + (i + 1)] = { y, left: 194, right: 970, center: 582, height: 35 } })
-  const hint = anchorHintText(list, anchors)
-  assert.match(hint, /第1题答案行约在 y=185\.\.220/)
-  assert.match(hint, /第15题答案行约在 y=993\.\.1000/)
-  assert.match(hint, /y_top 绝不许落在答案行上/)
-  // 锚点不足3个 / 平铺占位锚点：不给提示，无据不误导
-  assert.equal(anchorHintText(list, { q1: { y: 100 }, q2: { y: 300 } }), '')
-  const flat = {}
-  list.forEach((q, i) => { flat[q.id] = { y: 100 + i * 50 } })
-  assert.equal(anchorHintText(list, flat), '')
+  ay.forEach((y, i) => { const side = i === 6 || i === 8 ? [194, 574] : i === 7 || i === 9 ? [574, 974] : [194, 970]; anchors['q' + (i + 1)] = { y, left: side[0], right: side[1], center: (side[0] + side[1]) / 2, height: 35 } })
+  const mkBoxes = (shift) => {
+    const boxes = {}
+    segs.forEach((s, i) => { boxes['q' + (i + 1)] = { x: 60, y: s[0] + shift, width: 900, height: s[1] - s[0], left: 60, right: 960 } })
+    return boxes
+  }
+  const r = await measureBestOf({
+    list, anchorBoxes: anchors, maxRuns: 2,
+    measureFn: async (variant) => ({ boxes: mkBoxes(variant * 3), bands: [], vendor: 'Bailian', model: 'qwen3.8-flash' }),
+  })
+  assert.ok(Object.keys(r.boxes).length === 15, `应出15框，error=${r.error}`)
+  assert.match(r.picked, /noanchor/)
+  assert.ok(r.attempts.some(a => a.run === 'anchor-suspect' && a.ok))
+  assert.equal(r.boxes.q7.y, r.boxes.q8.y, '并排题须同带')
+  assert.ok(r.boxes.q7.right <= r.boxes.q8.left + 1, '并排题须左右分开，不得竖切全宽')
+  // 对照：两测框位不一致（段题配错型）不得丢锚点放行
+  const r2 = await measureBestOf({
+    list, anchorBoxes: anchors, maxRuns: 2,
+    measureFn: async (variant) => ({ boxes: mkBoxes(variant * 80), bands: [], vendor: 'Bailian', model: 'qwen3.8-flash' }),
+  })
+  assert.equal(Object.keys(r2.boxes).length, 0)
 })
