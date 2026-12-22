@@ -78,7 +78,7 @@
              imgLoaded 在 src 变化时清零、@load 后置真，期间藏图藏框。 -->
         <div v-if="store.currentPageImage && !imgLoaded && !imgError" class="img-empty-overlay">
           <strong>试卷图加载中…</strong>
-          <span>图到达后定位框自动显示</span>
+          <span>{{ imgRetryCount ? `刚才没加载出来，正在自动重试（第 ${imgRetryCount} 次）` : '图到达后定位框自动显示' }}</span>
         </div>
 
         <!-- 图片加载失败提示（有 URL 但加载失败，如 OSS 过期 / 网络异常） -->
@@ -243,6 +243,17 @@ const dragPanY = ref(0)
 // 图片状态
 const imgError = ref(false)
 const imgLoaded = ref(false)
+// 图片自动重试（2026-12-22实锤：首载等一分多钟失败、手动点重试数秒就好，
+// 瞬时网络/冷启动问题不该留老师点）：失败或25秒没到达自动重试2次
+// （3秒/8秒后），都失败才显示失败提示+手动重试。不改URL（签名地址
+// 加参数会失效），同址重发与手动重试同口径。
+const imgRetryCount = ref(0)
+let imgRetryTimer = null
+let imgWatchdogTimer = null
+const clearImgTimers = () => {
+  if (imgRetryTimer) { clearTimeout(imgRetryTimer); imgRetryTimer = null }
+  if (imgWatchdogTimer) { clearTimeout(imgWatchdogTimer); imgWatchdogTimer = null }
+}
 // 图片自然尺寸（用于将归一化 0-1000 坐标换算为像素）
 const imgNaturalW = ref(0)
 const imgNaturalH = ref(0)
@@ -373,6 +384,8 @@ const imageLayerStyle = computed(() => ({
 // ─── 图片事件 ─────────────────────────────────────────────
 
 const onImgLoad = () => {
+  clearImgTimers()
+  imgRetryCount.value = 0
   imgError.value = false
   imgLoaded.value = true
   if (imgRef.value) {
@@ -404,19 +417,48 @@ const fitToContainer = () => {
   panY.value = (ch - ih * zoom.value) / 2
 }
 
-const onImgError = () => {
-  imgError.value = true
+const startImgWatchdog = (url) => {
+  if (imgWatchdogTimer) clearTimeout(imgWatchdogTimer)
+  imgWatchdogTimer = setTimeout(() => {
+    if (!imgLoaded.value && store.currentPageImage === url) scheduleImgRetry()
+  }, 25000)
+}
+
+const scheduleImgRetry = () => {
+  const url = store.currentPageImage
+  if (!url) return
+  if (imgRetryCount.value >= 2) {
+    imgError.value = true
+    imgLoaded.value = false
+    return
+  }
+  imgRetryCount.value += 1
+  imgError.value = false
   imgLoaded.value = false
+  if (imgRetryTimer) clearTimeout(imgRetryTimer)
+  imgRetryTimer = setTimeout(() => {
+    if (store.currentPageImage !== url || imgLoaded.value) return
+    if (imgRef.value) imgRef.value.src = url
+    startImgWatchdog(url)
+  }, imgRetryCount.value === 1 ? 3000 : 8000)
+}
+
+const onImgError = () => {
+  imgLoaded.value = false
+  scheduleImgRetry()
 }
 
 const retryLoad = () => {
   // 无图时不要把 src 设成空串 —— 空串会再次触发 @error，空态提示会闪回「加载失败」
   if (!store.currentPageImage) return
+  clearImgTimers()
+  imgRetryCount.value = 0
   imgError.value = false
   imgLoaded.value = false
   if (imgRef.value) {
     imgRef.value.src = store.currentPageImage
   }
+  startImgWatchdog(store.currentPageImage)
 }
 
 // 无图空态文案：按场景说人话，别让老师以为是故障
@@ -434,10 +476,13 @@ const prevPage = () => store.setPageIndex(store.currentPageIndex - 1)
 const nextPage = () => store.setPageIndex(store.currentPageIndex + 1)
 
 // 切换页图后重置自适应（等图片自然尺寸更新由 onImgLoad 处理，这里兜底）
-watch(() => store.currentPageImage, () => {
+watch(() => store.currentPageImage, (url) => {
   imgError.value = false
   imgLoaded.value = false // 新图未到达前藏旧图与框，防上一卷图配本卷框
-})
+  clearImgTimers()
+  imgRetryCount.value = 0
+  if (url) startImgWatchdog(url)
+}, { immediate: true })
 
 // 切换选中题目 → 自动滚动：让 bbox 中心到容器中央
 // 依赖 currentReviewQuestion 引用变化（store.jumpToQuestion 改 index 即触发）
@@ -478,7 +523,7 @@ watch(() => [store.refineStatus, store.refineNextRetryAt], () => {
     refineTickTimer = null
   }
 }, { immediate: true })
-onUnmounted(() => { if (refineTickTimer) clearInterval(refineTickTimer) })
+onUnmounted(() => { if (refineTickTimer) clearInterval(refineTickTimer); clearImgTimers() })
 
 // ─── 缩放控制 ─────────────────────────────────────────────
 

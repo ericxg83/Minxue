@@ -586,7 +586,17 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   // 题干上方手写首行行带32..53，只剩下半行）：上沿落在行带内时上提到该带
   // 上沿-4，只补这一带、不连环上吞页眉。
   const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom)
-  const firstTop = firstBand ? Math.max(0, firstBand.top - 4) : unitTop(units[0])
+  // 首题上沿小幅上补（2026-12-22陆晨曦Day08实锤：模型段顶150/成品顶146
+  // 横穿首行手写上部，题干+手写行浅色未进墨迹行带、firstBand补不到；
+  // 答案锚点170，框顶距锚点仅24——题干行+手写行至少约36，顶太贴锚点
+  // 必切首行）。上补目标锚点-36、单次封顶12，二次平铺收敛不逐轮上爬；
+  // 不越过上方已有行带（页眉/标题行不吞）。框顶已在目标上方不补。
+  const firstAnchor = unitAnchor(units[0], Math.min)
+  let firstTop = firstBand ? Math.max(0, firstBand.top - 4) : unitTop(units[0])
+  if (!firstBand && firstAnchor != null && firstTop > firstAnchor - 36) {
+    const prevBand = [...cleanBands].reverse().find(b => b.bottom <= firstTop)
+    firstTop = Math.max(firstAnchor - 36, firstTop - 12, prevBand ? prevBand.bottom + 2 : 0, 0)
+  }
   // 分界切进合并带时上下框各小幅外扩12（2026-12-22 06:00轮三卷逐题
   // 复检：Day08分界430落在413..452合并带，Q4末行与Q5题干行纵向重叠，
   // 任一单分界必切一行——只外扩下沿到带底时Q4串Q5整行题干、Q5上沿

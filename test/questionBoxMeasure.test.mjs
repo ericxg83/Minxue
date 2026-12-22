@@ -720,6 +720,38 @@ test('第2页分界吸附真间隙+首题上沿补行带：陈昊煜Day07第7/8�
   assert.equal(again.q8.y, out.q8.y)
 })
 
+test('首题上沿距锚点太近小幅上补：陆晨曦Day08 Q1顶146切首行手写回归', () => {
+  // 2026-12-22 health实测：段顶150/成品顶146横穿首行手写，题干行未进
+  // 行带（首带180..195），锚点170。上补到锚点-36=134保首行完整，
+  // 二次平铺收敛不逐轮上爬；上方有标题行带时不越带吞标题。
+  const list = [1, 2].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q1: { x: 60, y: 146, width: 900, height: 51, left: 60, right: 960 },
+    q2: { x: 60, y: 197, width: 900, height: 30, left: 60, right: 960 },
+  }
+  const anchors = {
+    q1: { y: 170, left: 92, right: 937, center: 515, height: 70 },
+    q2: { y: 250, left: 92, right: 937, center: 515, height: 45 },
+  }
+  const bands = [{ top: 180, bottom: 195 }, { top: 199, bottom: 216 }]
+  const out = tileSequentialBoxes(JSON.parse(JSON.stringify(boxes)), list, anchors, bands)
+  assert.ok(out.q1.y <= 136, `q1上沿${out.q1.y}应上补到134附近保首行手写完整`)
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q1.y, out.q1.y, '二次平铺首题上沿不得逐轮上爬')
+  const withTitle = tileSequentialBoxes(JSON.parse(JSON.stringify(boxes)), list, anchors,
+    [{ top: 118, bottom: 140 }, ...bands])
+  assert.ok(withTitle.q1.y >= 142, `q1上沿${withTitle.q1.y}不得越过标题行带118..140`)
+})
+
+test('试卷图加载失败自动重试：PaperViewerPanel不留老师手动点', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/workbench/components/review/PaperViewerPanel.vue', import.meta.url), 'utf8')
+  assert.ok(src.includes('正在自动重试'))
+  assert.ok(/imgRetryCount\.value >= 2/.test(src), '自动重试封顶2次后才显示失败')
+  assert.ok(src.includes('25000'), '25秒没到达也要自动重试，不等浏览器报错')
+  assert.ok(/onImgError[\s\S]{0,120}scheduleImgRetry\(\)/.test(src))
+})
+
 test('锚点落在下一题题干行时不判切答案：陈昊煜Day07第1页整页无框回归', () => {
   const list = [2, 3, 4].map(n => ({ id: 'q' + n, question_number: n }))
   const boxes = {
