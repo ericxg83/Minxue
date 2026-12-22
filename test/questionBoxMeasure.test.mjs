@@ -973,10 +973,18 @@ test('分界不横切栏目题：周末卷16 Q9下沿/Q10上沿切「三、解�
   const bands = [[0,13],[19,24],[32,39],[47,129],[133,178],[180,203],[205,227],[229,283],[287,308],[313,338],[349,373],[383,403],[409,424],[426,430],[433,437],[439,454],[460,465],[469,486],[495,542],[553,568],[572,600],[612,700],[702,816],[818,827],[844,857],[964,1000]]
     .map(b => ({ top: b[0], bottom: b[1] }))
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
-  assert.ok(out.q9.y + out.q9.height >= 700, `q9下沿${out.q9.y + out.q9.height}不得横切标题带612..700（旧682切标题字）`)
+  // 2026-12-23 06:00轮云浏览器+health原样（picked run3段Q9 610..675、
+  // Q10 705..825）：分界吸附带底空白缝后Q9下沿701把「三、解答题」
+  // 整行罩进框内底部。模型段底本在标题上方、段间条带≥16，成品下沿
+  // 应信模型段底、标题留两框之间（与Q4上沿排除栏目题对称）。
+  assert.ok(out.q9.y + out.q9.height >= 675 && out.q9.y + out.q9.height <= 680, `q9下沿${out.q9.y + out.q9.height}应在标题行上方（旧701罩标题整行、682切标题字）`)
   assert.ok(out.q10.y >= 700 && out.q10.y <= 702, `q10上沿${out.q10.y}应在标题带下空白700..702、含题干702`)
   const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
   assert.equal(again.q10.y, out.q10.y, '二次平铺分界须稳定')
+  assert.equal(again.q9.y + again.q9.height, out.q9.y + out.q9.height, '二次平铺q9下沿须稳定、不逐轮下漂罩回标题')
+  const med = combineMeasureRuns([out, JSON.parse(JSON.stringify(out))], list, anchors, bands)
+  assert.ok(med.q9.y + med.q9.height <= 680, `中位拼框q9下沿${med.q9.y + med.q9.height}不得把标题包回来`)
+  assert.ok(med.q10.y >= 700 && med.q10.y <= 702, `中位拼框q10上沿${med.q10.y}应在标题下方`)
   // 2026-12-22 18:00轮实测变体：模型段Q9 604..664/Q10 699..824（另一测
   // 605..675/695..820），名义分界673/680压进612..700带、真缝700..702
   // 距名义21~28，成品681横切标题。段间条带型须吸附到缝。
@@ -986,7 +994,7 @@ test('分界不横切栏目题：周末卷16 Q9下沿/Q10上沿切「三、解�
     v.q10.y = q10[0]; v.q10.height = q10[1] - q10[0]
     v.q11.y = q10[0]; v.q11.height = q10[1] - q10[0]
     const vo = tileSequentialBoxes(v, list, anchors, bands)
-    assert.ok(vo.q9.y + vo.q9.height >= 700, `变体q9下沿${vo.q9.y + vo.q9.height}不得横切标题带612..700`)
+    assert.ok(vo.q9.y + vo.q9.height <= 680, `变体q9下沿${vo.q9.y + vo.q9.height}应在标题行上方、不罩标题也不切标题字`)
     assert.ok(vo.q10.y >= 700 && vo.q10.y <= 702, `变体q10上沿${vo.q10.y}应在标题带下空白700..702`)
   }
 })

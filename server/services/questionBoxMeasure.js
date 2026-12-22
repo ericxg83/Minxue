@@ -690,6 +690,18 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 带内是下一题题干首行被模型上沿切进（第8题段顶564切题干553..568），
     // 排除会漏题干，绝不触发。
     if (nextTop - unitBottom(units[i]) < 16) return
+    // 对称型（2026-12-23周末卷16 Q9实锤：模型段Q9底675/Q10顶705，
+    // 段间30是「三、解答题」，标题与Q9线段图墨迹合并成612..700大带、
+    // 带底贴下一段顶，分界吸附带底空白缝701后标题整行罩进Q9框底部）：
+    // 合并带贯穿模型段底、带底贴下一段顶、成品下沿已被拉到带底时，
+    // 下沿信模型段底（封顶带底-22防二次平铺逐轮下漂罩回标题），
+    // 标题留两框之间。上一题手写延伸进条带型模型段底会罩住手写、
+    // 段间无此条带，不触发。
+    const prevBottom = unitBottom(units[i])
+    const mergedBottom = cleanBands.find(b => b.top < prevBottom - 12 && b.bottom - b.top > 28
+      && b.bottom > prevBottom + 12 && b.bottom <= nextTop + 6 && b.bottom >= nextTop - 6
+      && bottoms[i] >= b.bottom && tops[i + 1] >= b.bottom - 2)
+    if (mergedBottom) bottoms[i] = Math.min(prevBottom + 3, mergedBottom.bottom - 22)
     const title = cleanBands.find(b => b.top >= bd + 4 && b.bottom - b.top >= 12 && b.bottom - b.top <= 28
       && nextTop >= b.bottom - 6 && nextTop <= b.bottom + 2 && bottoms[i] <= b.top && tops[i + 1] < b.bottom)
     if (!title) {
@@ -1283,7 +1295,11 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
       && bd.bottom <= p.bTop + 2 && bd.bottom >= p.bTop - 6 && bd.bottom - bd.top >= 12 && bd.bottom - bd.top <= 28)
       // 合并大带型（2026-12-23期末复习3 Q7：段间24栏目题墨迹与题干
       // 连成640..719大带）：同平铺窄规则，上下界分开保留条带证据。
-      || (p.bTop - p.aBottom >= 16 && bd.top >= p.aBottom - 2 && bd.top < p.bTop && bd.bottom > p.bTop + 28)))
+      || (p.bTop - p.aBottom >= 16 && bd.top >= p.aBottom - 2 && bd.top < p.bTop && bd.bottom > p.bTop + 28)
+      // 下沿合并型（2026-12-23周末卷16 Q9：标题与上一题图墨迹合并
+      // 612..700、带底贴下一段顶）：上下界分开，防拼框把下沿拉回标题。
+      || (p.bTop - p.aBottom >= 16 && bd.top < p.aBottom - 12 && bd.bottom - bd.top > 28
+        && bd.bottom > p.aBottom + 12 && bd.bottom <= p.bTop + 6 && bd.bottom >= p.bTop - 6)))
     if (pairs.length && titleRuns.length * 2 >= pairs.length) {
       return { bottom: med(pairs.map(p => p.aBottom)), top: med(pairs.map(p => p.bTop)) + 4 }
     }
