@@ -871,3 +871,35 @@ test('两整行合并带小幅外扩：谭轶轩Day03 Q2/Q3互串整行与切手
   assert.equal(again.q3.y, out.q3.y, '二次平铺上沿须稳定')
   assert.equal(again.q2.y + again.q2.height, out.q2.y + out.q2.height, '二次平铺下沿须稳定')
 })
+
+test('段整体上移一题的错位测不得胜过对齐测：周末卷16 Q4/Q5题干落框外实锤', async () => {
+  // 2026-12-22云浏览器逐题复检+health attempts实测：run1段对齐
+  // (Q3 284..378含选项、Q4 402..432)却因并排Q10/Q11同文案残留
+  // 计2处被整批误拒；run2段上移一题(Q4 365..405装选项+标题、
+  // Q5装Q4题干)锚点闸±40全放行score98被选中，Q4/Q5题干整行框外。
+  const nos = [1, 2, 3, 1, 2, 3, 4, 5, 6, 1, 1]
+  const list = nos.map((n, i) => ({ id: 'q' + (i + 1), question_number: n }))
+  const ay = [150, 210, 310, 440, 480, 520, 560, 620, 680, 820, 820]
+  const anchors = {}
+  ay.forEach((y, i) => {
+    anchors['q' + (i + 1)] = i < 9
+      ? { y, left: 130, right: 870, center: 500, height: 60 }
+      : { y, left: i === 9 ? 130 : 480, right: i === 9 ? 480 : 870, center: i === 9 ? 305 : 675, height: 120 }
+  })
+  const bands = [[0,13],[19,24],[32,39],[47,129],[133,178],[180,203],[205,227],[229,283],[287,308],[313,338],[349,373],[383,403],[409,424],[426,430],[433,437],[439,454],[460,465],[469,486],[495,542],[553,568],[572,600],[612,700],[702,816],[818,827],[844,857],[964,1000]]
+    .map(b => ({ top: b[0], bottom: b[1] }))
+  const mk = (segs) => {
+    const boxes = {}
+    segs.forEach((s, i) => { boxes['q' + (i + 1)] = { x: 60, y: s[0], width: 900, height: s[1] - s[0], left: 60, right: 960 } })
+    return { boxes, bands, raw: { segments: segs.map(s => ({ y_top: s[0], y_bottom: s[1] })) } }
+  }
+  const aligned = mk([[152,200],[200,284],[284,378],[402,432],[432,462],[462,492],[492,546],[546,606],[606,678],[702,818],[702,818]])
+  const shifted = mk([[145,185],[185,255],[255,330],[365,405],[405,440],[440,475],[475,535],[535,595],[595,675],[715,885],[715,885]])
+  const runs = [aligned, shifted, aligned]
+  const r = await measureBestOf({ list, anchorBoxes: anchors, measureFn: async (i) => runs[Math.min(i, runs.length - 1)] })
+  assert.equal(r.attempts[0].ok, true, `对齐测不得被并排同文案残留误拒：${r.attempts[0].error}`)
+  assert.ok(r.attempts[1].score < r.attempts[0].score, `错位测${r.attempts[1].score}分须低于对齐测${r.attempts[0].score}分`)
+  assert.ok(r.boxes.q4.y > 373 && r.boxes.q4.y <= 409, `q4上沿${r.boxes.q4.y}应含本题题干409且不装Q3选项349..373`)
+  assert.ok(r.boxes.q5.y <= 439, `q5上沿${r.boxes.q5.y}应含本题题干439..454`)
+  assert.ok(r.boxes.q3.y + r.boxes.q3.height >= 373, `q3下沿${r.boxes.q3.y + r.boxes.q3.height}应含选项行349..373`)
+})

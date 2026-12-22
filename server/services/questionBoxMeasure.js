@@ -668,6 +668,18 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null, bands = []) {
       && (a.y < nextTop - 6 || anchorInBand)) {
       issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}切掉本题答案行（锚点上沿${a.y}）`)
     }
+    // 粗锚点（通用全宽/无行高）下沿远在锚点上方（2026-12-22周末卷16
+    // 实锤）：模型段整体上移一题（Q4段365..405装Q3选项+大题标题、
+    // Q5段装Q4题干），锚点闸±40容差全放行、score98压过对齐测86被
+    // 选中，Q4/Q5本题题干整行落在框外。粗锚点比真实答案行低30~50，
+    // 正常框下沿距锚点≤约20（Q7/Q8实测18/20）；下沿<锚点-25多为
+    // 段题错位。只扣完整性分不进残留拒绝（粗锚点偏差本身可达此量级，
+    // 拿它整批拒绝会整页无框），多测择优靠扣分选对齐测。
+    if (a && Number.isFinite(a.y)
+      && !(Number.isFinite(a.height) && Number.isFinite(a.left) && Number.isFinite(a.right) && a.right - a.left < 560)
+      && b.y + b.height < a.y - 25) {
+      issues.push(`题${q.question_number}框下沿${Math.round(b.y + b.height)}远在粗锚点${a.y}上方（疑段题错位，粗锚点仅扣分）`)
+    }
     // 大片空白框（2026-12-21陈昊煜Day07第7题实锤：框罩页面下半空白、
     // 题干作答全在框外，锚点闸±40与段高闸全放行）：框高≥160而墨迹行带
     // 覆盖<32%判部分框，多测择优扣完整性分优先选真框；单处只扣分不整批
@@ -1103,7 +1115,8 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
     sideBySide: Math.round(sideRatio * 10),
     // 完整性：题干缺失型部分框（留白未覆盖/误切半/只罩答案行）逐处扣分，
     // 部分框不得再拿满分100（2026-12-19晚实锤）；修复后残留另走闸门拒绝。
-    completeness: Math.round(20 * Math.max(0, 1 - rawIssues.length * 0.35)),
+    // 同文案问题只扣一处（并排共用分界，见下方 gatingResidual 注释）
+    completeness: Math.round(20 * Math.max(0, 1 - new Set(rawIssues).size * 0.35)),
   }
   const score = parts.coverage + parts.anchor + parts.monotonic + parts.heights + parts.sideBySide + parts.completeness
   const gates = [validateBoxOrder(boxes, list), validateFinalBoxes(boxes, list),
@@ -1112,7 +1125,11 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   // 零墨迹只扣完整性分、不进残留拒绝计数：行带检出对浅色印刷题干可能
   // 整行漏检（2026-12-21陈昊煜Day07第1/2题正常框墨迹=0），拿它凑满
   // ≥2残留会把每测都拒掉整页无框；多测择优靠扣分选真框即可。
-  const gatingResidual = residualIssues.filter(x => !x.includes('几乎无墨迹'))
+  // 粗锚点错位检出同理只扣分不拒绝（见 partialBoxIssues）；同一问题
+  // 文案重复出现只算一处：并排两题共用同一分界、同题号（周末卷16
+  // Q10/Q11均为题1）下沿切答案行文案逐字相同，旧口径计2处残留把
+  // 对齐测整批误拒、错位测反而胜出（2026-12-22实锤）。
+  const gatingResidual = [...new Set(residualIssues.filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分')))]
   const partialFailed = gatingResidual.length >= 2 || gatingResidual.some(x => x.includes('误切半'))
   const ok = !failed && !partialFailed && coverage >= 0.5 && present.length > 0
   return { boxes, score, parts, ok, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }
