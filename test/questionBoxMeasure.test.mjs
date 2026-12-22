@@ -431,7 +431,7 @@ test('多测择优：全通道冷却立即停轮不陪绑；链轮换百炼永�
   assert.equal(demoted.at(-1).model, 'gemini-3.8-flash') // 失败通道降链尾
 })
 
-import { anchorsTrulySideBySide, tileSequentialBoxes, partialBoxIssues } from '../server/services/questionBoxMeasure.js'
+import { anchorsTrulySideBySide, tileSequentialBoxes, partialBoxIssues, combineMeasureRuns } from '../server/services/questionBoxMeasure.js'
 // 2026-12-19晚 周末卷16第8/9题误切+第10/11题下移漏题干、score100实锤回归
 const GENERIC = (y) => ({ y, left: 130, right: 870, center: 500 })
 test('通用全宽锚点上下题不切半：模型切的左右半框恢复全宽', () => {
@@ -753,6 +753,35 @@ test('首题上沿距锚点太近小幅上补：陆晨曦Day08 Q1顶146切首行
   const withTitle = tileSequentialBoxes(JSON.parse(JSON.stringify(boxes)), list, anchors,
     [{ top: 118, bottom: 140 }, ...bands])
   assert.ok(withTitle.q1.y >= 142, `q1上沿${withTitle.q1.y}不得越过标题行带118..140`)
+})
+
+test('首题框不吞卷头合并带：周末卷16第1题上沿43包卷头回归', () => {
+  // 2026-12-22 health实测：模型原始段顶152（两测一致）、锚点150，
+  // 行带47..129为卷头+姓名栏+栏目题合并带、133..178为第1题题干带；
+  // 多次平铺上沿稳定131，中位拼框-4推进合并带127后旧版整带吞到43。
+  const list = [1, 2, 3].map(n => ({ id: 'q' + n, question_number: n }))
+  const bands = [[0, 13], [19, 24], [32, 39], [47, 129], [133, 178], [180, 203],
+    [205, 227], [229, 283], [287, 308], [313, 338], [349, 373]]
+    .map(([top, bottom]) => ({ top, bottom }))
+  const anchors = {
+    q1: { y: 150, left: 130, right: 870, center: 500, height: 60 },
+    q2: { y: 210, left: 130, right: 680, center: 405, height: 100 },
+    q3: { y: 310, left: 130, right: 870, center: 500, height: 100 },
+  }
+  const raw = {
+    q1: { x: 60, y: 152, width: 900, height: 51, left: 60, right: 960 },
+    q2: { x: 60, y: 203, width: 900, height: 81, left: 60, right: 960 },
+    q3: { x: 60, y: 284, width: 900, height: 94, left: 60, right: 960 },
+  }
+  let out = JSON.parse(JSON.stringify(raw))
+  for (let i = 0; i < 4; i++) out = tileSequentialBoxes(out, list, anchors, bands)
+  assert.ok(out.q1.y >= 130 && out.q1.y <= 133, `q1上沿${out.q1.y}应在卷头带129与题干带133之间`)
+  const med = combineMeasureRuns([out, JSON.parse(JSON.stringify(out))], list, anchors, bands)
+  assert.ok(med.q1.y >= 130 && med.q1.y <= 133, `中位拼框q1上沿${med.q1.y}不得吞卷头合并带`)
+  // 上沿已被推进合并带内时也不整带吞、不再上补
+  const pushed = JSON.parse(JSON.stringify(raw)); pushed.q1.y = 127; pushed.q1.height = 76
+  const out2 = tileSequentialBoxes(pushed, list, anchors, bands)
+  assert.ok(out2.q1.y >= 127, `q1上沿${out2.q1.y}不得整带吞到43`)
 })
 
 test('试卷图加载失败自动重试：PaperViewerPanel不留老师手动点', async () => {

@@ -611,8 +611,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   }
   // 首题上沿补齐被切的行带（2026-12-21陈昊煜Day07第7题：模型上沿50切进
   // 题干上方手写首行行带32..53，只剩下半行）：上沿落在行带内时上提到该带
-  // 上沿-4，只补这一带、不连环上吞页眉。
-  const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom)
+  // 上沿-4，只补这一带、不连环上吞页眉。高>60的带是卷头/标题/题图合并带
+  // （2026-12-22周末卷16实锤：47..129卷头合并带，模型段顶152本来对，
+  // 多次平铺+中位拼框-4把上沿推进带内127，旧版整带吞到43包卷头姓名栏
+  // 与栏目题），不整带吞；补到的位置也不越上一带下沿（-4落进上一带时
+  // 下一轮平铺会再吞上一带逐轮上爬，陈昊煜Day07带0..30/32..53型）。
+  const firstBand = cleanBands.find(b => b.top < unitTop(units[0]) && unitTop(units[0]) < b.bottom && b.bottom - b.top <= 60)
   // 首题上沿小幅上补（2026-12-22陆晨曦Day08实锤：模型段顶150/成品顶146
   // 横穿首行手写上部，题干+手写行浅色未进墨迹行带、firstBand补不到；
   // 答案锚点170，框顶距锚点仅24——题干行+手写行至少约36，顶太贴锚点
@@ -620,10 +624,20 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   // 上补目标锚点-50、单次封顶12，二次平铺收敛不逐轮上爬；
   // 不越过上方已有行带（页眉/标题行不吞）。框顶已在目标上方不补。
   const firstAnchor = unitAnchor(units[0], Math.min)
-  let firstTop = firstBand ? Math.max(0, firstBand.top - 4) : unitTop(units[0])
+  const bandAboveFirst = firstBand
+    ? [...cleanBands].reverse().find(b => b.bottom <= firstBand.top)
+    : null
+  let firstTop = firstBand
+    ? Math.max(0, firstBand.top - 4, bandAboveFirst ? bandAboveFirst.bottom + 1 : 0)
+    : unitTop(units[0])
   if (!firstBand && firstAnchor != null && firstTop > firstAnchor - 50) {
-    const prevBand = [...cleanBands].reverse().find(b => b.bottom <= firstTop)
-    firstTop = Math.max(firstAnchor - 50, firstTop - 12, prevBand ? prevBand.bottom + 2 : 0, 0)
+    // 上沿已在某行带内（多为高>60合并带，见上）时不再上补：往上补只会
+    // 更深地吞进卷头/标题带；不在带内才按上一带下沿作屏障小幅上补。
+    const containingBand = cleanBands.find(b => b.top < firstTop && firstTop < b.bottom)
+    if (!containingBand) {
+      const prevBand = [...cleanBands].reverse().find(b => b.bottom <= firstTop)
+      firstTop = Math.max(firstAnchor - 50, firstTop - 12, prevBand ? prevBand.bottom + 2 : 0, 0)
+    }
   }
   // 分界切进合并带时上下框各小幅外扩12（2026-12-22 06:00轮三卷逐题
   // 复检：Day08分界430落在413..452合并带，Q4末行与Q5题干行纵向重叠，
@@ -1202,7 +1216,11 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
   for (let i = 0; i < ordered.length; i++) {
     const top = i > 0 && bounds[i - 1] != null ? bounds[i - 1] : orig[i].y
     const bottom = i < ordered.length - 1 && bounds[i] != null ? bounds[i] : orig[i].bottom
-    ordered[i].y = Math.max(0, top - 4); ordered[i].height = Math.max(12, bottom - top + 8)
+    // 首题上沿不-4：各测上沿已平铺定版，-4会把上沿推进上方卷头合并带，
+    // 随后平铺整带吞入包卷头（2026-12-22周末卷16上沿131→127→43实锤）；
+    // 题间分界-4是邻行露一截的外扩，保留。
+    const topAdj = i === 0 ? top : top - 4
+    ordered[i].y = Math.max(0, topAdj); ordered[i].height = Math.max(12, bottom + 4 - topAdj)
   }
   return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
 }
