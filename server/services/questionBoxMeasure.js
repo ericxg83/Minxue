@@ -528,7 +528,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       // 任一段的行）时，条带边缘的2宽真空白缝也作候选：周末卷16
       // Q9段底678/Q10段顶702、标题带612..700与Q10题干702间只有
       // 700..702两宽空白，旧宽≥4门槛把它排除、分界684横切标题字。
-      if (width < 4 && !(gap >= 16 && Math.abs(mid - nominal) <= 20)) continue
+      if (width < 4 && !(gap >= 16 && Math.abs(mid - nominal) <= 45)) continue
       if (mid < nominal - 115 || mid > nominal + 45) continue
       // 窄间隙（宽<8，行距级）不得把分界从模型名义分界拖走>40：2026-12-21
       // 陆晨曦Day08 Q4/Q5模型三测分界430/435/430一致，粗锚点预期360把
@@ -559,7 +559,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       // 名义分界落在下一题题干行带内时最近间隙在题干两行之间，吸附
       // 会把题干首行串进上一框（旧回归实锤），那种靠下方择优上移。
       const hugsSegEdge = Math.abs(near.end - nextTop) <= 2 || Math.abs(near.start - prevBottom) <= 2
-      if (hugsSegEdge && Math.abs(near.mid - nominal) <= 18) { nominal = near.mid; chosenFromBand = true }
+      // 段间未认领条带型放宽（2026-12-22 18:00轮实锤：模型段Q9底664/675、
+      // Q10顶699/695，名义分界673/680压进612..700合并带、真空白缝700..702
+      // 距名义21~28，旧≤18/≤20双门槛全挡、成品681横切标题）：分界压带内、
+      // 空白缝贴带底、段间留条带≥16时吸附到缝，不切字优先。
+      const stripEdge = gap >= 16 && near.start >= nominalBand.bottom - 2 && Math.abs(near.mid - nominal) <= 45
+      if ((hugsSegEdge && Math.abs(near.mid - nominal) <= 18) || stripEdge) { nominal = near.mid; chosenFromBand = true }
     }
     if (candidates.length && !expandedBand && !chosenFromBand) {
       // 候选间隙择优：最早宽间隙会选到上一题内部行距（q6/q7实测选458、

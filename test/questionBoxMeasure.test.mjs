@@ -977,4 +977,16 @@ test('分界不横切栏目题：周末卷16 Q9下沿/Q10上沿切「三、解�
   assert.ok(out.q10.y >= 700 && out.q10.y <= 702, `q10上沿${out.q10.y}应在标题带下空白700..702、含题干702`)
   const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
   assert.equal(again.q10.y, out.q10.y, '二次平铺分界须稳定')
+  // 2026-12-22 18:00轮实测变体：模型段Q9 604..664/Q10 699..824（另一测
+  // 605..675/695..820），名义分界673/680压进612..700带、真缝700..702
+  // 距名义21~28，成品681横切标题。段间条带型须吸附到缝。
+  for (const [q9, q10] of [[[604, 664], [699, 824]], [[605, 675], [695, 820]]]) {
+    const v = JSON.parse(JSON.stringify(boxes))
+    v.q9.y = q9[0]; v.q9.height = q9[1] - q9[0]
+    v.q10.y = q10[0]; v.q10.height = q10[1] - q10[0]
+    v.q11.y = q10[0]; v.q11.height = q10[1] - q10[0]
+    const vo = tileSequentialBoxes(v, list, anchors, bands)
+    assert.ok(vo.q9.y + vo.q9.height >= 700, `变体q9下沿${vo.q9.y + vo.q9.height}不得横切标题带612..700`)
+    assert.ok(vo.q10.y >= 700 && vo.q10.y <= 702, `变体q10上沿${vo.q10.y}应在标题带下空白700..702`)
+  }
 })
