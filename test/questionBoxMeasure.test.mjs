@@ -1080,3 +1080,24 @@ test('末题下沿补齐紧贴框下的草图墨迹（2026-12-23谭轶轩期末�
   const foot = tileSequentialBoxes(footBoxes, list, anchors, footBands)
   assert.ok(foot.q15.y + foot.q15.height < 920, `只有页脚带时q15下沿${foot.q15.y + foot.q15.height}不得吞页脚920`)
 })
+
+test('放大锚点下限不顶分界进末题题干：期末复习3 Q14/Q15双次平铺', () => {
+  // 2026-12-23新版自检实锤：量框内层平铺+打分二次平铺，Q14锚点956
+  // （整体放大）下限901，末题补草图下沿960后hi不再挡，成品Q15
+  // 901..960题干874..901整行落框外。分界须停在题干上方。
+  const segs = [[165,220],[220,295],[295,355],[355,415],[415,525],[525,635],[660,695],[660,695],[695,720],[695,720],[720,775],[775,805],[805,835],[835,865],[865,900]]
+  const ay = [185,272,372,451,526,626,747,747,792,792,835,883,920,956,993]
+  const list = segs.map((_, i) => ({ id: 'q' + (i + 1), question_number: i + 1 }))
+  const boxes = Object.fromEntries(segs.map(([t, b], i) => ['q' + (i + 1), { x: 60, y: t, width: 900, height: b - t, left: 60, right: 960 }]))
+  const anchors = {}
+  ay.forEach((y, i) => { const side = i === 6 || i === 8 ? [194, 574] : i === 7 || i === 9 ? [574, 974] : [194, 970]; anchors['q' + (i + 1)] = { y, left: side[0], right: side[1], center: (side[0] + side[1]) / 2, height: 35 } })
+  const bands = [[612,629],[632,636],[640,719],[724,777],[780,863],[867,872],[874,901],[902,927],[929,936],[938,957],[996,1000]]
+    .map(([top, bottom]) => ({ top, bottom }))
+  const once = tileSequentialBoxes(boxes, list, anchors, bands)
+  const twice = tileSequentialBoxes(JSON.parse(JSON.stringify(once)), list, anchors, bands)
+  for (const [label, out] of [['一次', once], ['二次', twice]]) {
+    assert.ok(out.q15.y <= 874, `${label}平铺q15上沿${out.q15.y}须在题干带874上方（旧901题干框外）`)
+    assert.ok(out.q15.y + out.q15.height >= 957, `${label}平铺q15下沿${out.q15.y + out.q15.height}须罩住草图957`)
+    assert.ok(out.q14.y + out.q14.height <= 876, `${label}平铺q14下沿${out.q14.y + out.q14.height}不得吞Q15题干`)
+  }
+})

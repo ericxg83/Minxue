@@ -602,7 +602,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       }
     }
     let lo = effPrevTop + 24, hi = unitBottom(units[i + 1]) - 24
-    if (prevAnchor != null) lo = Math.max(lo, prevAnchor - 55)
+    // 粗锚点下限不得把分界顶进下一段题干（2026-12-23谭轶轩期末复习3
+    // Q14/Q15实锤：锚点整体放大Q14锚点956，下限901；末题下沿补草图
+    // 延伸到960后hi不再挡住下限，二次平铺分界901切掉Q15题干874..901
+    // 整行、题干落框外）。锚点落在下一段顶下方本身即不可信作下限，
+    // 封顶下一段顶+4。
+    if (prevAnchor != null) lo = Math.max(lo, Math.min(prevAnchor - 55, nextTop + 4))
     // 精确下限只救「名义分界在锚点上方、答案行被划进下一框」型
     // （旧谭卷分界249<锚点257）；名义分界已在锚点+12之下时下限
     // （锚点+18）只会把分界再推进下一题题干——2026-12-22实锤：
