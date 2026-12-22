@@ -704,6 +704,26 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     const stem = cleanBands.find(b => b.top >= title.bottom + 2 && b.top <= title.bottom + 14)
     if (stem) tops[i + 1] = title.bottom + 1
   })
+  // 末题下沿补齐紧贴框下的学生作答墨迹（2026-12-23谭轶轩「期末复习3」
+  // Q15实锤：模型段865..900只罩题干单行，学生手画三角形草图在框外
+  // 下方，墨迹带902..927/929..936/938..957紧贴框下沿902连续向下，
+  // 页脚与草图同带；首题上沿有补行带、末题下沿此前无对应补齐）。
+  // 窄认：第一条带紧贴下沿（带顶≤下沿+6且带底越过下沿）、后续带
+  // 间隙≤6连续、总延伸≥18（单条页脚带不补）且封顶90/975；带间
+  // 空白>6即停（周末卷16末题下沿827、下一带844间隙17不补）。
+  {
+    const last = units.length - 1
+    let cur = bottoms[last]
+    let extended = cur
+    for (const b of cleanBands) {
+      if (b.bottom <= cur) continue
+      if (b.top > cur + 6) break
+      if (b.bottom > bottoms[last] + 90 || b.bottom > 975) break
+      extended = b.bottom
+      cur = b.bottom
+    }
+    if (extended - bottoms[last] >= 18) bottoms[last] = extended + 3
+  }
   units.forEach((u, i) => {
     const top = tops[i]
     const bottom = bottoms[i]

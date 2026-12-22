@@ -1053,3 +1053,30 @@ test('段间栏目题与题干墨迹合并成大带：上沿信模型段顶不�
   assert.ok(med.q7.y >= 660 && med.q7.y <= 665, `中位拼框q7上沿${med.q7.y}不得把栏目题包回来`)
   assert.ok(med.q6.y + med.q6.height <= 644, `中位拼框q6下沿${med.q6.y + med.q6.height}不得包栏目题`)
 })
+
+test('末题下沿补齐紧贴框下的草图墨迹（2026-12-23谭轶轩期末复习3 Q15）', () => {
+  // 云浏览器+health原样：模型段Q15 870..905只罩题干单行，学生手画
+  // 三角形草图在框外下方，墨迹带902..927/929..936/938..957紧贴
+  // 框下沿连续向下。成品下沿须罩住草图带957。
+  const segs = [[165,225],[225,300],[300,355],[355,415],[415,525],[525,635],[660,695],[660,695],[695,720],[695,720],[720,775],[775,805],[805,835],[835,870],[870,905]]
+  const ay = [185,272,372,451,526,626,747,747,792,792,835,883,920,956,993]
+  const list = segs.map((_, i) => ({ id: 'q' + (i + 1), question_number: i + 1 }))
+  const boxes = Object.fromEntries(segs.map(([t, b], i) => ['q' + (i + 1), { x: 60, y: t, width: 900, height: b - t, left: 60, right: 960 }]))
+  const anchors = {}
+  ay.forEach((y, i) => { const side = i === 6 || i === 8 ? [194, 574] : i === 7 || i === 9 ? [574, 974] : [194, 970]; anchors['q' + (i + 1)] = { y, left: side[0], right: side[1], center: (side[0] + side[1]) / 2, height: 35 } })
+  const bands = [[640,719],[724,777],[780,863],[867,872],[874,901],[902,927],[929,936],[938,957],[996,1000]]
+    .map(([top, bottom]) => ({ top, bottom }))
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q15.y + out.q15.height >= 957, `q15下沿${out.q15.y + out.q15.height}须罩住草图带938..957（旧902草图框外）`)
+  assert.ok(out.q15.y + out.q15.height <= 975, `q15下沿${out.q15.y + out.q15.height}不得吞页边带996..1000`)
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q15.y + again.q15.height, out.q15.y + out.q15.height, '二次平铺q15下沿须稳定不逐轮下爬')
+  const med = combineMeasureRuns([out, JSON.parse(JSON.stringify(out))], list, anchors, bands)
+  assert.ok(med.q15.y + med.q15.height >= 957, `中位拼框q15下沿${med.q15.y + med.q15.height}不得丢草图`)
+  // 对照：末题下方只有隔空白的页脚带（周末卷16型下沿827/下一带844）
+  // 不得补齐吞页脚。
+  const footBands = [[874,901],[920,935]].map(([top, bottom]) => ({ top, bottom }))
+  const footBoxes = Object.fromEntries(segs.map(([t, b], i) => ['q' + (i + 1), { x: 60, y: t, width: 900, height: b - t, left: 60, right: 960 }]))
+  const foot = tileSequentialBoxes(footBoxes, list, anchors, footBands)
+  assert.ok(foot.q15.y + foot.q15.height < 920, `只有页脚带时q15下沿${foot.q15.y + foot.q15.height}不得吞页脚920`)
+})
