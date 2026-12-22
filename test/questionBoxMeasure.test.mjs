@@ -722,7 +722,7 @@ test('第2页分界吸附真间隙+首题上沿补行带：陈昊煜Day07第7/8�
 
 test('首题上沿距锚点太近小幅上补：陆晨曦Day08 Q1顶146切首行手写回归', () => {
   // 2026-12-22 health实测：段顶150/成品顶146横穿首行手写，题干行未进
-  // 行带（首带180..195），锚点170。上补到锚点-36=134保首行完整，
+  // 行带（首带180..195），锚点170。上补到锚点-50=120保首行完整（130仍切手写顶部，2026-12-22复检），
   // 二次平铺收敛不逐轮上爬；上方有标题行带时不越带吞标题。
   const list = [1, 2].map(n => ({ id: 'q' + n, question_number: n }))
   const boxes = {
@@ -734,8 +734,10 @@ test('首题上沿距锚点太近小幅上补：陆晨曦Day08 Q1顶146切首行
     q2: { y: 250, left: 92, right: 937, center: 515, height: 45 },
   }
   const bands = [{ top: 180, bottom: 195 }, { top: 199, bottom: 216 }]
-  const out = tileSequentialBoxes(JSON.parse(JSON.stringify(boxes)), list, anchors, bands)
-  assert.ok(out.q1.y <= 136, `q1上沿${out.q1.y}应上补到134附近保首行手写完整`)
+  // 管线内平铺多次（解析/打分/中位），单次封顶12、逐次收敛到目标
+  let out = JSON.parse(JSON.stringify(boxes))
+  for (let i = 0; i < 3; i++) out = tileSequentialBoxes(out, list, anchors, bands)
+  assert.ok(out.q1.y <= 122, `q1上沿${out.q1.y}应上补到120附近保首行手写完整`)
   const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
   assert.equal(again.q1.y, out.q1.y, '二次平铺首题上沿不得逐轮上爬')
   const withTitle = tileSequentialBoxes(JSON.parse(JSON.stringify(boxes)), list, anchors,
