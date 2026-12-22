@@ -919,7 +919,7 @@ export function measureCacheSignature (list, imageUrl) {
  *        （魔搭欠费禁用后后者只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家）。
  * @returns {Promise<{boxes: Object<string,{x,y,width,height}>, raw: Object|null, error?: string}>}
  */
-export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '' }) {
+export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '', timeoutMs = 60000 }) {
   const list = (questions || []).filter(q => q && q.id)
   if (!list.length) return { boxes: {}, raw: null, error: '无题目' }
 
@@ -933,7 +933,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')
-    let content
+    let content, vendor = null, model = null
     try {
       const r = await callVisionCompletion({
         imageDataURL,
@@ -941,18 +941,22 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
         userText,
         temperature: 0.1,
         maxTokens: 2048,
+        // 量框是老师等着看的同步交互：单通道超时封顶 60s（旧默认 180s，
+        // 一步挂死整页等几分钟，2026-12-22 实测 210s 超时靠前端重试）；
+        // 超时即换链内下一通道，不影响异步 OCR 的 180s 口径。
+        timeout: timeoutMs,
         ...(onlyVendor ? { onlyVendor } : {}),
         ...(freeOnly ? { freeOnly: true } : {}),
         ...(noBackup ? { noBackup: true } : {}),
         ...(strongBackupOnly ? { strongBackupOnly: true } : {}),
         ...(vendorChain ? { vendorChain } : {}),
       })
-      content = r.content
+      content = r.content; vendor = r.vendorName || null; model = r.model || null
     } catch (e) {
       return { error: String(e?.message || e).slice(0, 600) } // 保留各通道失败明细，别截成只剩链尾
     }
     const obj = normalizeMeasureObj(content)
-    return { obj, rawText: typeof content === 'string' ? content.slice(0, 400) : '' }
+    return { obj, vendor, model, rawText: typeof content === 'string' ? content.slice(0, 400) : '' }
   }
 
   // [2026-09-20 泛化] 模型对 11+ 题的页面输出不稳定 —— 实测同一页两次调用，
@@ -970,7 +974,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       if (isChannelMeasureError(r.error)) break
       continue
     }
-    const { obj, rawText } = r
+    const { obj, rawText, vendor, model } = r
     const segs = obj?.segments
     if (!Array.isArray(segs) || segs.length === 0) {
       lastErr = '返回不可解析' + (rawText ? `：${rawText.replace(/\s+/g, ' ').slice(0, 120)}` : '')
@@ -1056,7 +1060,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       continue
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${list.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${list.length - bad} 条正常出框`)
-    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands }
+    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands, vendor, model }
   }
 
   // 两次尝试都失败
@@ -1239,15 +1243,21 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   const okRuns = []
   let pageBands = [] // 同一页图行带各测相同，任一测带回即可供打分/拼框二次平铺
   let lastError = ''
-  for (let i = 0; i < maxRuns; i++) {
-    if (i > 0 && now() - started > deadlineMs) break
+  // 单测执行+记账（结果按 run 序入账，并行首对也保持确定性）。
+  // durationMs/vendor/model 进 attempts（2026-12-22）：量框 63–213s 无从归因
+  // 是哪测、哪通道慢，health 此前只有分数没有耗时。
+  const runOne = async (i, errForVariant) => {
+    const t0 = now()
     let r
-    try { r = await measureFn(i, lastError) } catch (e) { r = { boxes: {}, error: String(e?.message || e) } }
+    try { r = await measureFn(i, errForVariant) } catch (e) { r = { boxes: {}, error: String(e?.message || e) } }
+    return { i, r, durationMs: Math.max(0, now() - t0) }
+  }
+  const record = ({ i, r, durationMs }) => {
+    const diag = { durationMs, vendor: r?.vendor || null, model: r?.model || null }
     if (!r || r.error || !Object.keys(r.boxes || {}).length) {
       lastError = r?.error || '未量到框'
-      attempts.push({ run: i + 1, score: 0, ok: false, error: String(lastError).slice(0, ATTEMPT_ERROR_MAX) })
-      if (maxCooldownLeftSec(lastError)) break
-      continue
+      attempts.push({ run: i + 1, score: 0, ok: false, error: String(lastError).slice(0, ATTEMPT_ERROR_MAX), ...diag })
+      return
     }
     if (Array.isArray(r.bands) && r.bands.length) pageBands = r.bands
     const scored = scoreMeasureBoxes(r.boxes, list, anchorBoxes, pageBands)
@@ -1256,11 +1266,30 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     const rawSegs = Array.isArray(r.raw?.segments)
       ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
       : null
-    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs })
+    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, ...diag })
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
     else lastError = scored.error
-    if (okRuns.length >= 2 && measureBoxesAgree(okRuns[okRuns.length - 2].boxes, okRuns[okRuns.length - 1].boxes)) break
-    if (attempts.length >= 3 && okRuns.length && Math.max(...okRuns.map(x => x.score)) >= 92) break
+  }
+  const shouldStop = () => {
+    if (attempts.some(a => maxCooldownLeftSec(a.error))) return true // 全通道冷却不陪绑再测
+    if (okRuns.length >= 2) {
+      const [a, b] = okRuns.slice(-2)
+      if (measureBoxesAgree(a.boxes, b.boxes)) return true
+      // 两测都高分且框位基本一致（±20）也早停（2026-12-22 提速）：旧口径
+      // ±12 一致才停，差 13–20px 就多测一轮串行视觉调用（实测整页
+      // 63–213s 的大头）；中位拼框与共识罚分照常，离群测（偏一题
+      // >40px）不在此列、仍测第三轮定共识。
+      if (a.score >= 92 && b.score >= 92 && measureBoxesAgree(a.boxes, b.boxes, 20)) return true
+    }
+    if (attempts.length >= 3 && okRuns.length && Math.max(...okRuns.map(x => x.score)) >= 92) return true
+    return false
+  }
+  // 串行测（2026-12-19 实锤：并行同打一条链→全通道 429 冷却陪绑，
+  // test/aiVendorChainGuard F4 锁定，不得并行）。
+  for (let i = 0; i < maxRuns; i++) {
+    if (shouldStop()) break
+    if (i > 0 && now() - started > deadlineMs) break
+    record(await runOne(i, lastError))
   }
   const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score }))
   if (okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) {

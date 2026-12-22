@@ -397,6 +397,16 @@ test('多测择优：首测逆序被拒、次测正常 → 同请求内采用正
   assert.ok(Math.abs(r.boxes.q7.y - GOOD11.q7.y) <= 30, `q7框上沿${r.boxes.q7.y}应贴近正常测${GOOD11.q7.y}`)
   assert.equal(Object.keys(r.boxes).length, 11)
 })
+test('多测择优：两测高分基本一致早停少测一轮，attempts带耗时与通道', async () => {
+  let calls = 0
+  const shifted = Object.fromEntries(Object.entries(GOOD11).map(([k, v]) => [k, { ...v, y: v.y + 16 }]))
+  const runs = [{ boxes: GOOD11, vendor: 'Bailian', model: 'qwen3.8-flash' }, { boxes: shifted, vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }]
+  const r = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => runs[calls++] })
+  assert.equal(calls, 2, '两测差16px且都高分应早停，不测第三轮')
+  assert.equal(r.error, null)
+  assert.ok(r.attempts.slice(0, 2).every(a => Number.isFinite(a.durationMs) && a.vendor && a.model))
+})
+
 test('多测择优：全测不合格才失败无框（最多4测），attempts记录每测得分与拒绝原因', async () => {
   let calls = 0
   const r = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => { calls++; return { boxes: REVERSED11() } } })
@@ -409,7 +419,7 @@ test('多测择优：全测不合格才失败无框（最多4测），attempts�
 test('多测择优：全通道冷却立即停轮不陪绑；链轮换百炼永远垫底、失败通道降位', async () => {
   let calls = 0
   const r = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => { calls++; return { boxes: {}, error: '通道冷却中（剩52s）' } } })
-  assert.equal(calls, 1)
+  assert.equal(calls, 1) // 冷却立即停，绝不陪绑再测
   assert.deepEqual(r.boxes, {})
   const chain = [{ vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' }, { vendor: 'SenseNova', model: 'kimi-k3' }, { vendor: 'ZenMux', model: 'z-ai/glm-4.6v-flash-free' }, { vendor: 'Bailian', model: 'qwen3.8-flash' }]
   // 百炼重置后不再垫底钉死：全链轮换，variant0 以链首（百炼）为首选
