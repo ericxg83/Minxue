@@ -687,7 +687,20 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     if (nextTop - unitBottom(units[i]) < 16) return
     const title = cleanBands.find(b => b.top >= bd + 4 && b.bottom - b.top >= 12 && b.bottom - b.top <= 28
       && nextTop >= b.bottom - 6 && nextTop <= b.bottom + 2 && bottoms[i] <= b.top && tops[i + 1] < b.bottom)
-    if (!title) return
+    if (!title) {
+      // 栏目题与下一题题干墨迹被手写连成大带型（2026-12-23谭轶轩
+      // 「期末复习3」Q7实锤：模型段Q6底638、Q7/Q8顶662，段间24是
+      // 「二、填空题」，墨迹带640..719连续无空白缝，单行带判据不中，
+      // 平铺把上沿拉到638整行包进栏目题）：段间留条带≥16、条带内
+      // 墨迹起于上一段底附近且连续贯穿到模型段顶下方>28（栏目题+
+      // 题干合并）、成品上沿被拉到模型段顶上方>8时，信模型段顶——
+      // 模型是故意把栏目题留在段外。漏题干首行救援型段间无此条带
+      // （上一段底已吞首行、gap小），不触发。
+      const merged = cleanBands.find(b => b.top >= unitBottom(units[i]) - 2 && b.top < nextTop
+        && b.bottom > nextTop + 28 && bottoms[i] <= b.top + 2)
+      if (merged && tops[i + 1] < nextTop - 8) tops[i + 1] = nextTop
+      return
+    }
     const stem = cleanBands.find(b => b.top >= title.bottom + 2 && b.top <= title.bottom + 14)
     if (stem) tops[i + 1] = title.bottom + 1
   })
@@ -1241,8 +1254,11 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
     // 段间栏目题条带（周末卷16第3/4题：各测下沿378/上沿404、栏目题带
     // 383..403在两框之间）：单分界拼框会把上沿拉回栏目题上方再包进来，
     // 上下界分开取各测中位，保留栏目题在两框之间的证据给平铺窄规则。
-    const titleRuns = pairs.filter(p => (bands || []).some(bd => bd.top >= p.aBottom + 2
-      && bd.bottom <= p.bTop + 2 && bd.bottom >= p.bTop - 6 && bd.bottom - bd.top >= 12 && bd.bottom - bd.top <= 28))
+    const titleRuns = pairs.filter(p => (bands || []).some(bd => (bd.top >= p.aBottom + 2
+      && bd.bottom <= p.bTop + 2 && bd.bottom >= p.bTop - 6 && bd.bottom - bd.top >= 12 && bd.bottom - bd.top <= 28)
+      // 合并大带型（2026-12-23期末复习3 Q7：段间24栏目题墨迹与题干
+      // 连成640..719大带）：同平铺窄规则，上下界分开保留条带证据。
+      || (p.bTop - p.aBottom >= 16 && bd.top >= p.aBottom - 2 && bd.top < p.bTop && bd.bottom > p.bTop + 28)))
     if (pairs.length && titleRuns.length * 2 >= pairs.length) {
       return { bottom: med(pairs.map(p => p.aBottom)), top: med(pairs.map(p => p.bTop)) + 4 }
     }
@@ -1259,7 +1275,10 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
     // 首题上沿不-4：各测上沿已平铺定版，-4会把上沿推进上方卷头合并带，
     // 随后平铺整带吞入包卷头（2026-12-22周末卷16上沿131→127→43实锤）；
     // 题间分界-4是邻行露一截的外扩，保留。
-    const topAdj = i === 0 ? top : top - 4
+    // 并排第二题不-4：单元上沿由第一题分界定，第二题单独-4会把单元
+    // 上沿再拉高4（2026-12-23期末复习3 Q8上沿658探进栏目题下沿，
+    // Q7本已662）；正常分界型第一题已-4，单元上沿不变。
+    const topAdj = i === 0 || (i > 0 && sideBySidePair(i - 1)) ? top : top - 4
     ordered[i].y = Math.max(0, topAdj); ordered[i].height = Math.max(12, bottom + 4 - topAdj)
   }
   return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)

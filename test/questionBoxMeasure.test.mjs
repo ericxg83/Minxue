@@ -1028,3 +1028,28 @@ test('锚点坐标系整体放大：两测一致且只被锚点闸拒 → 丢锚
   assert.equal(Object.keys(r3.boxes).length, 15)
   assert.match(r3.picked, /noanchor/)
 })
+
+test('段间栏目题与题干墨迹合并成大带：上沿信模型段顶不包栏目题（2026-12-23谭轶轩期末复习3 Q7）', () => {
+  // 2026-12-23 00:00轮云浏览器+health原样：模型段Q6 528..638、Q7/Q8
+  // 662..695，段间24是「二、填空题」栏目题；手写把栏目题与Q7-Q10题干
+  // 墨迹连成640..719大带，旧栏目题排除只认单行带，平铺把Q7/Q8上沿
+  // 拉到638整行包进栏目题。模型段顶662本就在栏目题下方，应信段顶。
+  const segs = [[165,227],[227,304],[304,358],[358,418],[418,528],[528,638],[662,695],[662,695],[695,720],[695,720],[720,775],[775,805],[805,835],[835,865],[865,900]]
+  const ay = [185,272,372,451,526,626,747,747,792,792,835,883,920,956,993]
+  const list = segs.map((_, i) => ({ id: 'q' + (i + 1), question_number: i + 1 }))
+  const boxes = Object.fromEntries(segs.map(([t, b], i) => ['q' + (i + 1), { x: 60, y: t, width: 900, height: b - t, left: 60, right: 960 }]))
+  const anchors = {}
+  ay.forEach((y, i) => { const side = i === 6 || i === 8 ? [194, 574] : i === 7 || i === 9 ? [574, 974] : [194, 970]; anchors['q' + (i + 1)] = { y, left: side[0], right: side[1], center: (side[0] + side[1]) / 2, height: 35 } })
+  const bands = [[612,629],[632,636],[640,719],[724,777],[780,863],[867,872],[874,901],[902,927]]
+    .map(([top, bottom]) => ({ top, bottom }))
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q7.y >= 660 && out.q7.y <= 665, `q7上沿${out.q7.y}应在栏目题下方模型段顶662附近（旧638包栏目题）`)
+  assert.equal(out.q8.y, out.q7.y, '并排q7/q8上沿须一致')
+  assert.ok(out.q6.y + out.q6.height <= 642, `q6下沿${out.q6.y + out.q6.height}不得包栏目题640`)
+  assert.ok(out.q7.y + out.q7.height >= 693 && out.q7.y + out.q7.height <= 697, `q7下沿${out.q7.y + out.q7.height}应贴695不串q9`)
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q7.y, out.q7.y, '二次平铺q7上沿须稳定、不再包栏目题')
+  const med = combineMeasureRuns([out, JSON.parse(JSON.stringify(out))], list, anchors, bands)
+  assert.ok(med.q7.y >= 660 && med.q7.y <= 665, `中位拼框q7上沿${med.q7.y}不得把栏目题包回来`)
+  assert.ok(med.q6.y + med.q6.height <= 644, `中位拼框q6下沿${med.q6.y + med.q6.height}不得包栏目题`)
+})
