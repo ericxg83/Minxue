@@ -471,6 +471,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     .filter(b => Number.isFinite(b?.top) && Number.isFinite(b?.bottom) && b.bottom > b.top && b.bottom - b.top <= 140)
     .sort((a, b) => a.top - b.top)
   const boundaries = []
+  const boundaryExpand = []
   for (let i = 0; i < units.length - 1; i++) {
     const prevBottom = unitBottom(units[i])
     const nextTop = unitTop(units[i + 1])
@@ -523,7 +524,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     for (let k = 0; k < cleanBands.length - 1; k++) {
       const start = cleanBands[k].bottom, end = cleanBands[k + 1].top
       const width = end - start, mid = (start + end) / 2
-      if (width < 4 || mid < nominal - 115 || mid > nominal + 45) continue
+      // 模型段间留了未认领条带（gap≥16，条带里是栏目题这类不属于
+      // 任一段的行）时，条带边缘的2宽真空白缝也作候选：周末卷16
+      // Q9段底678/Q10段顶702、标题带612..700与Q10题干702间只有
+      // 700..702两宽空白，旧宽≥4门槛把它排除、分界684横切标题字。
+      if (width < 4 && !(gap >= 16 && Math.abs(mid - nominal) <= 20)) continue
+      if (mid < nominal - 115 || mid > nominal + 45) continue
       // 窄间隙（宽<8，行距级）不得把分界从模型名义分界拖走>40：2026-12-21
       // 陆晨曦Day08 Q4/Q5模型三测分界430/435/430一致，粗锚点预期360把
       // 分界吸附到379..385的6宽行距间隙382，Q4末尾两行作答串进Q5框。
@@ -537,10 +543,25 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       // 间隙须在锚点上沿+4之下（锚点上方间隙会把答案行划进下一框，谭卷Q5型）。
       if (preciseFloor != null && mid <= preciseFloor && !(width >= 8 && mid > prevAnchor + 4)) continue
       if (nextAnchor != null && !anchorOverlap && mid >= nextAnchor - 4) continue
-      candidates.push({ mid, width })
+      candidates.push({ mid, width, start, end })
     }
     let chosenFromBand = false
-    if (candidates.length && !expandedBand) {
+    // 分界压在墨迹行上（2026-12-22周末卷16实锤：第9题下沿与第10题
+    // 上沿共同横切「三、解答题」标题行）且近旁（≤18）就有空白间隙时，
+    // 直接吸附到最近间隙——不切字优先于锚点预期择优（旧择优因名义
+    // 分界更接近粗锚点预期而拒绝吸附，分界留在标题字中间）。合并带
+    // 内真分界（谭卷271距间隙38、Day08 430距间隙24）距离超阈不吸附，
+    // 仍走下方择优+外扩取舍。
+    const nominalBand = cleanBands.find(b => b.top < nominal && nominal < b.bottom)
+    if (nominalBand && candidates.length && !expandedBand) {
+      const near = [...candidates].sort((a, b) => Math.abs(a.mid - nominal) - Math.abs(b.mid - nominal))[0]
+      // 只认贴着模型段边的间隙（间隙远边≈下一段顶，或近边≈上一段底）：
+      // 名义分界落在下一题题干行带内时最近间隙在题干两行之间，吸附
+      // 会把题干首行串进上一框（旧回归实锤），那种靠下方择优上移。
+      const hugsSegEdge = Math.abs(near.end - nextTop) <= 2 || Math.abs(near.start - prevBottom) <= 2
+      if (hugsSegEdge && Math.abs(near.mid - nominal) <= 18) { nominal = near.mid; chosenFromBand = true }
+    }
+    if (candidates.length && !expandedBand && !chosenFromBand) {
       // 候选间隙择优：最早宽间隙会选到上一题内部行距（q6/q7实测选458、
       // 上一题整行468..486串进q7框）。真分界应同时接近模型名义分界与
       // 「上一题锚点上方约一行半」（锚点比真实答案行低30~50，分界在
@@ -577,10 +598,16 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     }
     let lo = effPrevTop + 24, hi = unitBottom(units[i + 1]) - 24
     if (prevAnchor != null) lo = Math.max(lo, prevAnchor - 55)
-    if (preciseFloor != null && !chosenFromBand) lo = Math.max(lo, preciseFloor)
+    // 精确下限只救「名义分界在锚点上方、答案行被划进下一框」型
+    // （旧谭卷分界249<锚点257）；名义分界已在锚点+12之下时下限
+    // （锚点+18）只会把分界再推进下一题题干——2026-12-22实锤：
+    // 谭卷名义271、下限275、外扩12下沿287串Q3整行题干。此时信
+    // 模型名义分界；锚点重叠型外扩同步减半（见 boundaryExpand）。
+    if (preciseFloor != null && !chosenFromBand && nominal < prevAnchor + 12) lo = Math.max(lo, preciseFloor)
     if (nextAnchor != null && !anchorOverlap) hi = Math.min(hi, nextAnchor - 4)
     if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
     boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
+    boundaryExpand.push(anchorOverlap ? 6 : 12)
   }
   // 首题上沿补齐被切的行带（2026-12-21陈昊煜Day07第7题：模型上沿50切进
   // 题干上方手写首行行带32..53，只剩下半行）：上沿落在行带内时上提到该带
@@ -614,8 +641,12 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 多串标题/题图，不外扩。
     const band = cleanBands.find(b => b.top < bd && bd < b.bottom && b.bottom - b.top >= 28 && b.bottom - b.top <= 60)
     if (!band) return
-    bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + 12))
-    tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - 12))
+    // 锚点重叠型（谭卷Q2/Q3）外扩减半为6：±12时下沿287串Q3整行
+    // 题干、上沿263切Q2手写下缘（2026-12-22实锤）；分界回模型271
+    // 后±6下沿277只露题干上截、上沿265贴手写下缘。
+    const amt = boundaryExpand[i] ?? 12
+    bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + amt))
+    tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - amt))
   })
   units.forEach((u, i) => {
     const top = tops[i]

@@ -865,8 +865,11 @@ test('两整行合并带小幅外扩：谭轶轩Day03 Q2/Q3互串整行与切手
   const bands = [[225, 244], [253, 302], [317, 371], [383, 386], [396, 409], [420, 433], [439, 450], [456, 480], [484, 495], [497, 505], [508, 514], [529, 533], [540, 591], [595, 608], [614, 660], [689, 700], [908, 912]]
     .map(b => ({ top: b[0], bottom: b[1] }))
   const out = tileSequentialBoxes(boxes, list, anchors, bands)
-  assert.ok(out.q2.y + out.q2.height > 280 && out.q2.y + out.q2.height < 295, `q2下沿${out.q2.y + out.q2.height}应小幅外扩保自身手写、不串Q3整行题干（旧305）`)
-  assert.ok(out.q3.y > 258 && out.q3.y < 272, `q3上沿${out.q3.y}应小幅外扩保自身手写、不串Q2整行演算（旧250）`)
+  // 2026-12-22 12:00轮云浏览器实锤：±12外扩+精确下限275成品下沿287
+  // 串Q3整行题干、上沿263切Q2手写下缘。锚点重叠（257/256）时下限
+  // 作废信模型分界271、外扩减半6：下沿277只露题干上截、上沿265。
+  assert.ok(out.q2.y + out.q2.height > 272 && out.q2.y + out.q2.height <= 280, `q2下沿${out.q2.y + out.q2.height}应≈277只露Q3题干上截、不串整行（旧287串整行）`)
+  assert.ok(out.q3.y >= 262 && out.q3.y <= 268, `q3上沿${out.q3.y}应≈265贴Q2手写下缘、不切手写（旧263切下缘）`)
   const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
   assert.equal(again.q3.y, out.q3.y, '二次平铺上沿须稳定')
   assert.equal(again.q2.y + again.q2.height, out.q2.y + out.q2.height, '二次平铺下沿须稳定')
@@ -902,4 +905,30 @@ test('段整体上移一题的错位测不得胜过对齐测：周末卷16 Q4/Q5
   assert.ok(r.boxes.q4.y > 373 && r.boxes.q4.y <= 409, `q4上沿${r.boxes.q4.y}应含本题题干409且不装Q3选项349..373`)
   assert.ok(r.boxes.q5.y <= 439, `q5上沿${r.boxes.q5.y}应含本题题干439..454`)
   assert.ok(r.boxes.q3.y + r.boxes.q3.height >= 373, `q3下沿${r.boxes.q3.y + r.boxes.q3.height}应含选项行349..373`)
+})
+
+test('分界不横切栏目题：周末卷16 Q9下沿/Q10上沿切「三、解答题」标题回归', () => {
+  // 2026-12-22 12:00轮云浏览器+health原样：Q9框606..682、Q10框682起，
+  // 共同横切标题行；墨迹带612..700（Q9线段图+被圈标题合并），
+  // Q10题干带702..816，两带间真空白仅700..702。模型段Q9 606..678、
+  // Q10 702..818本来把标题留在段间条带，平铺名义分界684落进标题字。
+  const nos = [1, 2, 3, 1, 2, 3, 4, 5, 6, 1, 1]
+  const list = nos.map((n, i) => ({ id: 'q' + (i + 1), question_number: n }))
+  const segs = [[152,200],[200,284],[284,378],[402,432],[432,462],[462,492],[492,546],[546,606],[606,678],[702,818],[702,818]]
+  const boxes = {}
+  segs.forEach((s, i) => { boxes['q' + (i + 1)] = { x: 60, y: s[0], width: 900, height: s[1] - s[0], left: 60, right: 960 } })
+  const ay = [150, 210, 310, 440, 480, 520, 560, 620, 680, 820, 820]
+  const anchors = {}
+  ay.forEach((y, i) => {
+    anchors['q' + (i + 1)] = i < 9
+      ? { y, left: 130, right: 870, center: 500, height: 60 }
+      : { y, left: i === 9 ? 130 : 480, right: i === 9 ? 480 : 870, center: i === 9 ? 305 : 675, height: 120 }
+  })
+  const bands = [[0,13],[19,24],[32,39],[47,129],[133,178],[180,203],[205,227],[229,283],[287,308],[313,338],[349,373],[383,403],[409,424],[426,430],[433,437],[439,454],[460,465],[469,486],[495,542],[553,568],[572,600],[612,700],[702,816],[818,827],[844,857],[964,1000]]
+    .map(b => ({ top: b[0], bottom: b[1] }))
+  const out = tileSequentialBoxes(boxes, list, anchors, bands)
+  assert.ok(out.q9.y + out.q9.height >= 700, `q9下沿${out.q9.y + out.q9.height}不得横切标题带612..700（旧682切标题字）`)
+  assert.ok(out.q10.y >= 700 && out.q10.y <= 702, `q10上沿${out.q10.y}应在标题带下空白700..702、含题干702`)
+  const again = tileSequentialBoxes(JSON.parse(JSON.stringify(out)), list, anchors, bands)
+  assert.equal(again.q10.y, out.q10.y, '二次平铺分界须稳定')
 })
