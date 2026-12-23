@@ -39,3 +39,8 @@ test('refine-boxes: health 保留最近8条多页明细（第1页证据不被第
   assert.ok(src.includes('_refineBoxesHistory.length > 8'), '历史环未封顶8条')
   assert.ok(src.includes('task: String(taskId).slice(0, 8)'), '诊断未带任务短号，多页明细分不清哪份卷')
 })
+
+test('refine-boxes: 真量框出口也带任务短号且同页重复不刷满历史', () => {
+  assert.ok(src.includes("'measured', { task: String(taskId).slice(0, 8)"), 'measured 出口漏带任务短号')
+  assert.ok(src.includes('prev.task === task && prev.page === page'), '同页重复量框未去重')
+})

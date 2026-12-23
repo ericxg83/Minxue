@@ -3867,6 +3867,10 @@ export const getRefineBoxesHistory = () => _refineBoxesHistory
 // 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
 const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null } = {}) => {
   _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score, bands }
+  // 同页同结果重复量框（前端重试/PC+移动端同开）只刷新末条，不刷满8条挤掉别页证据
+  const prev = _refineBoxesHistory[_refineBoxesHistory.length - 1]
+  if (prev && prev.task === task && prev.page === page && prev.outcome === outcome
+    && JSON.stringify(prev.detail) === JSON.stringify(detail)) _refineBoxesHistory.pop()
   _refineBoxesHistory.push(_lastRefineBoxes)
   while (_refineBoxesHistory.length > 8) _refineBoxesHistory.shift()
 }
@@ -4044,7 +4048,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         extraInstruction: MEASURE_VARIANT_HINTS[variant] || '',
       }),
     })
-    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
+    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
     if (r.error || !Object.keys(r.boxes).length) {
       // 量框失败绝不回退旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
       // 本请求内已多测择优仍全不合格，备忘30s防重试风暴自打限流。
