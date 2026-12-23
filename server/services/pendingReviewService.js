@@ -86,7 +86,8 @@ export async function getPendingReviewPaperCount() {
  * 双答案齐全、系统刻意转人工（answer_exception）、未判定、未人工复核。
  * 这批题大多沉在已确认卷里，首页只报「待复核 N 份」老师找不到它们；
  * 这里按卷聚合下发，首页一眼看清总题数/分布卷数/每份几题并可直达。
- * 只读聚合，不改任何判定；含停课学生，与不变量总数一致。
+ * 只读聚合，不改任何判定。停课学生排除（2026-12-23 老师指出首页混入停课生卷）：
+ * 与铃铛/待复核计数同口径，停课生的尾巴不进老师待办；health 不变量仍全量计。
  */
 export async function getManualPendingSummary() {
   const { rows } = await query(`
@@ -97,6 +98,7 @@ export async function getManualPendingSummary() {
       JOIN ${TABLES.TASKS} t ON t.id = q.task_id
       LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
      WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
+       AND COALESCE(s.enrollment_status, 'active') <> 'paused'
        AND q.review_status IS NULL AND q.is_correct IS NULL
        AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
        AND btrim(q.student_answer) <> '未作答'
