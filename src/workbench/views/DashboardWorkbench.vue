@@ -82,7 +82,8 @@
           </div>
 
           <!-- 待确认题分布：53 道沉在已确认卷里时，首页必须一眼看清并直达 -->
-          <section v-if="manualPending.questions > 0" class="panel" aria-label="待确认题分布">
+          <section v-if="!notiStore.summaryLoaded" class="panel" aria-label="待确认题同步中"><p class="roster-line">待确认题同步中…</p></section>
+          <section v-else-if="manualPending.questions > 0" class="panel" aria-label="待确认题分布">
             <header class="panel__head">
               <h2 class="panel__title">待确认 {{ manualPending.questions }} 道 · 分布在 {{ manualPending.papers }} 份卷</h2>
               <router-link :to="{ path: '/grade', query: { status: 'unjudged' } }" class="panel__link">全部待定卷</router-link>
@@ -341,7 +342,8 @@ const totalCount = computed(() =>
   (undigestedCount.value > 0 ? 1 : 0)
 )
 const briefHeadline = computed(() =>
-  totalCount.value === 0 ? '今天没有待处理事项' : `今日 ${totalCount.value} 件事需要处理`
+  !notiStore.summaryLoaded ? '正在同步待办数据…'
+    : totalCount.value === 0 ? '今天没有待处理事项' : `今日 ${totalCount.value} 件事需要处理`
 )
 
 // ① KPI 三卡：单位统一 份/道/道，脚注是可核对的衍生指标（非固定营销文案）
@@ -349,9 +351,9 @@ const kpiCards = computed(() => [
   {
     key: 'pending',
     title: '待确认题',
-    count: manualPending.value.questions,
-    unit: '道',
-    foot: `分布 ${manualPending.value.papers} 份卷 · 待复核 ${pendingCount.value} 份`,
+    count: notiStore.summaryLoaded ? manualPending.value.questions : '—',
+    unit: notiStore.summaryLoaded ? '道' : '',
+    foot: notiStore.summaryLoaded ? `分布 ${manualPending.value.papers} 份卷 · 待复核 ${pendingCount.value} 份` : '同步中，数字马上到',
     delta: null,
     tone: manualPending.value.questions > 0 ? 'primary' : 'default',
     to: { path: '/grade', query: { status: 'unjudged' } }

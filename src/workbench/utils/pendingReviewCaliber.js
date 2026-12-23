@@ -105,12 +105,12 @@ export function countPendingReviewPapers({ tasks = [], exams = [], unjudgedByExa
 
   for (const task of tasks) {
     if (!isRetryPaperTask(task)) {
-      cards.push({ source: 'homework', workflowStatus: normalizeHomeworkStatus(task).workflowStatus, pendingCount: task.unjudged_count ?? task.pending_count ?? task.result?.pendingCount ?? task.result?.pending_count ?? null })
+      cards.push({ source: 'homework', workflowStatus: normalizeHomeworkStatus(task).workflowStatus, pendingCount: task.needs_attention_count ?? task.unjudged_count ?? task.pending_count ?? task.result?.pendingCount ?? task.result?.pending_count ?? null })
       continue
     }
     // 没有卷可归的重练答卷（卷被删 / 跨学生）：降级成独立卡，不能让任务凭空消失。
     if (!task.generated_exam_id) {
-      cards.push({ source: 'retry', retryState: null, workflowStatus: normalizeHomeworkStatus(task).workflowStatus, pendingCount: task.unjudged_count ?? null })
+      cards.push({ source: 'retry', retryState: null, workflowStatus: normalizeHomeworkStatus(task).workflowStatus, pendingCount: task.needs_attention_count ?? task.unjudged_count ?? null })
       continue
     }
     if (!pagesByExam.has(task.generated_exam_id)) pagesByExam.set(task.generated_exam_id, [])

@@ -1278,7 +1278,17 @@ app.get('/api/tasks/student/:studentId', async (req, res) => {
               (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
                 WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL
                   AND q.is_correct IS NULL AND q.review_status IS NULL
-                  AND q.answer_source IS DISTINCT FROM 'blank') AS unjudged_count
+                  AND q.answer_source IS DISTINCT FROM 'blank') AS unjudged_count,
+              -- 2026-12-23 队列「N 待处理」与详情「需处理 N」同口径同源：
+              -- 判据 = reviewDecision.needsHumanAttention（未判定/低置信判对/判错且参考存疑，
+              -- 人工已定与空题不计）。旧 unjudged_count 只数未判定，队列 3 vs 详情 4 打架。
+              (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
+                WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL
+                  AND q.review_status IS NULL
+                  AND q.answer_source IS DISTINCT FROM 'blank'
+                  AND (q.is_correct IS NULL
+                    OR (q.is_correct = TRUE AND (q.confidence IS NULL OR q.confidence < 0.5))
+                    OR (q.is_correct = FALSE AND q.ai_answer_risk_reason IS NOT NULL AND btrim(q.ai_answer_risk_reason) <> ''))) AS needs_attention_count
        FROM ${TABLES.TASKS} WHERE student_id = $1 AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
       [studentId, limit, offset]

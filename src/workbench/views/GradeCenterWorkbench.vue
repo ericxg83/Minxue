@@ -28,6 +28,9 @@
           <span>{{ chip.label }}</span>
         </button>
       </nav>
+      <p v-if="statusFilter === 'active'" class="roster-line" role="status">
+        待处理队列 {{ pendingCount }} 份 · 共 {{ queuePendingQuestions }} 道需处理（与点进去详情「需处理」同口径）<template v-if="manualPending.questions">；另有待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份已确认卷里，在「已完成有待定」里处理，不在本队列</template>。
+      </p>
 
       <FilterBar class="task-filters">
         <template #leading>
@@ -360,8 +363,8 @@ import {
   isPendingReviewItem,
 } from '../utils/pendingReviewCaliber'
 import { ElMessage } from 'element-plus'
-import RetryPaperPreview from '../components/review/RetryPaperPreview.vue'
 import { useNotificationStore } from '../stores/notificationStore'
+import RetryPaperPreview from '../components/review/RetryPaperPreview.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -398,6 +401,9 @@ const failedStatuses = new Set(['failed'])
 const completedStatuses = new Set(['completed'])
 
 const pendingCount = computed(() => allTasks.value.filter(isPendingReviewItem).length)
+const manualPending = computed(() => noti.summary.manualPending || { questions: 0, papers: 0 })
+const queuePendingQuestions = computed(() =>
+  allTasks.value.filter(isPendingReviewItem).reduce((s, i) => s + Number(i.pendingCount || 0), 0))
 const failedCount = computed(() => allTasks.value.filter(item => failedStatuses.has(item.workflowStatus)).length)
 const retryPendingCount = computed(() =>
   allTasks.value.filter(item => item.source === 'retry' && isPendingReviewItem(item)).length
@@ -591,7 +597,9 @@ const homework = (task, student) => {
     // computeTaskStats 分桶），旧实现拿整卷题数顶替误导工作量；无值不显示假数。
     // 已完成卷若还有实时未判定题，待处理数就是它（不再清零藏积压）
     // 真待确认题数优先实时 unjudged_count；缺失才退回批改快照，两者都缺为 null（保守保留在队列）
-    pendingCount: task.unjudged_count != null
+    pendingCount: task.needs_attention_count != null
+      ? Number(task.needs_attention_count)
+      : task.unjudged_count != null
       ? Number(task.unjudged_count)
       : (task.result?.pendingCount ?? task.pending_count ?? null),
     unjudgedCount: Number(task.unjudged_count || 0),

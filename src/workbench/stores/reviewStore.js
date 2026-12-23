@@ -1209,7 +1209,7 @@ export const useReviewStore = defineStore('review', () => {
     if (t.status !== 'done') return false
     // 普通作业零待确认题不进队列：点进去只会弹「无需人工处理，已自动完成」。
     // 已知为 0 才排除，缺失保守保留；历史下拉仍可查看。
-    const known = t.unjudged_count ?? t.result?.pendingCount ?? t.result?.pending_count
+    const known = t.needs_attention_count ?? t.unjudged_count ?? t.result?.pendingCount ?? t.result?.pending_count
     return !(known != null && Number(known) === 0)
   }
 

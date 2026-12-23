@@ -78,7 +78,7 @@
              imgLoaded 在 src 变化时清零、@load 后置真，期间藏图藏框。 -->
         <div v-if="store.currentPageImage && !imgLoaded && !imgError" class="img-empty-overlay">
           <strong>试卷图加载中…</strong>
-          <span>{{ imgRetryCount ? `刚才没加载出来，正在自动重试（第 ${imgRetryCount} 次）` : '图到达后定位框自动显示' }}</span>
+          <span>{{ imgRetryCount ? `刚才没加载出来，正在自动重试（第 ${imgRetryCount} 次）` : `已等 ${imgElapsedSec} 秒，图到达后定位框自动显示` }}</span>
         </div>
 
         <!-- 图片加载失败提示（有 URL 但加载失败，如 OSS 过期 / 网络异常） -->
@@ -255,6 +255,23 @@ const clearImgTimers = () => {
   if (imgWatchdogTimer) { clearTimeout(imgWatchdogTimer); imgWatchdogTimer = null }
 }
 // 图片自然尺寸（用于将归一化 0-1000 坐标换算为像素）
+const imgLoadStartedAt = ref(Date.now())
+const imgNow = ref(Date.now())
+let imgTickTimer = null
+const imgElapsedSec = computed(() => Math.max(0, Math.floor((imgNow.value - imgLoadStartedAt.value) / 1000)))
+// 进卷即预取全部页图（2026-12-23 徐昊卷切第2页图 >30 秒不可看）：
+// 此前只预取下一页定位框、不预取图片本身，翻页才现场下大图。
+const prefetchedImageUrls = new Set()
+const prefetchPageImages = () => {
+  for (const page of store.currentPaperPages || []) {
+    const url = page?.image_url
+    if (!url || prefetchedImageUrls.has(url)) continue
+    prefetchedImageUrls.add(url)
+    const im = new Image()
+    im.decoding = 'async'
+    im.src = url
+  }
+}
 const imgNaturalW = ref(0)
 const imgNaturalH = ref(0)
 
@@ -481,8 +498,14 @@ watch(() => store.currentPageImage, (url) => {
   imgLoaded.value = false // 新图未到达前藏旧图与框，防上一卷图配本卷框
   clearImgTimers()
   imgRetryCount.value = 0
+  imgLoadStartedAt.value = Date.now()
+  imgNow.value = Date.now()
+  if (imgTickTimer) clearInterval(imgTickTimer)
+  imgTickTimer = setInterval(() => { imgNow.value = Date.now(); if (imgLoaded.value) { clearInterval(imgTickTimer); imgTickTimer = null } }, 1000)
   if (url) startImgWatchdog(url)
+  prefetchPageImages()
 }, { immediate: true })
+watch(() => store.currentPaperPages, () => prefetchPageImages(), { immediate: true })
 
 // 切换选中题目 → 自动滚动：让 bbox 中心到容器中央
 // 依赖 currentReviewQuestion 引用变化（store.jumpToQuestion 改 index 即触发）
@@ -523,7 +546,7 @@ watch(() => [store.refineStatus, store.refineNextRetryAt], () => {
     refineTickTimer = null
   }
 }, { immediate: true })
-onUnmounted(() => { if (refineTickTimer) clearInterval(refineTickTimer); clearImgTimers() })
+onUnmounted(() => { if (refineTickTimer) clearInterval(refineTickTimer); if (imgTickTimer) clearInterval(imgTickTimer); clearImgTimers() })
 
 // ─── 缩放控制 ─────────────────────────────────────────────
 

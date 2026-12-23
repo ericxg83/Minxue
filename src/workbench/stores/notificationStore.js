@@ -22,6 +22,8 @@ export const useNotificationStore = defineStore('notification', () => {
   })
 
   const loading = ref(false)
+  // 摘要是否已成功同步过一次：未同步时计数是占位 0，页面须显示「同步中」不得显示 0
+  const summaryLoaded = ref(false)
   const lastFetchedAt = ref(null)
   // 评审 A12：暴露错误状态，dashboard 渲染可观察的失败态
   const error = ref(null)
@@ -50,6 +52,7 @@ export const useNotificationStore = defineStore('notification', () => {
       const data = await getTasksSummary()
       if (data && data.success) {
         summary.value = data.summary
+        summaryLoaded.value = true
         lastFetchedAt.value = new Date()
       } else {
         error.value = (data && data.error) || '返回数据格式异常'
@@ -113,6 +116,7 @@ export const useNotificationStore = defineStore('notification', () => {
 
   return {
     summary,
+    summaryLoaded,
     loading,
     lastFetchedAt,
     error,

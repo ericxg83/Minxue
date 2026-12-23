@@ -25,12 +25,18 @@ import { placeholderReferenceSql } from './judgeService.js'
 export async function getPendingReviewPaperCount() {
   const [taskRes, examRes] = await Promise.all([
     query(
+      // 瘦身：result 整包 JSONB 不再全量回传（冷启动首页摘要慢的一因），只取 pendingCount；
+      // 计数改 needs_attention_count 与详情 needsHumanAttention 同口径。
       `SELECT id, student_id, status, task_type, generated_exam_id,
-              last_error, retry_count, created_at, updated_at, result,
+              last_error, retry_count, created_at, updated_at,
+              (result->>'pendingCount')::int AS pending_count,
               (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
                 WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL
-                  AND q.is_correct IS NULL AND q.review_status IS NULL
-                  AND q.answer_source IS DISTINCT FROM 'blank') AS unjudged_count
+                  AND q.review_status IS NULL
+                  AND q.answer_source IS DISTINCT FROM 'blank'
+                  AND (q.is_correct IS NULL
+                    OR (q.is_correct = TRUE AND (q.confidence IS NULL OR q.confidence < 0.5))
+                    OR (q.is_correct = FALSE AND q.ai_answer_risk_reason IS NOT NULL AND btrim(q.ai_answer_risk_reason) <> ''))) AS needs_attention_count
        FROM ${TABLES.TASKS} WHERE deleted_at IS NULL`
     ),
     query(
