@@ -1,0 +1,44 @@
+/**
+ * 2026-12-23 老师手机截图回归锁：后台侧栏占半屏、批改页三栏被裁。
+ * 手机端（<=760px）必须：侧栏抽屉化、顶栏汉堡入口、三栏改单列、
+ * 题号横向条、判定按钮大触控、弹窗不超屏。桌面端样式不动。
+ */
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
+
+test('手机端侧栏抽屉化 + 汉堡入口 + 遮罩', () => {
+  const sidebar = read('src/workbench/components/layout/AppSidebar.vue')
+  const header = read('src/workbench/components/layout/AppHeader.vue')
+  const app = read('src/workbench/App.vue')
+  assert.match(sidebar, /@media \(max-width: 760px\)[\s\S]*translateX\(-105%\)/)
+  assert.match(sidebar, /is-mobile-open/)
+  assert.match(header, /nav-toggle/)
+  assert.match(header, /toggle-nav/)
+  assert.match(app, /mobile-nav-backdrop/)
+  // 手机不再弹「建议电脑」打断
+  assert.match(app, /innerWidth >= 760 && window\.innerWidth < 1200/)
+})
+
+test('批改页手机单列：题号横条 + 卷面定高 + 判定大按钮', () => {
+  assert.match(read('src/workbench/components/review/ReviewWorkspace.vue'),
+    /@media \(max-width: 760px\)[\s\S]*\.three-panel \{ flex-direction: column; overflow-y: auto/)
+  assert.match(read('src/workbench/components/review/QuestionNavPanel.vue'),
+    /@media \(max-width: 760px\)[\s\S]*\.nav-list \{ display: flex; flex-direction: row;[\s\S]*overflow-x: auto/)
+  assert.match(read('src/workbench/components/review/PaperViewerPanel.vue'),
+    /@media \(max-width: 760px\)[\s\S]*\.paper-viewer \{[^}]*height: 52vh/)
+  const detail = read('src/workbench/components/review/QuestionDetailPanel.vue')
+  assert.match(detail, /@media \(max-width: 760px\)[\s\S]*\.ops-panel \{ width: 100%/)
+  assert.match(detail, /\.ops-btn \{ min-height: 56px/)
+  assert.match(read('src/workbench/components/review/ReviewTopBar.vue'),
+    /@media \(max-width: 760px\)[\s\S]*\.top-bar-right \{ flex-wrap: wrap; overflow-x: visible/)
+})
+
+test('全局手机：弹窗/抽屉不超屏、触控高度', () => {
+  const theme = read('src/workbench/styles/workbench-theme.css')
+  assert.match(theme, /@media \(max-width: 760px\)[\s\S]*\.el-dialog \{ width: calc\(100vw - 24px\) !important/)
+  assert.match(theme, /\.el-drawer \{ width: 100vw !important/)
+  assert.match(theme, /\.workbench-content \.el-button \{ min-height: 44px/)
+})

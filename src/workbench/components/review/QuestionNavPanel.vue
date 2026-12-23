@@ -527,4 +527,17 @@ const onThresholdChange = (val) => {
   margin-left: 8px;
   white-space: nowrap;
 }
+
+@media (max-width: 760px) {
+  .nav-panel { width: 100%; flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--wb-border); }
+  .nav-header { padding: 10px 12px 6px; }
+  .nav-filter { padding: 6px 12px; }
+  .nav-filter-tab { min-height: 40px; font-size: 13px; }
+  .nav-list { display: flex; flex-direction: row; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 8px 12px 12px; -webkit-overflow-scrolling: touch; }
+  .nav-item { flex: 0 0 auto; min-height: 48px; padding: 8px 12px; border: 1px solid var(--wb-border); border-left: 1px solid var(--wb-border); border-radius: 10px; }
+  .nav-item.active { border-color: var(--wb-primary); }
+  .item-label { flex: 0 0 auto; }
+  .item-paper-tag, .item-confidence, .item-answer-risk, .item-wrong-book-risk { display: none; }
+}
+
 </style>

@@ -1,5 +1,6 @@
 <template>
   <header class="app-header">
+    <button class="nav-toggle" type="button" aria-label="打开导航菜单" @click="$emit('toggle-nav')"><el-icon><Menu /></el-icon></button>
     <div class="context"><span>{{ meta[0] }}</span><small>{{ meta[1] }}</small></div>
     <div class="actions">
       <button id="bell-btn" type="button" aria-label="通知" @click.stop="toggle"><el-icon><Bell /></el-icon><i v-if="count">{{ count }}</i></button>
@@ -9,7 +10,7 @@
   <Teleport to="body"><div v-if="show" id="notification-dropdown" class="notification-dropdown" @click.stop><NotificationList @close="show = false" /></div></Teleport>
   <!-- 帮助中心：此前只有一颗无 handler 的按钮，点了毫无反应。
        内容只讲「这个系统怎么用」的既有入口与快捷键，不新增功能。 -->
-  <el-dialog v-model="helpOpen" title="帮助中心" width="560px" append-to-body>
+  <el-dialog v-model="helpOpen" title="帮助中心" width="min(560px, 92vw)" append-to-body>
     <div class="help-body">
       <section>
         <h3>每天的主流程</h3>
@@ -48,7 +49,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { Bell, QuestionFilled } from '@element-plus/icons-vue'
+import { Bell, Menu, QuestionFilled } from '@element-plus/icons-vue'
+defineEmits(['toggle-nav'])
 import { useNotificationStore } from '../../stores/notificationStore'
 import NotificationList from './NotificationList.vue'
 
@@ -114,5 +116,14 @@ onUnmounted(() => { store.stopPolling(); document.removeEventListener('click', c
   background: var(--wb-bg-elevated);
   border: 1px solid var(--wb-border);
   border-radius: 4px;
+}
+.nav-toggle{display:none}
+@media (max-width:760px){
+  .app-header{padding:0 10px;gap:6px}
+  .nav-toggle{display:grid;width:44px;height:44px;flex:0 0 44px;place-items:center;color:var(--wb-text);background:transparent;border:0;border-radius:10px;font-size:20px;cursor:pointer}
+  .context{flex:1;min-width:0}
+  .context small{display:none}
+  .actions button{width:44px;height:44px}
+  .notification-dropdown{right:8px;left:8px;top:60px;max-height:70vh;overflow:auto}
 }
 </style>

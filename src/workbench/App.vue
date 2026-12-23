@@ -1,9 +1,10 @@
 <template>
   <LoginGate>
   <div class="app-shell">
-    <AppSidebar />
+    <AppSidebar :mobile-open="mobileNavOpen" @close="mobileNavOpen = false" />
+    <div v-if="mobileNavOpen" class="mobile-nav-backdrop" @click="mobileNavOpen = false"></div>
     <div class="app-main">
-      <AppHeader />
+      <AppHeader @toggle-nav="mobileNavOpen = !mobileNavOpen" />
       <QuotaBanner />
       <main class="workbench-content"><router-view /></main>
     </div>
@@ -24,7 +25,9 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 const route = useRoute()
 const showDesktopNotice = ref(false)
-const updateViewportNotice = () => { showDesktopNotice.value = Boolean(route.meta.requiresPC && window.innerWidth < 1200) }
+const mobileNavOpen = ref(false)
+// 手机端（<760）已走移动布局，不再弹「建议电脑」打断操作；提示只留给平板窄窗
+const updateViewportNotice = () => { showDesktopNotice.value = Boolean(route.meta.requiresPC && window.innerWidth >= 760 && window.innerWidth < 1200) }
 // 跨路由切换也要刷新提示：进入/离开 requiresPC 页面时内宽不变但提示应更新（r159 修复）
 watch(() => route.meta.requiresPC, updateViewportNotice)
 onMounted(() => { updateViewportNotice(); window.addEventListener("resize", updateViewportNotice) })
@@ -63,5 +66,10 @@ html, body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+.mobile-nav-backdrop { display: none; }
+@media (max-width: 760px) {
+  .mobile-nav-backdrop { display: block; position: fixed; inset: 0; z-index: 1490; background: rgba(15,23,42,.45); }
+  .app-main { width: 100%; }
 }
 </style>

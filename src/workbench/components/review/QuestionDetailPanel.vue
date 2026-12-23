@@ -2732,4 +2732,16 @@ const handleRetryGeometry = async () => {
   font-size: 12px;
   color: var(--wb-text-tertiary);
 }
+
+@media (max-width: 760px) {
+  .ops-panel { width: 100%; flex: 0 0 auto; border-left: 0; overflow: visible; }
+  .ops-review-card { overflow: visible; margin: 8px; }
+  .ops-compare-bar { flex-direction: column; max-height: none; gap: 10px; }
+  .ops-cmp-divider { display: none; }
+  .ops-btn { min-height: 56px; font-size: 16px; flex: 1; }
+  .ops-btn-kbd, .ops-el-kbd { display: none; }
+  .ops-buttons-secondary .el-button { min-height: 48px; flex: 1; }
+  .ops-buttons-primary .el-button { min-height: 52px; }
+}
+
 </style>

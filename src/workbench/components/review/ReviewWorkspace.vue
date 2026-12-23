@@ -611,6 +611,13 @@ onUnmounted(() => {
   font-size: 18px; line-height: 1; cursor: pointer;
 }
 .undo-snackbar__close:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+
+@media (max-width: 760px) {
+  .three-panel { flex-direction: column; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+  .undo-snackbar { left: 12px; right: 12px; bottom: 14px; transform: none; justify-content: space-between; }
+  .undo-snackbar__text { white-space: normal; }
+}
+
 </style>
 
 

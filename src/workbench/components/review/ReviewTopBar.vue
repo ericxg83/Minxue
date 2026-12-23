@@ -1098,6 +1098,15 @@ const handleRetryTask = async () => {
 
 @media (max-width: 1200px) { .top-bar-right :deep(.el-button) { padding: 6px 8px; } }
 @media (max-width: 900px) { .top-bar { align-items: flex-start; height: auto; min-height: 58px; flex-direction: column; gap: 8px; padding: 10px 14px; } .top-bar-right { width: 100%; overflow-x: auto; padding-bottom: 2px; } }
+@media (max-width: 760px) {
+  .top-bar { padding: 10px 12px; }
+  .top-bar-left { width: 100%; flex-wrap: wrap; }
+  .top-bar-left :deep(.el-select:first-child) { flex: 1 1 34%; width: auto !important; min-width: 0; }
+  .top-bar-left :deep(.el-select:nth-child(2)) { flex: 2 1 58%; width: auto !important; min-width: 0; }
+  .top-bar-center { width: 100%; flex-wrap: wrap; }
+  .top-bar-right { flex-wrap: wrap; overflow-x: visible; }
+  .top-bar-right :deep(.el-button) { min-height: 44px; padding: 8px 14px; font-size: 13px; }
+}
 
 /* ── 试卷下拉里的「自动复核」角标 ── */
 .task-option {

@@ -1,5 +1,5 @@
 <template>
-  <aside class="app-sidebar">
+  <aside class="app-sidebar" :class="{ 'is-mobile-open': mobileOpen }">
     <button class="brand" type="button" @click="go('/')">
       <span class="brand-mark">敏</span>
       <span>
@@ -39,6 +39,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { Collection, DataAnalysis, DocumentChecked, Files, Grid, HomeFilled, MoreFilled, Reading, Star, User } from '@element-plus/icons-vue'
 import { useNotificationStore } from '../../stores/notificationStore'
 
+const props = defineProps({ mobileOpen: { type: Boolean, default: false } })
+const emit = defineEmits(['close'])
 const route = useRoute()
 const router = useRouter()
 const noti = useNotificationStore()
@@ -83,7 +85,7 @@ const navGroups = [
 const isActive = (path) => (
   path === '/' ? route.path === '/' : (route.path === path || route.path.startsWith(path + '/'))
 )
-const go = (path) => { if (route.path !== path) router.push(path) }
+const go = (path) => { emit('close'); if (route.path !== path) router.push(path) }
 
 // 活数据徽标（r16x+2）：直接复用全局 notificationStore 轮询（AppHeader 已启动），不新增请求。
 // 批改中心=待人工复核卷数；其余入口暂无现成计数，不加。
@@ -260,5 +262,10 @@ nav {
 }
 .sidebar-footer > .el-icon {
   color: var(--sd-text-faint);
+}
+@media (max-width: 760px) {
+  .app-sidebar { position: fixed; top: 0; left: 0; z-index: 1500; width: min(280px, 84vw); flex-basis: auto; transform: translateX(-105%); transition: transform .22s ease; box-shadow: 12px 0 32px rgba(15,23,42,.28); }
+  .app-sidebar.is-mobile-open { transform: translateX(0); }
+  .nav-link { min-height: 48px; font-size: 15px; }
 }
 </style>
