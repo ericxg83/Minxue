@@ -130,3 +130,11 @@ test('worker 任务内重试：防递归标记与两处瞬时失败收集点齐�
   assert.equal(workerSrc.split('transientFailed.push(q)').length - 1, 2, '瞬时失败收集点应恰为两处（终 else + 校验失败且引擎空手）')
   assert.ok(workerSrc.includes('engineCameBackEmpty && !resolvedAtL1c'), '校验失败分支只收集引擎空手而归的题')
 })
+
+test('补扫失败明细与 health 内存数进诊断（2026-12-24：engine-unavailable 只给计数无法据实修、后端重启原因靠猜）', () => {
+  assert.ok(sweepSrc.includes('failures.push'), '补扫失败须逐题记明细')
+  assert.ok(sweepSrc.includes("q: String(row.id).slice(0, 8)"), '明细只记题号前缀不下发内容')
+  assert.ok(/outcomes, failures, reconciled/.test(sweepSrc), 'lastRun 须带 failures')
+  assert.ok(indexSrc.includes('memory: (() => { const m = process.memoryUsage()'), 'health 须带内存占用供重启原因定位')
+  assert.ok(indexSrc.includes('rssMb') && indexSrc.includes('heapUsedMb'), '内存数须含 rss 与 heapUsed')
+})

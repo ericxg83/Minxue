@@ -274,6 +274,10 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
     let answered = 0
     let attempted = 0
     const outcomes = {}
+    // 失败明细进诊断（2026-12-24 00:00 轮：池里 1 道每轮 engine-unavailable
+    // 试约 35 秒，health 只给 outcome 计数、看不出哪道/为什么，无法据实修）。
+    // 只记题号前缀+outcome+引擎/原因截断，不下发题目与答案内容。
+    const failures = []
     // 并发 3（2026-12-15 整卷未判定）：串行逐题时整卷 23 题要跑十几分钟，
     // 老师刷新看不到任何变化。全局 AI 并发闸仍在底层限流，这里开 3 路
     // 只是让慢通道等待重叠，不会把额度打爆。每题完成即更新自检进度。
@@ -289,8 +293,17 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
           const r = await recomputeQuestionAnswer(row.id, { origin: 'auto_backfill' })
           outcome = r.outcome
           if (outcome === 'answered' || outcome === 'answered-bank') answered++
+          else if (failures.length < 10) failures.push({
+            q: String(row.id).slice(0, 8), outcome,
+            engine: r.engine || r.source || r.model || null,
+            reason: String(r.reason || r.figureError || '').slice(0, 160) || null,
+          })
         } catch (e) {
           outcome = 'error'
+          if (failures.length < 10) failures.push({
+            q: String(row.id).slice(0, 8), outcome, engine: null,
+            reason: String(e?.message || e).slice(0, 160),
+          })
           console.error(`  ❌ [${logTag}] 补扫单题异常 q=${String(row.id).slice(0, 8)}:`, e.message)
         }
         outcomes[outcome] = (outcomes[outcome] || 0) + 1
@@ -325,10 +338,10 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
     }
     _lastRun = {
       at: new Date().toISOString(), trigger: logTag,
-      scanned: rows.length, attempted, answered, outcomes, reconciled, backlog, relocateKick,
+      scanned: rows.length, attempted, answered, outcomes, failures, reconciled, backlog, relocateKick,
       durationMs: Date.now() - startedAt,
     }
-    return { scanned: rows.length, attempted, answered, outcomes }
+    return { scanned: rows.length, attempted, answered, outcomes, failures }
   } catch (e) {
     _lastRun = { at: new Date().toISOString(), trigger: logTag, error: String(e?.message || e).slice(0, 200) }
     throw e
