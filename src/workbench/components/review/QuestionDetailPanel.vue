@@ -2753,4 +2753,12 @@ const handleRetryGeometry = async () => {
   .ops-empty { order: 3; padding: 24px 12px; }
 }
 
+
+@media (max-width: 760px) {
+  .ops-header { padding: 8px 12px; }
+  .ops-compare-bar { flex-direction: row; gap: 0; padding: 10px 12px; }
+  .ops-cmp-divider { display: block; }
+  .ops-review-card { margin: 0; border-left: 0; border-right: 0; border-radius: 0; }
+}
+
 </style>

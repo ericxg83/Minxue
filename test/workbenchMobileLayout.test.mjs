@@ -28,7 +28,7 @@ test('批改页手机单列：题号横条 + 卷面定高 + 判定大按钮', ()
   assert.match(read('src/workbench/components/review/QuestionNavPanel.vue'),
     /@media \(max-width: 760px\)[\s\S]*\.nav-list \{ display: flex; flex-direction: row;[\s\S]*overflow-x: auto/)
   assert.match(read('src/workbench/components/review/PaperViewerPanel.vue'),
-    /@media \(max-width: 760px\)[\s\S]*\.paper-viewer \{[^}]*height: 40vh/)
+    /@media \(max-width: 760px\)[\s\S]*\.paper-viewer \{[^}]*height: 36vh/)
   const detail = read('src/workbench/components/review/QuestionDetailPanel.vue')
   assert.match(detail, /@media \(max-width: 760px\)[\s\S]*\.ops-panel \{ width: 100%/)
   assert.match(detail, /\.ops-btn \{ min-height: 56px/)

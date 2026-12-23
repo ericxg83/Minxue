@@ -548,4 +548,12 @@ const onThresholdChange = (val) => {
   .nav-list { padding: 6px 12px 10px; }
 }
 
+
+@media (max-width: 760px) {
+  .nav-header { display: none; }
+  .nav-filter { padding: 6px 12px 0; border-bottom: 0; }
+  .nav-filter-tab { min-height: 34px; font-size: 13px; }
+  .nav-item { min-height: 38px; font-size: 13px; border-radius: 999px; }
+}
+
 </style>

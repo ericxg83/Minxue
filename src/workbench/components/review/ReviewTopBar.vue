@@ -1132,4 +1132,17 @@ const handleRetryTask = async () => {
   .top-bar-right :deep(.el-button) { min-height: 40px; padding: 6px 10px; flex: 1; }
 }
 
+
+@media (max-width: 760px) {
+  .top-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .top-bar-left { flex: 1 1 100%; flex-wrap: nowrap; gap: 6px; }
+  .top-bar-left :deep(.el-select:first-child) { flex: 0 0 27%; }
+  .top-bar-left :deep(.el-select:nth-child(2)) { flex: 1 1 auto; }
+  .top-bar-left :deep(.el-button) { flex: 0 0 auto; min-height: 40px; margin-left: 0 !important; padding: 6px 8px; font-size: 12px; }
+  .top-bar-right { flex: 1 1 auto; width: auto; order: 2; gap: 6px; }
+  .top-bar-right :deep(.el-button) { min-height: 38px; font-size: 12px; }
+  .top-bar-center { flex: 0 0 auto; order: 3; }
+  .tb-progress__bar { display: none; }
+}
+
 </style>
