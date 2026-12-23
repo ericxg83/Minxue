@@ -694,6 +694,29 @@ export const useReviewStore = defineStore('review', () => {
     return null
   }
 
+  // 从批改中心点开另一份卷进门时同步清旧卷（2026-12-24 02:00 云浏览器
+  // 实测：URL 已是新学生/新卷，页面却整屏显示上一份卷的题目与判定按钮，
+  // 加载窗口内误点会对上一名学生误判）。根因是 ReviewWorkspace onMounted
+  // 先 await 学生/任务列表、之后 selectTask 才清旧题。进门第一件事先清，
+  // 且 paperLoading 立即为真，空态显加载中而不是「请选择学生和试卷」。
+  // 目标与当前卷一致（返回同一份）时不清，保留现场。
+  const clearStalePaperOnEntry = (requestedStudentId, requestedTaskId) => {
+    const studentDiffers = requestedStudentId
+      && String(currentStudent.value?.id || '') !== String(requestedStudentId)
+    const taskDiffers = requestedTaskId
+      && String(currentTask.value?.id || currentTaskId.value || '') !== String(requestedTaskId)
+    if (!studentDiffers && !taskDiffers) return false
+    selectGeneration += 1
+    currentTask.value = null
+    currentTaskId.value = null
+    allQuestions.value = []
+    questionToTaskMap.value = {}
+    currentReviewIndex.value = 0
+    reviewAllDone.value = false
+    paperLoading.value = true
+    return true
+  }
+
   // 设置当前学生
   const setCurrentStudent = (student) => {
     currentStudent.value = student
@@ -1117,7 +1140,7 @@ export const useReviewStore = defineStore('review', () => {
   const loadTaskById = async (taskId) => {
     try {
       const task = await getTaskById(taskId)
-      if (!task) return false
+      if (!task) { paperLoading.value = false; return false }
 
       if (students.value.length === 0) {
         await loadStudents()
@@ -1138,6 +1161,7 @@ export const useReviewStore = defineStore('review', () => {
       return true
     } catch (e) {
       console.error('[reviewStore] loadTaskById 失败:', e)
+      paperLoading.value = false
       return false
     }
   }
@@ -2395,6 +2419,7 @@ export const useReviewStore = defineStore('review', () => {
     loadWrongQuestions,
     loadQuestions,
     initData,
+    clearStalePaperOnEntry,
     setCurrentStudent,
     nextQuestion,
     prevQuestion,

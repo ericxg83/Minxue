@@ -304,6 +304,10 @@ onMounted(async () => {
   const requestedStudentId = route.query.studentId
   const requestedTaskId = route.query.taskId || route.query.examId
 
+  // 进门先同步清旧卷再等任何网络（2026-12-24 实测串显上一份整屏内容，
+  // 判定按钮可点有误判风险）；目标与当前卷一致时不清。
+  store.clearStalePaperOnEntry(requestedStudentId, requestedTaskId)
+
   // 先加载学生列表（不在这里默认选第一个学生，避免污染后续定位）
   await store.loadStudents()
 

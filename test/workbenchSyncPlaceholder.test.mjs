@@ -27,6 +27,18 @@ test('切卷/切学生先清旧题目计数，加载中明示', () => {
   assert.match(nav, /store\.paperLoading \? '加载中…' : store\.needsAttentionCount/)
 })
 
+test('点开另一份卷进门先清旧卷，不串显上一份整屏内容', () => {
+  // 2026-12-24 02:00 云浏览器实测：URL 已是新学生/新卷，页面整屏仍是
+  // 上一份卷题目+判定按钮（onMounted 先等列表、selectTask 后清）。
+  const store = read('src/workbench/stores/reviewStore.js')
+  assert.match(store, /const clearStalePaperOnEntry = \(requestedStudentId, requestedTaskId\)/)
+  assert.match(store, /clearStalePaperOnEntry[\s\S]*?allQuestions\.value = \[\][\s\S]*?paperLoading\.value = true/)
+  const ws = read('src/workbench/components/review/ReviewWorkspace.vue')
+  const clearAt = ws.indexOf('store.clearStalePaperOnEntry(requestedStudentId, requestedTaskId)')
+  const loadAt = ws.indexOf('await store.loadStudents()')
+  assert.ok(clearAt > 0 && loadAt > clearAt, '清旧卷必须在等学生列表之前同步执行')
+})
+
 test('首开图 OSS w1280 webp + 当前页优先 + 20秒看门狗不打断在途下载', () => {
   const s = read('src/workbench/components/review/PaperViewerPanel.vue')
   assert.match(s, /ossPaperUrl\(store\.currentPageImage \|\| ''\)/)
