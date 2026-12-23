@@ -85,7 +85,7 @@ export function normalizeFractions(s) {
   s = s.replace(/([a-zA-Z0-9])\^([0-9]+)(?![0-9A-Za-z])/g, '$1^{$2}')
   s = s.replace(/([a-zA-Z0-9])\^([a-zA-Z])(?![a-zA-Z0-9])/g, '$1^{$2}')
   s = s.replace(/([a-zA-Z0-9])\^\(([^()]*)\)/g, '$1^{$2}')
-  const fractionOperand = String.raw`(?:\\sqrt\{[^{}]*\}|[a-zA-Z0-9]+(?:\.[0-9]+)?(?:\^\{[^{}]*\})?|\([^()]*\))`
+  const fractionOperand = String.raw`(?:\\sqrt\{[^{}]*\}|[a-zA-Z0-9]+(?:\.[0-9]+)?(?:[_^]\{[^{}]*\})*|\([^()]*\))`
   const fractionPattern = new RegExp(
     String.raw`(?<![\^{])(${fractionOperand})\s*\/\s*(${fractionOperand})(?!\^)`,
     'g'
@@ -169,8 +169,37 @@ function convertPiecewiseBraces(s) {
       }
     }
     parts.push(cur)
-    if (parts.length >= 2 && parts.every((p) => p.trim().length > 0)) {
-      const rows = parts.map((p) => p.replace(/\s*[\r\n]+\s*/g, ' ').trim())
+    // 方程组/解的逗号形态 {x=x₁, y=y₁}、{x²-y+k=0, x-y=1}（2026-12-23 朱思诺
+    // Day07 第4(2)问乱码）：逗号不在 isMathChar，旧实现只认分号 ⇒ 数学段在逗号处
+    // 被切开，{ 与 } 落进不同 $...$ 片段，卷面露出 {x=x_{1}$, $y=y_{1}} 源码。
+    // 判据从严：顶层逗号切出的每一段都含等号（方程组/解），且组内无集合记号
+    // （|、∈、、）与中文，才转 cases；集合 {0, 1, 2} 无等号，原样放行。
+    let rowsParts = parts
+    if (parts.length < 2) {
+      const commaParts = []
+      let ccur = ''
+      let cd = 0
+      for (const ch of inner) {
+        if (ch === '{' || ch === '(' || ch === '[') cd++
+        else if (ch === '}' || ch === ')' || ch === ']') cd--
+        if (cd === 0 && (ch === ',' || ch === '，')) {
+          commaParts.push(ccur)
+          ccur = ''
+        } else {
+          ccur += ch
+        }
+      }
+      commaParts.push(ccur)
+      if (
+        commaParts.length >= 2 &&
+        commaParts.every((p) => p.trim().length > 0 && p.includes('=')) &&
+        !/[|∈、\u4e00-\u9fff]/.test(inner)
+      ) {
+        rowsParts = commaParts
+      }
+    }
+    if (rowsParts.length >= 2 && rowsParts.every((p) => p.trim().length > 0)) {
+      const rows = rowsParts.map((p) => p.replace(/\s*[\r\n]+\s*/g, ' ').trim())
       out += '\\begin{cases}' + rows.join(' \\\\ ') + '\\end{cases}'
       i = close + 1
       continue

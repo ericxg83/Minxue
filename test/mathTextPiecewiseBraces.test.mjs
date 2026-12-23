@@ -160,3 +160,15 @@ test('同构锁：移动端 MathText fork 必须调用同一份 convertPiecewise
     '移动端必须 import 真值源的 convertPiecewiseBraces，不得本地重写'
   )
 })
+
+test('方程组逗号形态 {x=x₁, y=y₁} → cases，集合不误转（2026-12-23 朱思诺Day07第4(2)问）', () => {
+  const src = '已知{x=x₁, y=y₁}和{x=x₂, y=y₂}是关于x、y的方程组{x²-y+k=0, x-y=1}的两组不相等的实数解。问：是否存在实数k，使得y₁y₂ - x₁/x₂ - x₂/x₁ = 2？若存在，求出k的值；若不存在，请说明理由。'
+  const out = renderContent(src)
+  assert.equal((out.match(/\\begin\{cases\}/g) || []).length, 3, `三组花括号都应转 cases，实际：${out}`)
+  assert.ok(out.includes('\\frac{x_{1}}{x_{2}}'), `带下标分数应转分式，实际：${out}`)
+  assert.ok(!out.includes('{x='), `不得露出花括号源码，实际：${out}`)
+  assert.deepEqual(redFragments(src), [], '不得有红色源码片段')
+  // 集合（无等号）与集合记号（含 |）不误转
+  assert.equal(convertPiecewiseBraces('{0, 1, 2}'), '{0, 1, 2}')
+  assert.equal(convertPiecewiseBraces('{x|x=1, y=2}'), '{x|x=1, y=2}')
+})
