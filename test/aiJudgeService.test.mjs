@@ -130,16 +130,17 @@ test('parseJudgeVerdict: confidence 解析与钳制', () => {
   assert.equal(parseJudgeVerdict('{"verdict":"correct","reason":"x"}').confidence, null)
 })
 
-test('SUBJECTIVE_ARBITRATION_SLOTS: 双槽模型不重叠、慢通道限时、末槽快兜底', () => {
+test('SUBJECTIVE_ARBITRATION_SLOTS: 双槽模型不重叠、慢通道限时、首选实测能答', () => {
   // 2026-12-22 04:00 实测槽2 glm-4.5-flash 两道 30s 超时整槽作废；
+  // 2026-12-24 02:00 审计：坏通道排前面每道白等约一分钟。
   // 锁住：两槽无共同模型（独立性）、glm-4.5-flash 超时 ≤15s 让路、
-  // 槽2 末尾是百炼关思考快兜底。
+  // 每槽首选是实测能答的（槽1 glm-4-flash、槽2 百炼关思考 qwen）。
   const [s1, s2] = SUBJECTIVE_ARBITRATION_SLOTS
   const m1 = new Set(s1.map(c => c.model))
   assert.equal(s2.some(c => m1.has(c.model)), false)
   const slow = s2.find(c => c.model === 'glm-4.5-flash')
   assert.ok(slow.timeout <= 15000)
-  const last = s2[s2.length - 1]
-  assert.equal(last.vendor, 'Bailian')
-  assert.equal(last.extraBody.enable_thinking, false)
+  assert.equal(s1[0].model, 'glm-4-flash')
+  assert.equal(s2[0].vendor, 'Bailian')
+  assert.equal(s2[0].extraBody.enable_thinking, false)
 })

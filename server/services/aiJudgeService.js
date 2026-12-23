@@ -166,23 +166,28 @@ export function decideSubjectiveArbitration(calls) {
     Number(c?.confidence) >= SUBJECTIVE_ARBITRATION_MIN_CONFIDENCE)
 }
 
-// 双槽通道链（导出供回归锁：两槽模型不得重叠、末槽须有快兜底）。
+// 双槽通道链（导出供回归锁：两槽模型不得重叠、每槽首选须是实测能答的）。
 // 2026-12-22 04:00 轮实测：槽1 glm-4-flash 三道全 correct 把握1，
 // 槽2 落到 BigModel glm-4.5-flash 时两道 30 秒超时、整槽作废留人工，
 // 仲裁自上线 accepted 一直为 0 的一因在此。修：glm-4.5-flash 单通道
 // 超时压到 15 秒让路，槽2 末尾加百炼 qwen3.8-flash（关思考、实测
 // 秒级、12-21 额度已重置）作最后兜底；判对标准不变（双槽都 correct
 // 且把握 ≥0.9），只是不再因一条慢通道整槽陪葬。
+// 2026-12-24 02:00 轮审计再实锤：槽1 首选 deepseek-v4-flash 绑定缺失、
+// 槽2 前三条依次绑定缺失 / rpm 耗尽 / 15 秒超时，最后才轮到 qwen
+// 给出实质裁决——每道仲裁白等约一分钟、还连环打坏通道。改每槽把
+// 实测能答的排首选（槽1 glm-4-flash、槽2 qwen3.8-flash），坏通道
+// 降为兜底保留（首选额度耗尽时仍有机会）；两槽模型仍不重叠，
+// 判对闸门不变，百炼用量不增（此前每道本就落到 qwen）。
 export const SUBJECTIVE_ARBITRATION_SLOTS = [
-  [{ vendor: JUDGE_VENDOR, model: 'deepseek-v4-flash' }, { vendor: 'BigModel', model: 'glm-4-flash' }],
-  [{ vendor: JUDGE_VENDOR, model: 'glm-5.2' },
-   // ZenMux 免费文本实测无权限（payg），改 SenseNova deepseek-flash（0 计费，
-   // 须 reasoning_effort:'none' 否则思考吃满预算拿不到正文）
+  [{ vendor: 'BigModel', model: 'glm-4-flash' }, { vendor: JUDGE_VENDOR, model: 'deepseek-v4-flash' }],
+  [{ vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } },
+   { vendor: JUDGE_VENDOR, model: 'glm-5.2' },
+   // SenseNova deepseek-flash（0 计费，须 reasoning_effort:'none'
+   // 否则思考吃满预算拿不到正文）；池与量框/批改共享、实测 rpm 耗尽
    { vendor: 'SenseNova', model: 'deepseek-flash', extraBody: { reasoning_effort: 'none' } },
-   // SenseNova 池与量框/批改共享、实测 rpm/tpm exhausted，再落 BigModel
-   // 另一免费文本模型（与槽1 glm-4-flash 不同模型，保持双调用独立性）
-   { vendor: 'BigModel', model: 'glm-4.5-flash', timeout: 15000 },
-   { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } }],
+   // 与槽1 glm-4-flash 不同模型，保持双调用独立性；慢通道限时让路
+   { vendor: 'BigModel', model: 'glm-4.5-flash', timeout: 15000 }],
 ]
 
 export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, referenceAnswer }) {
