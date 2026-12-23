@@ -29,8 +29,8 @@
         </button>
       </nav>
       <p v-if="statusFilter === 'active'" class="roster-line" role="status">
-        <template v-if="syncing">待处理队列同步中…<template v-if="manualPending.questions">；待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份已确认卷里，在「已完成有待定」里处理</template></template>
-        <template v-else>待处理队列 {{ pendingCount }} 份 · 共 {{ queuePendingQuestions }} 道需处理（与点进去详情「需处理」同口径）<template v-if="manualPending.questions">；另有待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份已确认卷里，在「已完成有待定」里处理，不在本队列</template></template>。
+        <template v-if="syncing">待处理队列同步中…<template v-if="manualPending.questions">；待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理（那一格还含未作答等未判定卷，份数会更多）</template></template>
+        <template v-else>待处理队列 {{ pendingCount }} 份 · 共 {{ queuePendingQuestions }} 道需处理（与点进去详情「需处理」同口径）<template v-if="manualPending.questions">；另有待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理、不在本队列（「已完成有待定」{{ completedUnjudgedCount }} 份还含未作答等未判定卷，所以比待确认分布的卷数多）</template></template>。
       </p>
 
       <FilterBar class="task-filters">

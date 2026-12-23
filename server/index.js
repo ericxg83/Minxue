@@ -323,7 +323,7 @@ app.get('/api/health', async (req, res) => {
     uptimeSec: Math.round(process.uptime()),
     // 后端多次重启原因未定案（2026-12-23 一天数次、含 21:58/23:59 非部署重启）：
     // health 带内存占用，巡检能看见重启前是否逼近免费实例上限，不再只靠猜。
-    memory: (() => { const m = process.memoryUsage(); const mb = (n) => Math.round(n / 1048576); return { rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external) } })(),
+    memory: (() => { const m = process.memoryUsage(); const mb = (n) => Math.round(n / 1048576); return { rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external), arrayBuffersMb: mb(m.arrayBuffers || 0) } })(),
     visionTimeoutMs: parseInt(process.env.VISION_TIMEOUT_MS) || 180000,
     disk,
     // ⛔ r241：家长拿到的分享卡/重练卷要是没有中文字形会整张变成方框（r134 那次），

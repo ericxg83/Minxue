@@ -90,3 +90,10 @@ test('已完成有待定：沉底未判定题有筛选入口且卡片不清零',
 test('重练卡待定数扣除老师排除题', () => {
   assert.ok(source.includes('exam.excluded_count'), '待定数须扣 excluded_count，排除题不是待办')
 })
+
+test('待确认分布卷数与已完成有待定份数口径差须写明', () => {
+  // 2026-12-24：首页待确认分布 21 卷 vs 批改中心已完成有待定 24 份，
+  // 前者只算转人工题、后者含未作答等未判定卷，页面须解释差在哪。
+  assert.ok(source.includes('还含未作答等未判定卷'), '口径说明须写明已完成有待定含未作答等未判定卷')
+  assert.ok(source.includes('{{ completedUnjudgedCount }} 份'), '说明行须带已完成有待定真数对照')
+})
