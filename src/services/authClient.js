@@ -80,6 +80,15 @@ async function authRequest(path, body) {
 }
 
 export const fetchAuthMe = () => authRequest('/me')
+
+/**
+ * 登录门「暂时连不上」判据：无状态码（网络中断/唤醒超时）或网关类状态码
+ * （408/429/502/503/504，后端冷启动/重启/边缘限流期常见）都应自动重试，
+ * 不让老师手动点「重新连接」；401 等真错误不重试。
+ * 2026-12-23 实测：后端 14:03 重启期 health 返回 429、工作台落到手动按钮。
+ */
+export const isTransientAuthError = (err) =>
+  !err?.status || [408, 429, 502, 503, 504].includes(err.status)
 export const setupPassword = (setupCode, password, confirmPassword) =>
   authRequest('/setup', { setupCode, password, confirmPassword })
 export const loginWithPassword = (password) => authRequest('/login', { password })

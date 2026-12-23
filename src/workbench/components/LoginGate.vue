@@ -6,7 +6,7 @@
       <p class="login-sub">{{ sub }}</p>
       <template v-if="mode === 'error'">
         <div v-if="error" class="login-error">{{ error }}</div>
-        <button class="login-button" @click="check">重新连接</button>
+        <button class="login-button" @click="check()">重新连接</button>
       </template>
       <form v-else-if="mode !== 'loading'" @submit.prevent="submit">
         <template v-if="mode === 'setup' || mode === 'forgot'">
@@ -44,6 +44,7 @@ import {
   setupPassword,
   loginWithPassword,
   resetPassword,
+  isTransientAuthError,
   UNAUTHORIZED_EVENT,
 } from '../../services/authClient'
 
@@ -62,7 +63,7 @@ const titles = {
   error: ['敏学教师工作台', '暂时连不上服务器。'],
 }
 const title = computed(() => titles[mode.value][0])
-const sub = computed(() => titles[mode.value][1])
+const sub = computed(() => (mode.value === 'loading' && error.value ? error.value : titles[mode.value][1]))
 
 async function check(attempt = 0) {
   mode.value = 'loading'
@@ -72,9 +73,10 @@ async function check(attempt = 0) {
     error.value = ''
     mode.value = me.authenticated ? 'authed' : me.configured ? 'login' : 'setup'
   } catch (err) {
-    // 登录自动重试：冷启动/网络抖动不让老师手动点「重新连接」，
+    // 登录自动重试：冷启动/重启/网络抖动不让老师手动点「重新连接」，
     // 每 5 秒自动重试最多 12 次（约 1 分钟+请求耗时），仍失败才给手动按钮。
-    if (!err.status && attempt < 12) {
+    // 网关类状态码（429/502/503/504）同样重试——唤醒期边缘层就回这些码。
+    if (isTransientAuthError(err) && attempt < 12) {
       await new Promise(r => setTimeout(r, 5000))
       return check(attempt + 1)
     }

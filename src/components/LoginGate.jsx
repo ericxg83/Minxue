@@ -4,6 +4,7 @@ import {
   setupPassword,
   loginWithPassword,
   resetPassword,
+  isTransientAuthError,
   UNAUTHORIZED_EVENT,
 } from '../services/authClient'
 
@@ -49,13 +50,20 @@ export default function LoginGate({ children }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (attempt = 0) => {
     setMode('loading')
-    setError('')
+    setError(attempt > 0 ? `系统正在唤醒，自动重试第 ${attempt} 次…` : '')
     try {
       const me = await fetchAuthMe()
+      setError('')
       setMode(me.authenticated ? 'authed' : me.configured ? 'login' : 'setup')
     } catch (err) {
+      // 与工作台同口径：冷启动/重启/网络抖动自动重试（每 5 秒、最多 12 次），
+      // 不让老师手动点「重新连接」；网关类状态码（429/502/503/504）同样重试。
+      if (isTransientAuthError(err) && attempt < 12) {
+        await new Promise(r => setTimeout(r, 5000))
+        return check(attempt + 1)
+      }
       setError(err.message)
       setMode('error')
     }
@@ -108,11 +116,11 @@ export default function LoginGate({ children }) {
     <div style={styles.page}>
       <div style={styles.card}>
         <p style={styles.brand}>{title}</p>
-        <p style={styles.sub}>{sub}</p>
+        <p style={styles.sub}>{mode === 'loading' && error ? error : sub}</p>
         {mode === 'error' && (
           <>
             {error && <div style={styles.error}>{error}</div>}
-            <button style={styles.button} onClick={check}>重新连接</button>
+            <button style={styles.button} onClick={() => check()}>重新连接</button>
           </>
         )}
         {(mode === 'setup' || mode === 'login' || mode === 'forgot') && (
