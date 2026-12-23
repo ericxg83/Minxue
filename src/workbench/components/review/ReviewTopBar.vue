@@ -79,7 +79,8 @@
     </div>
 
     <!-- [header 三合一] 中部：进度 + 本卷缺元素欠账 + 归档态（原上下文条，去重后并入本行） -->
-    <div v-if="store.currentTask && store.allQuestions.length > 0 && store.currentPaperReviewable" class="top-bar-center">
+    <div v-if="store.paperLoading" class="top-bar-center"><span class="tb-progress__text">本卷加载中…</span></div>
+    <div v-else-if="store.currentTask && store.allQuestions.length > 0 && store.currentPaperReviewable" class="top-bar-center">
       <span class="tb-progress">
         <span class="tb-progress__text">已确认 {{ store.reviewProgress.confirmed }}/{{ store.reviewProgress.total }}</span>
         <el-progress :percentage="reviewProgressPercent" :stroke-width="6" :show-text="false" status="success" class="tb-progress__bar" />

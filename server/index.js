@@ -1288,7 +1288,11 @@ app.get('/api/tasks/student/:studentId', async (req, res) => {
                   AND q.answer_source IS DISTINCT FROM 'blank'
                   AND (q.is_correct IS NULL
                     OR (q.is_correct = TRUE AND (q.confidence IS NULL OR q.confidence < 0.5))
-                    OR (q.is_correct = FALSE AND q.ai_answer_risk_reason IS NOT NULL AND btrim(q.ai_answer_risk_reason) <> ''))) AS needs_attention_count
+                    OR (q.is_correct = FALSE AND q.ai_answer_risk_reason IS NOT NULL AND btrim(q.ai_answer_risk_reason) <> ''))) AS needs_attention_count,
+              -- 2026-12-23 队列总题数与详情同口径：实时数题目行（含小问展开），
+              -- result.questionCount 快照可能只数大题（队列6 vs 详情12）。
+              (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
+                WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL) AS question_count_live
        FROM ${TABLES.TASKS} WHERE student_id = $1 AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
       [studentId, limit, offset]

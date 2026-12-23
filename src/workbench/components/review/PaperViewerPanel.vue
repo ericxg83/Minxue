@@ -20,7 +20,7 @@
         <!-- 图片图层 -->
         <div class="image-layer" :style="imageLayerStyle">
           <img
-            :src="store.currentPageImage"
+            :src="displayImageUrl" fetchpriority="high"
             ref="imgRef"
             @load="onImgLoad"
             @error="onImgError"
@@ -110,7 +110,8 @@
         <!-- 量框状态明说（2026-12-21）：生成中显示已等秒数，失败显示后端原因、
              第几次重试约几秒后再试，并给手动「重新量框」；image/paper 都显示，
              不再静默没框让老师以为页面坏了（占位框会画到别的题上，宁可不出框）。 -->
-        <span v-if="store.refineStatus === 'loading'" class="bbox-hint bbox-hint-loading">
+        <span v-if="!imgLoaded && store.currentPageImage" class="bbox-hint">试卷图到达后定位框自动显示</span>
+        <span v-else-if="store.refineStatus === 'loading'" class="bbox-hint bbox-hint-loading">
           定位框生成中…已等 {{ refineElapsedSec }} 秒
         </span>
         <span v-else-if="store.refineStatus === 'error'" class="bbox-hint">
@@ -189,8 +190,12 @@ import { Picture, WarningFilled, View, ArrowRight } from '@element-plus/icons-vu
 //   实测：workbook 路径 417 题里 16 题的 block 越界（如 y=920,h=300），会被画到图外。
 //   合并后两处口径一致，越界框按本文件既有哲学「取不到就返回 null 优雅降级（不画）」处理。
 import { parseBbox, unionBbox, getQuestionDisplayBox } from '../../../utils/questionBbox'
+import { ossThumbUrl } from '../../../utils/ossThumb'
 
 const store = useReviewStore()
+// 首开大图走 OSS 端 1600 宽出图（原图手机照片 0.4-1.3MB+，首开>60秒实锤）；
+// 定位框为 0-1000 归一化坐标，缩放不影响对位。非 OSS 原样返回。
+const displayImageUrl = computed(() => ossThumbUrl(store.currentPageImage || '', 1600))
 
 // 已复核试卷折叠状态
 const showReviewed = ref(false)
@@ -263,14 +268,20 @@ const imgElapsedSec = computed(() => Math.max(0, Math.floor((imgNow.value - imgL
 // 此前只预取下一页定位框、不预取图片本身，翻页才现场下大图。
 const prefetchedImageUrls = new Set()
 const prefetchPageImages = () => {
-  for (const page of store.currentPaperPages || []) {
-    const url = page?.image_url
-    if (!url || prefetchedImageUrls.has(url)) continue
+  // 当前页图先到，其余页顺序预取，不与首图抢带宽（此前进卷全页并发预取）
+  const urls = (store.currentPaperPages || [])
+    .map(page => ossThumbUrl(page?.image_url || '', 1600))
+    .filter(url => url && url !== displayImageUrl.value && !prefetchedImageUrls.has(url))
+  const next = () => {
+    const url = urls.shift()
+    if (!url) return
     prefetchedImageUrls.add(url)
     const im = new Image()
     im.decoding = 'async'
+    im.onload = im.onerror = next
     im.src = url
   }
+  next()
 }
 const imgNaturalW = ref(0)
 const imgNaturalH = ref(0)
@@ -410,6 +421,7 @@ const onImgLoad = () => {
     imgNaturalH.value = imgRef.value.naturalHeight || 0
   }
   fitToContainer()
+  prefetchPageImages()
   // 图片就绪后，若当前已选中题目，滚到该题 bbox 中心（首屏 / 切页都生效）
   if (store.currentReviewQuestion) {
     nextTick(() => jumpToBbox(store.currentReviewQuestion))
@@ -438,7 +450,7 @@ const startImgWatchdog = (url) => {
   if (imgWatchdogTimer) clearTimeout(imgWatchdogTimer)
   imgWatchdogTimer = setTimeout(() => {
     if (!imgLoaded.value && store.currentPageImage === url) scheduleImgRetry()
-  }, 25000)
+  }, 12000)
 }
 
 const scheduleImgRetry = () => {
@@ -455,9 +467,9 @@ const scheduleImgRetry = () => {
   if (imgRetryTimer) clearTimeout(imgRetryTimer)
   imgRetryTimer = setTimeout(() => {
     if (store.currentPageImage !== url || imgLoaded.value) return
-    if (imgRef.value) imgRef.value.src = url
+    if (imgRef.value) imgRef.value.src = displayImageUrl.value
     startImgWatchdog(url)
-  }, imgRetryCount.value === 1 ? 3000 : 8000)
+  }, imgRetryCount.value === 1 ? 1000 : 3000)
 }
 
 const onImgError = () => {
@@ -473,7 +485,7 @@ const retryLoad = () => {
   imgError.value = false
   imgLoaded.value = false
   if (imgRef.value) {
-    imgRef.value.src = store.currentPageImage
+    imgRef.value.src = displayImageUrl.value
   }
   startImgWatchdog(store.currentPageImage)
 }
@@ -503,9 +515,7 @@ watch(() => store.currentPageImage, (url) => {
   if (imgTickTimer) clearInterval(imgTickTimer)
   imgTickTimer = setInterval(() => { imgNow.value = Date.now(); if (imgLoaded.value) { clearInterval(imgTickTimer); imgTickTimer = null } }, 1000)
   if (url) startImgWatchdog(url)
-  prefetchPageImages()
 }, { immediate: true })
-watch(() => store.currentPaperPages, () => prefetchPageImages(), { immediate: true })
 
 // 切换选中题目 → 自动滚动：让 bbox 中心到容器中央
 // 依赖 currentReviewQuestion 引用变化（store.jumpToQuestion 改 index 即触发）

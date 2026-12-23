@@ -3,7 +3,7 @@
     <div class="nav-header">
       <span class="nav-title">题目列表</span>
       <span class="nav-stats">
-        <span class="stat-attention">需处理 {{ store.needsAttentionCount }}</span>
+        <span class="stat-attention">需处理 {{ store.paperLoading ? '加载中…' : store.needsAttentionCount }}</span>
         <!-- [B2-7 已删除留痕] 只读标注：本次会话在本卷删过几题，复盘时不再信息黑洞 -->
         <span
           v-if="store.sessionExcludedCount > 0"
@@ -22,19 +22,19 @@
         :class="{ active: store.navFilter === 'todo', danger: todoCount > 0 }"
         :aria-selected="store.navFilter === 'todo'"
         @click="store.navFilter = 'todo'">
-        待处理 <span class="nav-filter-count">{{ todoCount }}</span>
+        待处理 <span class="nav-filter-count">{{ store.paperLoading ? '—' : todoCount }}</span>
       </button>
       <button type="button" role="tab" class="nav-filter-tab"
         :class="{ active: store.navFilter === 'done' }"
         :aria-selected="store.navFilter === 'done'"
         @click="store.navFilter = 'done'">
-        已确认 <span class="nav-filter-count">{{ doneCount }}</span>
+        已确认 <span class="nav-filter-count">{{ store.paperLoading ? '—' : doneCount }}</span>
       </button>
       <button type="button" role="tab" class="nav-filter-tab"
         :class="{ active: store.navFilter === 'all' }"
         :aria-selected="store.navFilter === 'all'"
         @click="store.navFilter = 'all'">
-        全部 <span class="nav-filter-count">{{ store.allQuestions.length }}</span>
+        全部 <span class="nav-filter-count">{{ store.paperLoading ? '—' : store.allQuestions.length }}</span>
       </button>
       <!-- [B2-6 置信阈值收纳] 低频高级参数从常驻 footer 收进「筛选」popover，
            左栏底部空间还给题队列 -->
@@ -122,7 +122,7 @@
     </div>
 
     <div class="nav-empty" v-else>
-      <span>请选择学生和试卷</span>
+      <span>{{ store.paperLoading ? '正在加载本卷题目…' : '请选择学生和试卷' }}</span>
     </div>
   </div>
 </template>

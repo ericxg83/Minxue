@@ -40,6 +40,8 @@ export const useReviewStore = defineStore('review', () => {
 
   // 当前选中的试卷（task 对象，含 image_url）
   const currentTask = ref(null)
+  const paperLoading = ref(false)
+  let selectGeneration = 0
 
   // AI 置信度阈值（低于此值标记为"待确认"）—— 与移动端同源
   const confidenceThreshold = ref(DEFAULT_CONFIDENCE_THRESHOLD)
@@ -681,6 +683,7 @@ export const useReviewStore = defineStore('review', () => {
     // 无待复核 → 空状态：清空当前试卷 / 题目，避免残留已复核试卷
     currentTask.value = null
     allQuestions.value = []
+    paperLoading.value = false
     currentReviewIndex.value = 0
     questionToTaskMap.value = {}
     reviewAllDone.value = true
@@ -690,8 +693,15 @@ export const useReviewStore = defineStore('review', () => {
   // 设置当前学生
   const setCurrentStudent = (student) => {
     currentStudent.value = student
+    // 切学生先清上一份卷的任务/题目/计数，加载中不串旧学生名与旧需处理数
+    selectGeneration += 1
+    currentTask.value = null
+    currentTaskId.value = null
+    allQuestions.value = []
+    studentTasks.value = []
+    paperLoading.value = true
     currentReviewIndex.value = 0
-    reviewStatus.value = allQuestions.value.length > 0 ? 'reviewing' : 'completed'
+    reviewStatus.value = 'reviewing'
     reviewAllDone.value = false
   }
 
@@ -1297,6 +1307,9 @@ export const useReviewStore = defineStore('review', () => {
 
   // 选择试卷 → 加载题目 + 判定数据 + 错题数据
   const selectTask = async (task) => {
+    const generation = ++selectGeneration
+    paperLoading.value = true
+    allQuestions.value = []
     currentTask.value = task
     currentReviewIndex.value = 0
     currentPageIndex.value = 0
@@ -1325,6 +1338,7 @@ export const useReviewStore = defineStore('review', () => {
       if (currentStudent.value?.id) {
         await loadWrongQuestions(currentStudent.value.id)
       }
+      if (generation === selectGeneration) paperLoading.value = false
       return
     }
 
@@ -1350,6 +1364,8 @@ export const useReviewStore = defineStore('review', () => {
     // [2026-09-20 方案A] 零人工项自动完成复核：
     // 试卷加载完（题目 + 错题本就绪）后，若整卷无需老师处理（无待判/未判定/处理中、
     // 无未入册错题门禁、paper 已可复核），延迟自动完成——等价于老师点「完成复核」。
+    if (generation !== selectGeneration) return
+    paperLoading.value = false
     maybeAutoCompleteReview()
   }
 
@@ -2395,6 +2411,7 @@ export const useReviewStore = defineStore('review', () => {
     paperAutoComplete,
     // 新增
     currentTask,
+    paperLoading,
     confidenceThreshold,
     studentTasks,
     questionConfirmationMap,
