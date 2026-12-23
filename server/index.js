@@ -332,6 +332,7 @@ app.get('/api/health', async (req, res) => {
     figureRelocate: getFigureRelocateDiagnostics(),
     taskRecovery: getTaskRecoveryDiagnostics(),
     refineBoxes: getRefineBoxesDiagnostics(),
+    refineBoxesHistory: getRefineBoxesHistory(),
     unjudgedRejudge: getUnjudgedRejudgeDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
@@ -3855,12 +3856,19 @@ app.post('/api/wrong-questions/figure-relocate', async (req, res) => {
  * 同一页只量一次（想重量传 force=true）。前端复核页拿到后优先用它画框。
  */
 let _lastRefineBoxes = null
+// 多页明细保留（2026-12-23）：此前只留最后一页，复核页先量第1页再量第2页后，
+// 第1页横向串题（期末复习3 Q9串Q10）的锚点/框界证据被覆盖、无法据实修。
+// 保留最近8条诊断（health.refineBoxesHistory），refineBoxes 仍为最新一条兼容旧读法。
+const _refineBoxesHistory = []
 export const getRefineBoxesDiagnostics = () => _lastRefineBoxes
+export const getRefineBoxesHistory = () => _refineBoxesHistory
 // 诊断须覆盖每条出口（2026-12-16）：此前只有真量框写诊断，命中缓存/无图/无题/
 // 下载失败/异常都不写，health.refineBoxes=null 分不清「没请求」还是「请求了没量成」，
 // 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
-const recordRefineBoxesDiag = (page, outcome, { questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null } = {}) => {
-  _lastRefineBoxes = { at: new Date().toISOString(), page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score, bands }
+const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null } = {}) => {
+  _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score, bands }
+  _refineBoxesHistory.push(_lastRefineBoxes)
+  while (_refineBoxesHistory.length > 8) _refineBoxesHistory.shift()
 }
 // 量框失败备忘（2026-12-19晚自打限流实锤）：PC+移动端+前端定时重试同页连环
 // 请求，每次都真打一轮全链，通道冷却刚到期就被下一发打回冷却，整晚量不出框。
@@ -3893,7 +3901,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       ? task.images
       : (task.image_url ? [{ image_url: task.image_url, page_number: 1 }] : [])
     const pageImg = imgs.find(i => Number(i.page_number || 1) === pageNumber) || imgs[0]
-    if (!pageImg?.image_url) { recordRefineBoxesDiag(pageNumber, 'no-image', { error: '该页没有图片' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有图片' }) }
+    if (!pageImg?.image_url) { recordRefineBoxesDiag(pageNumber, 'no-image', { task: String(taskId).slice(0, 8), error: '该页没有图片' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有图片' }) }
 
     // [2026-10-09] 错题重练（paper）模式：重练卷的题目记录挂在【原始作业 task】上，
     // 按 task_id 查本任务必然为空（实测返回「该页没有题目」→ 前端退回占位/对位框）。
@@ -3982,25 +3990,25 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).length === 0) {
-      recordRefineBoxesDiag(pageNumber, 'cached', { boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
+      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
       return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
     }
     const memoKey = `${taskId}|${pageNumber}|${cacheSig}`
     const memo = _refineFailMemo.get(memoKey)
     if (!force && memo && Date.now() < memo.until) {
-      recordRefineBoxesDiag(pageNumber, 'measure-failed', { questions: qs.length, boxes: 0, error: memo.error })
+      recordRefineBoxesDiag(pageNumber, 'measure-failed', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: 0, error: memo.error })
       return res.json({ success: true, cached: false, boxes: {}, error: memo.error, retryAfterMs: Math.max(5000, memo.until - Date.now()) })
     }
-    if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
+    if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { task: String(taskId).slice(0, 8), questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
     if (_refineInFlight.has(memoKey)) {
-      recordRefineBoxesDiag(pageNumber, 'measure-inflight', { questions: qs.length, boxes: 0, error: '定位框生成中，请稍候' })
+      recordRefineBoxesDiag(pageNumber, 'measure-inflight', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: 0, error: '定位框生成中，请稍候' })
       return res.json({ success: true, cached: false, boxes: {}, error: '定位框生成中，请稍候', retryAfterMs: 30000 })
     }
     inflightKey = memoKey
     _refineInFlight.add(inflightKey)
 
     const resp = await fetch(pageImg.image_url)
-    if (!resp.ok) { _refineInFlight.delete(inflightKey); recordRefineBoxesDiag(pageNumber, 'image-download-failed', { questions: qs.length, error: '页图下载失败 ' + resp.status }); return res.json({ success: true, cached: false, boxes: {}, error: '页图下载失败 ' + resp.status }) }
+    if (!resp.ok) { _refineInFlight.delete(inflightKey); recordRefineBoxesDiag(pageNumber, 'image-download-failed', { task: String(taskId).slice(0, 8), questions: qs.length, error: '页图下载失败 ' + resp.status }); return res.json({ success: true, cached: false, boxes: {}, error: '页图下载失败 ' + resp.status }) }
     const buf = Buffer.from(await resp.arrayBuffer())
 
     const { measurePageQuestionBoxes } = await import('./services/questionBoxMeasure.js')
@@ -4054,7 +4062,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
   } catch (error) {
     if (inflightKey) _refineInFlight.delete(inflightKey)
     console.error('实测题目定位框失败:', error)
-    recordRefineBoxesDiag(pageNumber, 'exception', { error: error.message })
+    recordRefineBoxesDiag(pageNumber, 'exception', { task: String(taskId).slice(0, 8), error: error.message })
     res.json({ success: false, boxes: {}, error: error.message })
   }
 })
