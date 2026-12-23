@@ -37,6 +37,7 @@ test('点开另一份卷进门先清旧卷，不串显上一份整屏内容', ()
   const clearAt = ws.indexOf('store.clearStalePaperOnEntry(requestedStudentId, requestedTaskId)')
   const loadAt = ws.indexOf('await store.loadStudents()')
   assert.ok(clearAt > 0 && loadAt > clearAt, '清旧卷必须在等学生列表之前同步执行')
+  assert.match(store, /if \(studentDiffers\) \{\s*currentStudent\.value = null/)
 })
 
 test('首开图 OSS w1280 webp + 当前页优先 + 20秒看门狗不打断在途下载', () => {

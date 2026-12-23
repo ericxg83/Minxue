@@ -707,6 +707,12 @@ export const useReviewStore = defineStore('review', () => {
       && String(currentTask.value?.id || currentTaskId.value || '') !== String(requestedTaskId)
     if (!studentDiffers && !taskDiffers) return false
     selectGeneration += 1
+    // 学生也换了时连姓名一起清（复检残留：加载瞬间下拉仍显上一名学生）
+    if (studentDiffers) {
+      currentStudent.value = null
+      studentTasks.value = []
+      wrongQuestions.value = []
+    }
     currentTask.value = null
     currentTaskId.value = null
     allQuestions.value = []
