@@ -144,3 +144,14 @@ test('仲裁选批时间槽轮转：重启不从头、连续槽覆盖全部候�
     assert.notDeepEqual(later, base, `${dh} 小时后冷启动不得重试同一批`)
   }
 })
+
+test('仲裁后台串行：不在清扫主干内 await 模型，下一轮自动判题不被堵', () => {
+  // 2026-12-23 20:00 轮实测整轮清扫 9–12 分钟 > 5 分钟间隔，
+  // autoJudgeCandidate 5 道干等。锁：清扫循环只入队，后台处理。
+  assert.match(src, /arbitrationQueue\.push\(b\)/)
+  assert.match(src, /processArbitrationQueue\(arbitrationQueue, logTag, _lastRun\)/)
+  assert.doesNotMatch(src, /await aiJudgeSubjectiveEquivalence\(\{\s*content: b\.content, studentAnswer: b\.student_answer, referenceAnswer: b\.answer,\s*\}\)\s*arbitrationAudit/)
+  // 后台仍串行（防并发打爆模型限流）且有防重入
+  assert.match(src, /_arbitrationRunning/)
+  assert.match(src, /for \(const b of queue\)/)
+})
