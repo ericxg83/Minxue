@@ -631,6 +631,7 @@ export const useReviewStore = defineStore('review', () => {
     }
   }
 
+  let wrongLoadedForStudentId = null
   // 加载错题数据
   const loadWrongQuestions = async (studentId) => {
     if (!studentId) return
@@ -640,6 +641,7 @@ export const useReviewStore = defineStore('review', () => {
         ...wq,
         lifecycle_status: wq.lifecycle_status || LIFECYCLE_STATUS.NEW
       }))
+      wrongLoadedForStudentId = studentId
     } catch (e) {
       console.error('加载错题数据失败:', e)
       wrongQuestions.value = []
@@ -1202,8 +1204,14 @@ export const useReviewStore = defineStore('review', () => {
   // 未交卷的卷（ISSUED）不能落进来 —— 这是本次修复的核心（李哲瀚 错题再测-0911 就是这种）。
   // 2026-09-17：PENDING_CONFIRM（已出结果、剩几道待老师定）同样进队列 ——
   // 它是老师现在就该动手的（见 utils/retryPaperState.js 的 isPendingReview）。
-  const isPendingReviewTask = (t) =>
-    t._reviewState ? isPendingReviewState(t._reviewState) : t.status === 'done'
+  const isPendingReviewTask = (t) => {
+    if (t._reviewState) return isPendingReviewState(t._reviewState)
+    if (t.status !== 'done') return false
+    // 普通作业零待确认题不进队列：点进去只会弹「无需人工处理，已自动完成」。
+    // 已知为 0 才排除，缺失保守保留；历史下拉仍可查看。
+    const known = t.unjudged_count ?? t.result?.pendingCount ?? t.result?.pending_count
+    return !(known != null && Number(known) === 0)
+  }
 
   const isReviewedTask = (t) =>
     t._reviewState ? isReviewedState(t._reviewState) : t.status === 'reviewed'
@@ -1274,6 +1282,19 @@ export const useReviewStore = defineStore('review', () => {
     return pages.filter((_, i) => i !== currentPageIndex.value)
   })
 
+  // 预取下一份待复核卷的题目进缓存，切过去时少等一趟；失败静默不打扰。
+  const prefetchNextPendingTask = () => {
+    try {
+      const list = studentTasks.value.filter(isPendingReviewTask)
+      const idx = list.findIndex(t => String(t.id) === String(currentTask.value?.id))
+      const next = list[idx + 1] || list[0]
+      if (next && String(next.id) !== String(currentTask.value?.id) && !next._isPaper) {
+        getQuestionsByTask(next.id, false).catch(() => {})
+        if (next.image_url) { const img = new Image(); img.src = next.image_url }
+      }
+    } catch { /* 预取失败不影响当前页 */ }
+  }
+
   // 选择试卷 → 加载题目 + 判定数据 + 错题数据
   const selectTask = async (task) => {
     currentTask.value = task
@@ -1307,27 +1328,24 @@ export const useReviewStore = defineStore('review', () => {
       return
     }
 
+    // 切页提速（2026-12-23）：题目与错题本并行拉；同一学生错题本已加载不重拉整份
+    // （旧逻辑串行 题目→判定→整份错题本，每切一页都等三趟网络）。
+    const sid = currentStudent.value?.id
+    const wrongPromise = (sid && wrongLoadedForStudentId !== sid)
+      ? loadWrongQuestions(sid).then(() => { wrongLoadedForStudentId = sid })
+      : Promise.resolve()
     if (source.value === 'paper') {
       await loadPaperQuestions(task)
     } else {
-      // image 模式：只加载选中任务的题目，不聚合其他待复核任务
       await loadQuestions(task.id)
     }
-
-    // [修复] 加载最新判定数据（含 confidence），合并到每道题
-    if (currentStudent.value?.id && allQuestions.value.length > 0) {
-      await mergeJudgements(currentStudent.value.id, allQuestions.value)
+    if (sid && allQuestions.value.length > 0) {
+      await mergeJudgements(sid, allQuestions.value)
     }
-
-    // 同步当前题目所在页，确保 PaperViewerPanel 显示正确页图
     syncPageForCurrentQuestion()
-
-    // 定位框实测（image 模式）：异步取，拿到后 PaperViewerPanel 自动换成实测框
     ensureRefinedBoxes()
-
-    if (currentStudent.value?.id) {
-      await loadWrongQuestions(currentStudent.value.id)
-    }
+    await wrongPromise
+    prefetchNextPendingTask()
 
     // [2026-09-20 方案A] 零人工项自动完成复核：
     // 试卷加载完（题目 + 错题本就绪）后，若整卷无需老师处理（无待判/未判定/处理中、

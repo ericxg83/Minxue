@@ -9,6 +9,7 @@ export const useNotificationStore = defineStore('notification', () => {
     // pendingReviewPapers = 真正待老师人工复核的卷数（首页 KPI / 侧栏徽标用），
     // 口径与批改中心 chip「待人工复核」同源，见 src/workbench/utils/pendingReviewCaliber.js
     pendingReviewPapers: 0,
+    manualPending: { questions: 0, papers: 0, items: [] },
     failedTasks: 0,
     // r275（提案 r249-①/②）：failedTasks = 真失败总数（失败任务灯用，点开铃铛不消失）；
     // failedUnread = 其中未读的（铃铛/待办角标用，与 pendingReview 同口径）。两个数各归其位。
@@ -77,7 +78,9 @@ export const useNotificationStore = defineStore('notification', () => {
 
   function startInProgressPolling() {
     fetchInProgress()
-    inProgressTimer = setInterval(fetchInProgress, IN_PROGRESS_POLL_INTERVAL)
+    if (inProgressTimer) clearInterval(inProgressTimer)
+    // 切后台暂停刷新，回前台立即补一次（不堆积请求压后端）
+    inProgressTimer = setInterval(() => { if (!document.hidden) fetchInProgress() }, IN_PROGRESS_POLL_INTERVAL)
   }
 
   function stopInProgressPolling() {
@@ -93,7 +96,12 @@ export const useNotificationStore = defineStore('notification', () => {
 
   function startPolling() {
     fetchSummary()
-    pollingTimer = setInterval(fetchSummary, POLL_INTERVAL)
+    if (pollingTimer) clearInterval(pollingTimer)
+    pollingTimer = setInterval(() => { if (!document.hidden) fetchSummary() }, POLL_INTERVAL)
+    if (!startPolling._visBound) {
+      startPolling._visBound = true
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchSummary() })
+    }
   }
 
   function stopPolling() {

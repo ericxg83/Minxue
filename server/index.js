@@ -171,7 +171,7 @@ import {
 } from './services/kpRelationService.js'
 import { finalizeRejudgeResult, finalizeGeneratedExamResults } from './services/gradingFinalizer.js'
 import { deleteGeneratedExamWithRollback } from './services/generatedExamRollbackService.js'
-import { getPendingReviewPaperCount } from './services/pendingReviewService.js'
+import { getPendingReviewPaperCount, getManualPendingSummary } from './services/pendingReviewService.js'
 import { assertImageUrlAllowed } from './utils/urlGuard.js'
 
 const app = express()
@@ -966,6 +966,14 @@ app.get('/api/tasks/summary', async (req, res) => {
     // recent_tasks（PC 铃铛清单）：教师已读（notification_read_at IS NOT NULL）的 done 任务 + failed 任务
     // pending_tasks（Dashboard Layer 2）：教师未读（notification_read_at IS NULL）的 done 任务
     //   与 briefing 铃铛桶（未读 done）保持口径一致，点击直达对应 task 复核页
+    // 2026-12-23 首页卡顿：待复核卷数/待确认分布与主摘要并行查，
+    // 不再等主查询跑完才串行查（冷启动时串行等待成倍放大）。
+    const pendingPapersPromise = getPendingReviewPaperCount().catch((e) => {
+      console.error('[summary] 待复核卷数计算失败，降级为未读计数:', e.message); return null
+    })
+    const manualPendingPromise = getManualPendingSummary().catch((e) => {
+      console.error('[summary] 待确认题分布计算失败:', e.message); return null
+    })
     const { rows } = await query(
       `SELECT
          -- 停课收口（2026-10-17）：铃铛计数排除已停课学生（enrollment_status='paused'）的待办，
@@ -1072,18 +1080,15 @@ app.get('/api/tasks/summary', async (req, res) => {
     //    老师点一次通知铃铛就全部标已读、数字立刻塌缩到 0，与"待办工作量"无关。
     //    这正是「首页 1 份 / 批改中心 7 份」的成因（2026-10-09 事故）。
     // 计数失败不拖垮铃铛与通知摘要：降级回未读数并留日志（宁可少报，也不能让整块摘要 500）。
-    let pendingReviewPapers = null
-    try {
-      pendingReviewPapers = await getPendingReviewPaperCount()
-    } catch (countErr) {
-      console.error('[summary] 待复核卷数计算失败，降级为未读计数:', countErr.message)
-    }
+    const pendingReviewPapers = await pendingPapersPromise
+    const manualPending = await manualPendingPromise
 
     const data = {
       success: true,
       summary: {
         pendingReview: r.pending_review,
         pendingReviewPapers: pendingReviewPapers == null ? r.pending_review : pendingReviewPapers,
+        manualPending,
         failedTasks,
         // r275：未读失败数单列——铃铛/待办角标是「未读」口径（与 pendingReview 一致），
         // 而 failedTasks 是「真失败总数」；两个数各归其位，不再一个数字挂两件事。

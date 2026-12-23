@@ -19,7 +19,20 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
-    <div id="workbench-app"></div>
+    <div id="workbench-app">
+      <!-- 首屏骨架：JS 包/后端唤醒期间先给可用界面与进度，不白等 -->
+      <div id="wb-boot" style="font-family:system-ui,sans-serif;padding:32px;color:#334155">
+        <div style="font-size:20px;font-weight:700;margin-bottom:8px">敏学成长工作台</div>
+        <div id="wb-boot-text" style="font-size:14px;color:#64748b">正在打开…已等 0 秒（早上第一次打开，系统可能正在唤醒）</div>
+        <div style="margin-top:24px;display:grid;gap:12px;max-width:720px">
+          <div style="height:72px;border-radius:12px;background:#e2e8f0"></div>
+          <div style="height:180px;border-radius:12px;background:#eef2f7"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function(){var t=Date.now();window.__wbBootTimer=setInterval(function(){var el=document.getElementById('wb-boot-text');if(!el){clearInterval(window.__wbBootTimer);return}el.textContent='正在打开…已等 '+Math.round((Date.now()-t)/1000)+' 秒（早上第一次打开，系统可能正在唤醒）'},1000)})()
+    </script>
     <script type="module" src="/src/workbench/main.js"></script>
   </body>
 </html>

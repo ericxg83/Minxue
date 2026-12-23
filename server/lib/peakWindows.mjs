@@ -22,7 +22,9 @@
  *   约束：起始 < 结束（不支持跨零点窗口；需要的话拆成两段）。
  */
 
-export const DEFAULT_PEAK_WINDOWS_SPEC = '1-5 15:00-21:30'
+// 2026-12-23 用户拍板：工作日 9:30 提前叫醒（窗口 09:40 起 + 保活预热 10 分钟
+// = 09:30 首打），周末不叫。免费额度测算：12h/工作日×~22 天≈264h/月 < 750h。
+export const DEFAULT_PEAK_WINDOWS_SPEC = '1-5 09:40-21:30'
 export const DEFAULT_PEAK_INTERVAL_MS = 15_000
 export const DEFAULT_OFFPEAK_INTERVAL_MS = 600_000
 // ⚠️ 必须用 `typeof process` 守卫：本文件同时被 Cloudflare Worker（workers/keepalive）

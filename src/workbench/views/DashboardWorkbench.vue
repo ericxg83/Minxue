@@ -81,6 +81,25 @@
             </router-link>
           </div>
 
+          <!-- 待确认题分布：53 道沉在已确认卷里时，首页必须一眼看清并直达 -->
+          <section v-if="manualPending.questions > 0" class="panel" aria-label="待确认题分布">
+            <header class="panel__head">
+              <h2 class="panel__title">待确认 {{ manualPending.questions }} 道 · 分布在 {{ manualPending.papers }} 份卷</h2>
+              <router-link :to="{ path: '/grade', query: { status: 'unjudged' } }" class="panel__link">全部待定卷</router-link>
+            </header>
+            <ul class="mini-list">
+              <li v-for="item in manualPending.items.slice(0, 8)" :key="item.taskId">
+                <ListRow variant="generic"
+                  :title="`${item.studentName} · ${item.paperName}`"
+                  :description="item.taskStatus === 'reviewed' ? '已确认卷里还有待确认题，点进去直接处理' : '点进去直接处理待确认题'"
+                  @click="goManualPending(item)">
+                  <template #trailing><StatusTag tone="warning" :label="`${item.count} 道待确认`" /></template>
+                </ListRow>
+              </li>
+            </ul>
+            <p v-if="manualPending.items.length > 8" class="roster-line">还有 {{ manualPending.items.length - 8 }} 份卷，点「全部待定卷」看全。</p>
+          </section>
+
           <!-- ② 近 7 日趋势：柱=作业量，线=新增错题（双轴） -->
           <section class="panel" aria-label="近 7 日趋势">
             <header class="panel__head">
@@ -262,7 +281,7 @@ const reduceMotion =
 const notiStore = useNotificationStore()
 
 const students = ref([])
-const initialLoading = ref(true)
+const initialLoading = ref(false) // 首屏先出可用界面，数据后到后填，不白等
 const dashboardWeakness = ref([])
 const retryOverview = ref({ fullyMasteredRate: 0, basicMasteredRate: 0, masteryRate: 0, inProgress: 0, awaitingRetryStudents: 0, total: 0, fullyMastered: 0, basicMastered: 0, undigested: 0 })
 const attentionStudentsRaw = ref([])
@@ -297,6 +316,7 @@ const greeting = computed(() => {
 // ⛔ 缺失时只认 0，不得退回 pendingReview（未读通知数）—— 两者语义不同，
 //    退回会让「首页 1 份 / 批改中心 7 份」的事故重新出现（DESIGN.md §8 同款禁令）。
 const pendingCount = computed(() => notiStore.summary.pendingReviewPapers ?? 0)
+const manualPending = computed(() => notiStore.summary.manualPending || { questions: 0, papers: 0, items: [] })
 // r275（提案 r249-①/②）：failedTasks 口径改为**真失败总数**（不限已读）——
 // 旧口径只数未读，老师点一次铃铛「识别异常」就塌缩到 0，而那些作业永远批不成、还躺在那。
 // 「没看的新作业」归「待确认」（pendingReview），铃铛总数是 pendingReview + failedUnread。
@@ -328,13 +348,13 @@ const briefHeadline = computed(() =>
 const kpiCards = computed(() => [
   {
     key: 'pending',
-    title: '待复核',
-    count: pendingCount.value,
-    unit: '份',
-    foot: `今日已批改 ${todayCell.value.tasksDone || 0} 份`,
+    title: '待确认题',
+    count: manualPending.value.questions,
+    unit: '道',
+    foot: `分布 ${manualPending.value.papers} 份卷 · 待复核 ${pendingCount.value} 份`,
     delta: null,
-    tone: pendingCount.value > 0 ? 'primary' : 'default',
-    to: '/grade'
+    tone: manualPending.value.questions > 0 ? 'primary' : 'default',
+    to: { path: '/grade', query: { status: 'unjudged' } }
   },
   {
     key: 'wrong',
@@ -428,6 +448,7 @@ const attentionStudents = computed(() => {
 const go = (path) => router.push(path)
 const goAttentionStudent = (s) => router.push({ path: `/students/${s.id}` })
 const goWeakness = (kp) => router.push({ path: '/question-bank', query: { kpId: kp.kpId } })
+const goManualPending = (item) => router.push({ path: '/grade/task', query: { studentId: item.studentId, taskId: item.taskId, source: 'homework', focus: 'todo' } })
 const formatElapsed = (sec) => {
   const s = Number(sec) || 0
   if (s < 60) return `已耗时 ${s} 秒`
@@ -584,13 +605,14 @@ onMounted(async () => {
   notiStore.fetchInProgress()
   notiStore.startInProgressPolling()
 
-  Promise.allSettled([
+  const dashboardDataPromise = Promise.allSettled([
     getDashboardWeakness(5).then(d => { dashboardWeakness.value = d?.weakness || [] }),
     getDashboardRetryOverview().then(d => { if (d?.overview) retryOverview.value = d.overview }),
     getDashboardAttentionStudents(8).then(d => { attentionStudentsRaw.value = d?.students || [] }),
     getDashboardDailyTrend(7).then(d => { trend.value = Array.isArray(d?.series) ? d.series : [] }),
     getGatePendingItems().then(({ total }) => { gatePendingCount.value = total || 0 }).catch(() => {})
   ]).catch(e => console.error('[Dashboard] 加载聚合数据失败:', e))
+  dashboardDataPromise.then(async () => { await nextTick(); renderTrend(); renderDigest() })
 
   try {
     const result = await getStudents(false)

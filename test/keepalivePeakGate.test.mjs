@@ -25,14 +25,16 @@ test('① 高峰窗口内（周二 15:00–21:30 北京时间）必须保活', (
 
 test('② 窗口开始前 10 分钟预热，提前量之外的窗口外一律不打', () => {
   assert.equal(PREWARM_MIN, 10)
-  assert.equal(shouldPingNow(new Date('2026-10-20T06:50:00Z')), true, '14:50 预热（15:00 一到就是热的）')
-  assert.equal(shouldPingNow(new Date('2026-10-20T06:45:00Z')), false, '14:45 还没到预热线')
+  assert.equal(shouldPingNow(new Date('2026-10-20T01:30:00Z')), true, '09:30 预热首打（工作日提前叫醒）')
+  assert.equal(shouldPingNow(new Date('2026-10-20T01:25:00Z')), false, '09:25 还没到叫醒线')
   assert.equal(shouldPingNow(new Date('2026-10-20T13:35:00Z')), false, '21:35 已散场，让实例睡')
 })
 
 test('③ 非高峰日（周六/周日）默认不保活', () => {
   // 2026-10-24 周六 16:00 北京时间 = 08:00Z
   assert.equal(shouldPingNow(new Date('2026-10-24T08:00:00Z')), false)
+  assert.equal(shouldPingNow(new Date('2026-10-24T01:30:00Z')), false, '周六 09:30 不叫')
+  assert.equal(shouldPingNow(new Date('2026-10-25T01:30:00Z')), false, '周日 09:30 不叫')
   // 2026-10-25 周日 16:00 北京时间
   assert.equal(shouldPingNow(new Date('2026-10-25T08:00:00Z')), false)
 })

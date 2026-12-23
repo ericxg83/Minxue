@@ -590,9 +590,10 @@ const homework = (task, student) => {
     // ⛔ 2026-12-15：待处理 = 真正等老师定的题数（task.result.pendingCount，
     // computeTaskStats 分桶），旧实现拿整卷题数顶替误导工作量；无值不显示假数。
     // 已完成卷若还有实时未判定题，待处理数就是它（不再清零藏积压）
-    pendingCount: state.workflowStatus === 'completed'
-      ? Number(task.unjudged_count || 0)
-      : Number(task.result?.pendingCount ?? task.pending_count ?? 0),
+    // 真待确认题数优先实时 unjudged_count；缺失才退回批改快照，两者都缺为 null（保守保留在队列）
+    pendingCount: task.unjudged_count != null
+      ? Number(task.unjudged_count)
+      : (task.result?.pendingCount ?? task.pending_count ?? null),
     unjudgedCount: Number(task.unjudged_count || 0),
     wrongCount: Number(task.result?.wrongCount || task.wrong_count || 0),
     actionLabel: state.workflowStatus === 'completed'
@@ -840,7 +841,7 @@ function openTask(task) {
   showToast(`已${task.actionLabel}`)
   // 待复核入口默认对准「待处理」页签（2026-10-15 修复「PC 后台待复核引导到的批改页默认对准全部」）：
   // 只给真正待复核的卷带 focus=todo，已复核完/失败的卷不带，避免落到空列表。
-  const focusTodo = isPendingReviewItem(task) ? 'todo' : undefined
+  const focusTodo = (isPendingReviewItem(task) || Number(task.pendingCount || 0) > 0) ? 'todo' : undefined
   router.push({ path: '/grade/task', query: { studentId: task.studentId, taskId: task.id, source: task.source, focus: focusTodo } })
 }
 

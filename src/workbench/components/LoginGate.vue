@@ -64,13 +64,20 @@ const titles = {
 const title = computed(() => titles[mode.value][0])
 const sub = computed(() => titles[mode.value][1])
 
-async function check() {
+async function check(attempt = 0) {
   mode.value = 'loading'
-  error.value = ''
+  error.value = attempt > 0 ? `系统正在唤醒，自动重试第 ${attempt} 次…` : ''
   try {
     const me = await fetchAuthMe()
+    error.value = ''
     mode.value = me.authenticated ? 'authed' : me.configured ? 'login' : 'setup'
   } catch (err) {
+    // 登录自动重试：冷启动/网络抖动不让老师手动点「重新连接」，
+    // 每 5 秒自动重试最多 12 次（约 1 分钟+请求耗时），仍失败才给手动按钮。
+    if (!err.status && attempt < 12) {
+      await new Promise(r => setTimeout(r, 5000))
+      return check(attempt + 1)
+    }
     error.value = err.message
     mode.value = 'error'
   }

@@ -128,9 +128,9 @@ test('ReviewWorkspace.focusQuestionFromQuery：focus=todo 时必须切待处理 
 
 test('GradeCenterWorkbench.openTask：待复核卷必须带 focus=todo，非待复核不带', () => {
   const fails = []
-  const seg = anchoredSlice(gradeSrc, 'const focusTodo = isPendingReviewItem(task)', 220, 'GradeCenter.openTask focus', fails)
+  const seg = anchoredSlice(gradeSrc, 'const focusTodo =', 340, 'GradeCenter.openTask focus', fails)
   if (seg !== null) {
-    if (!seg.includes("isPendingReviewItem(task) ? 'todo' : undefined")) fails.push('GradeCenter：focus 只在 isPendingReviewItem(task) 为真时给 todo，否则 undefined（已复核完的卷不带，避免落到空列表）')
+    if (!seg.includes("? 'todo' : undefined")) fails.push('GradeCenter：focus 只在待复核/有待确认题时给 todo，否则 undefined')
     if (!seg.includes('focus: focusTodo')) fails.push('GradeCenter：router.push 的 query 必须带 focus: focusTodo')
   }
   assert.deepEqual(fails, [])

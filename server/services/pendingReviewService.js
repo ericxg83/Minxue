@@ -13,6 +13,7 @@ import { query, TABLES } from '../config/neon.js'
 import { describeAutoRetry } from '../pendingTaskRecovery.js'
 import { summarizeQuestionResults } from '../utils/questionResultCaliber.js'
 import { countPendingReviewPapers } from '../../src/workbench/utils/pendingReviewCaliber.js'
+import { placeholderReferenceSql } from './judgeService.js'
 
 /**
  * 取「待人工复核卷数」。
@@ -25,7 +26,11 @@ export async function getPendingReviewPaperCount() {
   const [taskRes, examRes] = await Promise.all([
     query(
       `SELECT id, student_id, status, task_type, generated_exam_id,
-              last_error, retry_count, created_at, updated_at
+              last_error, retry_count, created_at, updated_at, result,
+              (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
+                WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL
+                  AND q.is_correct IS NULL AND q.review_status IS NULL
+                  AND q.answer_source IS DISTINCT FROM 'blank') AS unjudged_count
        FROM ${TABLES.TASKS} WHERE deleted_at IS NULL`
     ),
     query(
@@ -68,4 +73,43 @@ export async function getPendingReviewPaperCount() {
     : exams
 
   return countPendingReviewPapers({ tasks: visibleTasks, exams: visibleExams, unjudgedByExam })
+}
+
+/**
+ * 待老师确认题分布（2026-12-23）：与 health 的 blockedException 同口径——
+ * 双答案齐全、系统刻意转人工（answer_exception）、未判定、未人工复核。
+ * 这批题大多沉在已确认卷里，首页只报「待复核 N 份」老师找不到它们；
+ * 这里按卷聚合下发，首页一眼看清总题数/分布卷数/每份几题并可直达。
+ * 只读聚合，不改任何判定；含停课学生，与不变量总数一致。
+ */
+export async function getManualPendingSummary() {
+  const { rows } = await query(`
+    SELECT t.id AS task_id, t.student_id, s.name AS student_name,
+           t.original_name AS paper_name, t.status AS task_status,
+           COUNT(*)::int AS pending_count
+      FROM ${TABLES.QUESTIONS} q
+      JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+      LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
+     WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
+       AND q.review_status IS NULL AND q.is_correct IS NULL
+       AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
+       AND btrim(q.student_answer) <> '未作答'
+       AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
+       AND NOT ${placeholderReferenceSql('q.answer')}
+       AND COALESCE(q.answer_exception, FALSE) = TRUE
+     GROUP BY t.id, t.student_id, s.name, t.original_name, t.status
+     ORDER BY pending_count DESC, t.updated_at DESC`)
+  const items = rows.map((r) => ({
+    taskId: r.task_id,
+    studentId: r.student_id,
+    studentName: r.student_name || '学生',
+    paperName: r.paper_name || '未命名作业',
+    taskStatus: r.task_status,
+    count: Number(r.pending_count || 0),
+  }))
+  return {
+    questions: items.reduce((sum, i) => sum + i.count, 0),
+    papers: items.length,
+    items,
+  }
 }

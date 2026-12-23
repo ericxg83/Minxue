@@ -27,7 +27,7 @@ test('parseWindows：默认规格解析正确，1-5 展开为周一~周五', () 
   const w = parseWindows(DEFAULT_PEAK_WINDOWS_SPEC)
   assert.ok(Array.isArray(w) && w.length === 1)
   assert.deepEqual([...w[0].days].sort(), [1, 2, 3, 4, 5])
-  assert.equal(w[0].startMin, 15 * 60)
+  assert.equal(w[0].startMin, 9 * 60 + 40)
   assert.equal(w[0].endMin, 21 * 60 + 30)
 })
 
@@ -48,7 +48,8 @@ test('isPeak：边界判定（结束分钟开区间；周末默认非高峰）',
   // （isPeak 已时区无关化，按北京时间判定；本地构造在 UTC 机器上会整体错位 8h）
   assert.equal(isPeak(new Date('2026-10-19T16:00:00+08:00'), w), true, '周一 16:00 → 高峰')
   assert.equal(isPeak(new Date('2026-10-19T15:00:00+08:00'), w), true, '周一 15:00 整 → 高峰')
-  assert.equal(isPeak(new Date('2026-10-19T14:59:00+08:00'), w), false, '周一 14:59 → 低峰')
+  assert.equal(isPeak(new Date('2026-10-19T09:39:00+08:00'), w), false, '周一 09:39 → 窗口外（09:30 预热由保活层负责）')
+  assert.equal(isPeak(new Date('2026-10-19T09:40:00+08:00'), w), true, '周一 09:40 整 → 窗口内')
   assert.equal(isPeak(new Date('2026-10-19T21:29:00+08:00'), w), true, '周一 21:29 → 高峰')
   assert.equal(isPeak(new Date('2026-10-19T21:30:00+08:00'), w), false, '周一 21:30 整 → 低峰（结束开区间）')
   assert.equal(isPeak(new Date('2026-10-24T18:00:00+08:00'), w), false, '周六 18:00 → 默认非高峰')
@@ -138,7 +139,7 @@ test('时区无关性：isPeak 按「UTC 毫秒 + 固定偏移」判定（Render
   const w = parseWindows(DEFAULT_PEAK_WINDOWS_SPEC)
   // 用绝对时刻构造（ISO 带 Z），任何时区机器上结果一致：
   assert.equal(isPeak(new Date('2026-10-19T08:30:00Z'), w), true, 'UTC 08:30 = 北京周一 16:30 → 高峰')
-  assert.equal(isPeak(new Date('2026-10-19T02:00:00Z'), w), false, 'UTC 02:00 = 北京周一 10:00 → 低峰')
+  assert.equal(isPeak(new Date('2026-10-19T02:00:00Z'), w), true, 'UTC 02:00 = 北京周一 10:00 → 窗口内（9:30 已叫醒）')
   // 跨日：UTC 周日 19:00 = 北京周一 03:00 → 按北京钟面判为低峰（不得因 UTC 钟面落周日而误判）
   assert.equal(isPeak(new Date('2026-10-18T19:00:00Z'), w), false, 'UTC 周日 19:00 = 北京周一 03:00 → 低峰')
   assert.equal(isPeak(new Date('2026-10-23T13:29:00Z'), w), true, 'UTC 13:29 = 北京周五 21:29 → 高峰')

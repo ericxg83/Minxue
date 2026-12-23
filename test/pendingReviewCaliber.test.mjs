@@ -279,3 +279,12 @@ test('反向自检：合成「修复前」片段（该卡标签写「待复核�
     '合成旧样本判绿了 —— 说明「不得叫待复核」这条判据没起作用'
   )
 })
+
+test('普通作业零待确认题不进待复核队列；未知保留；重练卷零未判定仍计入', () => {
+  assert.equal(isPendingReviewItem({ source: 'homework', workflowStatus: 'review', pendingCount: 0 }), false)
+  assert.equal(isPendingReviewItem({ source: 'homework', workflowStatus: 'review', pendingCount: 2 }), true)
+  assert.equal(isPendingReviewItem({ source: 'homework', workflowStatus: 'review', pendingCount: null }), true)
+  assert.equal(isPendingReviewItem({ source: 'retry', workflowStatus: 'review', pendingCount: 0 }), true)
+  const n = countPendingReviewPapers({ tasks: [task({ id: 'z', status: 'done', unjudged_count: 0 }), task({ id: 'y', status: 'done', unjudged_count: 1 })], exams: [] })
+  assert.equal(n, 1)
+})

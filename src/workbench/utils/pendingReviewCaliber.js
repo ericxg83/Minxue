@@ -76,8 +76,16 @@ export const isAwaitingStudent = (item) =>
   item?.source === 'retry' && item?.retryState === RETRY_PAPER_STATE.ISSUED
 
 /** 一张卡是否计入「待人工复核」 */
-export const isPendingReviewItem = (item) =>
-  PENDING_REVIEW_WORKFLOW_STATUSES.has(item?.workflowStatus) && !isAwaitingStudent(item)
+export const isPendingReviewItem = (item) => {
+  if (!PENDING_REVIEW_WORKFLOW_STATUSES.has(item?.workflowStatus) || isAwaitingStudent(item)) return false
+  // 2026-12-23 老师反馈：普通作业 AI 批完且零待确认题，点进去只会弹
+  // 「无需人工处理，已自动完成」——这类卷不进待复核队列（历史/全部里仍可查）。
+  // 只排除「已知为 0」：pendingCount 缺失（旧缓存/旧调用方）时保守保留，
+  // 不能把真待办藏掉。重练卷 done 零未判定仍需老师整卷确认，不在此排除。
+  if (item?.source === 'homework' && item?.workflowStatus === 'review'
+      && item?.pendingCount != null && Number(item.pendingCount) === 0) return false
+  return true
+}
 
 /**
  * 服务端计数：原始 `tasks` 行 + 原始 `generated_exams` 行 → 「待人工复核卷数」。
@@ -97,12 +105,12 @@ export function countPendingReviewPapers({ tasks = [], exams = [], unjudgedByExa
 
   for (const task of tasks) {
     if (!isRetryPaperTask(task)) {
-      cards.push({ source: 'homework', workflowStatus: normalizeHomeworkStatus(task).workflowStatus })
+      cards.push({ source: 'homework', workflowStatus: normalizeHomeworkStatus(task).workflowStatus, pendingCount: task.unjudged_count ?? task.pending_count ?? task.result?.pendingCount ?? task.result?.pending_count ?? null })
       continue
     }
     // 没有卷可归的重练答卷（卷被删 / 跨学生）：降级成独立卡，不能让任务凭空消失。
     if (!task.generated_exam_id) {
-      cards.push({ source: 'retry', retryState: null, workflowStatus: normalizeHomeworkStatus(task).workflowStatus })
+      cards.push({ source: 'retry', retryState: null, workflowStatus: normalizeHomeworkStatus(task).workflowStatus, pendingCount: task.unjudged_count ?? null })
       continue
     }
     if (!pagesByExam.has(task.generated_exam_id)) pagesByExam.set(task.generated_exam_id, [])
