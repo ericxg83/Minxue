@@ -138,7 +138,7 @@
             @click="switchToPage(page, idx)"
           >
             <div class="thumbnail-img-wrap">
-              <img :src="page.image_url" :alt="page.original_name" class="thumbnail-img" />
+              <img :src="ossThumbUrl(page.image_url)" :alt="page.original_name" class="thumbnail-img" />
               <div class="thumbnail-overlay">
                 <el-icon><View /></el-icon>
                 <span>复核</span>
@@ -163,7 +163,7 @@
             @click="switchToTask(t)"
           >
             <div class="thumbnail-img-wrap">
-              <img :src="t.image_url" :alt="t.original_name" class="thumbnail-img" />
+              <img :src="ossThumbUrl(t.image_url)" :alt="t.original_name" class="thumbnail-img" />
               <div class="thumbnail-overlay">
                 <el-icon><View /></el-icon>
                 <span>查看</span>
@@ -190,12 +190,12 @@ import { Picture, WarningFilled, View, ArrowRight } from '@element-plus/icons-vu
 //   实测：workbook 路径 417 题里 16 题的 block 越界（如 y=920,h=300），会被画到图外。
 //   合并后两处口径一致，越界框按本文件既有哲学「取不到就返回 null 优雅降级（不画）」处理。
 import { parseBbox, unionBbox, getQuestionDisplayBox } from '../../../utils/questionBbox'
-import { ossThumbUrl } from '../../../utils/ossThumb'
+import { ossThumbUrl, ossPaperUrl } from '../../../utils/ossThumb'
 
 const store = useReviewStore()
-// 首开大图走 OSS 端 1600 宽出图（原图手机照片 0.4-1.3MB+，首开>60秒实锤）；
+// 首开大图走 OSS 端 w_1280+webp+q80 出图（样本 427KB→113KB，首开 22 秒实锤后）；
 // 定位框为 0-1000 归一化坐标，缩放不影响对位。非 OSS 原样返回。
-const displayImageUrl = computed(() => ossThumbUrl(store.currentPageImage || '', 1600))
+const displayImageUrl = computed(() => ossPaperUrl(store.currentPageImage || ''))
 
 // 已复核试卷折叠状态
 const showReviewed = ref(false)
@@ -270,7 +270,7 @@ const prefetchedImageUrls = new Set()
 const prefetchPageImages = () => {
   // 当前页图先到，其余页顺序预取，不与首图抢带宽（此前进卷全页并发预取）
   const urls = (store.currentPaperPages || [])
-    .map(page => ossThumbUrl(page?.image_url || '', 1600))
+    .map(page => ossPaperUrl(page?.image_url || ''))
     .filter(url => url && url !== displayImageUrl.value && !prefetchedImageUrls.has(url))
   const next = () => {
     const url = urls.shift()
@@ -448,9 +448,11 @@ const fitToContainer = () => {
 
 const startImgWatchdog = (url) => {
   if (imgWatchdogTimer) clearTimeout(imgWatchdogTimer)
+  // 20 秒内不打断在途下载：12 秒看门狗同址重发会把下到一半的图清零重下
+  // （首开 22 秒≈12 秒重启+重下实锤）。真卡死 20 秒后才重试。
   imgWatchdogTimer = setTimeout(() => {
     if (!imgLoaded.value && store.currentPageImage === url) scheduleImgRetry()
-  }, 12000)
+  }, 20000)
 }
 
 const scheduleImgRetry = () => {

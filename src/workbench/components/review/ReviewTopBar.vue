@@ -73,7 +73,7 @@
           :loading="pendingGateLoading"
           @click="openPendingGateDialog"
         >
-          {{ store.pendingGateTotal > 0 ? `⚠ 待补入 ${store.pendingGateTotal}` : '待补入 0' }}
+          {{ !store.pendingGateLoaded ? '待补入 —' : store.pendingGateTotal > 0 ? `⚠ 待补入 ${store.pendingGateTotal}` : '待补入 0' }}
         </el-button>
       </el-tooltip>
     </div>
@@ -487,6 +487,7 @@ const allConfirmed = computed(() =>
 )
 const completeButtonLabel = computed(() => {
   const label = store.reviewConfig.completeLabel
+  if (store.paperLoading) return `${label}（加载中…）`
   return allConfirmed.value
     ? `${label} · 就绪`
     : `${label} (${store.reviewProgress.confirmed}/${store.reviewProgress.total})`

@@ -73,3 +73,28 @@ export function ossThumbUrl(url, width = DEFAULT_THUMB_WIDTH) {
   const sep = base.includes('?') ? '&' : '?'
   return `${base}${sep}x-oss-process=image/resize,w_${w}${hash}`
 }
+
+/**
+ * 复核页试卷大图 URL（2026-12-23 首开图 22 秒实锤后）：
+ * w_1600 JPEG 样本 427KB，改 w_1280 + webp + q80 样本 113KB（-73%），
+ * 面板显示宽约 800px、放大看手写仍够；定位框 0-1000 归一化不受影响。
+ * 非 OSS / 非图片 / 已带处理参数 ⇒ 与 ossThumbUrl 同口径原样返回。
+ */
+export function ossPaperUrl(url, width = 1280) {
+  if (typeof url !== 'string') return ''
+  const raw = url.trim()
+  if (!raw) return ''
+  if (/[?&]x-oss-process=/i.test(raw)) return raw
+  const hashAt = raw.indexOf('#')
+  const hash = hashAt >= 0 ? raw.slice(hashAt) : ''
+  const base = hashAt >= 0 ? raw.slice(0, hashAt) : raw
+  let parsed
+  try { parsed = new URL(base) } catch { return raw }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return raw
+  if (!isOssHost(parsed.hostname)) return raw
+  if (!IMAGE_EXT_RE.test(parsed.pathname)) return raw
+  const n = Math.round(Number(width))
+  const w = Number.isFinite(n) && n > 0 ? n : 1280
+  const sep = base.includes('?') ? '&' : '?'
+  return `${base}${sep}x-oss-process=image/resize,w_${w}/format,webp/quality,q_80${hash}`
+}

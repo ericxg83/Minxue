@@ -789,7 +789,7 @@ test('试卷图加载失败自动重试：PaperViewerPanel不留老师手动点'
   const src = readFileSync(new URL('../src/workbench/components/review/PaperViewerPanel.vue', import.meta.url), 'utf8')
   assert.ok(src.includes('正在自动重试'))
   assert.ok(/imgRetryCount\.value >= 2/.test(src), '自动重试封顶2次后才显示失败')
-  assert.ok(src.includes('12000'), '12秒没到达也要自动重试（2026-12-23首开>60秒后收紧，旧25秒×3轮必超60秒）')
+  assert.ok(src.includes('20000'), '20秒没到达才自动重试（12秒同址重发打断在途下载、首开22秒实锤后放宽）')
   assert.ok(/onImgError[\s\S]{0,120}scheduleImgRetry\(\)/.test(src))
 })
 

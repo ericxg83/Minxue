@@ -27,11 +27,19 @@ test('切卷/切学生先清旧题目计数，加载中明示', () => {
   assert.match(nav, /store\.paperLoading \? '加载中…' : store\.needsAttentionCount/)
 })
 
-test('首开图 OSS 1600 宽 + 当前页优先 + 12秒看门狗', () => {
+test('首开图 OSS w1280 webp + 当前页优先 + 20秒看门狗不打断在途下载', () => {
   const s = read('src/workbench/components/review/PaperViewerPanel.vue')
-  assert.match(s, /ossThumbUrl\(store\.currentPageImage \|\| '', 1600\)/)
+  assert.match(s, /ossPaperUrl\(store\.currentPageImage \|\| ''\)/)
   assert.match(s, /fetchpriority="high"/)
-  assert.match(s, /\}, 12000\)/)
+  assert.match(s, /\}, 20000\)/)
+  // 缩略图走小图不下原图抢首图带宽
+  assert.match(s, /ossThumbUrl\(page\.image_url\)/)
+  assert.match(s, /ossThumbUrl\(t\.image_url\)/)
+  const store = read('src/workbench/stores/reviewStore.js')
+  assert.match(store, /setTimeout\(\(\) => \{ const img = new Image\(\); img\.src = ossPaperUrl\(next\.image_url\) \}, 4000\)/)
+  assert.doesNotMatch(store, /img\.src = next\.image_url/)
+  const thumb = read('src/utils/ossThumb.js')
+  assert.match(thumb, /resize,w_\$\{w\}\/format,webp\/quality,q_80/)
   assert.doesNotMatch(s, /watch\(\(\) => store\.currentPaperPages, \(\) => prefetchPageImages/)
   assert.match(s, /试卷图到达后定位框自动显示/)
 })
@@ -42,4 +50,13 @@ test('队列总题数实时题目行口径，与详情一致', () => {
   const view = read('src/workbench/views/GradeCenterWorkbench.vue')
   assert.match(view, /task\.question_count_live \?\? task\.question_count/)
   assert.match(view, /exam\.question_ids\?\.length \|\| exam\.total_count/)
+})
+
+test('详情加载中完成按钮/待补入不显字面0', () => {
+  const top = read('src/workbench/components/review/ReviewTopBar.vue')
+  assert.match(top, /if \(store\.paperLoading\) return `\$\{label\}（加载中…）`/)
+  assert.match(top, /!store\.pendingGateLoaded \? '待补入 —'/)
+  const store = read('src/workbench/stores/reviewStore.js')
+  assert.match(store, /const pendingGateLoaded = ref\(false\)/)
+  assert.match(store, /pendingGateLoaded\.value = true/)
 })

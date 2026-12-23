@@ -24,6 +24,7 @@ import { readAutoAdvance, readAutoNextPaper, writeAutoAdvance, writeAutoNextPape
 // 批改页题目列表必须按【卷面顺序】排列，否则老师看到的第 N 题 ≠ 学生卷面第 N 题。
 import { buildRetryPaperOrder } from '../../utils/retryPaperOrder'
 import { parseBbox } from '../../utils/questionBbox'
+import { ossPaperUrl } from '../../utils/ossThumb'
 import { refineRetryDelayMs, refineCanAutoRetry } from '../../utils/refineRetry'
 
 export const useReviewStore = defineStore('review', () => {
@@ -124,6 +125,7 @@ export const useReviewStore = defineStore('review', () => {
   )
 
   const pendingGateGroups = ref([]) // [{ studentId, studentName, items:[{questionId,taskId,...}] }]
+  const pendingGateLoaded = ref(false) // 首次拉取完成前顶栏显「待补入 —」不显假 0
   const pendingGateTotal = computed(() =>
     pendingGateGroups.value.reduce((n, g) => n + g.items.length, 0)
   )
@@ -131,10 +133,12 @@ export const useReviewStore = defineStore('review', () => {
     try {
       const { groups } = await getGatePendingItems()
       pendingGateGroups.value = groups
+      pendingGateLoaded.value = true
     } catch (e) {
       // 只读展示性数据：拉取失败不清旧值、不阻断批改（与铁律 #11 不冲突：
       // 它不承担写入结果，拦卷/入册判据另有同源后端门禁）
       console.warn('[gatePending] 拉取待补入清单失败:', e?.message || e)
+      pendingGateLoaded.value = true
     }
   }
   const removeGatePendingItem = (questionId) => {
@@ -1300,7 +1304,9 @@ export const useReviewStore = defineStore('review', () => {
       const next = list[idx + 1] || list[0]
       if (next && String(next.id) !== String(currentTask.value?.id) && !next._isPaper) {
         getQuestionsByTask(next.id, false).catch(() => {})
-        if (next.image_url) { const img = new Image(); img.src = next.image_url }
+        // 下一份图延迟预取且走压缩出图：此前进卷即下下一份原图（1.3MB 级），
+        // 与当前首图抢带宽（首开 22 秒的共犯）。等当前图先到再预取。
+        if (next.image_url) setTimeout(() => { const img = new Image(); img.src = ossPaperUrl(next.image_url) }, 4000)
       }
     } catch { /* 预取失败不影响当前页 */ }
   }
@@ -2453,6 +2459,7 @@ export const useReviewStore = defineStore('review', () => {
     COMPLETENESS_CODES,
     pendingGateGroups,
     pendingGateTotal,
+    pendingGateLoaded,
     loadGatePending,
     removeGatePendingItem,
     runGateSweep,
