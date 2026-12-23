@@ -68,12 +68,12 @@
         <el-button
           size="default"
           plain
-          :type="store.pendingGateTotal > 0 ? 'warning' : 'default'"
+          :type="!store.paperLoading && store.pendingGateLoaded && store.pendingGateTotal > 0 ? 'warning' : 'default'"
           style="margin-left: 16px"
           :loading="pendingGateLoading"
           @click="openPendingGateDialog"
         >
-          {{ !store.pendingGateLoaded ? '待补入 —' : store.pendingGateTotal > 0 ? `⚠ 待补入 ${store.pendingGateTotal}` : '待补入 0' }}
+          {{ store.paperLoading || !store.pendingGateLoaded ? '待补入 —' : store.pendingGateTotal > 0 ? `⚠ 待补入 ${store.pendingGateTotal}` : '待补入 0' }}
         </el-button>
       </el-tooltip>
     </div>

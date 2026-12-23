@@ -55,8 +55,16 @@ test('队列总题数实时题目行口径，与详情一致', () => {
 test('详情加载中完成按钮/待补入不显字面0', () => {
   const top = read('src/workbench/components/review/ReviewTopBar.vue')
   assert.match(top, /if \(store\.paperLoading\) return `\$\{label\}（加载中…）`/)
-  assert.match(top, /!store\.pendingGateLoaded \? '待补入 —'/)
+  assert.match(top, /store\.paperLoading \|\| !store\.pendingGateLoaded \? '待补入 —'/)
   const store = read('src/workbench/stores/reviewStore.js')
   assert.match(store, /const pendingGateLoaded = ref\(false\)/)
   assert.match(store, /pendingGateLoaded\.value = true/)
+})
+
+test('首页今日新增/待消化同步未完成显—不闪0', () => {
+  const s = read('src/workbench/views/DashboardWorkbench.vue')
+  assert.match(s, /count: notiStore\.summaryLoaded \? wrongCount\.value : '—'/)
+  assert.match(s, /const retryOverviewLoaded = ref\(false\)/)
+  assert.match(s, /count: retryOverviewLoaded\.value \? undigestedCount\.value : '—'/)
+  assert.match(s, /retryOverviewLoaded\.value = true/)
 })

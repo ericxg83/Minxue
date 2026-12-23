@@ -285,6 +285,7 @@ const students = ref([])
 const initialLoading = ref(false) // 首屏先出可用界面，数据后到后填，不白等
 const dashboardWeakness = ref([])
 const retryOverview = ref({ fullyMasteredRate: 0, basicMasteredRate: 0, masteryRate: 0, inProgress: 0, awaitingRetryStudents: 0, total: 0, fullyMastered: 0, basicMastered: 0, undigested: 0 })
+const retryOverviewLoaded = ref(false) // 拉取完成前待消化卡显「—/同步中」不显假 0
 const attentionStudentsRaw = ref([])
 const gatePendingCount = ref(0)
 const trend = ref([])
@@ -361,19 +362,19 @@ const kpiCards = computed(() => [
   {
     key: 'wrong',
     title: '今日新增错题',
-    count: wrongCount.value,
-    unit: '道',
-    foot: '较昨日',
-    delta: wrongDelta.value,
+    count: notiStore.summaryLoaded ? wrongCount.value : '—',
+    unit: notiStore.summaryLoaded ? '道' : '',
+    foot: notiStore.summaryLoaded ? '较昨日' : '同步中，数字马上到',
+    delta: notiStore.summaryLoaded ? wrongDelta.value : null,
     tone: wrongCount.value > 0 ? 'warning' : 'default',
     to: '/students'
   },
   {
     key: 'undigested',
     title: '待消化错题',
-    count: undigestedCount.value,
-    unit: '道',
-    foot: `已完全掌握 ${retryOverview.value.fullyMasteredRate || 0}%`,
+    count: retryOverviewLoaded.value ? undigestedCount.value : '—',
+    unit: retryOverviewLoaded.value ? '道' : '',
+    foot: retryOverviewLoaded.value ? `已完全掌握 ${retryOverview.value.fullyMasteredRate || 0}%` : '同步中，数字马上到',
     delta: null,
     tone: undigestedCount.value > 0 ? 'success' : 'default',
     to: { path: '/students', query: { filter: 'retry' } }
@@ -609,7 +610,7 @@ onMounted(async () => {
 
   const dashboardDataPromise = Promise.allSettled([
     getDashboardWeakness(5).then(d => { dashboardWeakness.value = d?.weakness || [] }),
-    getDashboardRetryOverview().then(d => { if (d?.overview) retryOverview.value = d.overview }),
+    getDashboardRetryOverview().then(d => { if (d?.overview) retryOverview.value = d.overview }).finally(() => { retryOverviewLoaded.value = true }),
     getDashboardAttentionStudents(8).then(d => { attentionStudentsRaw.value = d?.students || [] }),
     getDashboardDailyTrend(7).then(d => { trend.value = Array.isArray(d?.series) ? d.series : [] }),
     getGatePendingItems().then(({ total }) => { gatePendingCount.value = total || 0 }).catch(() => {})
