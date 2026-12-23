@@ -540,4 +540,12 @@ const onThresholdChange = (val) => {
   .item-paper-tag, .item-confidence, .item-answer-risk, .item-wrong-book-risk { display: none; }
 }
 
+
+@media (max-width: 760px) {
+  .nav-header { padding: 8px 12px 2px; }
+  .nav-filter-tab { min-height: 36px; }
+  .nav-item { min-height: 42px; padding: 6px 10px; }
+  .nav-list { padding: 6px 12px 10px; }
+}
+
 </style>

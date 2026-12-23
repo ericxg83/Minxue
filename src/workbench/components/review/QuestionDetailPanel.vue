@@ -2744,4 +2744,13 @@ const handleRetryGeometry = async () => {
   .ops-buttons-primary .el-button { min-height: 52px; }
 }
 
+
+@media (max-width: 760px) {
+  .ops-panel { display: contents; }
+  .ops-header { order: 3; }
+  .ops-review-card { order: 4; }
+  .ops-actions { order: 5; position: sticky; bottom: 0; z-index: 30; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 18px rgba(15,23,42,.12); }
+  .ops-empty { order: 3; padding: 24px 12px; }
+}
+
 </style>

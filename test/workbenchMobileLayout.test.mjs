@@ -28,7 +28,7 @@ test('批改页手机单列：题号横条 + 卷面定高 + 判定大按钮', ()
   assert.match(read('src/workbench/components/review/QuestionNavPanel.vue'),
     /@media \(max-width: 760px\)[\s\S]*\.nav-list \{ display: flex; flex-direction: row;[\s\S]*overflow-x: auto/)
   assert.match(read('src/workbench/components/review/PaperViewerPanel.vue'),
-    /@media \(max-width: 760px\)[\s\S]*\.paper-viewer \{[^}]*height: 52vh/)
+    /@media \(max-width: 760px\)[\s\S]*\.paper-viewer \{[^}]*height: 40vh/)
   const detail = read('src/workbench/components/review/QuestionDetailPanel.vue')
   assert.match(detail, /@media \(max-width: 760px\)[\s\S]*\.ops-panel \{ width: 100%/)
   assert.match(detail, /\.ops-btn \{ min-height: 56px/)
@@ -48,4 +48,10 @@ test('发版后旧页面点路由 chunk 失效自动刷新一次', () => {
   assert.match(router, /router\.onError/)
   assert.match(router, /vite:preloadError/)
   assert.match(router, /wb-chunk-reload:/)
+})
+
+test('手机批改判定区吸底常驻', () => {
+  const detail = read('src/workbench/components/review/QuestionDetailPanel.vue')
+  assert.match(detail, /\.ops-panel \{ display: contents; \}/)
+  assert.match(detail, /\.ops-actions \{ order: 5; position: sticky; bottom: 0;/)
 })

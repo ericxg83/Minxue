@@ -193,3 +193,4 @@ external/
 
 # 零错字审计的临时缓存/备份/报告（scripts/ops/zero_typo_audit.mjs）
 .audit_tmp/
+.mobilesim/

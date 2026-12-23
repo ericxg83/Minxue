@@ -1124,4 +1124,12 @@ const handleRetryTask = async () => {
   font-size: 11px;
   line-height: 16px;
 }
+
+@media (max-width: 760px) {
+  .top-bar { gap: 6px; padding: 8px 12px; }
+  .top-bar-center { order: 3; }
+  .top-bar-right { order: 2; }
+  .top-bar-right :deep(.el-button) { min-height: 40px; padding: 6px 10px; flex: 1; }
+}
+
 </style>

@@ -990,7 +990,7 @@ const switchToPage = (page) => {
 }
 
 @media (max-width: 760px) {
-  .paper-viewer { flex: 0 0 auto; height: 52vh; min-height: 340px; width: 100%; }
+  .paper-viewer { flex: 0 0 auto; height: 40vh; min-height: 280px; width: 100%; }
   .zoom-controls button, .page-bar button { min-width: 44px; min-height: 44px; }
 }
 

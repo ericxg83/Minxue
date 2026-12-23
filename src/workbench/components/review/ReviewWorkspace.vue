@@ -618,6 +618,12 @@ onUnmounted(() => {
   .undo-snackbar__text { white-space: normal; }
 }
 
+
+@media (max-width: 760px) {
+  .three-panel > :first-child { order: 1; }
+  .three-panel > :nth-child(2) { order: 2; }
+}
+
 </style>
 
 
