@@ -151,6 +151,28 @@ const router = createRouter({
   routes
 })
 
+// 发版后旧页面点新路由：懒加载 chunk 已换名，旧入口引用的旧 chunk 被删，
+// 点击（如「开始批改」）会报动态导入失败。自动整页刷新一次拿新入口，
+// 同一路径 30 秒内只刷一次，防死循环。
+const isChunkLoadError = (err) => /dynamically imported module|ChunkLoadError|Loading chunk|Failed to fetch/i.test(String(err?.message || err || ''))
+const reloadOnceForChunk = (path) => {
+  try {
+    const key = `wb-chunk-reload:${path}`
+    const last = Number(sessionStorage.getItem(key) || 0)
+    if (Date.now() - last < 30000) return false
+    sessionStorage.setItem(key, String(Date.now()))
+  } catch { /* sessionStorage 不可用也照常刷新 */ }
+  window.location.reload()
+  return true
+}
+router.onError((err, to) => {
+  if (isChunkLoadError(err)) reloadOnceForChunk(to?.fullPath || window.location.hash)
+})
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  reloadOnceForChunk(window.location.hash)
+})
+
 // 路由守卫：PC 检测
 // 历史遗留：此处 before 守卫两个分支相同（空转死代码，注释承诺的"改为显示提示"从未实现）。
 // 桌面提示已由 App.vue 的 showDesktopNotice（监听 route.meta.requiresPC + window.innerWidth）承担，

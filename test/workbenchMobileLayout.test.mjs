@@ -42,3 +42,10 @@ test('全局手机：弹窗/抽屉不超屏、触控高度', () => {
   assert.match(theme, /\.el-drawer \{ width: 100vw !important/)
   assert.match(theme, /\.workbench-content \.el-button \{ min-height: 44px/)
 })
+
+test('发版后旧页面点路由 chunk 失效自动刷新一次', () => {
+  const router = read('src/workbench/router/index.js')
+  assert.match(router, /router\.onError/)
+  assert.match(router, /vite:preloadError/)
+  assert.match(router, /wb-chunk-reload:/)
+})
