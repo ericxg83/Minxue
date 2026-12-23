@@ -264,8 +264,8 @@ nav {
   color: var(--sd-text-faint);
 }
 @media (max-width: 760px) {
-  .app-sidebar { position: fixed; top: 0; left: 0; z-index: 1500; width: min(280px, 84vw); flex-basis: auto; transform: translateX(-105%); transition: transform .22s ease; box-shadow: 12px 0 32px rgba(15,23,42,.28); }
-  .app-sidebar.is-mobile-open { transform: translateX(0); }
+  .app-sidebar { position: fixed; top: 0; left: 0; z-index: 1500; width: min(280px, 84vw); flex-basis: auto; transform: translateX(-105%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; box-shadow: 12px 0 32px rgba(15,23,42,.28); }
+  .app-sidebar.is-mobile-open { transform: translateX(0); visibility: visible; transition: transform .22s ease; }
   .nav-link { min-height: 48px; font-size: 15px; }
 }
 </style>

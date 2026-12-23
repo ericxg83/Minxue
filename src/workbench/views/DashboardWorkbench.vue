@@ -1006,4 +1006,16 @@ onBeforeUnmount(() => {
   .kpi-strip,
   .cockpit__main > .panel, .cockpit__side > .panel, .skeleton-block { animation: none !important; }
 }
+
+@media (max-width: 760px) {
+  .dashboard__sticky-cta { display: none; }
+  .cockpit, .cockpit__main, .cockpit__side { gap: 12px; }
+  .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-card { padding: 12px 10px; min-height: 84px; }
+  .kpi-card__title { font-size: 11px; }
+  .kpi-card__value strong { font-size: 22px; }
+  .kpi-card__foot { font-size: 10px; }
+  .panel { padding: 14px; }
+}
+
 </style>

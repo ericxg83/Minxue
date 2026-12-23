@@ -196,8 +196,9 @@ const fillPath = (data) => {
   .kpi-cell:nth-child(-n+2) { border-bottom: 1px solid var(--wb-border-light); }
 }
 @media (max-width: 640px) {
-  .ds-kpi-strip { grid-template-columns: 1fr; }
-  .kpi-cell { border-right: 0; border-bottom: 1px solid var(--wb-border-light); }
-  .kpi-cell:last-child { border-bottom: 0; }
+  .ds-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-cell { min-height: 64px; padding: 12px; column-gap: 8px; border-bottom: 1px solid var(--wb-border-light); }
+  .kpi-cell:nth-child(odd) { border-right: 1px solid var(--wb-border-light); }
+  .kpi-cell:nth-child(even) { border-right: 0; }
 }
 </style>

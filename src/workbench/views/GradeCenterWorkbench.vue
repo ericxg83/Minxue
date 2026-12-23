@@ -1506,4 +1506,16 @@ onMounted(loadData)
   .task-item, .skip-link, .confirm-toast, .segment-control button { transition: none !important; }
   .toast-enter-active, .toast-leave-active { transition: none !important; }
 }
+
+@media (max-width: 760px) {
+  .task-distribution { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .task-distribution__chip { flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 8px 4px; text-align: center; }
+  .task-distribution__chip span { font-size: 11px; white-space: nowrap; }
+  .roster-line { font-size: 12px; line-height: 1.6; }
+  .filter-group { width: 100%; }
+  .filter-group__label { flex: 0 0 32px; }
+  .segment-control { flex: 1; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .segment-control button { flex: 0 0 auto; min-height: 40px; padding: 0 12px; white-space: nowrap; font-size: 13px; }
+}
+
 </style>

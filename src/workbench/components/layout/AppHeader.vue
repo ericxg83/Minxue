@@ -1,9 +1,9 @@
 <template>
   <header class="app-header">
-    <button class="nav-toggle" type="button" aria-label="打开导航菜单" @click="$emit('toggle-nav')"><el-icon><Menu /></el-icon></button>
+    <button class="nav-toggle" type="button" aria-label="打开导航菜单" @click="$emit('toggle-nav')"><el-icon><Operation /></el-icon></button>
     <div class="context"><span>{{ meta[0] }}</span><small>{{ meta[1] }}</small></div>
     <div class="actions">
-      <button id="bell-btn" type="button" aria-label="通知" @click.stop="toggle"><el-icon><Bell /></el-icon><i v-if="count">{{ count }}</i></button>
+      <button id="bell-btn" type="button" aria-label="通知" @click.stop="toggle"><el-icon><Bell /></el-icon><i v-if="count" class="bell-badge">{{ count }}</i></button>
       <button type="button" aria-label="帮助中心" aria-haspopup="dialog" @click.stop="helpOpen = true"><el-icon><QuestionFilled /></el-icon></button>
     </div>
   </header>
@@ -49,7 +49,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { Bell, Menu, QuestionFilled } from '@element-plus/icons-vue'
+import { Bell, Operation, QuestionFilled } from '@element-plus/icons-vue'
 defineEmits(['toggle-nav'])
 import { useNotificationStore } from '../../stores/notificationStore'
 import NotificationList from './NotificationList.vue'
@@ -77,7 +77,7 @@ onUnmounted(() => { store.stopPolling(); document.removeEventListener('click', c
 .app-header{display:flex;align-items:center;justify-content:space-between;height:var(--wb-header-height);flex:0 0 var(--wb-header-height);box-sizing:border-box;padding:0 28px;background:rgba(255,255,255,.94);border-bottom:1px solid var(--wb-border);backdrop-filter:blur(16px)}
 .context{display:flex;align-items:baseline;gap:10px}.context span{color:var(--wb-text);font-size:14px;font-weight:650}.context small{color:var(--wb-text-tertiary);font-size:12px}
 .actions{display:flex;gap:4px}.actions button{position:relative;display:grid;width:34px;height:34px;place-items:center;color:var(--wb-text-secondary);background:transparent;border:0;border-radius:8px;cursor:pointer}.actions button:hover{color:var(--wb-text);background:var(--wb-bg-hover)}
-.actions i{position:absolute;top:1px;right:0;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;color:#fff;font:600 9px/15px sans-serif;background:var(--wb-danger);border-radius:8px}
+.actions .bell-badge{position:absolute;top:1px;right:0;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;color:#fff;font:600 9px/15px sans-serif;background:var(--wb-danger);border-radius:8px}
 .notification-dropdown{position:fixed;top:54px;right:22px;z-index:2100;overflow:hidden;background:#fff;border:1px solid var(--wb-border);border-radius:10px;box-shadow:var(--wb-shadow-lg)}
 
 /* ── 帮助中心浮层（与快捷键浮层同字号，不引入新 token） ── */
@@ -123,7 +123,9 @@ onUnmounted(() => { store.stopPolling(); document.removeEventListener('click', c
   .nav-toggle{display:grid;width:44px;height:44px;flex:0 0 44px;place-items:center;color:var(--wb-text);background:transparent;border:0;border-radius:10px;font-size:20px;cursor:pointer}
   .context{flex:1;min-width:0}
   .context small{display:none}
-  .actions button{width:44px;height:44px}
+  .actions button{width:40px;height:40px;color:#64748b;font-size:19px}
+  .actions .bell-badge{top:2px;right:2px;min-width:14px;height:14px;font-size:8px;line-height:14px}
+  .actions .el-icon{color:#64748b;font-size:20px}
   .notification-dropdown{right:8px;left:8px;top:60px;max-height:70vh;overflow:auto}
 }
 </style>
