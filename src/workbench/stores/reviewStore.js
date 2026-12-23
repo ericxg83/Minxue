@@ -25,7 +25,7 @@ import { readAutoAdvance, readAutoNextPaper, writeAutoAdvance, writeAutoNextPape
 import { buildRetryPaperOrder } from '../../utils/retryPaperOrder'
 import { parseBbox } from '../../utils/questionBbox'
 import { ossPaperUrl } from '../../utils/ossThumb'
-import { refineRetryDelayMs, refineCanAutoRetry } from '../../utils/refineRetry'
+import { refineRetryDelayMs, refineCanAutoRetry, refineShouldWaitForRetry } from '../../utils/refineRetry'
 
 export const useReviewStore = defineStore('review', () => {
   // 学生列表
@@ -2345,6 +2345,11 @@ export const useReviewStore = defineStore('review', () => {
     if (req.clearBoxes) { refinedBoxes.value = {}; return }
     const { key } = req
     if (refinedPageKey.value === key && refineStatus.value !== 'error') return
+    // 同页已失败：切题/切页回来不立刻重测，等重试定时器到点（或已到顶只许
+    // 手动「重新量框」）；否则每次切题都绕过间隔触发整轮约1分钟量框。
+    if (refinedPageKey.value === key && refineShouldWaitForRetry({
+      status: refineStatus.value, nextRetryAt: refineNextRetryAt.value,
+    })) return
     if (refinedPageKey.value !== key) {
       // 切页/切卷：上一页的失败计数与待重试定时器作废，从零开始
       clearRefineRetryTimer()

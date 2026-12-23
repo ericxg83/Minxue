@@ -26,3 +26,16 @@ export function refineRetryDelayMs(attempt, retryAfterMs) {
 export function refineCanAutoRetry(failedCount) {
   return (Number(failedCount) || 0) < REFINE_MAX_AUTO_RETRIES
 }
+
+/**
+ * 同一页量框已失败时，普通进入（切题/切页回来）要不要等重试节奏、不立刻重测。
+ * 2026-12-24 实测：谭轶轩《期末复习Day02》量框失败后切题又立刻触发整轮
+ * 约1分钟重测，绕过 15/60/120 秒间隔连环打通道。规则：下次重试时刻未到
+ * 或已到顶停自动重试（nextRetryAt=null）都等——前者由定时器到点触发，
+ * 后者只许老师点「重新量框」手动再来；定时器到点那次 nextRetryAt 已过期，放行。
+ */
+export function refineShouldWaitForRetry({ status, nextRetryAt, now = Date.now() } = {}) {
+  if (status !== 'error') return false
+  if (nextRetryAt == null) return true
+  return Number(nextRetryAt) > now
+}

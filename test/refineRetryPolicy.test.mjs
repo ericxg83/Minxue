@@ -14,7 +14,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { refineRetryDelayMs, refineCanAutoRetry, REFINE_MAX_AUTO_RETRIES } from '../src/utils/refineRetry.js'
+import { refineRetryDelayMs, refineCanAutoRetry, refineShouldWaitForRetry, REFINE_MAX_AUTO_RETRIES } from '../src/utils/refineRetry.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const storeSrc = readFileSync(resolve(ROOT, 'src/workbench/stores/reviewStore.js'), 'utf8')
@@ -71,4 +71,25 @@ test('手动重新量框常驻：框已生成也能点，且带 force 跳缓存�
   // 量框中防重复触发，避免叠发打通道
   assert.match(storeSrc, /retryRefinedBoxes = \(\) => \{\s*\n\s*if \(refineStatus\.value === 'loading'\) return/)
   assert.match(apiSrc, /opts\.force === true\) body\.force = true/)
+})
+
+test('同页失败后切题不立刻重测：等定时器到点或手动重新量框', () => {
+  // 2026-12-24 实测：谭轶轩《期末复习Day02》量框失败约1分钟后，切题又立刻
+  // 触发整轮重测，绕过重试间隔。未到重试时刻/已到顶都须等；定时器到点放行。
+  const now = 1_000_000
+  assert.equal(refineShouldWaitForRetry({ status: 'error', nextRetryAt: now + 15_000, now }), true)
+  assert.equal(refineShouldWaitForRetry({ status: 'error', nextRetryAt: null, now }), true)
+  assert.equal(refineShouldWaitForRetry({ status: 'error', nextRetryAt: now - 1, now }), false)
+  assert.equal(refineShouldWaitForRetry({ status: 'loading', nextRetryAt: now + 15_000, now }), false)
+  assert.equal(refineShouldWaitForRetry({ status: 'done', nextRetryAt: null, now }), false)
+  assert.match(storeSrc, /refineShouldWaitForRetry\(\{/)
+})
+
+test('失败长提示不挤压分页：页码条可换行、页码不折行、提示可断行', () => {
+  // 2026-12-24 实测：长失败原因把「第1/2页」挤成竖排且末尾截断。
+  assert.match(panelSrc, /\.page-bar \{[^}]*flex-wrap: wrap/)
+  assert.match(panelSrc, /\.page-bar \{[^}]*min-height: 40px/)
+  assert.doesNotMatch(panelSrc, /\.page-bar \{[^}]*\n  height: 40px;/)
+  assert.match(panelSrc, /\.page-indicator \{[^}]*white-space: nowrap/)
+  assert.match(panelSrc, /\.bbox-hint \{[^}]*overflow-wrap: anywhere/)
 })

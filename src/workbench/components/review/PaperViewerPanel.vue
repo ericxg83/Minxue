@@ -834,7 +834,10 @@ const switchToPage = (page) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 4px 8px;
+  box-sizing: border-box;
   background: #fff;
   border-top: 1px solid var(--wb-border);
   flex-shrink: 0;
@@ -843,12 +846,20 @@ const switchToPage = (page) => {
 .page-indicator {
   font-size: 13px;
   color: var(--wb-text-tertiary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .bbox-hint {
   margin-left: 10px;
   font-size: 12px;
+  line-height: 1.5;
   color: var(--wb-warning);
+  /* 失败原因常是长句（部分框未修回：题1…；题2…）：允许换行占满剩余宽，
+     不再把「第1/2页」挤成竖排、末尾截断看不全（2026-12-24 实测）。 */
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .bbox-hint-loading {
   color: var(--wb-text-secondary, #909399);
