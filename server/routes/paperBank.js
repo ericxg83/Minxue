@@ -44,7 +44,9 @@ const router = Router()
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 500 * 1024 * 1024 },
+  // 单文件20MB（与截图单张上限同口径）：整份进内存，500MB 单文件会挤崩免费实例连带批改重启
+  //（2026-12-23 16:00轮）。整卷大PDF走练习册入口（50MB）。
+  limits: { fileSize: 20 * 1024 * 1024 },
 })
 
 const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp']

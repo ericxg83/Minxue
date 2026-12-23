@@ -42,7 +42,9 @@ const query = pgQuery
 const router = Router()
 const pdfUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 500 * 1024 * 1024 }, // 500MB：scanned PDF 可能很大，后台会用 doParseOcrBatched 分批处理
+  // 50MB：memoryStorage 整份进内存，免费实例内存约512MB，500MB 单文件必把批改服务一起挤崩重启
+  //（2026-12-23 16:00轮；全局错误处理注释本就写练习册PDF 50MB，代码误写500MB）。超限走全局人话提示。
+  limits: { fileSize: 50 * 1024 * 1024 },
 })
 
 // 课时编号归一化：从 answerParseService 复用（压空白 + 全角→半角括号），
