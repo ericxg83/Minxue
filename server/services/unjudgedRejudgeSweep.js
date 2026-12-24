@@ -612,7 +612,28 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
             OR btrim(answer) ~ '^[A-Ha-h]\\s*或\\s*[A-Ha-h]$'
             OR (question_type = 'choice' AND btrim(answer) = 'was'))
          ORDER BY updated_at DESC LIMIT 10`)
+      const maoTask = await query(`
+        SELECT id, task_id, question_number, question_type, options, answer,
+               student_answer, is_correct, review_status, deleted_at, answer_exception,
+               answer_source, answer_exception_reason, parent_stem,
+               left(content, 60) AS content_head
+          FROM ${TABLES.QUESTIONS}
+         WHERE task_id::text LIKE 'cb5cf576%'
+         ORDER BY question_number NULLS LAST, created_at LIMIT 20`)
+      const maryCacheRows = await query(`
+        SELECT left(id::text, 8) AS id, answer, question_type
+          FROM ${TABLES.QUESTION_CACHE}
+         WHERE content ILIKE '%Mary went%' OR answer = 'swimming' LIMIT 5`)
+        .catch(() => ({ rows: [] }))
       targetAudit = {
+        maoTask: maoTask.rows.map(r => ({
+          ...sample(r), answerSource: r.answer_source || null,
+          exceptionReason: r.answer_exception_reason
+            ? String(r.answer_exception_reason).slice(0, 40) : null,
+          hasParentStem: !!r.parent_stem,
+          contentHead: r.content_head || null,
+        })),
+        maryCache: maryCacheRows.rows,
         mary: mary.rows.map(sample),
         maryCacheCount: maryCache.rows[0]?.n ?? null,
         ghostStudents: ghosts.rows,

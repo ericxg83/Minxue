@@ -45,7 +45,9 @@ export const CANDIDATE_SQL = `
    WHERE deleted_at IS NULL
      AND is_correct IS NULL
      AND (answer IS NULL OR btrim(answer) = ''
-          OR answer_exception_reason IS NOT NULL)
+          OR answer_exception_reason IS NOT NULL
+          OR COALESCE(answer_exception, FALSE) = TRUE
+          OR answer ~ '人工补充|待人工|见解析')
      AND content IS NOT NULL AND btrim(content) <> ''
    ORDER BY updated_at DESC
    LIMIT $1`

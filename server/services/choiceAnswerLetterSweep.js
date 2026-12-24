@@ -69,7 +69,39 @@ export const sweepChoiceAnswerLetters = async ({ limit = CHOICE_LETTER_SWEEP_LIM
     let recomputeBudget = CHOICE_RECOMPUTE_PER_ROUND
     for (const q of rows) {
       const cls = classifyChoiceReference(q.answer, q.options)
-      if (cls.kind === 'word_bank') { stats.wordBankKept++; continue }
+      if (cls.kind === 'word_bank') {
+        // 词框单词合法的前提是学生也写单词（选词填空）。学生写的是选项
+        // 字母时这就是选择题，参考必须字母化（2026-12-24 候翔宇 was/A
+        // 判错残留：参考显单词、学生写字母，形态不一致）。
+        const stu = String(q.student_answer || '').trim()
+        if (/^[A-Ha-h]$/.test(stu) && cls.letter) {
+          const { rowCount } = await query(
+            `UPDATE ${TABLES.QUESTIONS} SET answer = $1, updated_at = NOW()
+              WHERE id = $2 AND answer = $3`, [cls.letter, q.id, q.answer])
+          if (rowCount) {
+            stats.converted++
+            if (q.cache_id) {
+              await query(`UPDATE ${TABLES.QUESTION_CACHE} SET answer = $1, updated_at = NOW() WHERE id = $2`,
+                [cls.letter, q.cache_id]).catch(() => {})
+            }
+            if (!q.review_status && q.student_id) {
+              const judgment = judgeAnswer(stu, cls.letter, q.question_type, q.options)
+              if ((judgment.isCorrect === true || judgment.isCorrect === false) &&
+                  judgment.isCorrect !== q.is_correct) {
+                await finalizeRejudgeResult({
+                  question: { ...q, answer: cls.letter }, isCorrect: judgment.isCorrect,
+                  oldIsCorrect: q.is_correct, source: 'auto_backfill',
+                  manualOverride: false, confidence: q.confidence,
+                }).catch(e => console.error(`[${logTag}] 词框字母化重判失败:`, e.message))
+                stats.rejudged++
+                if (judgment.isCorrect === true && q.is_correct === false) stats.flippedCorrect++
+              }
+            }
+            continue
+          }
+        }
+        stats.wordBankKept++; continue
+      }
       if (cls.kind === 'multi') { stats.multiKept++; continue }
 
       if (cls.kind === 'letter' || cls.kind === 'mapped') {
