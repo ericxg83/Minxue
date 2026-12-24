@@ -61,7 +61,7 @@ export const sweepChoiceAnswerLetters = async ({ limit = CHOICE_LETTER_SWEEP_LIM
     flippedCorrect: 0, wordBankKept: 0, multiKept: 0,
     formInvalid: 0, withdrawn: 0, recomputed: 0, clearedToManual: 0,
     manualPreserved: 0, letterOrNormalized: 0, placeholderWithdrawn: 0,
-    maryRecomputed: 0,
+    maryRecomputed: 0, cacheFixed: 0, cacheCleared: 0,
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -305,6 +305,31 @@ export const sweepChoiceAnswerLetters = async ({ limit = CHOICE_LETTER_SWEEP_LIM
           }
         } catch (e) {
           console.error(`[${logTag}] Mary 题定向重算失败:`, e.message)
+        }
+      }
+      // question_cache 形态毒源（Mary 题 cache 仍存 swimming）：缓存被
+      // 同指纹新题命中时会把形态错误传染回去。choice 缓存非字母的
+      // 同口径分类：能映射改字母，部分/对不上清空（宁可重算不传毒）。
+      const { rows: cacheRows } = await query(`
+        SELECT id, answer, options FROM ${TABLES.QUESTION_CACHE}
+         WHERE question_type = 'choice' AND answer IS NOT NULL
+           AND btrim(answer) <> '' AND btrim(answer) !~ '^[A-Ha-h]$'
+           AND options IS NOT NULL AND jsonb_typeof(options) = 'array'
+           AND jsonb_array_length(options) >= 2
+         ORDER BY updated_at DESC LIMIT 200`)
+      for (const c of cacheRows) {
+        const cls = classifyChoiceReference(c.answer, c.options)
+        if (cls.kind === 'word_bank' || cls.kind === 'multi') continue
+        if ((cls.kind === 'letter' || cls.kind === 'mapped') && cls.letter) {
+          const { rowCount } = await query(
+            `UPDATE ${TABLES.QUESTION_CACHE} SET answer = $1, updated_at = NOW()
+              WHERE id = $2 AND answer = $3`, [cls.letter, c.id, c.answer])
+          if (rowCount) stats.cacheFixed++
+        } else {
+          const { rowCount } = await query(
+            `UPDATE ${TABLES.QUESTION_CACHE} SET answer = '', updated_at = NOW()
+              WHERE id = $1 AND answer = $2`, [c.id, c.answer])
+          if (rowCount) stats.cacheCleared++
         }
       }
     } catch (e) { console.error(`[${logTag}] 残留形态修复失败:`, e.message) }

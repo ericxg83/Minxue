@@ -260,7 +260,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         UPDATE ${TABLES.QUESTIONS}
            SET answer_source = NULL, updated_at = NOW()
          WHERE deleted_at IS NULL AND review_status IS NULL
-           AND is_correct IS NULL AND answer_source = 'blank'
+           AND answer_source = 'blank'
            AND student_answer IS NOT NULL AND btrim(student_answer) <> ''
            AND btrim(student_answer) <> '未作答'
            AND answer IS NOT NULL AND btrim(answer) <> ''
