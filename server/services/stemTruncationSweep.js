@@ -130,20 +130,49 @@ export async function buildCrossPageCrop(buffers) {
   return stitchPageBuffers([prevBottom, currTop])
 }
 
+// 视觉找回选页（2026-12-25 06:00 轮实锤）：裁剪重试上线首扫
+// visionRetryCropped=0——两道尝试都只拿到 1 页图，上一页根本没送进
+// 模型，前半条件不在图里，抄再多次也太短。按 page_number 精确匹配
+// 不到上一页时（图片页码编号与题目页码对不上），退回数组顺序的相邻
+// 页（images 本就是页序）；第 1 页无上一页不硬凑下一页。校验闸不变，
+// 选错页也只会校验不过、不写回。
+export function selectStemVisionImages(imgs, pageNo) {
+  const valid = (Array.isArray(imgs) ? imgs : []).filter(im => im?.image_url)
+  // 图片页码 0 起编号时，题目页码（1 起）精确匹配会错位一页：送进模型
+  // 的是本页+下一页，前半条件仍不在图里。认出 0 起就按数组顺序取页。
+  if (valid.some(im => (Number(im?.page_number) || 0) === 0) && valid.length >= 2) {
+    const idx = Math.min(Math.max(pageNo - 1, 0), valid.length - 1)
+    if (idx === 0) return { images: [valid[0]], fallback: true }
+    return { images: [valid[idx - 1], valid[idx]], fallback: true }
+  }
+  const wanted = valid
+    .filter(im => [pageNo - 1, pageNo].includes(Number(im?.page_number) || 0))
+    .sort((a, b) => (Number(a.page_number) || 0) - (Number(b.page_number) || 0))
+  if (wanted.length >= 2) return { images: wanted.slice(-2), fallback: false }
+  const currIdx = valid.findIndex(im => (Number(im?.page_number) || 0) === pageNo)
+  if (currIdx > 0 && pageNo > 1) {
+    return { images: [valid[currIdx - 1], valid[currIdx]], fallback: true }
+  }
+  if (currIdx === -1 && valid.length >= 2 && pageNo > 1) {
+    const idx = Math.min(Math.max(pageNo - 1, 1), valid.length - 1)
+    return { images: [valid[idx - 1], valid[idx]], fallback: true }
+  }
+  return { images: wanted.length ? wanted : valid.slice(0, 1), fallback: false }
+}
+
 async function recoverStemByVision(q, logTag, retryHint = '', { crop = false } = {}) {
   const { rows } = await query(
     `SELECT images FROM ${TABLES.TASKS} WHERE id = $1 AND deleted_at IS NULL`, [q.task_id])
   const imgs = parseJson(rows[0]?.images) || []
   const pageNo = Number(q.page_number) || 1
-  const wanted = imgs.filter(im =>
-    [pageNo - 1, pageNo].includes(Number(im?.page_number) || 0) && im?.image_url)
-  if (wanted.length === 0) return { stem: null, cropped: false }
+  const { images: wanted, fallback: pageFallback } = selectStemVisionImages(imgs, pageNo)
+  if (wanted.length === 0) return { stem: null, cropped: false, pages: 0, pageFallback }
   const buffers = []
-  for (const im of wanted.sort((a, b) => a.page_number - b.page_number)) {
+  for (const im of wanted) {
     try { buffers.push(Buffer.from(await (await fetch(im.image_url)).arrayBuffer())) }
     catch { /* 单页失败跳过 */ }
   }
-  if (buffers.length === 0) return { stem: null, cropped: false }
+  if (buffers.length === 0) return { stem: null, cropped: false, pages: 0, pageFallback }
   let cropped = false
   let stitched = null
   if (crop && buffers.length > 1) {
@@ -165,10 +194,10 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false } =
   const text = String(r?.content || '').replace(/```(?:json)?|```/g, '').trim()
   try {
     const parsed = JSON.parse(text)
-    return { stem: typeof parsed?.content === 'string' ? parsed.content.trim() : null, cropped }
+    return { stem: typeof parsed?.content === 'string' ? parsed.content.trim() : null, cropped, pages: buffers.length, pageFallback }
   } catch {
     console.warn(`[${logTag}] 视觉找回题干 JSON 解析失败 q=${String(q.id).slice(0, 8)}`)
-    return { stem: null, cropped }
+    return { stem: null, cropped, pages: buffers.length, pageFallback }
   }
 }
 
@@ -195,7 +224,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
-    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0,
+    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0, visionSinglePage: 0, visionPageFallback: 0,
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
   }
   try {
@@ -370,7 +399,12 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             const cutoff = Date.now() - STEM_VISION_COOLDOWN_MS
             for (const [k, v] of _visionAttemptedAt) if (v < cutoff) _visionAttemptedAt.delete(k)
           }
-          try { recoveredStem = (await recoverStemByVision(q, logTag)).stem }
+          try {
+            const first = await recoverStemByVision(q, logTag)
+            recoveredStem = first.stem
+            if (first.pages <= 1) stats.visionSinglePage++
+            if (first.pageFallback) stats.visionPageFallback++
+          }
           catch (e) { visionThrew = true; console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
           // 校验不过（模型找到了但抄不全/抄错）带纠正提示同轮重试一次；
           // 抛错/空返回不重试（通道问题重试也白烧），闸门不变。

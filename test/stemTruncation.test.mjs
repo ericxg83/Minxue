@@ -187,3 +187,23 @@ test('跨页裁剪拼图：上一页下半+本页上半，高度减半；单页�
   assert.match(sweep, /\{ crop: true \}/)
   assert.match(sweep, /visionRetryCropped\+\+/)
 })
+
+test('视觉找回选页：页码对不上退回数组相邻页，第1页不硬凑下一页', async () => {
+  const { selectStemVisionImages } = await import('../server/services/stemTruncationSweep.js')
+  const imgs = [1, 2, 3].map(n => ({ page_number: n, image_url: `u${n}` }))
+  // 正常：上一页+本页
+  assert.deepEqual(selectStemVisionImages(imgs, 2).images.map(i => i.image_url), ['u1', 'u2'])
+  assert.equal(selectStemVisionImages(imgs, 2).fallback, false)
+  // 图片页码编号整体错位（0 起）：精确匹配只剩本页，退回数组相邻页
+  const zeroBased = [0, 1, 2].map(n => ({ page_number: n, image_url: `z${n}` }))
+  const fb = selectStemVisionImages(zeroBased, 2)
+  assert.deepEqual(fb.images.map(i => i.image_url), ['z0', 'z1'])
+  assert.equal(fb.fallback, true)
+  // 第 1 页没有上一页：只送本页，不拿第 2 页冒充
+  assert.deepEqual(selectStemVisionImages(imgs, 1).images.map(i => i.image_url), ['u1'])
+  // 只有一张图：如实单页
+  assert.equal(selectStemVisionImages([{ page_number: 5, image_url: 'only' }], 5).images.length, 1)
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /visionSinglePage\+\+/)
+  assert.match(sweep, /visionPageFallback\+\+/)
+})
