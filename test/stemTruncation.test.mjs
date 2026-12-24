@@ -89,6 +89,14 @@ test('视觉找回冷却：失败后同题6小时不重复打、后面的题轮�
   assert.match(sweep, /visionFailed\+\+/)
 })
 
+test('源码锁：视觉找回失败落库轮转，重启不清零', () => {
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  // 候选最旧优先；失败更新 updated_at 排队尾（内存冷却重启清零也不回队头）
+  assert.match(sweep, /ORDER BY updated_at ASC/)
+  assert.doesNotMatch(sweep, /ORDER BY updated_at DESC\n\s+LIMIT/)
+  assert.match(sweep, /visionFailed\+\+[\s\S]{0,400}SET updated_at = NOW\(\)/)
+})
+
 test('源码锁：试卷管线缝合+求解闸+清扫排程齐全', () => {
   const worker = readFileSync(new URL('../server/worker.js', import.meta.url), 'utf8')
   assert.match(worker, /stitchCrossPagePageResults\(pageResults\)/)

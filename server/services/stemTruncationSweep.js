@@ -36,8 +36,12 @@ export const STEM_VISION_PER_ROUND = 2
 // （updated_at DESC，已标明原因的不再写库），每 10 分钟一轮必然对
 // 同样排最前的 2 道重复打视觉模型，后面的截断题永远轮不到、白烧
 // 额度（本轮截断 19 道、找回 0 道）。失败后同题冷却 6 小时，且
-// 冷却中的题不占每轮名额，名额顺延给后面的题；重启清内存后可
-// 再试一次（后端闲置重启频繁，不会真等满 6 小时）。
+// 冷却中的题不占每轮名额，名额顺延给后面的题。
+// 2026-12-25 00:00 轮实锤：冷却只存内存，后端夜间闲置休眠重启后
+// 清零，启动首扫又对队头同样 2 道重试（visionCooldownSkipped=0），
+// 轮转在每次重启后失效。改落库轮转：候选最旧优先（updated_at
+// ASC），视觉找回失败更新 updated_at 排到队尾，重启后仍在队尾；
+// 内存冷却保留，防待处理只剩 ≤2 道时每 10 分钟重复打。
 export const STEM_VISION_COOLDOWN_MS = 6 * 3600_000
 const _visionAttemptedAt = new Map()
 export function shouldAttemptStemVision(id, attemptedAt = _visionAttemptedAt, now = Date.now()) {
@@ -62,7 +66,7 @@ export const CANDIDATE_SQL = `
           OR COALESCE(answer_exception, FALSE) = TRUE
           OR answer ~ '人工补充|待人工|见解析')
      AND content IS NOT NULL AND btrim(content) <> ''
-   ORDER BY updated_at DESC
+   ORDER BY updated_at ASC
    LIMIT $1`
 
 let _running = false
@@ -318,7 +322,16 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
         continue
       }
 
-      if (visionAttemptedThis) stats.visionFailed++
+      if (visionAttemptedThis) {
+        stats.visionFailed++
+        // 失败落库排队尾（候选最旧优先）：重启清内存冷却后也不会
+        // 回到队头重复打，名额轮转给后面的截断题。只动时间戳，
+        // 不动题干/答案/判定；人工已拍板的题走不到这里。
+        await query(
+          `UPDATE ${TABLES.QUESTIONS} SET updated_at = NOW()
+            WHERE id = $1 AND deleted_at IS NULL AND review_status IS NULL`,
+          [q.id])
+      }
 
       // 补不全：明示原因转待人工，不再笼统「需要人工补充」静默挂着
       if (q.answer_exception_reason !== STEM_TRUNCATED_REASON) {
