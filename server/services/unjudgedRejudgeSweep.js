@@ -568,34 +568,11 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         } catch (e) { console.error(`[${logTag}] 假判错翻正失败 q=${String(q.id).slice(0,8)}:`, e.message) }
       }
     } catch (e) { console.error(`[${logTag}] 假判错翻正失败:`, e.message) }
-    // 目标审计（2026-12-24 自检残留定性，只读）：Mary 双空选择题全库
-    // 落点（含软删）、短暂出现的三名学生是否在库、占位/双写/单词参考
-    // 残留计数。样本只带题号/卷号前缀与形态字段，不下发题干答案全文。
-    let targetAudit = null
+    // 残留形态计数（只计数、不下发样本）：/api/health 免登录，
+    // 2026-12-24 临时目标审计曾把学生姓名/题干/答案原文带进 health，
+    // 定性完成后整段移除，只留占位/双写/单词参考三类计数盯复发。
+    let residualForms = null
     try {
-      const sample = (r) => ({
-        q: String(r.id || '').slice(0, 8), task: String(r.task_id || '').slice(0, 8),
-        no: r.question_number ?? null, type: r.question_type || null,
-        hasOptions: Array.isArray(r.options) && r.options.length >= 2,
-        answer: r.answer == null ? null : String(r.answer).slice(0, 20),
-        student: r.student_answer == null ? null : String(r.student_answer).slice(0, 20),
-        isCorrect: r.is_correct ?? null, review: r.review_status || null,
-        deleted: !!r.deleted_at, exception: r.answer_exception === true,
-      })
-      const mary = await query(`
-        SELECT id, task_id, question_number, question_type, options, answer,
-               student_answer, is_correct, review_status, deleted_at, answer_exception
-          FROM ${TABLES.QUESTIONS}
-         WHERE content ILIKE '%Mary went%' OR answer = 'swimming'
-         ORDER BY updated_at DESC LIMIT 10`)
-      const maryCache = await query(`
-        SELECT count(*)::int AS n FROM ${TABLES.QUESTION_CACHE}
-         WHERE content ILIKE '%Mary went%' OR answer = 'swimming'`).catch(() => ({ rows: [{ n: -1 }] }))
-      const ghosts = await query(`
-        SELECT name, enrollment_status, count(*)::int AS n
-          FROM ${TABLES.STUDENTS}
-         WHERE name IN ('宋文博', '郑可欣', '潘欣雅')
-         GROUP BY name, enrollment_status`)
       const residuals = await query(`
         SELECT
           count(*) FILTER (WHERE btrim(answer) ~ '^(答案)?见解析[。.]?$')::int AS jianjiexi,
@@ -603,128 +580,9 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
           count(*) FILTER (WHERE question_type = 'choice' AND btrim(answer) = 'was')::int AS choiceWas
           FROM ${TABLES.QUESTIONS}
          WHERE deleted_at IS NULL AND answer IS NOT NULL`)
-      const residualSamples = await query(`
-        SELECT id, task_id, question_number, question_type, options, answer,
-               student_answer, is_correct, review_status, deleted_at, answer_exception
-          FROM ${TABLES.QUESTIONS}
-         WHERE deleted_at IS NULL AND answer IS NOT NULL AND (
-               btrim(answer) ~ '^(答案)?见解析[。.]?$'
-            OR btrim(answer) ~ '^[A-Ha-h]\\s*或\\s*[A-Ha-h]$'
-            OR (question_type = 'choice' AND btrim(answer) = 'was'))
-         ORDER BY updated_at DESC LIMIT 10`)
-      const maoTask = await query(`
-        SELECT id, task_id, question_number, question_type, options, answer,
-               student_answer, is_correct, review_status, deleted_at, answer_exception,
-               answer_source, answer_exception_reason, parent_stem,
-               left(content, 60) AS content_head
-          FROM ${TABLES.QUESTIONS}
-         WHERE task_id::text LIKE 'cb5cf576%'
-         ORDER BY question_number NULLS LAST, created_at LIMIT 20`)
-      const maryCacheRows = await query(`
-        SELECT left(id::text, 8) AS id, answer, question_type
-          FROM ${TABLES.QUESTION_CACHE}
-         WHERE content ILIKE '%Mary went%' OR answer = 'swimming' LIMIT 5`)
-        .catch(() => ({ rows: [] }))
-      // 接口层证据+完整定位（2026-12-24 二次自检）：复核接口同口径
-      // （deleted_at IS NULL + 非 exclude）下毛卷题数/题干头、Mary 卷
-      // 学生/卷名/完整 id/状态，证明页面实际读到什么、卷在哪。
-      const maoReview = await query(`
-        SELECT question_number, left(content, 40) AS head
-          FROM ${TABLES.QUESTIONS}
-         WHERE task_id::text LIKE 'cb5cf576%' AND deleted_at IS NULL
-           AND (review_status IS NULL OR review_status != 'exclude')
-         ORDER BY question_number NULLS LAST, created_at`)
-      const maryLocate = await query(`
-        SELECT q.id AS qid, q.task_id, q.question_number, q.answer,
-               q.student_answer, q.is_correct, t.student_id,
-               t.original_name, t.status, t.task_type, s.name AS student_name
-          FROM ${TABLES.QUESTIONS} q
-          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
-          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
-         WHERE q.content ILIKE '%Mary went%' AND q.deleted_at IS NULL
-           AND (q.review_status IS NULL OR q.review_status != 'exclude')
-         ORDER BY q.updated_at DESC LIMIT 5`)
-      // 2026-12-24 10:45 点验对不上定性：毛#10 页面题干(0.8/10cm/4m/s/80m)
-      // 与库内(0.9/6m/s/120m,参考18)不一致、Mary 选项页面 home 组与
-      // 用户截图 swim 组不一致。查全库导火线/Mary 行的题干+选项原文、
-      // cache 原文、任务信息，定性是串题/改写/另一张卷。
-      const fuseRows = await query(`
-        SELECT q.id, q.task_id, q.question_number, q.question_type, q.options,
-               q.answer, q.student_answer, q.is_correct, q.review_status,
-               q.deleted_at, q.answer_exception, left(q.content, 160) AS content_head,
-               t.original_name, t.status, s.name AS student_name
-          FROM ${TABLES.QUESTIONS} q
-          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
-          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
-         WHERE q.content LIKE '%导火线%'
-         ORDER BY q.updated_at DESC LIMIT 15`)
-      const maryFull = await query(`
-        SELECT q.id, q.task_id, q.question_number, q.question_type, q.options,
-               q.answer, q.student_answer, q.is_correct, q.review_status,
-               q.deleted_at, q.answer_exception, left(q.content, 200) AS content_head,
-               q.created_at, q.updated_at,
-               t.original_name, t.status, s.name AS student_name
-          FROM ${TABLES.QUESTIONS} q
-          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
-          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
-         WHERE q.content ILIKE '%Mary went%' OR q.options::text ILIKE '%swimming%'
-            OR q.options::text ILIKE '%home;doing%' OR q.options::text ILIKE '%home, doing%'
-         ORDER BY q.updated_at DESC LIMIT 15`)
-      const maryCacheFull = await query(`
-        SELECT left(id::text, 8) AS id, answer, question_type, options,
-               left(content, 200) AS content_head
-          FROM ${TABLES.QUESTION_CACHE}
-         WHERE content ILIKE '%Mary went%' OR options::text ILIKE '%swimming%'
-            OR options::text ILIKE '%home%'
-         LIMIT 10`).catch(() => ({ rows: [] }))
-      const maoTaskInfo = await query(`
-        SELECT t.id, t.student_id, t.original_name, t.status, t.task_type,
-               s.name AS student_name
-          FROM ${TABLES.TASKS} t
-          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
-         WHERE t.id::text LIKE 'cb5cf576%' OR t.id::text LIKE 'e189f32f%'`)
-      const linkedCache = await query(`
-        SELECT left(q.id::text, 8) AS q, q.cache_id, q.updated_at,
-               left(q.content, 120) AS q_content, q.options AS q_options,
-               left(q.analysis, 120) AS q_analysis, left(q.parent_stem, 120) AS q_parent,
-               left(qc.content, 200) AS cache_content, qc.options AS cache_options,
-               qc.answer AS cache_answer, left(qc.analysis, 120) AS cache_analysis
-          FROM ${TABLES.QUESTIONS} q
-          LEFT JOIN ${TABLES.QUESTION_CACHE} qc ON qc.id = q.cache_id
-         WHERE q.id::text LIKE '80bbb7de%' OR q.id::text LIKE '1d7a79ef%'`)
-      const wrongRows = await query(`
-        SELECT left(id::text, 8) AS id, left(question_id::text, 8) AS qid,
-               left(content, 160) AS content_head, options, answer
-          FROM ${TABLES.WRONG_QUESTIONS}
-         WHERE question_id::text LIKE '80bbb7de%' OR question_id::text LIKE '1d7a79ef%'
-            OR content LIKE '%导火线%' OR content ILIKE '%Mary went%'
-         LIMIT 10`).catch(() => ({ rows: [] }))
-      targetAudit = {
-        linkedCache: linkedCache.rows,
-        wrongRows: wrongRows.rows,
-        fuseRows: fuseRows.rows,
-        maryFull: maryFull.rows,
-        maryCacheFull: maryCacheFull.rows,
-        maoTaskInfo: maoTaskInfo.rows,
-        maoReviewCount: maoReview.rows.length,
-        maoReviewHeads: maoReview.rows.map(r => ({ no: r.question_number, head: r.head })),
-        maryLocate: maryLocate.rows,
-        maoTask: maoTask.rows.map(r => ({
-          ...sample(r), answerSource: r.answer_source || null,
-          exceptionReason: r.answer_exception_reason
-            ? String(r.answer_exception_reason).slice(0, 40) : null,
-          hasParentStem: !!r.parent_stem,
-          contentHead: r.content_head || null,
-        })),
-        maryCache: maryCacheRows.rows,
-        mary: mary.rows.map(sample),
-        maryCacheCount: maryCache.rows[0]?.n ?? null,
-        ghostStudents: ghosts.rows,
-        residuals: residuals.rows[0] || null,
-        residualSamples: residualSamples.rows.map(sample),
-      }
-    } catch (e) { console.error(`[${logTag}] 目标审计失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, staleBlankCleared, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, proofAutoCorrect, subjectiveReferenceForms, subjectiveArbitration, targetAudit }
+      residualForms = residuals.rows[0] || null
+    } catch (e) { console.error(`[${logTag}] 残留形态计数失败:`, e.message) }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, staleBlankCleared, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, proofAutoCorrect, subjectiveReferenceForms, subjectiveArbitration, residualForms }
     // 仲裁后台串行，不阻塞清扫主干与下一轮自动判题（见 processArbitrationQueue）。
     if (arbitrationQueue.length) {
       processArbitrationQueue(arbitrationQueue, logTag, _lastRun)

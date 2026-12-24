@@ -100,7 +100,9 @@ test('源码锁：去重分支+残留blank清理+原因常显', () => {
   assert.match(sweep, /dedupedFragmentId/)
   const unjudged = readFileSync(new URL('../server/services/unjudgedRejudgeSweep.js', import.meta.url), 'utf8')
   assert.match(unjudged, /staleBlankCleared/)
-  assert.match(unjudged, /targetAudit/)
+  assert.match(unjudged, /residualForms/)
+  // health 免登录：临时目标审计不得把学生姓名/题干原文带回 health
+  assert.doesNotMatch(unjudged, /targetAudit|student_name|content_head|Mary went/)
   const panel = readFileSync(new URL('../src/workbench/components/review/QuestionDetailPanel.vue', import.meta.url), 'utf8')
   assert.match(panel, /v-if="q\.answer_exception_reason \|\| q\.analysis"/)
   const choice = readFileSync(new URL('../server/services/choiceAnswerLetterSweep.js', import.meta.url), 'utf8')
