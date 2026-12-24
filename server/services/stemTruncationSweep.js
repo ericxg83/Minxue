@@ -126,6 +126,15 @@ async function recoverStemByVision(q, logTag) {
   }
 }
 
+// 视觉找回失败分类（2026-12-25 02:00 轮）：此前只有 visionFailed 总数，
+// 每轮 2 道失败看不出是通道抛错、模型空返回、还是找回了但校验不过
+// （仍截断/尾巴对不上）——三类修法完全不同。只出计数不下发题干原文。
+export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw = false) {
+  if (threw) return 'exception'
+  if (!String(recoveredStem || '').trim()) return 'empty'
+  return validateRecoveredStem(recoveredStem, fragmentContent) ? null : 'invalid'
+}
+
 export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = 'stem_truncation_sweep' } = {}) => {
   if (_running) return { scanned: 0, skippedRun: true }
   _running = true
@@ -134,6 +143,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
     visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0,
+    visionFailReasons: { exception: 0, empty: 0, invalid: 0 },
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -294,6 +304,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
       // 冷却中的题不占名额（见 STEM_VISION_COOLDOWN_MS 注释）。
       let recoveredStem = null
       let visionAttemptedThis = false
+      let visionThrew = false
       if (visionBudget > 0 && q.task_id) {
         if (!shouldAttemptStemVision(q.id)) {
           stats.visionCooldownSkipped++
@@ -307,7 +318,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             for (const [k, v] of _visionAttemptedAt) if (v < cutoff) _visionAttemptedAt.delete(k)
           }
           try { recoveredStem = await recoverStemByVision(q, logTag) }
-          catch (e) { console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+          catch (e) { visionThrew = true; console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
         }
       }
       if (recoveredStem && validateRecoveredStem(recoveredStem, q.content)) {
@@ -324,6 +335,8 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
 
       if (visionAttemptedThis) {
         stats.visionFailed++
+        const failReason = classifyStemVisionFailure(recoveredStem, q.content, visionThrew)
+        if (failReason) stats.visionFailReasons[failReason]++
         // 失败落库排队尾（候选最旧优先）：重启清内存冷却后也不会
         // 回到队头重复打，名额轮转给后面的截断题。只动时间戳，
         // 不动题干/答案/判定；人工已拍板的题走不到这里。
