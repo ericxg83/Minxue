@@ -91,7 +91,23 @@ const parseJson = (v) => {
   try { return JSON.parse(v) } catch { return null }
 }
 
-async function recoverStemByVision(q, logTag) {
+// 校验不过的纠正重试提示（2026-12-25 04:00 轮）：02:00+04:00 两轮 4 道
+// 视觉找回全是校验不过（太短2/仍截断1/尾巴对不上1），通道与模型都正常
+// 返回——模型找到题但只抄了后半截或抄错尾巴。带上次返回与具体毛病
+// 同轮重试一次，校验闸门不放宽，仍不过才排队尾等下一轮。
+export function stemVisionRetryHint(failReason, previousStem) {
+  const prev = String(previousStem || '').trim().slice(0, 300)
+  const what = {
+    invalidTooShort: '你上次返回的题干太短，几乎只有后半截，漏了上一页的前半部分条件',
+    invalidStillTruncated: '你上次返回的题干仍是半句开头，漏了这道题最前面的条件',
+    invalidTailMismatch: '你上次返回的题干结尾与给定的后半截对不上，可能抄错了题',
+  }[failReason]
+  if (!what) return ''
+  return `注意：${what}（上次返回：「${prev}」）。这次必须从上一页这道题的开头第一个字抄起，` +
+    `完整包含前半条件与后半截，结尾必须逐字以给定的后半截收尾，长度必须明显长于后半截。`
+}
+
+async function recoverStemByVision(q, logTag, retryHint = '') {
   const { rows } = await query(
     `SELECT images FROM ${TABLES.TASKS} WHERE id = $1 AND deleted_at IS NULL`, [q.task_id])
   const imgs = parseJson(rows[0]?.images) || []
@@ -111,7 +127,7 @@ async function recoverStemByVision(q, logTag) {
     systemPrompt: '你是作业图片印刷题干转录助手。只转录印刷文字，不解题、不抄学生手写。',
     userText: `这张图由前后两页拼成。有一道题跨页，后半截题干是：「${String(q.content).trim()}」` +
       `请在图中找到这道题，逐字转录它的完整印刷题干（从上一页的前半到本页后半，含填空横线 __）。` +
-      `只返回 JSON：{"content":"完整题干"}。找不到或看不清返回 {"content":""}。`,
+      `只返回 JSON：{"content":"完整题干"}。找不到或看不清返回 {"content":""}。` + retryHint,
     temperature: 0.1,
     maxTokens: 1024,
     vendorChain: STRONG_VL_CHAIN,
@@ -149,7 +165,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
-    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0,
+    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0,
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
   }
   try {
@@ -326,6 +342,21 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           }
           try { recoveredStem = await recoverStemByVision(q, logTag) }
           catch (e) { visionThrew = true; console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+          // 校验不过（模型找到了但抄不全/抄错）带纠正提示同轮重试一次；
+          // 抛错/空返回不重试（通道问题重试也白烧），闸门不变。
+          const firstFail = visionThrew ? null : classifyStemVisionFailure(recoveredStem, q.content)
+          if (firstFail && firstFail.startsWith('invalid')) {
+            stats.visionRetried++
+            try {
+              const retryStem = await recoverStemByVision(q, logTag, stemVisionRetryHint(firstFail, recoveredStem))
+              if (retryStem && validateRecoveredStem(retryStem, q.content)) {
+                recoveredStem = retryStem
+                stats.visionRetryRecovered++
+              } else if (retryStem) {
+                recoveredStem = retryStem
+              }
+            } catch (e) { console.error(`[${logTag}] 视觉找回重试失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+          }
         }
       }
       if (recoveredStem && validateRecoveredStem(recoveredStem, q.content)) {
