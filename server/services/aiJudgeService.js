@@ -185,10 +185,27 @@ export const SUBJECTIVE_ARBITRATION_SLOTS = [
    { vendor: JUDGE_VENDOR, model: 'glm-5.2' },
    // SenseNova deepseek-flash（0 计费，须 reasoning_effort:'none'
    // 否则思考吃满预算拿不到正文）；池与量框/批改共享、实测 rpm 耗尽
-   { vendor: 'SenseNova', model: 'deepseek-flash', extraBody: { reasoning_effort: 'none' } },
+   // 2026-12-24 14:00 审计：槽2首选百炼失败（原因串为空、看不出为什么），
+   // 后面三条依次绑定缺失/30秒超时/15秒超时，一道仲裁堵队列一分多钟，
+   // 槽1已判对把握1也只能留人工。慢兜底超时再收紧到12秒让路。
+   { vendor: 'SenseNova', model: 'deepseek-flash', timeout: 12000, extraBody: { reasoning_effort: 'none' } },
    // 与槽1 glm-4-flash 不同模型，保持双调用独立性；慢通道限时让路
-   { vendor: 'BigModel', model: 'glm-4.5-flash', timeout: 15000 }],
+   { vendor: 'BigModel', model: 'glm-4.5-flash', timeout: 12000 }],
 ]
+
+// 仲裁通道失败原因（纯函数）：2026-12-24 14:00 审计实锤百炼首选失败
+// 原因串为空——只读 data.error.message 与 e.message，供应商把原因放在
+// data.message/data.code（百炼式报文）或状态码里时全漏，排查只能靠猜。
+// 带状态码+供应商原文，永不为空；不含 Key 与请求正文。
+export function describeArbitrationError(e) {
+  const data = e?.response?.data
+  const parts = []
+  if (e?.response?.status) parts.push(`HTTP ${e.response.status}`)
+  const msg = data?.error?.message || data?.message || data?.error?.code || data?.code
+    || (typeof data === 'string' ? data : '') || e?.code || e?.message || ''
+  if (String(msg).trim()) parts.push(String(msg).trim())
+  return (parts.join(' ') || '未知错误（供应商无报文）').slice(0, 160)
+}
 
 export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, referenceAnswer }) {
   const userText = [
@@ -221,7 +238,7 @@ export async function aiJudgeSubjectiveEquivalence({ content, studentAnswer, ref
         // 哪条通道为什么挂，排查只能靠猜——同 12-19 诊断截断教训）。
         attempts.push({
           vendor: ch.vendor, model: ch.model,
-          reason: String(e.response?.data?.error?.message || e.message).slice(0, 120),
+          reason: describeArbitrationError(e),
         })
         slotCall = {
           verdict: 'uncertain', confidence: null,

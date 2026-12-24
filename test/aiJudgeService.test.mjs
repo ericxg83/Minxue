@@ -9,7 +9,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseJudgeVerdict, selectJudgeCandidates, isSubjectiveArbitrationCandidate, decideSubjectiveArbitration, SUBJECTIVE_ARBITRATION_SLOTS } from '../server/services/aiJudgeService.js'
+import { parseJudgeVerdict, selectJudgeCandidates, isSubjectiveArbitrationCandidate, decideSubjectiveArbitration, SUBJECTIVE_ARBITRATION_SLOTS, describeArbitrationError } from '../server/services/aiJudgeService.js'
 
 // ── parseJudgeVerdict ──────────────────────────────────────────────
 
@@ -143,4 +143,21 @@ test('SUBJECTIVE_ARBITRATION_SLOTS: 双槽模型不重叠、慢通道限时、�
   assert.equal(s1[0].model, 'glm-4-flash')
   assert.equal(s2[0].vendor, 'Bailian')
   assert.equal(s2[0].extraBody.enable_thinking, false)
+})
+
+test('describeArbitrationError: 原因永不为空，百炼式报文与状态码都带上', () => {
+  // 2026-12-24 14:00 审计：百炼首选失败 reason=""，看不出为什么。
+  assert.match(describeArbitrationError({ response: { status: 429, data: { code: 'Throttling', message: 'Requests rate limit exceeded' } }, message: '' }), /HTTP 429.*rate limit/)
+  assert.match(describeArbitrationError({ response: { status: 400, data: { error: { message: 'Invalid model' } } } }), /HTTP 400.*Invalid model/)
+  assert.equal(describeArbitrationError(new Error('timeout of 15000ms exceeded')), 'timeout of 15000ms exceeded')
+  assert.ok(describeArbitrationError({}).length > 0)
+  assert.ok(describeArbitrationError(null).length > 0)
+})
+
+test('SUBJECTIVE_ARBITRATION_SLOTS: 槽2慢兜底超时≤12秒不堵队列', () => {
+  const [, s2] = SUBJECTIVE_ARBITRATION_SLOTS
+  for (const ch of s2.slice(1)) {
+    if (ch.model === 'glm-5.2') continue // 绑定缺失即时失败，留作绑定恢复后的兜底
+    assert.ok(ch.timeout <= 12000, `${ch.model} timeout=${ch.timeout}`)
+  }
 })
