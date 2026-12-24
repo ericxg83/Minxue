@@ -844,22 +844,68 @@ export function matchChoiceOptionLetter(text, options) {
 }
 
 /**
+ * 选择题参考答案形态分类（2026-12-24 截图事故：双空选择题
+ * "Mary went __ after she finished __ her work."，选项 C=swimming, doing、
+ * D=swimming, to do，模型只回第一个空的词 "swimming"，共识投票 2/3 压过
+ * 字母 C，原样入库后学生选 C 被判错）。
+ *
+ * kind：
+ *  · letter    自带单个选项字母（"选项 C"、"A（m+n）"）
+ *  · multi     多选字母串（"AB"），合法形态不收窄
+ *  · mapped    非字母但与某选项**全文**唯一对应（"m+n"→A、
+ *              "swimming, doing"→C），可映射成字母
+ *  · word_bank 纯英文单词且选项全是纯单词（英语选词填空词框），
+ *              合法形态保持存单词，不强转字母
+ *  · partial   只是某选项的**一部分**（"swimming" 是 C、D 两项的前半），
+ *              不唯一、不可映射 —— 形态错误，绝不入库、绝不据此判错
+ *  · invalid   与选项表对不上（"m+3n"、自造词），形态错误同上
+ */
+export function classifyChoiceReference(answer, options) {
+  const raw = String(answer ?? '').trim()
+  if (!raw) return { kind: 'invalid', letter: '' }
+  const letters = extractChoiceLetters(raw)
+  if (letters.length === 1) return { kind: 'letter', letter: letters }
+  if (letters.length > 1) return { kind: 'multi', letter: letters }
+  let opts = options
+  if (typeof opts === 'string') { try { opts = JSON.parse(opts) } catch { opts = null } }
+  const mapped = matchChoiceOptionLetter(raw, opts)
+  if (mapped) {
+    const stripPrefix = (v) => String(v ?? '').trim().replace(/^[A-Ha-h][.、:：)）]\s*/, '')
+    const pureWord = (v) => /^[A-Za-z][A-Za-z'-]*$/.test(stripPrefix(v))
+    if (pureWord(raw) && Array.isArray(opts) && opts.every(pureWord)) {
+      return { kind: 'word_bank', letter: mapped }
+    }
+    return { kind: 'mapped', letter: mapped }
+  }
+  // 部分匹配：答案恰是某选项按分隔符切开的一段（双空题只答了第一空），
+  // 或选项以「答案+分隔符」开头。只认分段相等，不做任意子串猜测。
+  if (Array.isArray(opts) && opts.length >= 2) {
+    const normSeg = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+      .replace(/^[A-Ha-h][.、:：)）]\s*/, '').replace(/[。.]$/, '')
+    const target = normSeg(raw)
+    if (target) {
+      for (const opt of opts) {
+        const segments = String(opt ?? '').split(/[,，、;；/]/).map(normSeg).filter(Boolean)
+        if (segments.length >= 2 && segments.includes(target)) {
+          return { kind: 'partial', letter: '' }
+        }
+      }
+    }
+  }
+  return { kind: 'invalid', letter: '' }
+}
+
+/**
  * 选择题参考答案 → 规范字母（生成层与存量清扫共用同一判据）。
  * 先认答案里自带的字母（"选项 C"、"A（m+n）"），没有字母再拿选项内容
- * 对选项表（"m+n" → A）。纯英文单词形态（英语选词填空词框答案）不强转，
- * 保持存单词；多选（字母 >1 个）不收窄。认不出返回 ''，调用方保留原样。
+ * 对选项表全文唯一命中才映射（"m+n" → A、"swimming, doing" → C）。
+ * 纯英文单词形态（英语选词填空词框答案）不强转，保持存单词；
+ * 多选（字母 >1 个）不收窄。部分匹配/对不上返回 ''——调用方必须拒收
+ * （转重算/待人工），绝不原样入库（2026-12-24 事故前是原样保留）。
  */
 export function normalizeChoiceReferenceAnswer(answer, options) {
-  const letters = extractChoiceLetters(answer)
-  if (letters.length === 1) return letters
-  if (letters.length > 1) return ''
-  const raw = String(answer ?? '').trim()
-  const optionsText = Array.isArray(options) ? options.join(' ') : ''
-  if (/[0-9+\-*/=<>√^²³°%]/.test(raw) || /[\u4e00-\u9fa5]/.test(raw) ||
-      /[0-9+\-*/=<>√^²³°%]/.test(optionsText)) {
-    return matchChoiceOptionLetter(raw, options)
-  }
-  return ''
+  const { kind, letter } = classifyChoiceReference(answer, options)
+  return (kind === 'letter' || kind === 'mapped') ? letter : ''
 }
 
 function normalizeAnswer(str) {
@@ -6154,6 +6200,14 @@ export function judgeAnswer(studentAnswer, referenceAnswer, questionType, option
     if (letterTextMatch(referenceLetters, studentAnswer) ||
         letterTextMatch(studentLetters, referenceAnswer)) {
       return { isCorrect: true, unrecognized: false }
+    }
+    // 参考答案形态闸（2026-12-24 截图事故）：参考非字母、又不能与某选项
+    // 全文唯一对应（如双空题只存了第一空的词 "swimming"，同时是 C、D
+    // 两项的前半）时，这份参考根本不足以判对错 —— 判不出转待人工/重算，
+    // 绝不拿学生字母与它字面比对判错。词框单词（全文唯一命中选项）与
+    // 多选字母串不在此列，照常走下面的字面比对。
+    if (!referenceLetters && !matchChoiceOptionLetter(referenceAnswer, options)) {
+      return { isCorrect: null, unrecognized: true }
     }
     const cleanChoice = (s) => String(s || '').trim().toUpperCase().replace(/^[（(]|[)）]$/g, '')
     return { isCorrect: cleanChoice(studentAnswer) === cleanChoice(referenceAnswer), unrecognized: false }

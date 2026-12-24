@@ -28,7 +28,7 @@ import { registerGeometryAssets, settleGeometryQueue } from './utils/geometryAss
 import { generateTextFingerprint, generatePHash, PARSER_VERSION } from './utils/questionFingerprint.js'
 // 上一行原先还导了 TEXT_SIMILARITY_THRESHOLD（worker 内零引用，已删）：
 // 当前产品口径是「错题按身份键精确匹配」，相似度阈值不得用于自动合并错题。
-import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, isPlaceholderReference, isOpenEndedStem, isProofStem, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
+import { judgeAnswer, isDecisiveSolutionSetMismatch, normalizeChoiceReferenceAnswer, classifyChoiceReference, normalizeQuestionType, isGradingCommentAnswer, stripAnswerScaffolding, detectUnverifiableReference, describeUnverifiableReference, detectReferenceMismatch, isPlaceholderReference, isOpenEndedStem, isProofStem, UNJUDGED_REASONS, synthesizeConfidence } from './services/judgeService.js'
 import { aiJudgeAnswer, selectJudgeCandidates, AI_JUDGE_ENABLED } from './services/aiJudgeService.js'
 import { normalizeSectionName, splitOcrQuestionsBySubNo, isSubRowConsistentWithWhole, mergeCrossPageContinuation, buildCrossPageHint } from './services/answerParseService.js'
 import { classifyQuestionLocally } from './utils/localTagger.js'
@@ -2514,8 +2514,18 @@ export function normalizeGeneratedAnswer(question, candidateAnswer) {
   // AI 也常只给出选项**内容**不给字母（2026-12-15 六年级周末卷 15 第 5 题：
   // 算出两正方形周长和 `m+n` 就收手，参考答案存成 m+n 而不是 A）。
   // normalizeChoiceReferenceAnswer 统一收口：自带字母认字母，
-  // 只有内容时唯一命中选项才存字母，认不出保留原样。
-  return normalizeChoiceReferenceAnswer(candidateAnswer, question.options) || candidateAnswer
+  // 只有内容时全文唯一命中选项才存字母。
+  // ⛔ 2026-12-24 事故：双空选择题模型只回第一空的词 "swimming"
+  // （C、D 两项的前半，不唯一），旧口径「认不出保留原样」把它存成参考
+  // 答案，学生选 C 被判错。现口径：部分匹配/对不上选项表一律返回 ''
+  // 拒收，调用方转重算/待人工，绝不原样入库。词框单词与多选字母串
+  // 是合法形态，原样保留。
+  const cls = classifyChoiceReference(candidateAnswer, question.options)
+  if (cls.kind === 'letter' || cls.kind === 'mapped') return cls.letter
+  if (cls.kind === 'word_bank' || cls.kind === 'multi') {
+    return String(candidateAnswer ?? '').trim()
+  }
+  return ''
 }
 
 /**
@@ -2721,15 +2731,40 @@ export const generateAnswerForQuestion = async (questionContent, retryCount = 0,
         // 每一路连同它的解析一起收好 —— 采纳哪一路的答案，就必须用它那一版的解析。
         // 否则会出现「解析是 A 版、答案是 B 版」这种新的自相矛盾（正是本次事故的形态）。
         const samples = []
+        let formRejected = 0
         const collect = (r) => {
           const a = coerceAIText(r?.result?.answer)
           if (!a) return
-          samples.push({ answer: a, analysis: coerceAIText(r?.result?.analysis) })
+          const analysis = coerceAIText(r?.result?.analysis)
+          // 选择题形态闸先于票数（2026-12-24 事故）：双空题两路回第一空
+          // 的词 "swimming"、一路回字母 C，旧口径 2/3 多数票把形态错误
+          // 的答案采纳入库。现口径：先从解析抽字母、再按选项表分类，
+          // 部分匹配/对不上的票直接剔除不参与投票，形态正确的字母票
+          // 哪怕只有 1 票也胜出；全被剔除则答案置空交调用方转重算/人工。
+          if (Array.isArray(opts.choiceOptions) && opts.choiceOptions.length >= 2) {
+            const extracted = extractAnswerFromAnalysis(a, analysis, opts.choiceOptions)
+            const cls = classifyChoiceReference(extracted, opts.choiceOptions)
+            if (cls.kind === 'letter' || cls.kind === 'mapped') {
+              samples.push({ answer: cls.letter, analysis })
+            } else if (cls.kind === 'word_bank' || cls.kind === 'multi') {
+              samples.push({ answer: String(extracted).trim(), analysis })
+            } else {
+              formRejected++
+            }
+            return
+          }
+          samples.push({ answer: a, analysis })
         }
         collect(first)
         for (const s of settled) if (s.status === 'fulfilled') collect(s.value)
 
         consensus = voteAnswers(samples.map(s => s.answer))
+        consensus.formRejected = formRejected
+        if (samples.length === 0 && formRejected > 0) {
+          console.warn(`     多路求解 ${formRejected} 路答案形态均不合格（选择题非字母/部分匹配），拒收转重算/人工`)
+          answer = ''
+          analysis = ''
+        }
         consensus.sampleCount = samples.length
         if (consensus.total >= 2) {
           const tally = consensus.groups.map(g => `${g.answer}×${g.count}`).join(' / ')
@@ -2895,7 +2930,7 @@ const resolveCopiedAnswerViaTextOnly = async (q, original = {}) => {
       Array.isArray(q?.options) ? q.options : [],
       q?.question_type
     )
-    const run = solveAnswerShared(retryFingerprint, () => generateAnswerForQuestion(textOnlyInput))
+    const run = solveAnswerShared(retryFingerprint, () => generateAnswerForQuestion(textOnlyInput, 0, { choiceOptions: Array.isArray(q?.options) ? q.options : [] }))
     retryResult = await run.promise
   } catch (e) {
     console.warn(`     [L1-c] q=${String(q?.id).substring(0, 8)} 纯题干重解异常: ${e.message}`)
@@ -3268,7 +3303,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
             return
           }
           finalAnswer = normalizeEnglishBlankAnswer(q, finalAnswer)
-          const cacheAnswerStillBad = isObjectiveForAnswerGate(q) && isNarrativeAnswer(finalAnswer)
+          const cacheAnswerStillBad = !String(finalAnswer || '').trim() || (isObjectiveForAnswerGate(q) && isNarrativeAnswer(finalAnswer))
           if (cacheAnswerStillBad) {
             console.warn(`     题目 ${q.id.substring(0, 8)}: 缓存答案疑似叙述残句且救不回来 ${JSON.stringify(String(finalAnswer).slice(0, 24))}，放弃缓存改用答案引擎`)
           } else {
@@ -3351,9 +3386,9 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
       if (figDataURL) {
         figureVisionCount++
         console.log(`     题目 ${q.id.substring(0, 8)}: 👁 带配图，走视觉求解`)
-        result = await generateAnswerForQuestion(fullContent, 0, { imageDataURL: figDataURL })
+        result = await generateAnswerForQuestion(fullContent, 0, { imageDataURL: figDataURL, choiceOptions: options })
       } else {
-        const solveRun = solveAnswerShared(fingerprint, () => generateAnswerForQuestion(fullContent))
+        const solveRun = solveAnswerShared(fingerprint, () => generateAnswerForQuestion(fullContent, 0, { choiceOptions: options }))
         result = await solveRun.promise
         isShared = solveRun.shared
       }
@@ -3426,6 +3461,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
           if (extracted && extracted !== '-' && extracted !== result.answer) {
             try {
               const safeExtracted = normalizeGeneratedAnswer(q, extracted)
+              if (!String(safeExtracted || '').trim()) throw new Error('选择题答案形态不合格，拒收')
               await updateQuestionAnswer(q.id, safeExtracted, result.analysis, true)
               q.answer = safeExtracted
               q.analysis = result.analysis
@@ -3472,6 +3508,16 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
           return
         }
         finalAnswer = normalizeEnglishBlankAnswer(q, finalAnswer)
+        // 选择题形态闸（2026-12-24）：normalizeGeneratedAnswer 对部分匹配/
+        // 对不上选项表的答案返回 '' 拒收（如双空题只回第一空的词），
+        // 清空转人工/补扫重算，绝不把形态错误的参考答案入库判错学生。
+        if (!String(finalAnswer || '').trim()) {
+          await updateQuestionAnswer(q.id, '', result.analysis, true)
+          q.answer = ''
+          exceptionCount++
+          await markAnswerException(q.id, '选择题参考答案形态错误（不是选项字母），已转自动重算/人工核对')
+          return
+        }
         // 叙述型残句：先救回；救不回来才清空转人工
         if (isObjectiveForAnswerGate(q) && isNarrativeAnswer(finalAnswer)) {
           const rescued = tryRescueReferenceAnswer(finalAnswer, result.analysis, q)

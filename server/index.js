@@ -118,7 +118,7 @@ import { recomputeQuestionAnswer, RECOMPUTE_CHAIN, RECOMPUTE_BLOCKED_MODELS, REC
 import { scheduleAnswerBackfillSweep, getAnswerBackfillDiagnostics } from './services/answerBackfillSweep.js'
 import { snapshot as quotaSnapshot } from './services/quotaSentinel.js'
 import { getTaskRecoveryDiagnostics } from './pendingTaskRecovery.js'
-import { scheduleChoiceAnswerLetterSweep } from './services/choiceAnswerLetterSweep.js'
+import { scheduleChoiceAnswerLetterSweep, getChoiceLetterSweepDiagnostics } from './services/choiceAnswerLetterSweep.js'
 import { scheduleUnjudgedRejudgeSweep, getUnjudgedRejudgeDiagnostics } from './services/unjudgedRejudgeSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
@@ -337,6 +337,7 @@ app.get('/api/health', async (req, res) => {
     refineBoxes: getRefineBoxesDiagnostics(),
     refineBoxesHistory: getRefineBoxesHistory(),
     unjudgedRejudge: getUnjudgedRejudgeDiagnostics(),
+    choiceLetterSweep: getChoiceLetterSweepDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
@@ -3489,13 +3490,15 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
         modelOverride: ch.model,
         strictPrimary: true,
         // 题干明示引图的题，图不可用 ⇒ 引擎内快速失败、不再烧文字链（同缺配图预判闸口径）
-        figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q)
+        figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q),
+        choiceOptions: options
       } : {
         vendorOverride: ch.vendor,
         modelOverride: ch.model,
         strictPrimary: true,
         timeoutMs: channelTimeoutMs,
-        maxRetries: 0
+        maxRetries: 0,
+        choiceOptions: options
       })
       result = r
       // 题干为空是终态：换哪个模型都一样，别再往下试第二级。

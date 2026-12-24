@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { judgeAnswer, matchChoiceOptionLetter, normalizeChoiceReferenceAnswer } from '../server/services/judgeService.js'
+import { judgeAnswer, matchChoiceOptionLetter, normalizeChoiceReferenceAnswer, classifyChoiceReference } from '../server/services/judgeService.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const WORKER = readFileSync(resolve(ROOT, 'server/worker.js'), 'utf8')
@@ -54,7 +54,7 @@ test('生成层：normalizeGeneratedAnswer 内容命中选项时存字母', () =
   const start = WORKER.indexOf('export function normalizeGeneratedAnswer')
   assert.ok(start > -1)
   const block = WORKER.slice(start, WORKER.indexOf('\n/**', start))
-  assert.match(block, /normalizeChoiceReferenceAnswer\(candidateAnswer, question\.options\)/,
+  assert.match(block, /classifyChoiceReference\(candidateAnswer, question\.options\)/,
     'AI 只给选项内容时必须映射成字母再入库，否则参考答案又显示 m+n')
 })
 
@@ -82,9 +82,70 @@ test('存量清扫判据：内容/带字母形态收口，英语单词与多选�
 
 test('存量清扫已排程且不推翻人工结论', () => {
   const sweep = readFileSync(resolve(ROOT, 'server/services/choiceAnswerLetterSweep.js'), 'utf8')
-  assert.match(sweep, /normalizeChoiceReferenceAnswer\(q\.answer, q\.options\)/)
+  assert.match(sweep, /classifyChoiceReference\(q\.answer, q\.options\)/)
   assert.match(sweep, /!q\.review_status/, '老师已人工复核的题不得自动翻案')
   assert.match(sweep, /WHERE id = \$2 AND answer = \$3/, '改写必须带乐观锁，不覆盖老师同时改的新值')
   const index = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
   assert.match(index, /scheduleChoiceAnswerLetterSweep\(\)/, '清扫必须在服务启动时排程')
+})
+
+// ── 2026-12-24 截图事故：双空选择题参考存成第一空的词 ──────────────
+// Mary went __ after she finished __ her work.
+// A. swim, to do  B. swim, doing  C. swimming, doing  D. swimming, to do
+// 模型两路回 "swimming"、一路回 "C"，共识 2/3 采纳 swimming 入库，
+// 学生选 C 被判错。正解 C。
+const MARY_OPTIONS = ['swim, to do', 'swim, doing', 'swimming, doing', 'swimming, to do']
+
+test('双空题只回第一空的词是部分匹配，绝不映射、绝不入库', () => {
+  assert.deepEqual(classifyChoiceReference('swimming', MARY_OPTIONS), { kind: 'partial', letter: '' })
+  assert.equal(normalizeChoiceReferenceAnswer('swimming', MARY_OPTIONS), '')
+  assert.equal(matchChoiceOptionLetter('swimming', MARY_OPTIONS), '')
+  // 全文唯一对应才映射
+  assert.deepEqual(classifyChoiceReference('swimming, doing', MARY_OPTIONS), { kind: 'mapped', letter: 'C' })
+  assert.equal(normalizeChoiceReferenceAnswer('swimming, doing', MARY_OPTIONS), 'C')
+  assert.deepEqual(classifyChoiceReference('C', MARY_OPTIONS), { kind: 'letter', letter: 'C' })
+})
+
+test('判题闸：参考形态错误时判不出转待人工，绝不判错', () => {
+  assert.equal(judgeAnswer('C', 'swimming', 'choice', MARY_OPTIONS).isCorrect, null)
+  assert.equal(judgeAnswer('D', 'swimming', 'choice', MARY_OPTIONS).isCorrect, null)
+  // 参考修成字母后照常判
+  assert.equal(judgeAnswer('C', 'C', 'choice', MARY_OPTIONS).isCorrect, true)
+  assert.equal(judgeAnswer('D', 'C', 'choice', MARY_OPTIONS).isCorrect, false)
+  // 参考是选项全文时字母↔全文互认照常
+  assert.equal(judgeAnswer('C', 'swimming, doing', 'choice', MARY_OPTIONS).isCorrect, true)
+  assert.equal(judgeAnswer('D', 'swimming, doing', 'choice', MARY_OPTIONS).isCorrect, false)
+  // 对不上选项表的参考同样判不出，不判错
+  assert.equal(judgeAnswer('A', 'm+3n', 'choice', OPTION_VARIANTS[0]).isCorrect, null)
+  // 词框单词与多选是合法形态，不被形态闸误伤
+  assert.equal(judgeAnswer('name', 'name', 'choice', ['name', 'build', 'x', 'y']).isCorrect, true)
+  assert.equal(judgeAnswer('build', 'name', 'choice', ['name', 'build', 'x', 'y']).isCorrect, false)
+  assert.equal(judgeAnswer('AB', 'AB', 'choice', OPTION_VARIANTS[0]).isCorrect, true)
+})
+
+test('生成层拒收形态错误、共识形态闸先于票数（源码锁）', () => {
+  const start = WORKER.indexOf('export function normalizeGeneratedAnswer')
+  const block = WORKER.slice(start, WORKER.indexOf('\n/**', start))
+  assert.match(block, /classifyChoiceReference\(candidateAnswer, question\.options\)/)
+  assert.match(block, /return ''/, '部分匹配/对不上必须拒收返回空，不得原样入库')
+  assert.doesNotMatch(block, /\|\| candidateAnswer/, '旧口径「认不出保留原样」不得复活')
+  // 共识投票前先按选项表分类剔除形态不合格的票
+  assert.match(WORKER, /opts\.choiceOptions/, '共识投票必须拿到选项表做形态闸')
+  assert.match(WORKER, /formRejected/, '形态不合格的票必须计数剔除，不参与投票')
+  // 三处求解调用都传选项表
+  assert.match(WORKER, /choiceOptions: options/)
+  const recompute = readFileSync(resolve(ROOT, 'server/services/recomputeAnswerCore.js'), 'utf8')
+  assert.match(recompute, /choiceOptions: options/, '重算链共识同样要形态闸')
+})
+
+test('存量清扫：形态错误撤判定+重算，人工保留，诊断进 health（源码锁）', () => {
+  const sweep = readFileSync(resolve(ROOT, 'server/services/choiceAnswerLetterSweep.js'), 'utf8')
+  assert.match(sweep, /classifyChoiceReference\(q\.answer, q\.options\)/)
+  assert.match(sweep, /manualPreserved/, '人工已拍板的形态错误题只计数不动')
+  assert.match(sweep, /is_correct = NULL/, '形态错误必须撤旧判定')
+  assert.match(sweep, /recomputeQuestionAnswer\(q\.id, \{ force: true/, '撤判定后必须触发重算')
+  assert.match(sweep, /clearedToManual/, '重算未果清空无效参考转待人工')
+  assert.match(sweep, /getChoiceLetterSweepDiagnostics/)
+  const index = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
+  assert.match(index, /choiceLetterSweep: getChoiceLetterSweepDiagnostics\(\)/)
 })

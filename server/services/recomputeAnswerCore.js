@@ -445,12 +445,14 @@ return { outcome: 'construction', hasFigure: true}
       modelOverride: ch.model,
       strictPrimary: true,
       // 题干明示引图的题，图不可用 ⇒ 引擎内快速失败、不再烧文字链（同缺配图预判闸口径）
-      figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q)
+      figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q),
+      choiceOptions: options
     } : {
       vendorOverride: ch.vendor,
       modelOverride: ch.model,
       strictPrimary: true,
       timeoutMs: channelTimeoutMs,
+      choiceOptions: options,
       // 不做整轮递归重跑（HTTP 层的 429 退避仍保留），否则超时预算被重试吃光。
       maxRetries: 0
     })
