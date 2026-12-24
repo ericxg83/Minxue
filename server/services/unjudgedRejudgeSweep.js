@@ -644,7 +644,50 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
          WHERE q.content ILIKE '%Mary went%' AND q.deleted_at IS NULL
            AND (q.review_status IS NULL OR q.review_status != 'exclude')
          ORDER BY q.updated_at DESC LIMIT 5`)
+      // 2026-12-24 10:45 点验对不上定性：毛#10 页面题干(0.8/10cm/4m/s/80m)
+      // 与库内(0.9/6m/s/120m,参考18)不一致、Mary 选项页面 home 组与
+      // 用户截图 swim 组不一致。查全库导火线/Mary 行的题干+选项原文、
+      // cache 原文、任务信息，定性是串题/改写/另一张卷。
+      const fuseRows = await query(`
+        SELECT q.id, q.task_id, q.question_number, q.question_type, q.options,
+               q.answer, q.student_answer, q.is_correct, q.review_status,
+               q.deleted_at, q.answer_exception, left(q.content, 160) AS content_head,
+               t.original_name, t.status, s.name AS student_name
+          FROM ${TABLES.QUESTIONS} q
+          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
+         WHERE q.content LIKE '%导火线%'
+         ORDER BY q.updated_at DESC LIMIT 15`)
+      const maryFull = await query(`
+        SELECT q.id, q.task_id, q.question_number, q.question_type, q.options,
+               q.answer, q.student_answer, q.is_correct, q.review_status,
+               q.deleted_at, q.answer_exception, left(q.content, 200) AS content_head,
+               q.created_at, q.updated_at,
+               t.original_name, t.status, s.name AS student_name
+          FROM ${TABLES.QUESTIONS} q
+          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
+         WHERE q.content ILIKE '%Mary went%' OR q.options::text ILIKE '%swimming%'
+            OR q.options::text ILIKE '%home;doing%' OR q.options::text ILIKE '%home, doing%'
+         ORDER BY q.updated_at DESC LIMIT 15`)
+      const maryCacheFull = await query(`
+        SELECT left(id::text, 8) AS id, answer, question_type, options,
+               left(content, 200) AS content_head
+          FROM ${TABLES.QUESTION_CACHE}
+         WHERE content ILIKE '%Mary went%' OR options::text ILIKE '%swimming%'
+            OR options::text ILIKE '%home%'
+         LIMIT 10`).catch(() => ({ rows: [] }))
+      const maoTaskInfo = await query(`
+        SELECT t.id, t.student_id, t.original_name, t.status, t.task_type,
+               s.name AS student_name
+          FROM ${TABLES.TASKS} t
+          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
+         WHERE t.id::text LIKE 'cb5cf576%' OR t.id::text LIKE 'e189f32f%'`)
       targetAudit = {
+        fuseRows: fuseRows.rows,
+        maryFull: maryFull.rows,
+        maryCacheFull: maryCacheFull.rows,
+        maoTaskInfo: maoTaskInfo.rows,
         maoReviewCount: maoReview.rows.length,
         maoReviewHeads: maoReview.rows.map(r => ({ no: r.question_number, head: r.head })),
         maryLocate: maryLocate.rows,
