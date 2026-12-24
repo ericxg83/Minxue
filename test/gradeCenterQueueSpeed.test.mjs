@@ -65,3 +65,10 @@ test('apiService一次拿全缓存与重练卷映射共用一份', () => {
   // 任务状态变化清秒开缓存，旧状态不垫屏复活
   assert.match(api, /startsWith\('grade_center_queue_v1_'\)/)
 })
+
+test('自检修复：选学生用全部缓存垫屏、待确认全体口径不并置单学生', () => {
+  const view = read('src/workbench/views/GradeCenterWorkbench.vue')
+  assert.match(view, /const allCached = peekGradeCenterQueue\(''\)/)
+  assert.match(view, /stu\.enrollment_status !== 'paused'\) cached = allCached/)
+  assert.match(view, /const manualPending = computed\(\(\) => studentId\.value/)
+})

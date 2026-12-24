@@ -404,7 +404,11 @@ const failedStatuses = new Set(['failed'])
 const completedStatuses = new Set(['completed'])
 
 const pendingCount = computed(() => allTasks.value.filter(isPendingReviewItem).length)
-const manualPending = computed(() => noti.summary.manualPending || { questions: 0, papers: 0 })
+// 待确认分布（26道/21卷）是全体学生口径；选了单个学生时队列行只讲这个学生，
+// 不再把全体数字并置在该学生计数旁（2026-12-24 自检发现口径不一致易误读）。
+const manualPending = computed(() => studentId.value
+  ? { questions: 0, papers: 0 }
+  : (noti.summary.manualPending || { questions: 0, papers: 0 }))
 const queuePendingQuestions = computed(() =>
   allTasks.value.filter(isPendingReviewItem).reduce((s, i) => s + Number(i.pendingCount || 0), 0))
 const failedCount = computed(() => allTasks.value.filter(item => failedStatuses.has(item.workflowStatus)).length)
@@ -837,7 +841,12 @@ async function loadData({ force = false } = {}) {
   // 不许把「全部学生」的列表顶在某个学生名下等刷新。
   const scope = studentId.value || ''
   if (scope !== appliedQueueScope) {
-    const cached = peekGradeCenterQueue(studentId.value)
+    let cached = peekGradeCenterQueue(studentId.value)
+    if (!cached && scope) {
+      const allCached = peekGradeCenterQueue('')
+      const stu = allCached?.students?.find(item => String(item.id) === scope)
+      if (stu && stu.enrollment_status !== 'paused') cached = allCached
+    }
     if (cached) {
       applyQueuePayload(cached, scope)
     } else if (hasLoaded.value) {
