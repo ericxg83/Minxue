@@ -22,8 +22,11 @@ import { callVisionCompletion } from '../config/ai.js'
 import { stitchPageBuffers } from '../worker.js'
 import {
   detectTruncatedStem, stemLooksUnfinished, mergeFragmentIntoPrev, STEM_TRUNCATED_REASON,
+  findCompleteTwin,
 } from '../utils/stemCompleteness.js'
 import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
+import { judgeAnswer, isPlaceholderReference, detectUnverifiableReference } from './judgeService.js'
+import { finalizeRejudgeResult } from './gradingFinalizer.js'
 
 export const STEM_SWEEP_LIMIT = 300
 export const STEM_RECOMPUTE_PER_ROUND = 3
@@ -109,7 +112,8 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
   _running = true
   const stats = {
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
-    recovered: 0, recomputed: 0, judged: 0, markedManual: 0, manualPreserved: 0,
+    deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
+    markedManual: 0, manualPreserved: 0, samples: [],
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -132,9 +136,96 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
 
     for (const q of rows) {
       if (!detectTruncatedStem(q.content).truncated) continue
+      // 同卷已有完整版孪生题（2026-12-24 二次事故：#9 完整题与 #10 半截
+      // 重复题并存）：片段是完整题干的后半截逐字重复，软删除片段留审计，
+      // 完整题修残留状态并判定。须在 parent_stem 跳过之前——片段带
+      // parent_stem 时旧逻辑直接跳过，去重永远轮不到它。
+      if (q.task_id) {
+        const { rows: siblings } = await query(
+          `SELECT id, student_id, task_id, content, options, answer,
+                  student_answer, question_type, question_number, is_correct,
+                  review_status, answer_source, confidence, status, subject
+             FROM ${TABLES.QUESTIONS}
+            WHERE task_id = $1 AND deleted_at IS NULL AND id <> $2`,
+          [q.task_id, q.id])
+        const twin = findCompleteTwin(q, siblings)
+        if (twin) {
+          stats.truncated++
+          if (stats.samples.length < 10) {
+            stats.samples.push({
+              task: String(q.task_id).slice(0, 8),
+              fragmentNo: q.question_number ?? null,
+              twinNo: twin.question_number ?? null,
+              disposition: q.review_status ? 'manualPreserved' : 'deduped',
+            })
+          }
+          if (q.review_status) { stats.manualPreserved++; continue }
+          // 片段软删除（可恢复）+ 审计落在完整题上
+          await query(
+            `UPDATE ${TABLES.QUESTIONS} SET deleted_at = NOW(), updated_at = NOW()
+              WHERE id = $1 AND deleted_at IS NULL AND review_status IS NULL`, [q.id])
+          await query(
+            `INSERT INTO judgements (question_id, student_id, source, is_correct, content, answer, student_answer, metadata)
+             VALUES ($1, $2, 'stem_truncation_sweep', NULL, $3, $4, $5, $6)`,
+            [twin.id, q.student_id, twin.content, twin.answer || null,
+             twin.student_answer || q.student_answer || null,
+             JSON.stringify({ dedupedFragmentId: q.id, fragmentContent: q.content })]
+          ).catch(e => console.error(`[${logTag}] 去重审计写入失败:`, e.message))
+          stats.deduped++
+          // 完整题修复（人工已拍板不动）：学生答案缺失/未作答时用片段的
+          // 回填；answer_source='blank' 残留与真实学生答案矛盾时清掉
+          // （blank 终态会把双答案齐全的题压成「未作答」且 coverage
+          // 排除 blank，这类题在任何池子里都看不见）；参考真实时清
+          // exception 并直接判定，不再等自动池。
+          if (!twin.review_status) {
+            const twinStudent = String(twin.student_answer || '').trim()
+            const fragStudent = String(q.student_answer || '').trim()
+            const studentAnswer = (twinStudent && twinStudent !== '未作答')
+              ? twinStudent : fragStudent
+            const ref = String(twin.answer || '').trim()
+            const refReal = ref !== '' && !isPlaceholderReference(ref) &&
+              !detectUnverifiableReference(ref)
+            await query(
+              `UPDATE ${TABLES.QUESTIONS}
+                  SET student_answer = $1,
+                      answer_source = CASE WHEN answer_source = 'blank' AND $1 <> '' AND $1 <> '未作答'
+                                           THEN NULL ELSE answer_source END,
+                      answer_exception = CASE WHEN $2 THEN FALSE ELSE answer_exception END,
+                      answer_exception_reason = CASE WHEN $2 THEN NULL ELSE answer_exception_reason END,
+                      updated_at = NOW()
+                WHERE id = $3 AND deleted_at IS NULL AND review_status IS NULL`,
+              [studentAnswer || twin.student_answer, refReal, twin.id])
+            if (twin.is_correct == null && studentAnswer && studentAnswer !== '未作答' && refReal) {
+              const judgment = judgeAnswer(studentAnswer, ref, twin.question_type, twin.options, { stem: twin.content })
+              if (judgment.isCorrect === true || judgment.isCorrect === false) {
+                try {
+                  await finalizeRejudgeResult({
+                    question: { ...twin, student_answer: studentAnswer, answer_source: null },
+                    isCorrect: judgment.isCorrect, oldIsCorrect: null,
+                    source: 'auto_backfill', manualOverride: false,
+                    confidence: twin.confidence ?? q.confidence,
+                  })
+                  stats.twinJudged++
+                  stats.judged++
+                } catch (e) {
+                  console.error(`[${logTag}] 完整题判定结算失败 q=${String(twin.id).slice(0, 8)}:`, e.message)
+                }
+              }
+            }
+          }
+          continue
+        }
+      }
       // parent_stem 已补齐上下文的题不算截断（求解输入是 parent+content）
       if (q.parent_stem && !detectTruncatedStem(`${q.parent_stem}\n${q.content}`).truncated) continue
       stats.truncated++
+      if (stats.samples.length < 10) {
+        stats.samples.push({
+          task: String(q.task_id || '').slice(0, 8),
+          fragmentNo: q.question_number ?? null,
+          disposition: q.review_status ? 'manualPreserved' : 'pending',
+        })
+      }
       if (q.review_status) { stats.manualPreserved++; continue }
 
       // 同卷上一题（页序+题号序）

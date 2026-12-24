@@ -60,7 +60,8 @@ export const sweepChoiceAnswerLetters = async ({ limit = CHOICE_LETTER_SWEEP_LIM
     at: new Date().toISOString(), scanned: 0, converted: 0, rejudged: 0,
     flippedCorrect: 0, wordBankKept: 0, multiKept: 0,
     formInvalid: 0, withdrawn: 0, recomputed: 0, clearedToManual: 0,
-    manualPreserved: 0,
+    manualPreserved: 0, letterOrNormalized: 0, placeholderWithdrawn: 0,
+    maryRecomputed: 0,
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -192,6 +193,89 @@ export const sweepChoiceAnswerLetters = async ({ limit = CHOICE_LETTER_SWEEP_LIM
         }
       }
     }
+    // 残留形态修复（2026-12-24 自检附带发现）：主候选池只捞 choice+
+    // options 齐全的题，下面三类漏在池外——
+    //  ①「C 或 c」大小写双写：题型/选项不齐时主池不捞，规范化为单字母；
+    //  ②「答案见解析」占位参考却已有判定：占位不是答案，撤判定转待人工
+    //    （人工已拍板不动）；
+    //  ③ Mary 双空题若已被清参考转待人工，定向重算一次（形态闸保证
+    //    只存字母），学生 C 应翻正判对。
+    try {
+      const { rows: orRows } = await query(`
+        SELECT id, student_id, task_id, content, options, answer, student_answer,
+               question_type, is_correct, review_status, confidence, cache_id, status, subject
+          FROM ${TABLES.QUESTIONS}
+         WHERE deleted_at IS NULL AND answer IS NOT NULL
+           AND btrim(answer) ~ '^[A-Ha-h]\\s*或\\s*[A-Ha-h]$'
+         ORDER BY updated_at DESC LIMIT 50`)
+      for (const q of orRows) {
+        const m = String(q.answer).trim().match(/^([A-Ha-h])\s*或\s*([A-Ha-h])$/)
+        if (!m || m[1].toUpperCase() !== m[2].toUpperCase()) continue
+        const letter = m[1].toUpperCase()
+        const { rowCount } = await query(
+          `UPDATE ${TABLES.QUESTIONS} SET answer = $1, updated_at = NOW()
+            WHERE id = $2 AND answer = $3`, [letter, q.id, q.answer])
+        if (!rowCount) continue
+        stats.letterOrNormalized++
+        if (q.cache_id) {
+          await query(`UPDATE ${TABLES.QUESTION_CACHE} SET answer = $1, updated_at = NOW() WHERE id = $2`,
+            [letter, q.cache_id]).catch(() => {})
+        }
+        const stu = String(q.student_answer || '').trim()
+        if (stu && stu !== '未作答' && !q.review_status && q.student_id) {
+          const judgment = judgeAnswer(stu, letter, q.question_type, q.options)
+          if ((judgment.isCorrect === true || judgment.isCorrect === false) &&
+              judgment.isCorrect !== q.is_correct) {
+            await finalizeRejudgeResult({
+              question: { ...q, answer: letter }, isCorrect: judgment.isCorrect,
+              oldIsCorrect: q.is_correct, source: 'auto_backfill',
+              manualOverride: false, confidence: q.confidence,
+            }).catch(e => console.error(`[${logTag}] 双写规范化重判失败:`, e.message))
+            stats.rejudged++
+          }
+        }
+      }
+      const { rows: phRows } = await query(`
+        SELECT id, student_id, answer, is_correct, review_status
+          FROM ${TABLES.QUESTIONS}
+         WHERE deleted_at IS NULL AND is_correct IS NOT NULL
+           AND review_status IS NULL AND answer IS NOT NULL
+           AND btrim(answer) ~ '^(答案)?见解析[。.]?$'
+         ORDER BY updated_at DESC LIMIT 50`)
+      for (const q of phRows) {
+        const { rowCount } = await query(
+          `UPDATE ${TABLES.QUESTIONS}
+              SET is_correct = NULL, status = 'pending', answer_exception = TRUE,
+                  answer_exception_reason = '参考答案为「见解析」占位，无法自动比对，请人工核对或等待自动重算',
+                  updated_at = NOW()
+            WHERE id = $1 AND answer = $2 AND review_status IS NULL`,
+          [q.id, q.answer])
+        if (!rowCount) continue
+        stats.placeholderWithdrawn++
+        if (q.student_id) {
+          await query(`DELETE FROM ${TABLES.WRONG_QUESTIONS} WHERE student_id = $1 AND question_id = $2`,
+            [q.student_id, q.id]).catch(() => {})
+        }
+      }
+      const { rows: maryRows } = await query(`
+        SELECT id, is_correct, review_status, answer
+          FROM ${TABLES.QUESTIONS}
+         WHERE deleted_at IS NULL AND review_status IS NULL
+           AND content ILIKE '%Mary went%'
+           AND (answer IS NULL OR btrim(answer) = '' OR btrim(answer) = 'swimming')
+         ORDER BY updated_at DESC LIMIT 3`)
+      for (const q of maryRows) {
+        try {
+          const r = await recomputeQuestionAnswer(q.id, { force: true, origin: 'auto_backfill' })
+          if (r && (r.outcome === 'answered' || r.outcome === 'answered-bank')) {
+            stats.maryRecomputed++
+            if (q.is_correct === false && r.isCorrect === true) stats.flippedCorrect++
+          }
+        } catch (e) {
+          console.error(`[${logTag}] Mary 题定向重算失败:`, e.message)
+        }
+      }
+    } catch (e) { console.error(`[${logTag}] 残留形态修复失败:`, e.message) }
     _lastRun = stats
     if (stats.converted > 0 || stats.formInvalid > 0) {
       console.log(`🔤 [${logTag}] 选择题参考答案形态清扫：扫描 ${stats.scanned}，改字母 ${stats.converted}，重判 ${stats.rejudged}（翻正 ${stats.flippedCorrect}），形态错误 ${stats.formInvalid}（撤判定 ${stats.withdrawn}，重算成功 ${stats.recomputed}，转待人工 ${stats.clearedToManual}，人工保留 ${stats.manualPreserved}），词框保留 ${stats.wordBankKept}`)

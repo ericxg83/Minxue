@@ -249,7 +249,27 @@ export const getUnjudgedRejudgeDiagnostics = () => _lastRun
 export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, logTag = 'unjudged_rejudge' } = {}) => {
   if (_running) return { scanned: 0, judged: 0, skippedRun: true }
   _running = true
+  let staleBlankCleared = 0
   try {
+    // 残留 blank 清理（2026-12-24 跨页事故 #9）：answer_source='blank'
+    // 与真实学生答案+真实参考并存、未判定、无人工结论——blank 终态
+    // 把题压成「未作答」，coverage 又排除 blank，任何池子都看不见。
+    // 清掉残留标记后本轮候选/blocked 池同轮接手判定；人工不动。
+    try {
+      const { rowCount } = await query(`
+        UPDATE ${TABLES.QUESTIONS}
+           SET answer_source = NULL, updated_at = NOW()
+         WHERE deleted_at IS NULL AND review_status IS NULL
+           AND is_correct IS NULL AND answer_source = 'blank'
+           AND student_answer IS NOT NULL AND btrim(student_answer) <> ''
+           AND btrim(student_answer) <> '未作答'
+           AND answer IS NOT NULL AND btrim(answer) <> ''
+           AND NOT ${placeholderReferenceSql('answer')}`)
+      staleBlankCleared = rowCount || 0
+      if (staleBlankCleared > 0) {
+        console.log(`[${logTag}] 残留 blank 清理 ${staleBlankCleared} 道（有真实学生答案却标未作答）`)
+      }
+    } catch (e) { console.error(`[${logTag}] 残留 blank 清理失败:`, e.message) }
     const { rows } = await query(CANDIDATE_SQL, [limit])
     let judged = 0
     for (const q of rows) {
@@ -401,7 +421,9 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
           LEFT JOIN ${TABLES.TASKS} t ON t.id = q.task_id
          WHERE q.deleted_at IS NULL AND q.review_status IS NULL
            AND q.is_correct IS NULL
-           AND q.answer_source IS DISTINCT FROM 'blank'
+           AND (q.answer_source IS DISTINCT FROM 'blank'
+                OR (q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
+                    AND btrim(q.student_answer) <> '未作答'))
          LIMIT 5001`)
       coverage = {
         ...classifyUnjudgedCoverage(allUnjudged.slice(0, 5000)),
@@ -546,7 +568,59 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
         } catch (e) { console.error(`[${logTag}] 假判错翻正失败 q=${String(q.id).slice(0,8)}:`, e.message) }
       }
     } catch (e) { console.error(`[${logTag}] 假判错翻正失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, proofAutoCorrect, subjectiveReferenceForms, subjectiveArbitration }
+    // 目标审计（2026-12-24 自检残留定性，只读）：Mary 双空选择题全库
+    // 落点（含软删）、短暂出现的三名学生是否在库、占位/双写/单词参考
+    // 残留计数。样本只带题号/卷号前缀与形态字段，不下发题干答案全文。
+    let targetAudit = null
+    try {
+      const sample = (r) => ({
+        q: String(r.id || '').slice(0, 8), task: String(r.task_id || '').slice(0, 8),
+        no: r.question_number ?? null, type: r.question_type || null,
+        hasOptions: Array.isArray(r.options) && r.options.length >= 2,
+        answer: r.answer == null ? null : String(r.answer).slice(0, 20),
+        student: r.student_answer == null ? null : String(r.student_answer).slice(0, 20),
+        isCorrect: r.is_correct ?? null, review: r.review_status || null,
+        deleted: !!r.deleted_at, exception: r.answer_exception === true,
+      })
+      const mary = await query(`
+        SELECT id, task_id, question_number, question_type, options, answer,
+               student_answer, is_correct, review_status, deleted_at, answer_exception
+          FROM ${TABLES.QUESTIONS}
+         WHERE content ILIKE '%Mary went%' OR answer = 'swimming'
+         ORDER BY updated_at DESC LIMIT 10`)
+      const maryCache = await query(`
+        SELECT count(*)::int AS n FROM ${TABLES.QUESTION_CACHE}
+         WHERE content ILIKE '%Mary went%' OR answer = 'swimming'`).catch(() => ({ rows: [{ n: -1 }] }))
+      const ghosts = await query(`
+        SELECT name, enrollment_status, count(*)::int AS n
+          FROM ${TABLES.STUDENTS}
+         WHERE name IN ('宋文博', '郑可欣', '潘欣雅')
+         GROUP BY name, enrollment_status`)
+      const residuals = await query(`
+        SELECT
+          count(*) FILTER (WHERE btrim(answer) ~ '^(答案)?见解析[。.]?$')::int AS jianjiexi,
+          count(*) FILTER (WHERE btrim(answer) ~ '^[A-Ha-h]\\s*或\\s*[A-Ha-h]$')::int AS letterOrLetter,
+          count(*) FILTER (WHERE question_type = 'choice' AND btrim(answer) = 'was')::int AS choiceWas
+          FROM ${TABLES.QUESTIONS}
+         WHERE deleted_at IS NULL AND answer IS NOT NULL`)
+      const residualSamples = await query(`
+        SELECT id, task_id, question_number, question_type, options, answer,
+               student_answer, is_correct, review_status, deleted_at, answer_exception
+          FROM ${TABLES.QUESTIONS}
+         WHERE deleted_at IS NULL AND answer IS NOT NULL AND (
+               btrim(answer) ~ '^(答案)?见解析[。.]?$'
+            OR btrim(answer) ~ '^[A-Ha-h]\\s*或\\s*[A-Ha-h]$'
+            OR (question_type = 'choice' AND btrim(answer) = 'was'))
+         ORDER BY updated_at DESC LIMIT 10`)
+      targetAudit = {
+        mary: mary.rows.map(sample),
+        maryCacheCount: maryCache.rows[0]?.n ?? null,
+        ghostStudents: ghosts.rows,
+        residuals: residuals.rows[0] || null,
+        residualSamples: residualSamples.rows.map(sample),
+      }
+    } catch (e) { console.error(`[${logTag}] 目标审计失败:`, e.message) }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, staleBlankCleared, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, proofAutoCorrect, subjectiveReferenceForms, subjectiveArbitration, targetAudit }
     // 仲裁后台串行，不阻塞清扫主干与下一轮自动判题（见 processArbitrationQueue）。
     if (arbitrationQueue.length) {
       processArbitrationQueue(arbitrationQueue, logTag, _lastRun)

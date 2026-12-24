@@ -116,6 +116,34 @@ export function mergeFragmentIntoPrev(prev, fragment) {
   return prev
 }
 
+const normStem = (s) => String(s || '').replace(/[\s，。；：、.．,;:（）()【】\[\]]/g, '')
+
+/**
+ * 同卷完整版孪生题查找（2026-12-24 二次事故）：跨页题前半在上一页已被
+ * OCR 成完整题（#9 完整公交车题、参考 120），后半又在下页独立入库成
+ * 半截重复题（#10）。上一题未完结的缝合判据对完整版不成立，清扫只会
+ * 拿片段去视觉找回/转待人工，完整题与半截题并存、总题数多一道。
+ * 判据刻意严格：片段须截断；孪生题题干不截断且明显更长；片段归一后
+ * 的长后缀（≥18 字且 ≥片段一半）须逐字出现在孪生题干里——半截题本
+ * 就是完整题干的后半截，逐字包含是最强证据，不做相似度猜测。
+ * @returns {object|null} 命中的孪生题行
+ */
+export function findCompleteTwin(fragment, siblings = []) {
+  if (!fragment || !detectTruncatedStem(fragment.content).truncated) return null
+  const fragNorm = normStem(fragment.content)
+  if (fragNorm.length < 18) return null
+  const suffixLen = Math.min(fragNorm.length, Math.max(18, Math.floor(fragNorm.length * 0.6)))
+  const suffix = fragNorm.slice(-suffixLen)
+  for (const sib of siblings || []) {
+    if (!sib || sib.id === fragment.id) continue
+    if (detectTruncatedStem(sib.content).truncated) continue
+    const sibNorm = normStem(sib.content)
+    if (sibNorm.length <= fragNorm.length + 4) continue
+    if (sibNorm.includes(suffix)) return sib
+  }
+  return null
+}
+
 /**
  * 普通试卷管线逐页 OCR 后的跨页缝合：pageResults 按页序排列，
  * 每页首题若是上页末题的延续片段则缝回并从本页移除。

@@ -127,7 +127,10 @@
                    （验算不符 / 缺配图预判 / 叙述残句…），随 SELECT q.* 已带出，有值就显示它，
                    别再用写死的「缺配图或条件」误导 —— 实测 #19 是验算闸误清空（已修），
                    老师看到「缺配图」只会白找配图。无值时才退回旧通用文案。 -->
-              <template v-if="q.analysis">
+              <!-- 异常原因常显（2026-12-24 跨页事故）：旧逻辑只在有解析时
+                   显示原因，半截题干无解析时只剩「—」，老师看不出为什么
+                   没参考答案。有原因就显示原因，无原因才退回通用文案。 -->
+              <template v-if="q.answer_exception_reason || q.analysis">
                 ⚠ {{ q.answer_exception_reason || 'AI 没算出答案（题目可能缺配图或条件）' }}，<span class="quick-edit-hint">点击填写</span>
               </template>
               <template v-else>— <span class="quick-edit-hint">点击填写</span></template>

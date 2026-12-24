@@ -76,3 +76,34 @@ test('源码锁：试卷管线缝合+求解闸+清扫排程齐全', () => {
   assert.match(index, /scheduleStemTruncationSweep\(\)/)
   assert.match(index, /stemTruncationSweep: getStemTruncationSweepDiagnostics\(\)/)
 })
+
+test('同卷完整版孪生题：半截重复题逐字后缀命中完整题，无关题不误报', async () => {
+  const { findCompleteTwin } = await import('../server/utils/stemCompleteness.js')
+  const frag = { id: 'frag', content: FRAGMENT, student_answer: '120' }
+  const twin = {
+    id: 'twin',
+    content: '一辆公交车从A站出发开往B站，小海步行去A站，公交车行驶速度是小海步行速度的5倍.若小海不会错过这辆公交车，则小海到A站之间的距离不能超过__m.',
+    student_answer: '120', answer: '120',
+  }
+  const other = { id: 'other', content: '假设导火线的燃烧速度为0.9cm/s，爆破人员点燃后跑开的速度为6m/s，导火线的长度最少是__cm。' }
+  assert.equal(findCompleteTwin(frag, [other, twin])?.id, 'twin')
+  assert.equal(findCompleteTwin(frag, [other]), null)
+  // 片段本身完整不去重
+  assert.equal(findCompleteTwin({ id: 'x', content: twin.content }, [twin]), null)
+  // 孪生题本身截断不算完整版
+  assert.equal(findCompleteTwin(frag, [{ id: 'y', content: FRAGMENT }]), null)
+})
+
+test('源码锁：去重分支+残留blank清理+原因常显', () => {
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /findCompleteTwin\(q, siblings\)/)
+  assert.match(sweep, /dedupedFragmentId/)
+  const unjudged = readFileSync(new URL('../server/services/unjudgedRejudgeSweep.js', import.meta.url), 'utf8')
+  assert.match(unjudged, /staleBlankCleared/)
+  assert.match(unjudged, /targetAudit/)
+  const panel = readFileSync(new URL('../src/workbench/components/review/QuestionDetailPanel.vue', import.meta.url), 'utf8')
+  assert.match(panel, /v-if="q\.answer_exception_reason \|\| q\.analysis"/)
+  const choice = readFileSync(new URL('../server/services/choiceAnswerLetterSweep.js', import.meta.url), 'utf8')
+  assert.match(choice, /letterOrNormalized/)
+  assert.match(choice, /placeholderWithdrawn/)
+})

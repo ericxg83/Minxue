@@ -48,7 +48,9 @@ export const effectiveIsCorrect = question => {
   if (question?.review_status === REVIEW_STATUS.EXCLUDE) return null
   // ⛔ 2026-12-15 空题口径与服务端 classifyQuestionResult 同源：
   // is_correct=NULL + answer_source='blank' 是终态算错，不算未判定。
-  if (question?.is_correct == null && question?.answer_source === 'blank') return false
+  const stu = String(question?.student_answer || '').trim()
+  if (question?.is_correct == null && question?.answer_source === 'blank' &&
+      (stu === '' || stu === '未作答')) return false
   return question?.is_correct ?? null
 }
 
@@ -79,7 +81,12 @@ export const getReviewState = (question, threshold = DEFAULT_CONFIDENCE_THRESHOL
   // 但"未作答等同不会"在统计与重练池里早已是既定口径（weeklyReport 的 wrong 计数
   // 直接含 answer_source='blank'），复核页再让老师点一遍是纯冗余。
   // 未作答的题仍显示"未作答"标签（状态图标/导航角标/顶部统计），只是移出待办。
-  if (question.answer_source === 'blank') return 'blank'
+  // blank 残留防线（2026-12-24 跨页事故 #9）：answer_source='blank' 是
+  // 旧管线残留、学生答案却真实在场（120）时，不得压成「未作答」终态——
+  // 双答案齐全的题会因此永远不判定且不在任何待办里。blank 只认
+  // 学生答案确实为空/未作答。
+  const studentText = String(question.student_answer || '').trim()
+  if (question.answer_source === 'blank' && (studentText === '' || studentText === '未作答')) return 'blank'
 
   // 处理中：AI 尚未出任何判定
   if (question.is_correct == null && question.confidence == null) return 'processing'
@@ -128,7 +135,9 @@ export const REVIEW_STATE_LABELS = Object.freeze({
 export const getReviewStateLabel = (question, threshold = DEFAULT_CONFIDENCE_THRESHOLD) => {
   const state = getReviewState(question, threshold)
   if (state === 'blank') return '未作答'
-  if (state === 'exception' && question?.answer_source === 'blank') return '未作答'
+  const stuText = String(question?.student_answer || '').trim()
+  if (state === 'exception' && question?.answer_source === 'blank' &&
+      (stuText === '' || stuText === '未作答')) return '未作答'
   // wrong 状态细分：老师已复核 vs AI 自动判错。两种来源共用 'wrong' state 但语义不同，
   // 红 X 仍显示，但文案要让老师分清"这是历史结论（已复核）"还是"AI 当前判错"。
   // 2026-09-02：用户报 #18/#25/#26 填空题学生/参考字面一致却红 X，根因是 review_status='wrong'

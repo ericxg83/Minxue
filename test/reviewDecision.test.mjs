@@ -143,3 +143,11 @@ test('报障复现：学生 ±4 被错判，老师改判后显示「已复核-�
   // 判定结果本身不变：人工结论仍优先
   assert.equal(effectiveIsCorrect(question), true)
 })
+
+test('blank 残留不压真实学生答案（2026-12-24 跨页 #9：学生120却显未作答）', () => {
+  const stale = { answer_source: 'blank', student_answer: '120', is_correct: null, confidence: 0.9 }
+  assert.equal(getReviewState(stale), 'exception')
+  assert.notEqual(getReviewStateLabel(stale), '未作答')
+  const realBlank = { answer_source: 'blank', student_answer: '未作答', is_correct: null, confidence: 0 }
+  assert.equal(getReviewState(realBlank), 'blank')
+})
