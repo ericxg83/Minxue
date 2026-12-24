@@ -169,3 +169,21 @@ test('视觉找回校验不过带纠正提示重试：三类毛病各有提示�
   // 重试仍须过同一校验闸才写回，不放宽
   assert.match(sweep, /retryStem && validateRecoveredStem\(retryStem, q\.content\)/)
 })
+
+test('跨页裁剪拼图：上一页下半+本页上半，高度减半；单页不裁', async () => {
+  const sharp = (await import('sharp')).default
+  const { buildCrossPageCrop } = await import('../server/services/stemTruncationSweep.js')
+  const page = (r, g, b) => sharp({
+    create: { width: 100, height: 200, channels: 3, background: { r, g, b } },
+  }).jpeg().toBuffer()
+  const cropped = await buildCrossPageCrop([await page(255, 0, 0), await page(0, 0, 255)])
+  const meta = await sharp(cropped).metadata()
+  // 每页取 55%（110px）竖拼 + 24px 间隔，整图高度远小于两整页 424px
+  assert.equal(meta.width, 100)
+  assert.equal(meta.height, 110 + 24 + 110)
+  assert.equal(await buildCrossPageCrop([await page(0, 255, 0)]), null)
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  // 重试必须换裁剪图，不再送同一张整页拼图；实际裁了才计数
+  assert.match(sweep, /\{ crop: true \}/)
+  assert.match(sweep, /visionRetryCropped\+\+/)
+})

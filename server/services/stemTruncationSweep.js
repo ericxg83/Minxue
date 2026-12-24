@@ -17,6 +17,7 @@
  *     3. 仍补不全 ⇒ 异常原因改写为明示文案转待人工，不再笼统挂着。
  *   重算/视觉每轮限量防烧额度；诊断进 health.stemTruncationSweep。
  */
+import sharp from 'sharp'
 import { query, TABLES } from '../config/neon.js'
 import { callVisionCompletion } from '../config/ai.js'
 import { stitchPageBuffers } from '../worker.js'
@@ -107,25 +108,54 @@ export function stemVisionRetryHint(failReason, previousStem) {
     `完整包含前半条件与后半截，结尾必须逐字以给定的后半截收尾，长度必须明显长于后半截。`
 }
 
-async function recoverStemByVision(q, logTag, retryHint = '') {
+// 跨页裁剪拼图（2026-12-25 06:00 轮）：04:00/06:00 两轮纠正重试送同一张
+// 整页竖拼图，visionRetryRecovered 仍为 0（太短/仍截断）——两整页竖拼后
+// 模型整图缩小，前半页字太小只抄后半截。跨页题前半必在上一页底部、后半
+// 必在本页顶部，重试改送「上一页下半 + 本页上半」裁剪拼图，高度减半、
+// 字变大；校验闸不变，裁错也只会校验不过、不写回。
+export async function buildCrossPageCrop(buffers) {
+  const list = (Array.isArray(buffers) ? buffers : []).filter(Boolean)
+  if (list.length < 2) return null
+  const crop = async (buf, part) => {
+    const meta = await sharp(buf).metadata()
+    const w = meta.width || 0
+    const h = meta.height || 0
+    if (!w || !h) return buf
+    const cropH = Math.max(1, Math.round(h * 0.55))
+    const top = part === 'bottom' ? h - cropH : 0
+    return sharp(buf).extract({ left: 0, top, width: w, height: cropH }).jpeg({ quality: 90 }).toBuffer()
+  }
+  const prevBottom = await crop(list[list.length - 2], 'bottom')
+  const currTop = await crop(list[list.length - 1], 'top')
+  return stitchPageBuffers([prevBottom, currTop])
+}
+
+async function recoverStemByVision(q, logTag, retryHint = '', { crop = false } = {}) {
   const { rows } = await query(
     `SELECT images FROM ${TABLES.TASKS} WHERE id = $1 AND deleted_at IS NULL`, [q.task_id])
   const imgs = parseJson(rows[0]?.images) || []
   const pageNo = Number(q.page_number) || 1
   const wanted = imgs.filter(im =>
     [pageNo - 1, pageNo].includes(Number(im?.page_number) || 0) && im?.image_url)
-  if (wanted.length === 0) return null
+  if (wanted.length === 0) return { stem: null, cropped: false }
   const buffers = []
   for (const im of wanted.sort((a, b) => a.page_number - b.page_number)) {
     try { buffers.push(Buffer.from(await (await fetch(im.image_url)).arrayBuffer())) }
     catch { /* 单页失败跳过 */ }
   }
-  if (buffers.length === 0) return null
-  const stitched = buffers.length > 1 ? await stitchPageBuffers(buffers) : buffers[0]
+  if (buffers.length === 0) return { stem: null, cropped: false }
+  let cropped = false
+  let stitched = null
+  if (crop && buffers.length > 1) {
+    try { stitched = await buildCrossPageCrop(buffers); cropped = !!stitched } catch { stitched = null }
+  }
+  if (!stitched) stitched = buffers.length > 1 ? await stitchPageBuffers(buffers) : buffers[0]
   const r = await callVisionCompletion({
     imageDataURL: `data:image/jpeg;base64,${stitched.toString('base64')}`,
     systemPrompt: '你是作业图片印刷题干转录助手。只转录印刷文字，不解题、不抄学生手写。',
-    userText: `这张图由前后两页拼成。有一道题跨页，后半截题干是：「${String(q.content).trim()}」` +
+    userText: (cropped
+      ? `这张图上半是上一页的下半部分、下半是本页的上半部分。有一道题跨页，后半截题干是：「${String(q.content).trim()}」`
+      : `这张图由前后两页拼成。有一道题跨页，后半截题干是：「${String(q.content).trim()}」`) +
       `请在图中找到这道题，逐字转录它的完整印刷题干（从上一页的前半到本页后半，含填空横线 __）。` +
       `只返回 JSON：{"content":"完整题干"}。找不到或看不清返回 {"content":""}。` + retryHint,
     temperature: 0.1,
@@ -135,10 +165,10 @@ async function recoverStemByVision(q, logTag, retryHint = '') {
   const text = String(r?.content || '').replace(/```(?:json)?|```/g, '').trim()
   try {
     const parsed = JSON.parse(text)
-    return typeof parsed?.content === 'string' ? parsed.content.trim() : null
+    return { stem: typeof parsed?.content === 'string' ? parsed.content.trim() : null, cropped }
   } catch {
     console.warn(`[${logTag}] 视觉找回题干 JSON 解析失败 q=${String(q.id).slice(0, 8)}`)
-    return null
+    return { stem: null, cropped }
   }
 }
 
@@ -165,7 +195,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
-    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0,
+    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0,
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
   }
   try {
@@ -340,7 +370,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             const cutoff = Date.now() - STEM_VISION_COOLDOWN_MS
             for (const [k, v] of _visionAttemptedAt) if (v < cutoff) _visionAttemptedAt.delete(k)
           }
-          try { recoveredStem = await recoverStemByVision(q, logTag) }
+          try { recoveredStem = (await recoverStemByVision(q, logTag)).stem }
           catch (e) { visionThrew = true; console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
           // 校验不过（模型找到了但抄不全/抄错）带纠正提示同轮重试一次；
           // 抛错/空返回不重试（通道问题重试也白烧），闸门不变。
@@ -348,7 +378,9 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           if (firstFail && firstFail.startsWith('invalid')) {
             stats.visionRetried++
             try {
-              const retryStem = await recoverStemByVision(q, logTag, stemVisionRetryHint(firstFail, recoveredStem))
+              const retry = await recoverStemByVision(q, logTag, stemVisionRetryHint(firstFail, recoveredStem), { crop: true })
+              const retryStem = retry.stem
+              if (retry.cropped) stats.visionRetryCropped++
               if (retryStem && validateRecoveredStem(retryStem, q.content)) {
                 recoveredStem = retryStem
                 stats.visionRetryRecovered++
