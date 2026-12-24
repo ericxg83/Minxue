@@ -683,7 +683,25 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
           FROM ${TABLES.TASKS} t
           LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
          WHERE t.id::text LIKE 'cb5cf576%' OR t.id::text LIKE 'e189f32f%'`)
+      const linkedCache = await query(`
+        SELECT left(q.id::text, 8) AS q, q.cache_id, q.updated_at,
+               left(q.content, 120) AS q_content, q.options AS q_options,
+               left(q.analysis, 120) AS q_analysis, left(q.parent_stem, 120) AS q_parent,
+               left(qc.content, 200) AS cache_content, qc.options AS cache_options,
+               qc.answer AS cache_answer, left(qc.analysis, 120) AS cache_analysis
+          FROM ${TABLES.QUESTIONS} q
+          LEFT JOIN ${TABLES.QUESTION_CACHE} qc ON qc.id = q.cache_id
+         WHERE q.id::text LIKE '80bbb7de%' OR q.id::text LIKE '1d7a79ef%'`)
+      const wrongRows = await query(`
+        SELECT left(id::text, 8) AS id, left(question_id::text, 8) AS qid,
+               left(content, 160) AS content_head, options, answer
+          FROM ${TABLES.WRONG_QUESTIONS}
+         WHERE question_id::text LIKE '80bbb7de%' OR question_id::text LIKE '1d7a79ef%'
+            OR content LIKE '%导火线%' OR content ILIKE '%Mary went%'
+         LIMIT 10`).catch(() => ({ rows: [] }))
       targetAudit = {
+        linkedCache: linkedCache.rows,
+        wrongRows: wrongRows.rows,
         fuseRows: fuseRows.rows,
         maryFull: maryFull.rows,
         maryCacheFull: maryCacheFull.rows,
