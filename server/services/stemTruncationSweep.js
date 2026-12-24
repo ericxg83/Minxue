@@ -32,6 +32,19 @@ export const STEM_SWEEP_LIMIT = 300
 export const STEM_RECOMPUTE_PER_ROUND = 3
 export const STEM_VISION_PER_ROUND = 2
 
+// 2026-12-24 22:00 轮实锤：视觉找回失败不留记录、候选排序不变
+// （updated_at DESC，已标明原因的不再写库），每 10 分钟一轮必然对
+// 同样排最前的 2 道重复打视觉模型，后面的截断题永远轮不到、白烧
+// 额度（本轮截断 19 道、找回 0 道）。失败后同题冷却 6 小时，且
+// 冷却中的题不占每轮名额，名额顺延给后面的题；重启清内存后可
+// 再试一次（后端闲置重启频繁，不会真等满 6 小时）。
+export const STEM_VISION_COOLDOWN_MS = 6 * 3600_000
+const _visionAttemptedAt = new Map()
+export function shouldAttemptStemVision(id, attemptedAt = _visionAttemptedAt, now = Date.now()) {
+  const last = attemptedAt.get(id)
+  return last == null || now - last >= STEM_VISION_COOLDOWN_MS
+}
+
 const STRONG_VL_CHAIN = [
   { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' },
   { vendor: 'Bailian', model: 'qwen3.8-flash' },
@@ -116,6 +129,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
+    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0,
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -272,12 +286,25 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
         continue
       }
 
-      // 前半没存进来：拼前后两页原图视觉找回完整题干
+      // 前半没存进来：拼前后两页原图视觉找回完整题干。
+      // 冷却中的题不占名额（见 STEM_VISION_COOLDOWN_MS 注释）。
       let recoveredStem = null
+      let visionAttemptedThis = false
       if (visionBudget > 0 && q.task_id) {
-        visionBudget--
-        try { recoveredStem = await recoverStemByVision(q, logTag) }
-        catch (e) { console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+        if (!shouldAttemptStemVision(q.id)) {
+          stats.visionCooldownSkipped++
+        } else {
+          visionBudget--
+          visionAttemptedThis = true
+          stats.visionAttempted++
+          _visionAttemptedAt.set(q.id, Date.now())
+          if (_visionAttemptedAt.size > 500) {
+            const cutoff = Date.now() - STEM_VISION_COOLDOWN_MS
+            for (const [k, v] of _visionAttemptedAt) if (v < cutoff) _visionAttemptedAt.delete(k)
+          }
+          try { recoveredStem = await recoverStemByVision(q, logTag) }
+          catch (e) { console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+        }
       }
       if (recoveredStem && validateRecoveredStem(recoveredStem, q.content)) {
         await query(
@@ -290,6 +317,8 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
         await tryRecompute(q.id)
         continue
       }
+
+      if (visionAttemptedThis) stats.visionFailed++
 
       // 补不全：明示原因转待人工，不再笼统「需要人工补充」静默挂着
       if (q.answer_exception_reason !== STEM_TRUNCATED_REASON) {

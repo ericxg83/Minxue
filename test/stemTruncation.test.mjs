@@ -7,7 +7,9 @@ import {
   detectTruncatedStem, stemLooksUnfinished, canStitchFragment,
   stitchCrossPagePageResults,
 } from '../server/utils/stemCompleteness.js'
-import { validateRecoveredStem } from '../server/services/stemTruncationSweep.js'
+import {
+  validateRecoveredStem, shouldAttemptStemVision, STEM_VISION_COOLDOWN_MS,
+} from '../server/services/stemTruncationSweep.js'
 
 const FRAGMENT = '行速度的5倍.若小海不会错过这辆公交车，则小海到A站之间的距离不能超过__m.'
 
@@ -66,6 +68,25 @@ test('视觉找回题干校验：须不截断、更长、以片段尾巴收尾',
   assert.equal(validateRecoveredStem(FRAGMENT, FRAGMENT), false)
   assert.equal(validateRecoveredStem('完全无关的一道题，长度足够长足够长足够长。', FRAGMENT), false)
   assert.equal(validateRecoveredStem('', FRAGMENT), false)
+})
+
+test('视觉找回冷却：失败后同题6小时不重复打、后面的题轮得到', () => {
+  const attemptedAt = new Map()
+  const now = 1_000_000_000
+  // 没试过的题可以试
+  assert.equal(shouldAttemptStemVision('q1', attemptedAt, now), true)
+  attemptedAt.set('q1', now)
+  // 冷却内同题跳过（每10分钟一轮不再重复打最前2道）
+  assert.equal(shouldAttemptStemVision('q1', attemptedAt, now + 10 * 60_000), false)
+  assert.equal(shouldAttemptStemVision('q1', attemptedAt, now + STEM_VISION_COOLDOWN_MS - 1), false)
+  // 冷却到期可再试；别的题不受影响
+  assert.equal(shouldAttemptStemVision('q1', attemptedAt, now + STEM_VISION_COOLDOWN_MS), true)
+  assert.equal(shouldAttemptStemVision('q2', attemptedAt, now + 10 * 60_000), true)
+  // 源码锁：冷却跳过不占名额、尝试/失败计数进诊断
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /visionCooldownSkipped\+\+/)
+  assert.match(sweep, /visionAttempted\+\+/)
+  assert.match(sweep, /visionFailed\+\+/)
 })
 
 test('源码锁：试卷管线缝合+求解闸+清扫排程齐全', () => {
