@@ -1376,8 +1376,25 @@ export const isEnglishBlankPassageQuestion = (q) => {
   return ENGLISH_NUMBERED_BLANK_IN_CONTENT(q)
 }
 
-/** 单空题总判据：标签（模型守规矩）∨ 内容（模型不守规矩） */
-export const isEnglishSingleBlankQuestion = (q) => isEnglishSingleBlankKind(q) || isEnglishBlankPassageQuestion(q)
+/**
+ * 双空/成对选项排除（2026-12-24 Mary 事故）：双空选择题被 OCR 误贴
+ * word_bank/word_form 标签时，单空指令「只给一个空的词」会让引擎只回
+ * 第一空词（swimming），且指令被写进 question_cache 题干污染存量。
+ * content 含 ≥2 个挖空、或选项是「swim, to do」式成对选项的，
+ * 无论标签如何都不是单空题。
+ */
+export const isEnglishMultiBlankChoice = (q) => {
+  // 编号挖空 __3__ 先并成一个空再数，否则 III/IV 本空会被误数成双空
+  const normalized = String(q?.content ?? '').replace(/_{1,}\s*\d{1,2}\s*_{1,}/g, '____')
+  const blanks = normalized.match(/_{2,}/g) || []
+  if (blanks.length >= 2) return true
+  const opts = Array.isArray(q?.options) ? q.options : []
+  return opts.length >= 2 && opts.every(o => /[,;；，]/.test(String(o ?? '')))
+}
+
+/** 单空题总判据：标签（模型守规矩）∨ 内容（模型不守规矩），双空选择题除外 */
+export const isEnglishSingleBlankQuestion = (q) =>
+  !isEnglishMultiBlankChoice(q) && (isEnglishSingleBlankKind(q) || isEnglishBlankPassageQuestion(q))
 
 /** 强 IPA 特征字符（长度号/重音/非拉丁 IPA 字母）——用于把 "/iːtʃ/" 与 "and/or" 区分开 */
 const IPA_STRONG_CHAR = /[ːˈˌɪʊæɑɔəʌŋðθʃʒ]/
@@ -3564,7 +3581,9 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
           if (fingerprint) {
             try {
               const claim = await cacheQuestion({
-                content: fullContent, options, answer: finalAnswer,
+                // cache 只存题干本体：fullContent 含选项拼装+单空指令，
+                // 写进 cache 会污染题干（2026-12-24 Mary cache 实锤）
+                content, options, answer: finalAnswer,
                 analysis: result.analysis, question_type: q.question_type,
                 subject: q.subject, content_type: 'text'
               }, fingerprint, phash, PARSER_VERSION)
@@ -3622,7 +3641,9 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
           if (fingerprint) {
             try {
               const claim = await cacheQuestion({
-                content: fullContent, options, answer: finalAnswer,
+                // cache 只存题干本体：fullContent 含选项拼装+单空指令，
+                // 写进 cache 会污染题干（2026-12-24 Mary cache 实锤）
+                content, options, answer: finalAnswer,
                 analysis: result.analysis, question_type: q.question_type,
                 subject: q.subject, content_type: 'text'
               }, fingerprint, phash, PARSER_VERSION)

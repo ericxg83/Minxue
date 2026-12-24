@@ -25,6 +25,8 @@ import {
   wordBoxLetterToWord,
   isEnglishSingleBlankKind,
   ENGLISH_SINGLE_BLANK_KINDS,
+  isEnglishSingleBlankQuestion,
+  isEnglishMultiBlankChoice,
 } from '../server/worker.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -162,4 +164,20 @@ test('反向自检：把缺陷写法喂给同一门禁必须被拒', () => {
     return s.slice(s.indexOf('III 选词填空'), s.indexOf('IV 词形填空'))
   })()
   assert.match(good, /词框必须逐字写进 options/)
+})
+
+test('双空选择题误贴单空标签也不进单空口径（2026-12-24 Mary 事故）', () => {
+  const mary = {
+    english_kind: 'word_form', question_type: 'choice', subject: '英语',
+    content: 'Mary went ________ after she finished ________ her work.',
+    options: ['swim, to do', 'swim, doing', 'swimming, doing', 'swimming, to do'],
+  }
+  assert.equal(isEnglishMultiBlankChoice(mary), true)
+  assert.equal(isEnglishSingleBlankQuestion(mary), false, '双空题不得下单空指令（引擎只回第一空词）')
+  // 真单空词形题不受影响
+  const single = { english_kind: 'word_form', subject: '英语', content: 'He finished ________ (do) his homework.', options: [] }
+  assert.equal(isEnglishSingleBlankQuestion(single), true)
+  // 词框单词选项（无成对逗号）不受影响
+  const bank = { english_kind: 'word_bank', subject: '英语', content: 'I got a ________ yesterday.', options: ['surprise', 'gifts', 'pieces'] }
+  assert.equal(isEnglishSingleBlankQuestion(bank), true)
 })

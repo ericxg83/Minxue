@@ -61,7 +61,7 @@ export const sweepChoiceAnswerLetters = async ({ limit = CHOICE_LETTER_SWEEP_LIM
     flippedCorrect: 0, wordBankKept: 0, multiKept: 0,
     formInvalid: 0, withdrawn: 0, recomputed: 0, clearedToManual: 0,
     manualPreserved: 0, letterOrNormalized: 0, placeholderWithdrawn: 0,
-    maryRecomputed: 0, cacheFixed: 0, cacheCleared: 0,
+    maryRecomputed: 0, cacheFixed: 0, cacheCleared: 0, cacheContentCleaned: 0,
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -331,6 +331,22 @@ export const sweepChoiceAnswerLetters = async ({ limit = CHOICE_LETTER_SWEEP_LIM
               WHERE id = $1 AND answer = $2`, [c.id, c.answer])
           if (rowCount) stats.cacheCleared++
         }
+      }
+      // question_cache 题干污染（2026-12-24 Mary 实锤）：单空指令+
+      // 选项拼装曾被当题干写进 cache，命中同指纹题时会把指令当
+      // 题干喂引擎/显页面。剥掉指令与选项后缀，只留题干本体。
+      const { rows: polluted } = await query(`
+        SELECT id, content FROM ${TABLES.QUESTION_CACHE}
+         WHERE content LIKE '%只考上面句子里的%'
+         ORDER BY updated_at DESC LIMIT 200`)
+      for (const c of polluted) {
+        const cleaned = String(c.content || '')
+          .split('\n\n⚠️')[0].split('\n选项：')[0].trim()
+        if (!cleaned || cleaned === c.content) continue
+        const { rowCount } = await query(
+          `UPDATE ${TABLES.QUESTION_CACHE} SET content = $1, updated_at = NOW()
+            WHERE id = $2 AND content = $3`, [cleaned, c.id, c.content])
+        if (rowCount) stats.cacheContentCleaned++
       }
     } catch (e) { console.error(`[${logTag}] 残留形态修复失败:`, e.message) }
     _lastRun = stats
