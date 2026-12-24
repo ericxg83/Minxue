@@ -148,6 +148,10 @@ export function classifyUnjudgedCoverage(rows = []) {
   const out = {
     total: 0, autoJudgeCandidate: 0, blockedException: 0, unverifiableRef: 0,
     backfillPool: 0, deletedOrMissingTask: 0, orphan: 0, orphanReasons: {},
+    // orphan 只给计数时无从定位是哪道题（2026-12-24 实测 orphan 2→3，
+    // 已复核卷里参考占位未判定，页面待确认口径又不含它，等于看不见）。
+    // 带题号/卷号前缀样本（最多10条，不下发题目/答案内容），巡检能定位。
+    orphanSamples: [],
   }
   for (const q of rows) {
     out.total++
@@ -175,6 +179,13 @@ export function classifyUnjudgedCoverage(rows = []) {
       : !refReal ? `placeholderRef/taskStatus=${q.task_status}`
       : `other/taskStatus=${q.task_status}`
     out.orphanReasons[reason] = (out.orphanReasons[reason] || 0) + 1
+    if (out.orphanSamples.length < 10) {
+      out.orphanSamples.push({
+        q: String(q.id || '').slice(0, 8),
+        task: String(q.task_id || '').slice(0, 8),
+        reason,
+      })
+    }
   }
   return out
 }
@@ -383,7 +394,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     let coverage = null
     try {
       const { rows: allUnjudged } = await query(`
-        SELECT q.student_answer, q.answer, q.answer_exception,
+        SELECT q.id, q.task_id, q.student_answer, q.answer, q.answer_exception,
                q.answer_exception_reason, q.confidence,
                t.status AS task_status, t.deleted_at AS task_deleted_at
           FROM ${TABLES.QUESTIONS} q

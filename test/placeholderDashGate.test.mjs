@@ -137,3 +137,20 @@ test('占位变体与元话语整句：判不出、进补扫池、不算可用�
     assert.equal(judgeAnswer(ref, ref, 'fill').isCorrect, true, ref)
   }
 })
+
+test('orphan 带题号/卷号样本可定位，不下发内容且最多10条', async () => {
+  const { classifyUnjudgedCoverage } = await import('../server/services/unjudgedRejudgeSweep.js')
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    id: `q${i}abcdefgh`, task_id: `t${i}abcdefgh`,
+    task_status: 'reviewed', task_deleted_at: null,
+    student_answer: 'x=2', answer: '待人工补充',
+    answer_exception: false, answer_exception_reason: null,
+  }))
+  const cov = classifyUnjudgedCoverage(rows)
+  assert.equal(cov.orphan, 12)
+  assert.equal(cov.orphanSamples.length, 10)
+  assert.deepEqual(cov.orphanSamples[0], {
+    q: 'q0abcdef', task: 't0abcdef', reason: 'placeholderRef/taskStatus=reviewed',
+  })
+  assert.ok(!JSON.stringify(cov.orphanSamples).includes('x=2'), '样本不下发学生答案')
+})
