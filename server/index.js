@@ -5044,6 +5044,51 @@ app.post('/api/generated-exams', async (req, res) => {
   }
 })
 
+// 补题组卷（2026-12-24 负责人拍板：候翔宇回炉池见底，补上海真题同类题）。
+// 外部真题不在 questions 表里，先把题面+参考答案落 questions（task_id 为空、
+// 不挂任何作业任务，不进错题本），再按同一口径建 generated_exams，
+// 打印/扫码批改/判定链与错题重练卷完全一致。同名卷已存在直接 409，防重复生成。
+app.post('/api/generated-exams/with-questions', async (req, res) => {
+  try {
+    const { studentId, name, questions } = req.body
+    if (!studentId || !name || !Array.isArray(questions) || questions.length === 0) {
+      return res.status(400).json({ error: '缺少 studentId、name 或 questions' })
+    }
+    for (const q of questions) {
+      if (!q?.content || !String(q.answer ?? '').trim()) {
+        return res.status(400).json({ error: '每道补题必须有题面和参考答案，缺答案不入卷' })
+      }
+    }
+    const { rows: dup } = await query(
+      `SELECT id FROM ${TABLES.GENERATED_EXAMS} WHERE student_id = $1 AND name = $2 LIMIT 1`,
+      [studentId, name]
+    )
+    if (dup.length > 0) return res.status(409).json({ error: '同名卷已存在', examId: dup[0].id })
+
+    const questionIds = []
+    for (const q of questions) {
+      const { rows } = await query(
+        `INSERT INTO ${TABLES.QUESTIONS} (task_id, student_id, content, options, answer, status, question_type, subject, analysis, is_complete)
+         VALUES (NULL, $1, $2, $3, $4, 'pending', $5, $6, $7, $8) RETURNING id`,
+        [studentId, q.content, JSON.stringify(normalizeOptions(q.options || [])), String(q.answer),
+         ['choice', 'fill', 'answer', 'judge'].includes(q.question_type) ? q.question_type : 'answer',
+         q.subject || '数学', q.analysis || '',
+         checkQuestionCompleteness({ content: q.content, options: q.options, answer: q.answer, question_type: q.question_type }).isComplete]
+      )
+      questionIds.push(rows[0].id)
+    }
+    const { rows: examRows } = await query(
+      `INSERT INTO ${TABLES.GENERATED_EXAMS} (student_id, name, question_ids)
+       VALUES ($1, $2, $3) RETURNING *`,
+      [studentId, name, JSON.stringify(questionIds)]
+    )
+    res.status(201).json({ success: true, exam: examRows[0], questionIds })
+  } catch (error) {
+    console.error('补题组卷失败:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
 // 给一批 generated_exams 行附统计（答卷行 / 对错未判定 / 结算快照）。
 // 旧实现是「每个学生调一次接口、接口内 4 条查询串行」；批改中心全量视图
 // 十几个学生 = 三十多个请求排队，正是「正在同步 AI 批改任务」一直慢的根源
