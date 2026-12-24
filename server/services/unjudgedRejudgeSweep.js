@@ -625,7 +625,29 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
           FROM ${TABLES.QUESTION_CACHE}
          WHERE content ILIKE '%Mary went%' OR answer = 'swimming' LIMIT 5`)
         .catch(() => ({ rows: [] }))
+      // 接口层证据+完整定位（2026-12-24 二次自检）：复核接口同口径
+      // （deleted_at IS NULL + 非 exclude）下毛卷题数/题干头、Mary 卷
+      // 学生/卷名/完整 id/状态，证明页面实际读到什么、卷在哪。
+      const maoReview = await query(`
+        SELECT question_number, left(content, 40) AS head
+          FROM ${TABLES.QUESTIONS}
+         WHERE task_id::text LIKE 'cb5cf576%' AND deleted_at IS NULL
+           AND (review_status IS NULL OR review_status != 'exclude')
+         ORDER BY question_number NULLS LAST, created_at`)
+      const maryLocate = await query(`
+        SELECT q.id AS qid, q.task_id, q.question_number, q.answer,
+               q.student_answer, q.is_correct, t.student_id,
+               t.original_name, t.status, t.task_type, s.name AS student_name
+          FROM ${TABLES.QUESTIONS} q
+          JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+          LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
+         WHERE q.content ILIKE '%Mary went%' AND q.deleted_at IS NULL
+           AND (q.review_status IS NULL OR q.review_status != 'exclude')
+         ORDER BY q.updated_at DESC LIMIT 5`)
       targetAudit = {
+        maoReviewCount: maoReview.rows.length,
+        maoReviewHeads: maoReview.rows.map(r => ({ no: r.question_number, head: r.head })),
+        maryLocate: maryLocate.rows,
         maoTask: maoTask.rows.map(r => ({
           ...sample(r), answerSource: r.answer_source || null,
           exceptionReason: r.answer_exception_reason

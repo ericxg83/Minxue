@@ -1175,8 +1175,8 @@ app.get('/api/tasks/in-progress', async (req, res) => {
          EXTRACT(EPOCH FROM (NOW() - COALESCE(t.started_at, t.updated_at, t.created_at)))::int AS elapsed_sec,
          (COALESCE(t.updated_at, t.started_at, t.created_at) < NOW() - INTERVAL '300 seconds') AS is_stalled,
          -- P13 批改进度气泡：总题数 + 已判题数（review_status 非空即已判）
-         (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q WHERE q.task_id = t.id) AS total_questions,
-         (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q WHERE q.task_id = t.id AND q.review_status IS NOT NULL) AS judged_count
+         (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q WHERE q.task_id = t.id AND q.deleted_at IS NULL AND (q.review_status IS NULL OR q.review_status != 'exclude')) AS total_questions,
+         (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q WHERE q.task_id = t.id AND q.deleted_at IS NULL AND q.review_status IS NOT NULL AND q.review_status != 'exclude') AS judged_count
        FROM ${TABLES.TASKS} t
        LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
        WHERE t.status = $1 AND t.deleted_at IS NULL
@@ -1322,7 +1322,7 @@ async function loadGradeCenterQueue(studentId) {
          FROM picked p
          LEFT JOIN (
            SELECT q.task_id,
-                  COUNT(*)::int AS question_count_live,
+                  COUNT(*) FILTER (WHERE q.review_status IS NULL OR q.review_status != 'exclude')::int AS question_count_live,
                   COUNT(*) FILTER (
                     WHERE q.is_correct IS NULL AND q.review_status IS NULL
                       AND q.answer_source IS DISTINCT FROM 'blank')::int AS unjudged_count,
@@ -1424,7 +1424,8 @@ app.get('/api/tasks/student/:studentId', async (req, res) => {
               -- 2026-12-23 队列总题数与详情同口径：实时数题目行（含小问展开），
               -- result.questionCount 快照可能只数大题（队列6 vs 详情12）。
               (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
-                WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL) AS question_count_live
+                WHERE q.task_id = ${TABLES.TASKS}.id AND q.deleted_at IS NULL
+                  AND (q.review_status IS NULL OR q.review_status != 'exclude')) AS question_count_live
        FROM ${TABLES.TASKS} WHERE student_id = $1 AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
       [studentId, limit, offset]
@@ -3705,7 +3706,7 @@ app.post('/api/questions/batch', async (req, res) => {
     if (studentId) {
       queryStr += ` LEFT JOIN ${TABLES.WRONG_QUESTIONS} wq ON wq.question_id = q.id AND wq.student_id = $${validIds.length + 1}`
     }
-    queryStr += ` WHERE q.id IN (${placeholders})`
+    queryStr += ` WHERE q.id IN (${placeholders}) AND q.deleted_at IS NULL`
 
     const params = studentId ? [...validIds, studentId] : validIds
     const { rows } = await query(queryStr, params)
@@ -3806,6 +3807,7 @@ app.get('/api/questions/task/:taskId', async (req, res) => {
          ORDER BY j.created_at DESC LIMIT 1
        ) gs ON TRUE
        WHERE q.task_id = $1
+         AND q.deleted_at IS NULL
          AND (q.review_status IS NULL OR q.review_status != 'exclude')
        -- 小问确定性排序（2026-09-23）：OCR 给同一道大题的所有小问行同一个
        -- block_coordinates.y，且同批插入 created_at 完全相同 ⇒ 旧 ORDER BY 三键全并列，

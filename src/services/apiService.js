@@ -398,7 +398,7 @@ const parseQuestionFields = (q) => {
 }
 
 export const getQuestionsByTask = async (taskId, useCache = true) => {
-  const cacheKey = `questions_cache_${taskId}`
+  const cacheKey = `questions_cache_v2_${taskId}` // v2: 软删片段曾进缓存显半截题，换键失效旧缓存
 
   if (useCache) {
     const cached = readCache(cacheKey, CACHE_MAX_AGE.QUESTIONS)
@@ -406,7 +406,7 @@ export const getQuestionsByTask = async (taskId, useCache = true) => {
   }
 
   const data = await apiRequest(`/questions/task/${taskId}`)
-  const questions = (data.questions || []).map(parseQuestionFields)
+  const questions = (data.questions || []).filter(q => !q.deleted_at).map(parseQuestionFields)
 
   if (questions.length) writeCache(cacheKey, questions)
   return questions
