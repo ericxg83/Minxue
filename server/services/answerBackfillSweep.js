@@ -40,6 +40,7 @@ import { query, TABLES } from '../config/neon.js'
 import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
 import { MISSING_FIGURE_SKIP_REASON } from '../utils/figureRequirementGuard.js'
 import { placeholderReferenceSql } from './judgeService.js'
+import { STEM_TRUNCATED_REASON } from '../utils/stemCompleteness.js'
 
 /** 每题跨扫描周期的最大自动尝试次数（用尽后出池，留人工） */
 export const MAX_BACKFILL_ATTEMPTS = 3
@@ -87,6 +88,11 @@ export const CANDIDATE_SQL = `
        AND btrim(q.answer) IS DISTINCT FROM btrim(COALESCE(q.answer_exception_reason, ''))
      )
      AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $1::text AND q.geometry_image_url IS NULL)
+     -- 2026-12-24 20:00 轮实测：题干跨页截断题（exception 原因已明示）
+     -- 进补扫池后核心恒回 stem-truncated 且不消耗尝试预算，每 5 分钟
+     -- 无限重扫（health 实测池里 5 道全是它）。与缺图等待同口径先排除：
+     -- 等题干清扫找回完整题干并清 exception 后自动回池，不烧预算。
+     AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $3::text)
      AND (a.attempts IS NULL OR a.attempts < ${MAX_BACKFILL_ATTEMPTS})
    ORDER BY (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q2
               WHERE q2.task_id = q.task_id AND q2.deleted_at IS NULL
@@ -105,7 +111,9 @@ export const BACKLOG_SQL = `
     COUNT(*) FILTER (WHERE a.attempts >= ${MAX_BACKFILL_ATTEMPTS})::int AS exhausted,
     COUNT(*) FILTER (WHERE q.answer_exception = TRUE
                        AND q.answer_exception_reason = $1::text
-                       AND q.geometry_image_url IS NULL)::int AS missing_figure_waiting
+                       AND q.geometry_image_url IS NULL)::int AS missing_figure_waiting,
+    COUNT(*) FILTER (WHERE q.answer_exception = TRUE
+                       AND q.answer_exception_reason = $2::text)::int AS stem_truncated_waiting
     FROM ${TABLES.QUESTIONS} q
     JOIN ${TABLES.TASKS} t ON t.id = q.task_id
     LEFT JOIN question_backfill_attempts a ON a.question_id = q.id
@@ -235,11 +243,13 @@ export const RECONCILE_FAILED_TASKS_SQL = `
                         )
                         AND NOT (q.answer_exception = TRUE
                                  AND q.answer_exception_reason = $1::text
-                                 AND q.geometry_image_url IS NULL))
+                                 AND q.geometry_image_url IS NULL)
+                        AND NOT (q.answer_exception = TRUE
+                                 AND q.answer_exception_reason = $2::text))
   RETURNING t.id`
 export async function reconcileFailedTasks() {
   try {
-    const { rows } = await query(RECONCILE_FAILED_TASKS_SQL, [MISSING_FIGURE_SKIP_REASON])
+    const { rows } = await query(RECONCILE_FAILED_TASKS_SQL, [MISSING_FIGURE_SKIP_REASON, STEM_TRUNCATED_REASON])
     if (rows.length) console.log(`  🔁 [答案补扫] 任务状态对账：${rows.length} 个 failed 任务题目已齐，转 done`)
     return rows.length
   } catch (e) {
@@ -269,7 +279,7 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
     // deepseek/gemini 却被整轮挡住。配额跳过已由 planRecomputeChain 按
     // 供应商+模型粒度处理，基础设施失败不消耗尝试预算，熔断纯属误伤。
     await ensureAttemptsTable()
-    const { rows } = await query(CANDIDATE_SQL, [MISSING_FIGURE_SKIP_REASON, POOL_LIMIT])
+    const { rows } = await query(CANDIDATE_SQL, [MISSING_FIGURE_SKIP_REASON, POOL_LIMIT, STEM_TRUNCATED_REASON])
     const batch = selectBackfillBatch(rows, { limit })
     let answered = 0
     let attempted = 0
@@ -315,10 +325,11 @@ export const sweepAnswerBackfill = async ({ limit = BACKFILL_ROUND_LIMIT, logTag
     const reconciled = await reconcileFailedTasks()
     let backlog = null
     try {
-      const { rows: backlogRows } = await query(BACKLOG_SQL, [MISSING_FIGURE_SKIP_REASON])
+      const { rows: backlogRows } = await query(BACKLOG_SQL, [MISSING_FIGURE_SKIP_REASON, STEM_TRUNCATED_REASON])
       backlog = {
         exhausted: Number(backlogRows[0]?.exhausted) || 0,
         missingFigureWaiting: Number(backlogRows[0]?.missing_figure_waiting) || 0,
+        stemTruncatedWaiting: Number(backlogRows[0]?.stem_truncated_waiting) || 0,
       }
     } catch (e) { console.error(`[${logTag}] 出池积压计数失败:`, e.message) }
     // 缺图等待题不在补扫候选池（等配图补上才入池），此前只能等配图重定位

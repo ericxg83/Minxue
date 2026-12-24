@@ -12,6 +12,7 @@ import {
   AI_SUBJECTIVE_JUDGE_ENABLED, isSubjectiveArbitrationCandidate,
   aiJudgeSubjectiveEquivalence,
 } from './aiJudgeService.js'
+import { STEM_TRUNCATED_REASON } from '../utils/stemCompleteness.js'
 
 // 主观题等价仲裁试行（2026-12-19 20:46 拍板）：每轮清扫最多送裁 3 道、
 // 同题 24 小时内不重复送（防每 5 分钟连环打模型）；只判对不判错。
@@ -165,7 +166,7 @@ export function summarizeBlocked(rows = []) {
 export function classifyUnjudgedCoverage(rows = []) {
   const out = {
     total: 0, autoJudgeCandidate: 0, blockedException: 0, unverifiableRef: 0,
-    backfillPool: 0, deletedOrMissingTask: 0, orphan: 0, orphanReasons: {},
+    backfillPool: 0, stemTruncatedWaiting: 0, deletedOrMissingTask: 0, orphan: 0, orphanReasons: {},
     // orphan 只给计数时无从定位是哪道题（2026-12-24 实测 orphan 2→3，
     // 已复核卷里参考占位未判定，页面待确认口径又不含它，等于看不见）。
     // 带题号/卷号前缀样本（最多10条，不下发题目/答案内容），巡检能定位。
@@ -185,6 +186,12 @@ export function classifyUnjudgedCoverage(rows = []) {
     if (studentPresent && refReal && !exception && detectUnverifiableReference(ref)) { out.unverifiableRef++; continue }
     if (studentPresent && refReal && !exception) { out.autoJudgeCandidate++; continue }
     if (studentPresent && refReal && exception) { out.blockedException++; continue }
+    // 题干截断等待（2026-12-24）：无可用参考且原因已明示截断的题不在
+    // 补扫池（补扫恒回 stem-truncated 无限重扫），等题干清扫找回后回池；
+    // 单列计数暴露，不冒充补扫池在推进。真实参考在场仍走上面的 blocked。
+    if (!refReal && String(q.answer_exception_reason || '').trim() === STEM_TRUNCATED_REASON) {
+      out.stemTruncatedWaiting++; continue
+    }
     // 答案补扫池基底（候选+出池积压同口径）：done/failed 卷、无可用参考
     // 或 exception、且非真实答案在场。尝试耗尽/缺图等待另有 backlog 计数。
     const backfillBase = ['done', 'failed'].includes(q.task_status)

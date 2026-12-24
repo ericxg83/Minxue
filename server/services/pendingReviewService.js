@@ -14,6 +14,7 @@ import { describeAutoRetry } from '../pendingTaskRecovery.js'
 import { summarizeQuestionResults } from '../utils/questionResultCaliber.js'
 import { countPendingReviewPapers } from '../../src/workbench/utils/pendingReviewCaliber.js'
 import { placeholderReferenceSql } from './judgeService.js'
+import { STEM_TRUNCATED_REASON } from '../utils/stemCompleteness.js'
 
 /**
  * 取「待人工复核卷数」。
@@ -116,9 +117,13 @@ export async function getManualPendingSummary() {
          OR (t.status NOT IN ('done', 'failed')
              AND (q.answer IS NULL OR btrim(q.answer) = ''
                   OR ${placeholderReferenceSql('q.answer')}))
+         -- 题干截断口径（2026-12-24）：done/failed 卷里题干半截、参考为空、
+         -- 学生有作答的题已退出补扫池等题干清扫，自动推进不了；不进待确认
+         -- 分布老师就找不到它（health 实测 5 道）。纳入分布可直达补题干/人工判。
+         OR q.answer_exception_reason = $1::text
        )
      GROUP BY t.id, t.student_id, s.name, t.original_name, t.status
-     ORDER BY pending_count DESC, t.updated_at DESC`)
+     ORDER BY pending_count DESC, t.updated_at DESC`, [STEM_TRUNCATED_REASON])
   const items = rows.map((r) => ({
     taskId: r.task_id,
     studentId: r.student_id,

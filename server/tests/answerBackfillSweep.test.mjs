@@ -56,6 +56,13 @@ test('CANDIDATE_SQL: 选题硬条件齐全（done/failed/未判定/未删除/例
     '真实答案在场的题不得入补扫池')
   assert.ok(CANDIDATE_SQL.includes('answer_exception_reason'),
     'answer 等于 exception 占位原因时仍须入池')
+  // 2026-12-24：题干截断题恒回 stem-truncated 且不耗预算，必须在 SQL 层
+  // 排除防每 5 分钟无限重扫；等题干清扫清 exception 后自动回池
+  assert.ok(CANDIDATE_SQL.includes('answer_exception_reason = $3::text'),
+    '题干截断等待题不得入补扫池')
+  assert.ok(sweepSrc.includes('stem_truncated_waiting'), '积压计数须单列题干截断等待')
+  assert.ok(sweepSrc.includes('[MISSING_FIGURE_SKIP_REASON, POOL_LIMIT, STEM_TRUNCATED_REASON]'),
+    '候选 SQL 须传截断原因参数')
 })
 
 test('countsTowardBackfillBudget: 基础设施失败不消耗尝试预算', () => {

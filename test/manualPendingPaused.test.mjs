@@ -22,3 +22,12 @@ test('manualPending 含已复核卷占位参考孤题、不含补扫池', () => 
   // 只读聚合：不得顺手改判定/重开卷
   assert.doesNotMatch(fn, /UPDATE|INSERT|DELETE/)
 })
+
+/** 2026-12-24：done 卷题干截断题退出补扫池等题干清扫，自动推进不了；
+ * 不进待确认分布老师找不到。按截断原因纳入（学生有作答口径不变）。 */
+test('manualPending 含题干截断等待题', () => {
+  const s = readFileSync(new URL('../server/services/pendingReviewService.js', import.meta.url), 'utf8')
+  const fn = s.slice(s.indexOf('getManualPendingSummary'))
+  assert.match(fn, /OR q\.answer_exception_reason = \$1::text/)
+  assert.match(fn, /\[STEM_TRUNCATED_REASON\]/)
+})
