@@ -131,8 +131,15 @@ async function recoverStemByVision(q, logTag) {
 // （仍截断/尾巴对不上）——三类修法完全不同。只出计数不下发题干原文。
 export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw = false) {
   if (threw) return 'exception'
-  if (!String(recoveredStem || '').trim()) return 'empty'
-  return validateRecoveredStem(recoveredStem, fragmentContent) ? null : 'invalid'
+  const rec = String(recoveredStem || '').trim()
+  if (!rec) return 'empty'
+  if (validateRecoveredStem(rec, fragmentContent)) return null
+  // invalid 再分：02:00 轮首测 2 道全 invalid，不分清是找回太短、
+  // 找回仍截断、还是尾巴对不上（找错题/转录差异），下一步无从修。
+  const frag = String(fragmentContent || '').trim()
+  if (rec.length <= frag.length + 4) return 'invalidTooShort'
+  if (detectTruncatedStem(rec).truncated) return 'invalidStillTruncated'
+  return 'invalidTailMismatch'
 }
 
 export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = 'stem_truncation_sweep' } = {}) => {
@@ -143,7 +150,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
     visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0,
-    visionFailReasons: { exception: 0, empty: 0, invalid: 0 },
+    visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])

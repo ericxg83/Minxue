@@ -144,8 +144,10 @@ test('视觉找回失败三分类：抛错/空返回/校验不过，成功不计
   assert.equal(classifyStemVisionFailure(null, FRAGMENT, true), 'exception')
   assert.equal(classifyStemVisionFailure(null, FRAGMENT), 'empty')
   assert.equal(classifyStemVisionFailure('  ', FRAGMENT), 'empty')
-  // 找回了但尾巴对不上（找错题）→ invalid
-  assert.equal(classifyStemVisionFailure('假设导火线的燃烧速度为0.9cm/s，导火线的长度最少是__cm。', FRAGMENT), 'invalid')
+  // 找回了但尾巴对不上（找错题）→ invalidTailMismatch
+  assert.equal(classifyStemVisionFailure('假设导火线的燃烧速度为0.9cm/s，导火线的长度最少是__cm。', FRAGMENT), 'invalidTailMismatch')
+  assert.equal(classifyStemVisionFailure('太短了', FRAGMENT), 'invalidTooShort')
+  assert.equal(classifyStemVisionFailure('则小海到A站之间的距离不能超过__m，且公交车行驶速度是小海步行速度的5倍', FRAGMENT), 'invalidStillTruncated')
   // 找回完整题干且尾巴对上 → 成功，不算失败
   const full = '一辆公交车从A站出发，小海步行去A站，公交车行驶速度是小海步行' + FRAGMENT
   assert.equal(classifyStemVisionFailure(full, FRAGMENT), null)
