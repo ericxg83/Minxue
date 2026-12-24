@@ -145,6 +145,28 @@ test('仲裁选批时间槽轮转：重启不从头、连续槽覆盖全部候�
   }
 })
 
+test('仲裁冷却区分裁决与通道失败：全挂只冷却1小时、真裁决24小时', async () => {
+  const { selectArbitrationBatch, arbitrationAttemptStamp, isArbitrationChannelFailure } =
+    await import('../server/services/unjudgedRejudgeSweep.js')
+  const now = 4000 * 5 * 60_000
+  // 槽1判对、槽2全通道失败（14:00轮实景）→ 通道失败，1小时后可重试
+  const channelFail = [
+    { verdict: 'correct', confidence: 1, reason: '结论等价' },
+    { verdict: 'uncertain', confidence: null, reason: '仲裁调用失败: HTTP 400 绑定缺失' },
+  ]
+  assert.equal(isArbitrationChannelFailure(channelFail), true)
+  const stamp = arbitrationAttemptStamp(channelFail, now)
+  const cooled = new Map([['q01', stamp]])
+  assert.deepEqual(selectArbitrationBatch(['q01'], cooled, now + 30 * 60_000).selected, [])
+  assert.deepEqual(selectArbitrationBatch(['q01'], cooled, now + 61 * 60_000).selected, ['q01'])
+  // 模型真给了裁决（uncertain 实质理由）→ 24小时内不重复送
+  const substantive = [{ verdict: 'uncertain', confidence: 0.5, reason: '漏解一种情况' }]
+  assert.equal(isArbitrationChannelFailure(substantive), false)
+  const cooled2 = new Map([['q01', arbitrationAttemptStamp(substantive, now)]])
+  assert.deepEqual(selectArbitrationBatch(['q01'], cooled2, now + 2 * 3600_000).selected, [])
+  assert.deepEqual(selectArbitrationBatch(['q01'], cooled2, now + 25 * 3600_000).selected, ['q01'])
+})
+
 test('仲裁后台串行：不在清扫主干内 await 模型，下一轮自动判题不被堵', () => {
   // 2026-12-23 20:00 轮实测整轮清扫 9–12 分钟 > 5 分钟间隔，
   // autoJudgeCandidate 5 道干等。锁：清扫循环只入队，后台处理。

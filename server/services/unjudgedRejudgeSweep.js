@@ -29,6 +29,24 @@ const _arbitrationAttemptedAt = new Map()
 // 21 道在这种醒法下永远轮不到。起点再叠每小时 +1、每天 +5 的漂移，
 // 打破 1 小时/2 小时/24 小时整倍数醒法与轮转周期的共振；同一次开机内
 // 仍靠冷却顺延保证逐批覆盖全部候选。
+// 2026-12-24 18:00 轮实测：冷却在送裁时就记 24 小时，通道全挂
+// （超时/绑定缺失，模型根本没裁决）也算用掉一次——14:00 轮槽1
+// 判对把握1、槽2全挂的那道，本可等通道恢复再裁，却要干等 24 小时
+// （或等重启清内存）。区分：模型真给了裁决才冷却 24 小时；任一槽
+// 全通道失败只冷却 1 小时就重试。判对闸门不变，只改重试时点。
+export const ARBITRATION_COOLDOWN_MS = 24 * 3600_000
+export const ARBITRATION_CHANNEL_FAILURE_COOLDOWN_MS = 3600_000
+export function isArbitrationChannelFailure(calls) {
+  return Array.isArray(calls) && calls.some(c =>
+    String(c?.reason || '').startsWith('仲裁调用失败'))
+}
+// 冷却记录存「送裁时刻」：通道失败时把时刻回拨，使剩余冷却只剩 1 小时。
+export function arbitrationAttemptStamp(calls, now = Date.now()) {
+  return isArbitrationChannelFailure(calls)
+    ? now - (ARBITRATION_COOLDOWN_MS - ARBITRATION_CHANNEL_FAILURE_COOLDOWN_MS)
+    : now
+}
+
 export function selectArbitrationBatch(eligibleIds = [], attemptedAt = new Map(), now = Date.now(), perSweep = SUBJECTIVE_ARBITRATION_PER_SWEEP) {
   const ids = [...eligibleIds].sort()
   if (!ids.length) return { selected: [], cooldownSkipped: 0 }
@@ -38,7 +56,7 @@ export function selectArbitrationBatch(eligibleIds = [], attemptedAt = new Map()
   const selected = []
   let cooldownSkipped = 0
   for (const id of rotated) {
-    if (attemptedAt.has(id) && now - attemptedAt.get(id) <= 24 * 3600_000) { cooldownSkipped++; continue }
+    if (attemptedAt.has(id) && now - attemptedAt.get(id) <= ARBITRATION_COOLDOWN_MS) { cooldownSkipped++; continue }
     if (selected.length < perSweep) selected.push(id)
   }
   return { selected, cooldownSkipped }
@@ -208,6 +226,8 @@ async function processArbitrationQueue(queue, logTag, runRef) {
         const arb = await aiJudgeSubjectiveEquivalence({
           content: b.content, studentAnswer: b.student_answer, referenceAnswer: b.answer,
         })
+        // 通道全挂不是裁决：回拨冷却时刻，1 小时后可重试（见上）。
+        _arbitrationAttemptedAt.set(b.id, arbitrationAttemptStamp(arb.calls))
         const accepted = arb.isCorrect === true
         if (accepted) {
           await finalizeRejudgeResult({
@@ -239,6 +259,8 @@ async function processArbitrationQueue(queue, logTag, runRef) {
           }
         }
       } catch (e) {
+        // 仲裁本身抛异常同样不是裁决，按通道失败只冷却 1 小时。
+        _arbitrationAttemptedAt.set(b.id, arbitrationAttemptStamp([{ reason: '仲裁调用失败' }]))
         console.error(`[${logTag}] 主观题仲裁异常 q=${String(b.id).slice(0, 8)}:`, e.message)
       }
     }
