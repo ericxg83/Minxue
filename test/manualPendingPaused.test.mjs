@@ -8,3 +8,17 @@ test('manualPending 排除停课学生', () => {
   const fn = s.slice(s.indexOf('getManualPendingSummary'))
   assert.match(fn, /COALESCE\(s\.enrollment_status, 'active'\) <> 'paused'/)
 })
+
+/** 2026-12-24：已复核卷里参考占位、学生有作答未判定的题（orphan）
+ * 不在补扫池也不在待确认分布，页面看不见。纳入分布；done/failed
+ * 卷占位题仍归自动补扫，不进老师待办。 */
+test('manualPending 含已复核卷占位参考孤题、不含补扫池', () => {
+  const s = readFileSync(new URL('../server/services/pendingReviewService.js', import.meta.url), 'utf8')
+  const fn = s.slice(s.indexOf('getManualPendingSummary'))
+  assert.match(fn, /t\.status NOT IN \('done', 'failed'\)/)
+  assert.match(fn, /OR \$\{placeholderReferenceSql\('q\.answer'\)\}\)/)
+  // 主口径不变：真实参考 + exception 才进
+  assert.match(fn, /AND NOT \$\{placeholderReferenceSql\('q\.answer'\)\}\s*\n\s*AND COALESCE\(q\.answer_exception, FALSE\) = TRUE/)
+  // 只读聚合：不得顺手改判定/重开卷
+  assert.doesNotMatch(fn, /UPDATE|INSERT|DELETE/)
+})

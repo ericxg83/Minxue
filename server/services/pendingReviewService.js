@@ -102,9 +102,21 @@ export async function getManualPendingSummary() {
        AND q.review_status IS NULL AND q.is_correct IS NULL
        AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
        AND btrim(q.student_answer) <> '未作答'
-       AND q.answer IS NOT NULL AND btrim(q.answer) <> ''
-       AND NOT ${placeholderReferenceSql('q.answer')}
-       AND COALESCE(q.answer_exception, FALSE) = TRUE
+       AND (
+         -- 主口径：双答案齐全、系统刻意转人工。
+         (q.answer IS NOT NULL AND btrim(q.answer) <> ''
+          AND NOT ${placeholderReferenceSql('q.answer')}
+          AND COALESCE(q.answer_exception, FALSE) = TRUE)
+         -- 孤题口径（2026-12-24）：已复核卷里参考仍是占位串/为空、
+         -- 学生有作答却从未判定。这类题不在答案补扫池（补扫只管
+         -- done/failed 卷）、也不在上面的主口径，等于页面上看不见，
+         -- 随老师复核还在涨（实测 orphan 2→4）。纳入待确认分布让
+         -- 老师能点进卷里人工判/补参考；不重开已复核卷、不动判定。
+         -- done/failed 卷的占位题仍归自动补扫，不进老师待办。
+         OR (t.status NOT IN ('done', 'failed')
+             AND (q.answer IS NULL OR btrim(q.answer) = ''
+                  OR ${placeholderReferenceSql('q.answer')}))
+       )
      GROUP BY t.id, t.student_id, s.name, t.original_name, t.status
      ORDER BY pending_count DESC, t.updated_at DESC`)
   const items = rows.map((r) => ({
