@@ -1,0 +1,78 @@
+// 跨页题干截断（2026-12-24 截图事故）回归锁：
+// 普通试卷逐页并行 OCR 无跨页衔接，后半截独立入库、半句题干无参考答案。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  detectTruncatedStem, stemLooksUnfinished, canStitchFragment,
+  stitchCrossPagePageResults,
+} from '../server/utils/stemCompleteness.js'
+import { validateRecoveredStem } from '../server/services/stemTruncationSweep.js'
+
+const FRAGMENT = '行速度的5倍.若小海不会错过这辆公交车，则小海到A站之间的距离不能超过__m.'
+
+test('截图片段判截断，完整题干不误报', () => {
+  assert.equal(detectTruncatedStem(FRAGMENT).truncated, true)
+  assert.equal(detectTruncatedStem('小海步行去A站，公交车的速度是小海步行速度的5倍。若小海不会错过这辆公交车，则小海到A站之间的距离不能超过__m。').truncated, false)
+  assert.equal(detectTruncatedStem('假设导火线的燃烧速度为0.9cm/s，导火线的长度最少是__cm。').truncated, false)
+  assert.equal(detectTruncatedStem('解下列不等式：(1) 4/3x-2≥(6-2x)/3').truncated, false)
+  assert.equal(detectTruncatedStem('Mary went __ after she finished __ her work.').truncated, false)
+  assert.equal(detectTruncatedStem('则x的值为__。').truncated, true)
+  assert.equal(detectTruncatedStem('').truncated, false)
+})
+
+test('上一题未完结判据', () => {
+  assert.equal(stemLooksUnfinished('小海步行去A站，公交车的速度是小海步'), true)
+  assert.equal(stemLooksUnfinished('导火线的长度最少是__cm。'), false)
+  assert.equal(stemLooksUnfinished('求x的值。'), false)
+})
+
+test('缝合判据：片段截断+上题未完结+上题无学生答案才缝', () => {
+  const prev = { content: '小海步行去A站，公交车的速度是小海步', student_answer: '' }
+  const frag = { content: FRAGMENT, student_answer: '120' }
+  assert.equal(canStitchFragment(prev, frag), true)
+  // 上题已有学生答案 = 完整题，绝不缝
+  assert.equal(canStitchFragment({ ...prev, student_answer: '18' }, frag), false)
+  // 上题已完结不缝
+  assert.equal(canStitchFragment({ content: '求x的值。', student_answer: '' }, frag), false)
+  // 片段本身完整不缝
+  assert.equal(canStitchFragment(prev, { content: '假设导火线长为__cm。' }), false)
+  // 模型显式标记仍可缝（旧口径）
+  assert.equal(canStitchFragment({ content: '求x的值。' }, { content: '续文', continues_previous_page: true }), true)
+})
+
+test('逐页缝合：片段并回上页末题并从本页移除，学生答案回填', () => {
+  const pageResults = [
+    { pageNumber: 1, pageQuestions: [
+      { question_number: 8, content: '计算：(-2)³+4。', student_answer: '-4' },
+      { question_number: 9, content: '小海步行去A站，公交车的速度是小海步', student_answer: '' },
+    ] },
+    { pageNumber: 2, pageQuestions: [
+      { question_number: 10, content: FRAGMENT, student_answer: '120' },
+      { question_number: 10, content: '假设导火线的燃烧速度为0.9cm/s，导火线的长度最少是__cm。', student_answer: '18' },
+    ] },
+  ]
+  assert.equal(stitchCrossPagePageResults(pageResults), 1)
+  assert.equal(pageResults[1].pageQuestions.length, 1)
+  const merged = pageResults[0].pageQuestions[1]
+  assert.match(merged.content, /小海步行速度的5倍/)
+  assert.equal(merged.student_answer, '120')
+  assert.equal(merged._cross_page_merged, true)
+})
+
+test('视觉找回题干校验：须不截断、更长、以片段尾巴收尾', () => {
+  const full = '小海步行去A站，公交车的速度是小海步行速度的5倍。若小海不会错过这辆公交车，则小海到A站之间的距离不能超过__m。'
+  assert.equal(validateRecoveredStem(full, FRAGMENT), true)
+  assert.equal(validateRecoveredStem(FRAGMENT, FRAGMENT), false)
+  assert.equal(validateRecoveredStem('完全无关的一道题，长度足够长足够长足够长。', FRAGMENT), false)
+  assert.equal(validateRecoveredStem('', FRAGMENT), false)
+})
+
+test('源码锁：试卷管线缝合+求解闸+清扫排程齐全', () => {
+  const worker = readFileSync(new URL('../server/worker.js', import.meta.url), 'utf8')
+  assert.match(worker, /stitchCrossPagePageResults\(pageResults\)/)
+  assert.match(worker, /source: 'stem-truncated'/)
+  const index = readFileSync(new URL('../server/index.js', import.meta.url), 'utf8')
+  assert.match(index, /scheduleStemTruncationSweep\(\)/)
+  assert.match(index, /stemTruncationSweep: getStemTruncationSweepDiagnostics\(\)/)
+})

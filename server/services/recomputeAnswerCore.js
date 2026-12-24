@@ -459,6 +459,8 @@ return { outcome: 'construction', hasFigure: true}
     result = r
     // 题干为空是终态：换哪个模型都一样没答案，别再往下试第二级。
     if (r.source === 'empty-input') break
+    // 题干跨页截断是终态：换通道同样缺前半条件，别逐级烧额度。
+    if (r.source === 'stem-truncated') { rejectReason = r.reason; break }
     // 题干明示引图但配图不可用（下载失败/分辨率过小）：换哪个模型都同样无图可读，终态。
     if (r.source === 'figure-unusable') { figureUnusableReason = r.figureError; break }
     // 与 worker.js 同口径：先尝试从 analysis 抽出标准答案，再用归一化兜底。
@@ -483,6 +485,9 @@ return { outcome: 'construction', hasFigure: true}
     // 明确提示老师去补题干，别让他对着按钮反复点。
     if (result?.source === 'empty-input') {
       return { outcome: 'empty-content' }
+    }
+    if (result?.source === 'stem-truncated') {
+      return { outcome: 'stem-truncated', reason: result.reason }
     }
     // 题干明示引图但配图不可用（引擎内下载失败/分辨率过小的快速失败）：
     // 与「缺配图预判闸」同口径 —— 无图可读的题重试多少次都一样，给可行动文案，别让老师白等。

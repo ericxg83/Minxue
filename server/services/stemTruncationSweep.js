@@ -1,0 +1,233 @@
+/**
+ * 「题干跨页截断」存量清扫（2026-12-24 截图事故）。
+ *
+ * 事故：跨页填空题后半截被当独立题入库，题干半句开头（「行速度的5倍.若
+ * 小海不会错过这辆公交车，则……」），学生答 120，参考答案空、AI 未判定，
+ * 页面只显示「AI标记需要人工补充」。生成层已加完整性闸、试卷管线已加
+ * 跨页缝合，但存量记录不会自己变 ⇒ 本清扫收口：
+ *
+ *   候选：题干截断特征（detectTruncatedStem）+ 参考为空/占位 + 未判定。
+ *   处置（人工已拍板 review_status 非空的绝不动，只计数）：
+ *     1. 同卷上一题题干未完结且无学生答案 ⇒ 前半已存成题：片段缝回上一题
+ *        （题干拼接、学生答案回填），片段行软删除留审计，上一题清异常
+ *        后重算参考答案并判定；
+ *     2. 上一题完整/不存在 ⇒ 前半没存进来：取任务前后两页原图拼图，
+ *        强视觉模型找回完整印刷题干，校验「以片段尾巴收尾 + 本身不截断」
+ *        才写回并重算；校验不过不写；
+ *     3. 仍补不全 ⇒ 异常原因改写为明示文案转待人工，不再笼统挂着。
+ *   重算/视觉每轮限量防烧额度；诊断进 health.stemTruncationSweep。
+ */
+import { query, TABLES } from '../config/neon.js'
+import { callVisionCompletion } from '../config/ai.js'
+import { stitchPageBuffers } from '../worker.js'
+import {
+  detectTruncatedStem, stemLooksUnfinished, mergeFragmentIntoPrev, STEM_TRUNCATED_REASON,
+} from '../utils/stemCompleteness.js'
+import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
+
+export const STEM_SWEEP_LIMIT = 300
+export const STEM_RECOMPUTE_PER_ROUND = 3
+export const STEM_VISION_PER_ROUND = 2
+
+const STRONG_VL_CHAIN = [
+  { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' },
+  { vendor: 'Bailian', model: 'qwen3.8-flash' },
+]
+
+export const CANDIDATE_SQL = `
+  SELECT id, student_id, task_id, content, parent_stem, options, answer,
+         student_answer, question_type, question_number, sub_no, page_number,
+         is_correct, review_status, answer_exception_reason, confidence
+    FROM ${TABLES.QUESTIONS}
+   WHERE deleted_at IS NULL
+     AND is_correct IS NULL
+     AND (answer IS NULL OR btrim(answer) = ''
+          OR answer_exception_reason IS NOT NULL)
+     AND content IS NOT NULL AND btrim(content) <> ''
+   ORDER BY updated_at DESC
+   LIMIT $1`
+
+let _running = false
+let _lastRun = null
+export const getStemTruncationSweepDiagnostics = () => _lastRun
+
+const norm = (s) => String(s || '').replace(/[\s，。；：、.．,;:]/g, '')
+
+/** 视觉找回的完整题干校验：不截断、比片段长、且以片段尾巴收尾。 */
+export function validateRecoveredStem(recovered, fragmentContent) {
+  const rec = String(recovered || '').trim()
+  const frag = String(fragmentContent || '').trim()
+  if (!rec || rec.length <= frag.length + 4) return false
+  if (detectTruncatedStem(rec).truncated) return false
+  const tail = norm(frag).slice(-12)
+  return tail.length >= 6 && norm(rec).includes(tail)
+}
+
+const parseJson = (v) => {
+  if (v == null) return null
+  if (typeof v === 'object') return v
+  try { return JSON.parse(v) } catch { return null }
+}
+
+async function recoverStemByVision(q, logTag) {
+  const { rows } = await query(
+    `SELECT images FROM ${TABLES.TASKS} WHERE id = $1 AND deleted_at IS NULL`, [q.task_id])
+  const imgs = parseJson(rows[0]?.images) || []
+  const pageNo = Number(q.page_number) || 1
+  const wanted = imgs.filter(im =>
+    [pageNo - 1, pageNo].includes(Number(im?.page_number) || 0) && im?.image_url)
+  if (wanted.length === 0) return null
+  const buffers = []
+  for (const im of wanted.sort((a, b) => a.page_number - b.page_number)) {
+    try { buffers.push(Buffer.from(await (await fetch(im.image_url)).arrayBuffer())) }
+    catch { /* 单页失败跳过 */ }
+  }
+  if (buffers.length === 0) return null
+  const stitched = buffers.length > 1 ? await stitchPageBuffers(buffers) : buffers[0]
+  const r = await callVisionCompletion({
+    imageDataURL: `data:image/jpeg;base64,${stitched.toString('base64')}`,
+    systemPrompt: '你是作业图片印刷题干转录助手。只转录印刷文字，不解题、不抄学生手写。',
+    userText: `这张图由前后两页拼成。有一道题跨页，后半截题干是：「${String(q.content).trim()}」` +
+      `请在图中找到这道题，逐字转录它的完整印刷题干（从上一页的前半到本页后半，含填空横线 __）。` +
+      `只返回 JSON：{"content":"完整题干"}。找不到或看不清返回 {"content":""}。`,
+    temperature: 0.1,
+    maxTokens: 1024,
+    vendorChain: STRONG_VL_CHAIN,
+  })
+  const text = String(r?.content || '').replace(/```(?:json)?|```/g, '').trim()
+  try {
+    const parsed = JSON.parse(text)
+    return typeof parsed?.content === 'string' ? parsed.content.trim() : null
+  } catch {
+    console.warn(`[${logTag}] 视觉找回题干 JSON 解析失败 q=${String(q.id).slice(0, 8)}`)
+    return null
+  }
+}
+
+export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = 'stem_truncation_sweep' } = {}) => {
+  if (_running) return { scanned: 0, skippedRun: true }
+  _running = true
+  const stats = {
+    at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
+    recovered: 0, recomputed: 0, judged: 0, markedManual: 0, manualPreserved: 0,
+  }
+  try {
+    const { rows } = await query(CANDIDATE_SQL, [limit])
+    stats.scanned = rows.length
+    let recomputeBudget = STEM_RECOMPUTE_PER_ROUND
+    let visionBudget = STEM_VISION_PER_ROUND
+    const tryRecompute = async (id) => {
+      if (recomputeBudget <= 0) return
+      recomputeBudget--
+      try {
+        const r = await recomputeQuestionAnswer(id, { force: true, origin: 'auto_backfill' })
+        if (r?.outcome === 'answered') {
+          stats.recomputed++
+          if (r.isCorrect === true || r.isCorrect === false) stats.judged++
+        }
+      } catch (e) {
+        console.error(`[${logTag}] 重算失败 q=${String(id).slice(0, 8)}:`, e.message)
+      }
+    }
+
+    for (const q of rows) {
+      if (!detectTruncatedStem(q.content).truncated) continue
+      // parent_stem 已补齐上下文的题不算截断（求解输入是 parent+content）
+      if (q.parent_stem && !detectTruncatedStem(`${q.parent_stem}\n${q.content}`).truncated) continue
+      stats.truncated++
+      if (q.review_status) { stats.manualPreserved++; continue }
+
+      // 同卷上一题（页序+题号序）
+      const { rows: prevRows } = await query(
+        `SELECT id, content, student_answer, answer, review_status, question_type,
+                options, parent_stem, confidence
+           FROM ${TABLES.QUESTIONS}
+          WHERE task_id = $1 AND deleted_at IS NULL AND id <> $2
+            AND (COALESCE(page_number,1), COALESCE(question_number,0)) <
+                (COALESCE($3,1), COALESCE($4,0))
+          ORDER BY COALESCE(page_number,1) DESC, COALESCE(question_number,0) DESC
+          LIMIT 1`,
+        [q.task_id, q.id, q.page_number, q.question_number])
+      const prev = prevRows[0]
+      const prevStudent = String(prev?.student_answer || '').trim()
+      const canMerge = prev && !prev.review_status &&
+        stemLooksUnfinished(prev.content) &&
+        (prevStudent === '' || prevStudent === '未作答')
+
+      if (canMerge) {
+        const merged = mergeFragmentIntoPrev({ ...prev }, q)
+        await query(
+          `UPDATE ${TABLES.QUESTIONS}
+              SET content = $1, student_answer = $2,
+                  answer_exception = FALSE, answer_exception_reason = NULL,
+                  updated_at = NOW()
+            WHERE id = $3 AND deleted_at IS NULL`,
+          [merged.content, merged.student_answer || prev.student_answer, prev.id])
+        // 片段行软删除（可恢复）+ 审计，绝不硬删学生数据
+        await query(
+          `UPDATE ${TABLES.QUESTIONS} SET deleted_at = NOW(), updated_at = NOW()
+            WHERE id = $1 AND deleted_at IS NULL`, [q.id])
+        await query(
+          `INSERT INTO judgements (question_id, student_id, source, is_correct, content, answer, student_answer, metadata)
+           VALUES ($1, $2, 'stem_truncation_sweep', NULL, $3, $4, $5, $6)`,
+          [prev.id, q.student_id, merged.content, prev.answer || null,
+           merged.student_answer || null,
+           JSON.stringify({ mergedFragmentId: q.id, fragmentContent: q.content })]
+        ).catch(e => console.error(`[${logTag}] 审计写入失败:`, e.message))
+        stats.merged++
+        await tryRecompute(prev.id)
+        continue
+      }
+
+      // 前半没存进来：拼前后两页原图视觉找回完整题干
+      let recoveredStem = null
+      if (visionBudget > 0 && q.task_id) {
+        visionBudget--
+        try { recoveredStem = await recoverStemByVision(q, logTag) }
+        catch (e) { console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+      }
+      if (recoveredStem && validateRecoveredStem(recoveredStem, q.content)) {
+        await query(
+          `UPDATE ${TABLES.QUESTIONS}
+              SET content = $1, answer_exception = FALSE,
+                  answer_exception_reason = NULL, updated_at = NOW()
+            WHERE id = $2 AND deleted_at IS NULL AND content = $3`,
+          [recoveredStem, q.id, q.content])
+        stats.recovered++
+        await tryRecompute(q.id)
+        continue
+      }
+
+      // 补不全：明示原因转待人工，不再笼统「需要人工补充」静默挂着
+      if (q.answer_exception_reason !== STEM_TRUNCATED_REASON) {
+        await query(
+          `UPDATE ${TABLES.QUESTIONS}
+              SET answer_exception = TRUE, answer_exception_reason = $1, updated_at = NOW()
+            WHERE id = $2 AND deleted_at IS NULL`,
+          [STEM_TRUNCATED_REASON, q.id])
+        stats.markedManual++
+      }
+    }
+    _lastRun = stats
+    if (stats.truncated > 0) console.log(`[${logTag}]`, JSON.stringify(stats))
+    return stats
+  } finally {
+    _running = false
+  }
+}
+
+export function scheduleStemTruncationSweep() {
+  if (/^(0|false|off)$/i.test(String(process.env.STEM_TRUNCATION_SWEEP_ENABLED || ''))) {
+    console.log('✂️ 题干跨页截断清扫：已通过 STEM_TRUNCATION_SWEEP_ENABLED 关闭')
+    return
+  }
+  const run = async (trigger) => {
+    try { await sweepTruncatedStems({ logTag: `stem_truncation_sweep:${trigger}` }) }
+    catch (e) { console.error(`[stem_truncation_sweep] (${trigger}) 异常:`, e.message) }
+  }
+  setTimeout(() => run('startup'), 25_000).unref?.()
+  setInterval(() => run('interval'), 10 * 60_000).unref?.()
+  console.log('✂️ 题干跨页截断清扫：已排程（启动后 25s 首扫，之后每 10min）')
+}
+
+export default { sweepTruncatedStems, scheduleStemTruncationSweep, getStemTruncationSweepDiagnostics, validateRecoveredStem, CANDIDATE_SQL }

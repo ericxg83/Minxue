@@ -43,6 +43,7 @@ import { classifyLastError } from './pendingTaskRecovery.js'
 import { isValidImageBuffer, checkImageResolution, checkFigureCropResolution } from './utils/imageValidator.js'
 import { downloadImageBufferNoProxy } from './utils/noProxyHttp.js'
 import { formatOptionsForPrompt } from './utils/optionText.js'
+import { detectTruncatedStem, stitchCrossPagePageResults, STEM_TRUNCATED_REASON } from './utils/stemCompleteness.js'
 import { validateArithmeticAnswer } from './utils/arithmeticAnswerValidator.js'
 import { checkFigureNumberConsistency } from './utils/figureNumberGuard.js'
 import { aiParseSelfCheck, detectAnswerCopiedFromStudent, buildTextOnlyResolveInput } from './utils/aiParseSelfCheck.js'
@@ -1058,7 +1059,7 @@ export function resolveGradingResult({ studentAnswer, answer, questionType, opti
   return {
     isCorrect: judgment.isCorrect,
     unjudgedReason: judgment.isCorrect === null
-      ? detectUnjudgedReason({ studentAnswer, answer })
+      ? detectUnjudgedReason({ studentAnswer, answer, stem })
       : null
   }
 }
@@ -1069,10 +1070,14 @@ export function resolveGradingResult({ studentAnswer, answer, questionType, opti
  * "学生未作答"不在这里出原因 —— 那已经由 answer_source='blank' 表达，
  * 复核页据此显示「未作答」，再叠一条异常原因只会让老师以为系统出错了。
  */
-function detectUnjudgedReason({ studentAnswer, answer }) {
+function detectUnjudgedReason({ studentAnswer, answer, stem }) {
   const raw = String(studentAnswer ?? '').trim()
   if (raw === '' || raw === '未作答') return null
-  if (String(answer ?? '').trim() === '') return 'no_reference_answer'
+  if (String(answer ?? '').trim() === '') {
+    // 题干跨页截断是「为什么没参考答案」的真因，明示而不是笼统缺答案
+    if (stem && detectTruncatedStem(stem).truncated) return 'stem_truncated'
+    return 'no_reference_answer'
+  }
   return detectUnverifiableReference(answer)
 }
 
@@ -2553,6 +2558,14 @@ function isVotableAnswer(answer) {
 export const generateAnswerForQuestion = async (questionContent, retryCount = 0, opts = {}) => {
   if (!questionContent || !questionContent.trim()) {
     return { success: true, answer: '', analysis: '', source: 'empty-input' }
+  }
+
+  // 题干完整性闸（2026-12-24 跨页截断事故）：题干以半句开头（缺前半条件）时
+  // 绝不拿半截题干求解——模型要么回「待人工补充」让题静默挂着，要么猜条件
+  // 给出假参考答案。终态返回，调用方转待人工并明示原因；带配图时图里可能有
+  // 完整条件，不拦（视觉求解能读图补全）。
+  if (!opts.imageUrl && !opts.imageDataURL && detectTruncatedStem(questionContent).truncated) {
+    return { success: true, answer: '', analysis: '', source: 'stem-truncated', reason: STEM_TRUNCATED_REASON }
   }
 
   const prompt = buildAnswerGenerationPrompt()
@@ -7797,6 +7810,15 @@ export const processTask = async (job) => {
     // 逐页 OCR 天然拆开「选项表页/题干页」时，choice 且 options=[] 的题在此定向找回选项。
     // 只回填空 options，不动题干/答案；失败仅 warn。详见 backfillMissingChoiceOptions。──
     await backfillMissingChoiceOptions(pageResults, taskId)
+
+    // ── 跨页题缝合（2026-12-24 截图事故）：普通试卷逐页并行 OCR，此前完全没有
+    // 练习册管线那套跨页衔接，跨页题后半截被当独立题入库（题干半句开头、
+    // 无参考答案永久未判定）。逐页结果齐了之后按页序缝合：下页首题题干截断
+    // + 上页末题未完结且无学生答案 ⇒ 片段并回上题（判据见 stemCompleteness）。
+    const stitchedCount = stitchCrossPagePageResults(pageResults)
+    if (stitchedCount > 0) {
+      console.log(`   🔗 [跨页缝合] ${stitchedCount} 道跨页题后半截已并回上一页末题 (taskId=${taskId})`)
+    }
 
     let ocrPageTitle = null
     for (const r of pageResults) {

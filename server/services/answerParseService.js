@@ -9,6 +9,7 @@
  *  3. 子题拆分（"(1)7/2 (2)4/3 (3)0.9" 拆成 3 条 sub_no 记录）
  *  4. 题型识别：选择题（A-D）/ 判断题（√×）/ 一般答案
  */
+import { canStitchFragment } from '../utils/stemCompleteness.js'
 
 // 检测章节标题行（如"第一章阶段卷Ⅰ""期中测试卷""第一单元综合练习"等）
 export function isSectionHeader(line) {
@@ -589,9 +590,12 @@ export function mergeCrossPageContinuation(allQuestions, pageQuestions) {
   if (!Array.isArray(allQuestions) || allQuestions.length === 0) return false
   if (!Array.isArray(pageQuestions) || pageQuestions.length === 0) return false
   const first = pageQuestions[0]
-  if (!first || typeof first !== 'object' || first.continues_previous_page !== true) return false
+  if (!first || typeof first !== 'object') return false
   const prev = allQuestions[allQuestions.length - 1]
   if (!prev || typeof prev !== 'object') return false
+  // 2026-12-24 扩：模型漏标 continues_previous_page 时，片段题干截断 +
+  // 上一题未完结且无学生答案也缝（canStitchFragment 强判据，防误合并）。
+  if (!canStitchFragment(prev, first)) return false
 
   const tail = String(first.content || '').trim()
   const prevContent = String(prev.content || '').replace(/\s+$/, '')

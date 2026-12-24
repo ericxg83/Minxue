@@ -119,6 +119,7 @@ import { scheduleAnswerBackfillSweep, getAnswerBackfillDiagnostics } from './ser
 import { snapshot as quotaSnapshot } from './services/quotaSentinel.js'
 import { getTaskRecoveryDiagnostics } from './pendingTaskRecovery.js'
 import { scheduleChoiceAnswerLetterSweep, getChoiceLetterSweepDiagnostics } from './services/choiceAnswerLetterSweep.js'
+import { scheduleStemTruncationSweep, getStemTruncationSweepDiagnostics } from './services/stemTruncationSweep.js'
 import { scheduleUnjudgedRejudgeSweep, getUnjudgedRejudgeDiagnostics } from './services/unjudgedRejudgeSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
@@ -338,6 +339,7 @@ app.get('/api/health', async (req, res) => {
     refineBoxesHistory: getRefineBoxesHistory(),
     unjudgedRejudge: getUnjudgedRejudgeDiagnostics(),
     choiceLetterSweep: getChoiceLetterSweepDiagnostics(),
+    stemTruncationSweep: getStemTruncationSweepDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
@@ -6152,6 +6154,14 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleChoiceAnswerLetterSweep()
     } catch (err) {
       console.error('选择题参考答案字母化清扫定时器启动失败:', err.message)
+    }
+
+    // 题干跨页截断存量清扫（2026-12-24）：跨页题后半截独立入库、半句题干
+    // 无参考答案未判定的存量，缝回上一题/拼图找回/明示转待人工。
+    try {
+      scheduleStemTruncationSweep()
+    } catch (err) {
+      console.error('题干跨页截断清扫定时器启动失败:', err.message)
     }
 
     // 有答案未判定重判清扫（2026-12-16）：双答案齐全却 AI未判定 的题自动判

@@ -366,6 +366,7 @@ export function detectReferenceMismatch({ sheetType, referenceAnswer, answerType
  */
 export const UNJUDGED_REASONS = Object.freeze({
   no_reference_answer: '缺少参考答案，无法自动判定',
+  stem_truncated: '题干疑似跨页截断（缺前半条件），待人工补全题干',
   unverifiable_reference: '参考答案无法自动核对（含略/见解析/答案不唯一）',
   // 2026-10-23 文案改口（负责人截图 #20：学生 3/4、参考 3/4，却标「主观题需人工判定」）。
   // 旧文案是「解答题一律不自动判、直接转人工」那条旧规则的化石：它把**题型**说成了
