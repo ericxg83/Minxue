@@ -71,6 +71,7 @@ const clearTasksCacheForTask = (taskId) => {
       },
     })
     hit.forEach(clearCache)
+    keys.filter(key => key.startsWith('grade_center_queue_v1_')).forEach(clearCache)
   } catch { /* 隐私模式等场景 localStorage 不可用属预期 */ }
 }
 
@@ -88,7 +89,7 @@ const checkCacheVersion = () => {
   const stored = localStorage.getItem('cache_version')
   if (stored !== CACHE_VERSION) {
     try {
-      const prefixes = ['students_cache', 'tasks_cache_', 'tasks_summary_cache', 'wrong_questions_cache_', 'exams_cache_', 'generated_exams_cache_', 'questions_cache_', 'cache_version']
+      const prefixes = ['students_cache', 'tasks_cache_', 'tasks_summary_cache', 'wrong_questions_cache_', 'exams_cache_', 'generated_exams_cache_', 'questions_cache_', 'grade_center_queue_', 'cache_version']
       prefixes.forEach(prefix => {
         Object.keys(localStorage).forEach(key => {
           if (key.startsWith(prefix)) {
@@ -862,6 +863,56 @@ export const deleteGeneratedExamWithRollback = async (id) => {
   }, 1)
 }
 
+// 重练卷行 → 前端统一形状（单学生接口与批改中心一次拿全共用一份映射，
+// 不许两处各写一套、字段悄悄分叉）。
+const mapGeneratedExam = (exam) => ({
+  id: exam.id,
+  student_id: exam.student_id,
+  name: exam.name || `错题卷-${exam.created_at ? exam.created_at.slice(5,10) : new Date().toISOString().slice(5,10)}`,
+  question_ids: exam.question_ids || [],
+  // 这里原来把 status 压成 'graded' / 'ungraded' 二值，把 'grading' 吞掉了，
+  // 导致移动端「等待作答 / 已提交答卷 / 正在批改 / 等待复核」四档全部塌成「待完成」
+  // （蔡怡希 · 错题再测-0911 已批完待复核，显示的却是「待完成」）。
+  // 现在原样透出后端状态；阶段判定统一走 src/domain/retryExamStage.js。
+  status: exam.status,
+  answer_sheets: Array.isArray(exam.answer_sheets) ? exam.answer_sheets : [],
+  created_at: exam.created_at,
+  graded_at: null,
+  source: 'generated',
+  correct_count: exam.correct_count || 0,
+  wrong_count: exam.wrong_count || 0,
+  total_count: exam.total_count || 0,
+  not_answered_count: exam.not_answered_count || 0,
+  excluded_count: exam.excluded_count || 0
+})
+
+// ── 批改中心一次拿全（2026-12-24）──
+// 旧链路每个学生 2 个请求、十几个学生三十多个请求排队，正是批改中心
+// 「正在同步 AI 批改任务」一直慢的根源。现在 1 个请求拿全学生+作业+重练卷；
+// 上次结果存本地，进页面先秒开旧列表、后台再刷新替换（peek 不看 TTL，
+// 但每次进页面必发真请求，旧数字只垫一瞬间、不会停在旧数上）。
+export const gradeCenterQueueCacheKey = (studentId) =>
+  `grade_center_queue_v1_${studentId || 'all'}`
+
+export const peekGradeCenterQueue = (studentId) => {
+  const cached = peekCache(gradeCenterQueueCacheKey(studentId))
+  return cached && Array.isArray(cached.students) && Array.isArray(cached.tasks)
+    ? cached
+    : null
+}
+
+export const getGradeCenterQueue = async (studentId) => {
+  const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : ''
+  const data = await apiRequest(`/grade-center/queue${query}`)
+  const payload = {
+    students: data.students || [],
+    tasks: data.tasks || [],
+    generatedExams: (data.generatedExams || []).map(mapGeneratedExam),
+  }
+  writeCache(gradeCenterQueueCacheKey(studentId), payload)
+  return payload
+}
+
 /**
  * 组卷列表缓存 key（带版本）。
  * v2（2026-09-14）：缓存里改为保存**原始 exam.status + 答卷行 answer_sheets**。
@@ -881,27 +932,7 @@ export const getGeneratedExamsByStudent = async (studentId, useCache = true) => 
   const data = await apiRequest(`/generated-exams/student/${studentId}`)
   const exams = data.generatedExams || []
 
-  const result = exams.map(exam => ({
-    id: exam.id,
-    student_id: exam.student_id,
-    name: exam.name || `错题卷-${exam.created_at ? exam.created_at.slice(5,10) : new Date().toISOString().slice(5,10)}`,
-    question_ids: exam.question_ids || [],
-    // 这里原来把 status 压成 'graded' / 'ungraded' 二值，把 'grading' 吞掉了，
-    // 导致移动端「等待作答 / 已提交答卷 / 正在批改 / 等待复核」四档全部塌成「待完成」
-    // （蔡怡希 · 错题再测-0911 已批完待复核，显示的却是「待完成」）。
-    // 现在原样透出后端状态；阶段判定统一走 src/domain/retryExamStage.js。
-    status: exam.status,
-    answer_sheets: Array.isArray(exam.answer_sheets) ? exam.answer_sheets : [],
-    created_at: exam.created_at,
-    graded_at: null,
-    source: 'generated',
-    correct_count: exam.correct_count || 0,
-    wrong_count: exam.wrong_count || 0,
-    total_count: exam.total_count || 0,
-    not_answered_count: exam.not_answered_count || 0,
-    excluded_count: exam.excluded_count || 0
-  }))
-
+  const result = exams.map(mapGeneratedExam)
   if (exams.length) writeCache(cacheKey, result)
   return result
 }

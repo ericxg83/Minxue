@@ -1261,6 +1261,132 @@ const backfillPendingCount = async (tasks) => {
   )
 }
 
+// ── 批改中心一次拿全（2026-12-24 负责人报障「正在同步 AI 批改任务一直很慢」）──
+// 旧链路：前端先拉学生，再对每个在读学生各发 2 个请求（作业 + 重练卷），
+// 并发压到 4 个学生一波；十几个学生 = 三十多个 HTTP 请求、八十多条查询排队
+// 打同一个免费后端，任务缓存又只有 5 分钟，进页面几乎次次全量重跑。
+// 这里一次请求拿全：学生 1 条查询 + 作业 1 条（每生最近 50 份、题目计数
+// 一次预聚合，不再每份卷 3 个相关子查询）+ 重练卷 1 条 + 统计 3 条并行。
+// 口径与旧链路逐项对齐：每生 50 份上限、停课生默认排除（显式选中仍给）、
+// 未判定/需处理/总题数三计数同判据、result 只回摘要键、auto_retry 同源。
+// 纯只读派生，不改任何判定与状态。
+const gradeQueueInFlight = new Map()
+
+async function loadGradeCenterQueue(studentId) {
+  const { rows: students } = await query(
+    `SELECT id, name, grade, avatar, enrollment_status, paused_at, created_at
+       FROM ${TABLES.STUDENTS} ORDER BY created_at DESC`
+  )
+  const targets = studentId
+    ? students.filter(stu => String(stu.id) === String(studentId))
+    : students.filter(stu => stu.enrollment_status !== 'paused')
+  const targetIds = targets.map(stu => stu.id)
+  if (targetIds.length === 0) return { students, tasks: [], generatedExams: [] }
+
+  const [taskRes, examRes] = await Promise.all([
+    query(
+      `WITH ranked AS (
+         SELECT t.id, t.student_id, t.status, t.original_name, t.image_url,
+                t.created_at, t.updated_at, t.task_type, t.worksheet_id, t.subject,
+                t.generated_exam_id, t.started_at, t.last_error, t.retry_count, t.result,
+                ROW_NUMBER() OVER (PARTITION BY t.student_id ORDER BY t.created_at DESC) AS rn
+           FROM ${TABLES.TASKS} t
+          WHERE t.student_id = ANY($1::uuid[]) AND t.deleted_at IS NULL
+       ), picked AS (SELECT * FROM ranked WHERE rn <= 50)
+       SELECT p.id, p.student_id, p.status, p.original_name, p.image_url,
+              p.created_at, p.updated_at, p.task_type, p.worksheet_id, p.subject,
+              p.generated_exam_id, p.started_at, p.last_error, p.retry_count,
+              -- result 只在库里摘摘要键，不把完整 JSONB 搬出库（口径同 summarizeTaskResult）
+              CASE WHEN p.result IS NULL THEN NULL ELSE jsonb_strip_nulls(jsonb_build_object(
+                'progress', p.result->'progress',
+                'questionCount', p.result->'questionCount',
+                'question_count', p.result->'question_count',
+                'wrongCount', p.result->'wrongCount',
+                'wrong_count', p.result->'wrong_count',
+                'emptyCount', p.result->'emptyCount',
+                'empty_count', p.result->'empty_count',
+                'pendingCount', p.result->'pendingCount',
+                'pending_count', p.result->'pending_count',
+                'error', p.result->'error',
+                'ocrTruncated', p.result->'ocrTruncated',
+                'figureMissingRefs', p.result->'figureMissingRefs',
+                'autoReviewed', p.result->'autoReviewed',
+                'retryAlign', CASE WHEN p.task_type = 'wrong_retry' THEN p.result->'retryAlign' END
+              )) END AS result,
+              COALESCE(qc.unjudged_count, 0) AS unjudged_count,
+              COALESCE(qc.needs_attention_count, 0) AS needs_attention_count,
+              COALESCE(qc.question_count_live, 0) AS question_count_live
+         FROM picked p
+         LEFT JOIN (
+           SELECT q.task_id,
+                  COUNT(*)::int AS question_count_live,
+                  COUNT(*) FILTER (
+                    WHERE q.is_correct IS NULL AND q.review_status IS NULL
+                      AND q.answer_source IS DISTINCT FROM 'blank')::int AS unjudged_count,
+                  COUNT(*) FILTER (
+                    WHERE q.review_status IS NULL
+                      AND q.answer_source IS DISTINCT FROM 'blank'
+                      AND (q.is_correct IS NULL
+                        OR (q.is_correct = TRUE AND (q.confidence IS NULL OR q.confidence < 0.5))
+                        OR (q.is_correct = FALSE AND q.ai_answer_risk_reason IS NOT NULL
+                            AND btrim(q.ai_answer_risk_reason) <> '')))::int AS needs_attention_count
+             FROM ${TABLES.QUESTIONS} q
+            WHERE q.deleted_at IS NULL AND q.task_id IN (SELECT id FROM picked)
+            GROUP BY q.task_id
+         ) qc ON qc.task_id = p.id
+        ORDER BY p.created_at DESC`,
+      [targetIds]
+    ),
+    query(
+      `WITH ranked AS (
+         SELECT e.id, e.student_id, e.name, e.question_ids, e.status,
+                e.retry_task_id, e.created_at, e.updated_at,
+                ROW_NUMBER() OVER (PARTITION BY e.student_id ORDER BY e.created_at DESC) AS rn
+           FROM ${TABLES.GENERATED_EXAMS} e
+          WHERE e.student_id = ANY($1::uuid[])
+       )
+       SELECT id, student_id, name, question_ids, status, retry_task_id, created_at, updated_at
+         FROM ranked WHERE rn <= 50
+        ORDER BY created_at DESC`,
+      [targetIds]
+    ),
+  ])
+
+  const taskRows = taskRes.rows
+  // 与旧单学生接口同一回填：历史卷 result 缺 pendingCount 时补算回写，
+  // 失败只降级摘要、不拖垮列表。
+  await backfillPendingCount(taskRows).catch(e => console.error('回填 pendingCount 失败:', e.message))
+  const tasks = taskRows.map(row => ({
+    ...row,
+    result: summarizeTaskResult(row.result, row.task_type),
+    auto_retry: describeAutoRetry(row),
+  }))
+  const generatedExams = await attachGeneratedExamStats(examRes.rows)
+  return { students, tasks, generatedExams }
+}
+
+app.get('/api/grade-center/queue', async (req, res) => {
+  const studentId = req.query.studentId ? String(req.query.studentId) : ''
+  const startedAt = Date.now()
+  try {
+    // 同一时刻同一范围只跑一份：双开页面/连点刷新不再 N 倍压库。
+    // 不做 TTL 缓存——老师处理完回列表必须立刻看到新数字，宁可每次真查
+    // （一次拿全后真查本身已经便宜），也不拿旧数字糊弄。
+    let inFlight = gradeQueueInFlight.get(studentId)
+    if (!inFlight) {
+      inFlight = loadGradeCenterQueue(studentId)
+      gradeQueueInFlight.set(studentId, inFlight)
+      const clear = () => { if (gradeQueueInFlight.get(studentId) === inFlight) gradeQueueInFlight.delete(studentId) }
+      inFlight.then(clear, clear)
+    }
+    const data = await inFlight
+    res.json({ success: true, ...data, queueMs: Date.now() - startedAt })
+  } catch (error) {
+    console.error('获取批改中心队列失败:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
 // Get tasks by student
 app.get('/api/tasks/student/:studentId', async (req, res) => {
   try {
@@ -4911,76 +5037,68 @@ app.post('/api/generated-exams', async (req, res) => {
   }
 })
 
-app.get('/api/generated-exams/student/:studentId', async (req, res) => {
-  try {
-    const { studentId } = req.params
-    const limit = Math.min(parseInt(req.query.limit) || 50, 200)
-    const offset = parseInt(req.query.offset) || 0
-    const { rows } = await query(
-      `SELECT id, student_id, name, question_ids, status, retry_task_id, created_at, updated_at
-       FROM ${TABLES.GENERATED_EXAMS} WHERE student_id = $1
-       ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-      [studentId, limit, offset]
-    )
-
+// 给一批 generated_exams 行附统计（答卷行 / 对错未判定 / 结算快照）。
+// 旧实现是「每个学生调一次接口、接口内 4 条查询串行」；批改中心全量视图
+// 十几个学生 = 三十多个请求排队，正是「正在同步 AI 批改任务」一直慢的根源
+// （2026-12-24 负责人报障）。现在统计逻辑抽成一份：单学生接口与批改中心
+// 一次拿全接口共用，内部三条独立查询并行，不再串行等。
+async function attachGeneratedExamStats(rows) {
     // 答卷汇总（2026-09-14）：移动端列表要区分「等待作答 / 已提交答卷 / 正在批改 / 等待复核」，
     // 但 exam.status 只能区分「是否结算」，判断「有没有交卷」的唯一判据是
     // tasks.generated_exam_id = exam.id 的行是否存在（与 PC 单一口径
     // src/workbench/utils/retryPaperState.js 完全一致，两端不许各判一套）。
     // 这里按卷返回全部答卷行（含 created_at，供前端「取最新一次」排序），纯粹只读扩展。
     const examIds = rows.map(e => e.id)
-    const sheetsByExam = new Map()
-    if (examIds.length > 0) {
-      const sheetPlaceholders = examIds.map((_, i) => `$${i + 1}`).join(',')
-      const { rows: sheetRows } = await query(
-        `SELECT id, generated_exam_id, status, created_at FROM ${TABLES.TASKS}
-         WHERE generated_exam_id IN (${sheetPlaceholders})
-         ORDER BY created_at ASC`,
-        examIds
-      )
-      for (const sheet of sheetRows) {
-        if (!sheetsByExam.has(sheet.generated_exam_id)) sheetsByExam.set(sheet.generated_exam_id, [])
-        sheetsByExam.get(sheet.generated_exam_id).push(sheet)
-      }
-    }
-
     // 批量计算所有试卷的统计（1 次查询替代 N 次 per-exam 查询）
     // 2026-09-14：正确/错误/未判定的归类统一走 server/utils/questionResultCaliber.js ——
     // **人工复核结论（review_status）优先于 AI 判定**，与前端 effectiveIsCorrect / 结算
     // gradeGeneratedExam 同源。此前这里只数 is_correct，老师改判的结果不会体现在
     // 家长看到的分数上（全库 7 份已批改卷里 6 份两套口径不一致）。
     const allQIds = [...new Set(rows.flatMap(e => e.question_ids || []))]
-    const qCorrectMap = new Map()
-    if (allQIds.length > 0) {
-      const placeholders = allQIds.map((_, i) => `$${i + 1}`).join(',')
-      const { rows: qRows } = await query(
-        `SELECT id, is_correct, answer_source, review_status FROM ${TABLES.QUESTIONS} WHERE id IN (${placeholders})`,
-        allQIds
-      )
-      for (const q of qRows) {
-        qCorrectMap.set(q.id, { is_correct: q.is_correct, answer_source: q.answer_source, review_status: q.review_status })
-      }
-    }
-
     // ⛔ 2026-12-15 历史卷快照（列表）：已结算卷的统计以本卷结算审计为准，
     // 共用题目行后来被改判不改写历史卷成绩。无结算审计回退题目行现值。
+    const [sheetRows, qRows, settleRows] = await Promise.all([
+      examIds.length > 0
+        ? query(
+            `SELECT id, generated_exam_id, status, created_at FROM ${TABLES.TASKS}
+             WHERE generated_exam_id = ANY($1::uuid[])
+             ORDER BY created_at ASC`,
+            [examIds]
+          ).then(r => r.rows)
+        : Promise.resolve([]),
+      allQIds.length > 0
+        ? query(
+            `SELECT id, is_correct, answer_source, review_status FROM ${TABLES.QUESTIONS} WHERE id = ANY($1::uuid[])`,
+            [allQIds]
+          ).then(r => r.rows)
+        : Promise.resolve([]),
+      examIds.length > 0
+        ? query(
+            `SELECT metadata->>'settlement_key' AS k, question_id, is_correct
+               FROM ${TABLES.JUDGEMENTS}
+              WHERE metadata->>'settlement_key' = ANY($1::text[])
+              ORDER BY created_at ASC`,
+            [examIds.map(id => `generated_exam:${id}:final`)]
+          ).then(r => r.rows).catch(() => [])
+        : Promise.resolve([]),
+    ])
+    const sheetsByExam = new Map()
+    for (const sheet of sheetRows) {
+      if (!sheetsByExam.has(sheet.generated_exam_id)) sheetsByExam.set(sheet.generated_exam_id, [])
+      sheetsByExam.get(sheet.generated_exam_id).push(sheet)
+    }
+    const qCorrectMap = new Map()
+    for (const q of qRows) {
+      qCorrectMap.set(q.id, { is_correct: q.is_correct, answer_source: q.answer_source, review_status: q.review_status })
+    }
     const settleByExam = new Map()
-    if (examIds.length > 0) {
-      const keys = examIds.map(id => `generated_exam:${id}:final`)
-      const { rows: settleRows } = await query(
-        `SELECT metadata->>'settlement_key' AS k, question_id, is_correct
-           FROM ${TABLES.JUDGEMENTS}
-          WHERE metadata->>'settlement_key' = ANY($1::text[])
-          ORDER BY created_at ASC`, [keys]
-      ).catch(() => ({ rows: [] }))
-      for (const r of settleRows) {
-        const examId = String(r.k).split(':')[1]
-        if (!settleByExam.has(examId)) settleByExam.set(examId, new Map())
-        settleByExam.get(examId).set(r.question_id, r.is_correct)
-      }
+    for (const r of settleRows) {
+      const examId = String(r.k).split(':')[1]
+      if (!settleByExam.has(examId)) settleByExam.set(examId, new Map())
+      settleByExam.get(examId).set(r.question_id, r.is_correct)
     }
 
-    const examsWithStats = rows.map(exam => {
+    return rows.map(exam => {
       const qIds = exam.question_ids || []
       // ⛔ 2026-12-15 答案准确性底线：没交卷的卷不许显示判定统计。
       // 题目行与原作业共用，is_correct 是原作业旧结论；旧实现照常计数，
@@ -5008,7 +5126,20 @@ app.get('/api/generated-exams/student/:studentId', async (req, res) => {
         answer_sheets: sheetsByExam.get(exam.id) || []
       }
     })
+}
 
+app.get('/api/generated-exams/student/:studentId', async (req, res) => {
+  try {
+    const { studentId } = req.params
+    const limit = Math.min(parseInt(req.query.limit) || 50, 200)
+    const offset = parseInt(req.query.offset) || 0
+    const { rows } = await query(
+      `SELECT id, student_id, name, question_ids, status, retry_task_id, created_at, updated_at
+       FROM ${TABLES.GENERATED_EXAMS} WHERE student_id = $1
+       ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+      [studentId, limit, offset]
+    )
+    const examsWithStats = await attachGeneratedExamStats(rows)
     res.json({ success: true, generatedExams: examsWithStats })
   } catch (error) {
     console.error('获取错题卷失败:', error)

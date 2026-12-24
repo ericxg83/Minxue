@@ -81,10 +81,15 @@ test('已完成有待定：沉底未判定题有筛选入口且卡片不清零',
   assert.ok(server.includes('AS unjudged_count'), '任务列表须下发实时 unjudged_count')
   // 2026-12-17 coverage 实测 orphan 2 道被 confidence/学生答案门槛挡在 chip 外：
   // 未判定口径与 questionResultCaliber 对齐，只排除空题终态
-  const sql = server.slice(server.indexOf('AS unjudged_count') - 600, server.indexOf('AS unjudged_count'))
-  assert.ok(sql.includes("answer_source IS DISTINCT FROM 'blank'"), '只排除空题终态')
-  assert.ok(!sql.includes('confidence IS NOT NULL'), '不得要求 confidence 非空藏题')
-  assert.ok(!sql.includes('student_answer IS NOT NULL'), '不得要求学生答案非空藏题')
+  // 2026-12-24 一次拿全接口上线后 AS unjudged_count 首现位置变了，
+  // 改为定位未判定计数定义本身（旧相关子查询与新 FILTER 预聚合两处都须同口径）
+  const defs = [...server.matchAll(/q\.is_correct IS NULL AND q\.review_status IS NULL[\s\S]{0,200}?AS unjudged_count|COUNT\(\*\) FILTER \(\s*WHERE q\.is_correct IS NULL AND q\.review_status IS NULL[\s\S]{0,200}?\)::int AS unjudged_count/g)].map(m => m[0])
+  assert.ok(defs.length >= 2, '单学生接口与一次拿全接口都须下发未判定计数')
+  for (const sql of defs) {
+    assert.ok(sql.includes("answer_source IS DISTINCT FROM 'blank'"), '只排除空题终态')
+    assert.ok(!sql.includes('confidence IS NOT NULL'), '不得要求 confidence 非空藏题')
+    assert.ok(!sql.includes('student_answer IS NOT NULL'), '不得要求学生答案非空藏题')
+  }
 })
 
 test('重练卡待定数扣除老师排除题', () => {

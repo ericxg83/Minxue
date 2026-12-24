@@ -30,7 +30,7 @@
       </nav>
       <p v-if="statusFilter === 'active'" class="roster-line" role="status">
         <template v-if="syncing">待处理队列同步中…<template v-if="manualPending.questions">；待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理（那一格还含未作答等未判定卷，份数会更多）</template></template>
-        <template v-else>待处理队列 {{ pendingCount }} 份 · 共 {{ queuePendingQuestions }} 道需处理（与点进去详情「需处理」同口径）<template v-if="manualPending.questions">；另有待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理、不在本队列（「已完成有待定」{{ completedUnjudgedCount }} 份还含未作答等未判定卷，所以比待确认分布的卷数多）</template></template>。
+        <template v-else><template v-if="loading">正在刷新…；</template>待处理队列 {{ pendingCount }} 份 · 共 {{ queuePendingQuestions }} 道需处理（与点进去详情「需处理」同口径）<template v-if="manualPending.questions">；另有待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理、不在本队列（「已完成有待定」{{ completedUnjudgedCount }} 份还含未作答等未判定卷，所以比待确认分布的卷数多）</template></template>。
       </p>
 
       <FilterBar class="task-filters">
@@ -90,12 +90,12 @@
       <section id="grade-main" class="workspace-grid" aria-label="批改任务工作区">
         <ContentCard class="task-queue" title="任务列表" description="按优先级排列，整行点击查看，进度用 Enter 打开" flush>
           <template #default>
-          <div v-if="loading" class="loading-state" role="status" aria-live="polite">
+          <div v-if="syncing" class="loading-state" role="status" aria-live="polite">
             <el-icon class="is-loading"><Loading /></el-icon>
             <strong>正在同步 AI 批改任务</strong>
             <span>正在读取学生作业与重练记录</span>
           </div>
-          <div v-else-if="loadError" class="error-state" role="alert">
+          <div v-else-if="loadError && !hasLoaded" class="error-state" role="alert">
             <el-icon><WarningFilled /></el-icon>
             <strong>读不到任务列表</strong>
             <span>{{ loadError }}</span>
@@ -346,7 +346,7 @@ import MiniStat from '../components/ui/MiniStat.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import StatusTag from '../components/ui/StatusTag.vue'
 import WorkbenchSelect from '../components/ui/WorkbenchSelect.vue'
-import { getGeneratedExamsByStudent, getStudents, getTasksByStudent, invalidateCache, linkRetryTask, retryTask, TASK_ROUTE_CONVERT_ENABLED, TASK_ROUTE_CONVERT_DISABLED_HINT } from '../../services/apiService'
+import { getGeneratedExamsByStudent, getGradeCenterQueue, getStudents, getTasksByStudent, invalidateCache, linkRetryTask, peekGradeCenterQueue, retryTask, TASK_ROUTE_CONVERT_ENABLED, TASK_ROUTE_CONVERT_DISABLED_HINT } from '../../services/apiService'
 import { taskService } from '../../services/taskService'
 import { humanizeError } from '../utils/humanizeError'
 import { ossThumbUrl } from '../../utils/ossThumb'
@@ -762,55 +762,118 @@ const gradeTasksConcurrency = (items, limit, worker) => {
 // 旧数据覆盖新数据表现为“点一下卡一下、内容来回跳”。只保留最新一代结果。
 let gradeLoadGeneration = 0
 let gradeLoadInFlight = null
+let gradeLoadInFlightScope = null
+
+// 把一次拿全的载荷（或旧链路拼出的同形状载荷）归并成卡片列表。
+// 停课收口（2026-10-17）：默认全量视图不再包含已停课学生，
+// 但显式选中的停课生（深链/直接定位）仍保留，不强行隐藏正在处理的人。
+let appliedQueueScope = null
+function applyQueuePayload(payload, scope = studentId.value || '') {
+  appliedQueueScope = scope
+  students.value = payload.students || []
+  const targets = studentId.value
+    ? students.value.filter(student => String(student.id) === String(studentId.value))
+    : students.value.filter(student => student.enrollment_status !== 'paused')
+  const tasksByStudent = new Map()
+  for (const task of payload.tasks || []) {
+    const key = String(task.student_id)
+    if (!tasksByStudent.has(key)) tasksByStudent.set(key, [])
+    tasksByStudent.get(key).push(task)
+  }
+  const examsByStudent = new Map()
+  for (const exam of payload.generatedExams || []) {
+    const key = String(exam.student_id)
+    if (!examsByStudent.has(key)) examsByStudent.set(key, [])
+    examsByStudent.get(key).push(exam)
+  }
+  const lists = targets.map(student => mergeStudentQueue(
+    tasksByStudent.get(String(student.id)) || [],
+    examsByStudent.get(String(student.id)) || [],
+    student
+  ))
+  allTasks.value = lists.flat().sort((left, right) => {
+    const statusOrder = priority[left.workflowStatus] - priority[right.workflowStatus]
+    if (statusOrder) return statusOrder
+    return new Date(right.createdAt || 0) - new Date(left.createdAt || 0)
+  })
+  hasLoaded.value = true
+}
+
+// 兜底旧链路：一次拿全接口不可用（后端还没部署到新版等）时，
+// 退回逐学生拉取，页面照常能用、只是慢回旧样子，不许整页报错。
+async function loadQueueLegacy(force) {
+  const response = await getStudents(!force)
+  const allStudents = response.data || response || []
+  const targets = studentId.value
+    ? allStudents.filter(student => String(student.id) === String(studentId.value))
+    : allStudents.filter(student => student.enrollment_status !== 'paused')
+  const perStudent = await gradeTasksConcurrency(targets, 4, async (student) => {
+    const [tasks, exams] = await Promise.all([
+      getTasksByStudent(student.id, !force).catch(() => []),
+      getGeneratedExamsByStudent(student.id, !force).catch(() => [])
+    ])
+    return { tasks: tasks || [], exams: exams || [] }
+  })
+  return {
+    students: allStudents,
+    tasks: perStudent.flatMap(item => item.tasks),
+    generatedExams: perStudent.flatMap(item => item.exams),
+  }
+}
 
 async function loadData({ force = false } = {}) {
   // 同一时刻只跑一份全量加载；并发进入直接复用在途 Promise，避免 N 倍压库。
-  if (gradeLoadInFlight) return gradeLoadInFlight
+  // 但加载中切了学生：在途那份是旧范围，不能吞掉新范围——排队等它结束再按新范围拉。
+  if (gradeLoadInFlight) {
+    if (gradeLoadInFlightScope === (studentId.value || '')) return gradeLoadInFlight
+    return gradeLoadInFlight.then(() => loadData({ force }))
+  }
   const generation = ++gradeLoadGeneration
   loading.value = true
   loadError.value = ''
+  // 秒开：首次进入先用上次的列表垫屏（数字可能旧一瞬间，队列行会写
+  // 「正在刷新…」），真数据回来立刻替换；手动刷新时列表本来就在，不垫。
+  // 切学生属于换范围：有该范围的垫屏就先垫，没有就清掉旧范围列表——
+  // 不许把「全部学生」的列表顶在某个学生名下等刷新。
+  const scope = studentId.value || ''
+  if (scope !== appliedQueueScope) {
+    const cached = peekGradeCenterQueue(studentId.value)
+    if (cached) {
+      applyQueuePayload(cached, scope)
+    } else if (hasLoaded.value) {
+      allTasks.value = []
+      hasLoaded.value = false
+      appliedQueueScope = scope
+    }
+  }
+  gradeLoadInFlightScope = scope
   gradeLoadInFlight = (async () => {
     try {
-      // 学生列表变化频率低：默认走 1h 缓存；仅手动刷新时强制直连。
-      const response = await getStudents(!force)
+      let payload
+      try {
+        // 一次拿全：1 个请求替代旧链路三十多个逐学生请求（2026-12-24 提速）。
+        payload = await getGradeCenterQueue(studentId.value)
+      } catch (queueError) {
+        payload = await loadQueueLegacy(force)
+      }
       if (generation !== gradeLoadGeneration) return
-      students.value = response.data || response || []
-      const targets = studentId.value
-        ? students.value.filter(student => String(student.id) === String(studentId.value))
-        // 停课收口（2026-10-17）：默认全量视图不再包含已停课学生（principle②），
-        // 但显式选中的停课生（深链/直接定位）仍保留，不强行隐藏正在处理的人。
-        : students.value.filter(student => student.enrollment_status !== 'paused')
-      // 题目/重练走 5~10 分钟缓存；手动刷新才 bypass，避免每次切换筛选都打爆连接池。
-      const lists = await gradeTasksConcurrency(targets, 4, async (student) => {
-        const [tasks, exams] = await Promise.all([
-          getTasksByStudent(student.id, !force).catch(() => []),
-          getGeneratedExamsByStudent(student.id, !force).catch(() => [])
-        ])
-        return mergeStudentQueue(tasks || [], exams || [], student)
-      })
-      if (generation !== gradeLoadGeneration) return
-      allTasks.value = lists.flat().sort((left, right) => {
-        const statusOrder = priority[left.workflowStatus] - priority[right.workflowStatus]
-        if (statusOrder) return statusOrder
-        return new Date(right.createdAt || 0) - new Date(left.createdAt || 0)
-      })
-      hasLoaded.value = true
+      applyQueuePayload(payload, scope)
       // 不 await：摘要刷慢/失败不拖列表渲染；服务端 summaryCache 10s TTL 兜住频率。
       noti.fetchSummary()
     } catch (error) {
       if (generation !== gradeLoadGeneration) return
-      loadError.value = humanizeError(error?.message, { entity: '任务列表' })
-      allTasks.value = []
+      if (hasLoaded.value) {
+        // 已有列表（秒开垫屏或上一轮数据）：刷新失败只提示，不清空列表。
+        ElMessage.warning('刷新失败，列表还是上次的数据，稍后再点刷新')
+      } else {
+        loadError.value = humanizeError(error?.message, { entity: '任务列表' })
+        allTasks.value = []
+      }
     } finally {
       if (generation === gradeLoadGeneration) {
         loading.value = false
-      }
-      if (gradeLoadInFlight && generation === gradeLoadGeneration) {
         gradeLoadInFlight = null
-      } else if (generation !== gradeLoadGeneration) {
-        // 新一代已接管 loading 状态，这里只释放占位
-        gradeLoadInFlight = gradeLoadInFlight && generation === gradeLoadGeneration ? null : gradeLoadInFlight
-        if (gradeLoadGeneration > generation) gradeLoadInFlight = null
+        gradeLoadInFlightScope = null
       }
     }
   })()
