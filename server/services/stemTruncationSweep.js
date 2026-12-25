@@ -107,10 +107,16 @@ export function validateRecoveredStem(recovered, fragmentContent) {
 // 返回上一页的前半原文 front，写回前校验 front 非空且与完整题干开头
 // 一致（归一后任一窗口命中，容忍题号/标点转录差异）；对不上不写回、
 // 带纠正提示重试。闸门只收紧不放宽，front 编造也须与题干自洽才过。
-export function isStemFrontConsistent(front, recoveredStem) {
+export function isStemFrontConsistent(front, recoveredStem, fragmentContent = '') {
   const f = norm(front).replace(/^\d+/, '')
   const rec = norm(recoveredStem)
   if (f.length < 2 || !rec) return false
+  // 04:00 轮上线首扫实锤：front 长度与完整题干完全相等（75/75、90/90），
+  // 模型把整段抄进 front 充数。真前半必明显短于整题（后半截至少几字），
+  // 且不含后半截尾巴；整段充数一律不算前半。
+  if (f.length > rec.length - 6) return false
+  const tail = norm(fragmentContent).slice(-12)
+  if (tail.length >= 6 && f.includes(tail)) return false
   if (f.length < 6) return rec.includes(f)
   for (const start of [0, 2, 4]) {
     const window = f.slice(start, start + 10)
@@ -357,7 +363,7 @@ export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw 
   if (!rec) return 'empty'
   if (validateRecoveredStem(rec, fragmentContent)) {
     // front 传了（含空串）就必须与题干开头一致；未传（旧调用/单测）不查
-    if (front !== undefined && !isStemFrontConsistent(front, rec)) return 'invalidFrontMissing'
+    if (front !== undefined && !isStemFrontConsistent(front, rec, fragmentContent)) return 'invalidFrontMissing'
     return null
   }
   // invalid 再分：02:00 轮首测 2 道全 invalid，不分清是找回太短、
@@ -675,7 +681,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
               })
               const retryStem = retry.stem
               if (retry.cropped) stats.visionRetryCropped++
-              if (retryStem && validateRecoveredStem(retryStem, q.content) && isStemFrontConsistent(retry.front, retryStem)) {
+              if (retryStem && validateRecoveredStem(retryStem, q.content) && isStemFrontConsistent(retry.front, retryStem, q.content)) {
                 recoveredStem = retryStem
                 recoveredFront = retry.front || ''
                 stats.visionRetryRecovered++
@@ -697,7 +703,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           front: String(recoveredFront || '').trim().length,
         })
       }
-      if (recoveredStem && validateRecoveredStem(recoveredStem, q.content) && isStemFrontConsistent(recoveredFront, recoveredStem)) {
+      if (recoveredStem && validateRecoveredStem(recoveredStem, q.content) && isStemFrontConsistent(recoveredFront, recoveredStem, q.content)) {
         await query(
           `UPDATE ${TABLES.QUESTIONS}
               SET content = $1, answer_exception = FALSE,

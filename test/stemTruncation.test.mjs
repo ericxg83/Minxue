@@ -397,6 +397,9 @@ test('视觉找回须返回上一页前半原文且与题干开头一致，只�
   assert.equal(isStemFrontConsistent('', full), false)
   assert.equal(isStemFrontConsistent(null, full), false)
   assert.equal(isStemFrontConsistent('假设导火线的燃烧速度为0.9cm/s', full), false)
+  // 整段抄进 front 充数（04:00 首扫 front 与整题等长）不算前半
+  assert.equal(isStemFrontConsistent(full, full, FRAGMENT), false)
+  assert.equal(isStemFrontConsistent(full.slice(0, -3), full, FRAGMENT), false)
   // 完整题干校验过了但 front 缺失 → invalidFrontMissing（带纠正提示重试）
   assert.equal(classifyStemVisionFailure(full, FRAGMENT, false, ''), 'invalidFrontMissing')
   assert.equal(classifyStemVisionFailure(full, FRAGMENT, false, '一辆公交车从A站出发，小海步行去A站'), null)
@@ -406,8 +409,8 @@ test('视觉找回须返回上一页前半原文且与题干开头一致，只�
   // 提示词须要求 front、写回与重试都过前半校验、长度样本只出数字（源码锁）
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
   assert.match(sweep, /"front":"上一页上这道题前半部分的原文"/)
-  assert.match(sweep, /isStemFrontConsistent\(recoveredFront, recoveredStem\)/)
-  assert.match(sweep, /isStemFrontConsistent\(retry\.front, retryStem\)/)
+  assert.match(sweep, /isStemFrontConsistent\(recoveredFront, recoveredStem, q\.content\)/)
+  assert.match(sweep, /isStemFrontConsistent\(retry\.front, retryStem, q\.content\)/)
   assert.match(sweep, /visionLengthSamples/)
   assert.match(sweep, /invalidFrontMissing: 0/)
 })
