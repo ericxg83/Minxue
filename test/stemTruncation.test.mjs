@@ -277,3 +277,27 @@ test('题干清扫诊断带 running/startedAt：运行中 health 不再是 null'
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
   assert.match(sweep, /durationMs/)
 })
+
+test('坏图剔除+拼图失败降级：错误页不进拼图层，整道题不白占名额', async () => {
+  const sharp = (await import('sharp')).default
+  const { filterDecodableImageBuffers, stitchWithCropFallback } = await import('../server/services/stemTruncationSweep.js')
+  const good = await sharp({ create: { width: 40, height: 60, channels: 3, background: { r: 255, g: 255, b: 255 } } }).jpeg().toBuffer()
+  const html = Buffer.from('<html>403 Forbidden</html>')
+  const r = await filterDecodableImageBuffers([html, good])
+  assert.equal(r.buffers.length, 1)
+  assert.equal(r.dropped, 1)
+  // 双页拼图抛错 → 降级裁剪拼图
+  const fb = await stitchWithCropFallback([good, good],
+    async () => { throw new Error('Input buffer contains unsupported image format') },
+    async () => good)
+  assert.equal(fb.cropped, true)
+  assert.equal(fb.fallback, true)
+  // 裁剪也失败 → 本页单图，不抛错
+  const fb2 = await stitchWithCropFallback([good, good],
+    async () => { throw new Error('too tall') },
+    async () => { throw new Error('too tall') })
+  assert.equal(fb2.stitched, good)
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /if \(!res\.ok\) continue/)
+  assert.match(sweep, /visionImageDropped/)
+})

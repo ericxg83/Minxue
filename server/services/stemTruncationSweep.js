@@ -143,6 +143,40 @@ export async function buildCrossPageCrop(buffers) {
   return stitchPageBuffers([prevBottom, currTop])
 }
 
+// 坏图剔除 + 拼图失败降级（2026-12-25 16:00 轮实锤）：15:55 清扫
+// visionAttempted2 两道全 exception/imageProcessing、逐通道计数为空——
+// 错误发生在调模型前的拼图层。此前下载不查 HTTP 状态，错误页/过期链接
+// 的 HTML 也当图片 buffer 送进 sharp 拼图，一抛错整道题白占名额、还进
+// 6 小时冷却。先剔除解不开的 buffer（剩 1 页走单页分类 fetchDropped），
+// 双页拼图仍抛错（图太高/内存）时降级送跨页裁剪拼图，裁剪再失败才送
+// 本页单图——至少让模型看一眼，不整道浪费。校验闸不变。
+export async function filterDecodableImageBuffers(buffers) {
+  const kept = []
+  let dropped = 0
+  for (const buf of (Array.isArray(buffers) ? buffers : []).filter(Boolean)) {
+    try {
+      const meta = await sharp(buf).metadata()
+      if (meta.format && meta.width && meta.height) kept.push(buf)
+      else dropped++
+    } catch { dropped++ }
+  }
+  return { buffers: kept, dropped }
+}
+
+export async function stitchWithCropFallback(buffers, stitchFn = stitchPageBuffers, cropFn = buildCrossPageCrop) {
+  const list = (Array.isArray(buffers) ? buffers : []).filter(Boolean)
+  if (list.length <= 1) return { stitched: list[0] || null, cropped: false, fallback: false }
+  try {
+    return { stitched: await stitchFn(list), cropped: false, fallback: false }
+  } catch {
+    try {
+      const croppedImg = await cropFn(list)
+      if (croppedImg) return { stitched: croppedImg, cropped: true, fallback: true }
+    } catch { /* 落到单页 */ }
+    return { stitched: list[list.length - 1], cropped: false, fallback: true }
+  }
+}
+
 // 视觉找回选页（2026-12-25 06:00 轮实锤）：裁剪重试上线首扫
 // visionRetryCropped=0——两道尝试都只拿到 1 页图，上一页根本没送进
 // 模型，前半条件不在图里，抄再多次也太短。按 page_number 精确匹配
@@ -198,7 +232,7 @@ export function classifyStemSinglePage({ totalImages = 0, wantedPages = 0, fetch
 
 async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, prefetched = null } = {}) {
   const pageNo = Number(q.page_number) || 1
-  let buffers, pageFallback, totalImages, wantedPages, imagePageNos
+  let buffers, pageFallback, totalImages, wantedPages, imagePageNos, imageDropped = 0
   if (prefetched) {
     ({ buffers, pageFallback, totalImages, wantedPages, imagePageNos } = prefetched)
   } else {
@@ -216,18 +250,29 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, pr
     wantedPages = selected.images.length
     buffers = []
     for (const im of selected.images) {
-      try { buffers.push(Buffer.from(await (await fetch(im.image_url)).arrayBuffer())) }
-      catch { /* 单页失败跳过，靠 classifyStemSinglePage 计数 */ }
+      try {
+        const res = await fetch(im.image_url)
+        if (!res.ok) continue // 错误页不是图片，别送进拼图层抛错
+        const buf = Buffer.from(await res.arrayBuffer())
+        if (buf.length) buffers.push(buf)
+      } catch { /* 单页失败跳过，靠 classifyStemSinglePage 计数 */ }
     }
+    const filtered = await filterDecodableImageBuffers(buffers)
+    buffers = filtered.buffers
+    imageDropped = filtered.dropped
   }
-  const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo, imagePageNos }
+  const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo, imagePageNos, imageDropped }
   if (buffers.length === 0) return { stem: null, cropped: false, pages: 0, ...diag }
   let cropped = false
   let stitched = null
   if (crop && buffers.length > 1) {
     try { stitched = await buildCrossPageCrop(buffers); cropped = !!stitched } catch { stitched = null }
   }
-  if (!stitched) stitched = buffers.length > 1 ? await stitchPageBuffers(buffers) : buffers[0]
+  if (!stitched) {
+    const r2 = await stitchWithCropFallback(buffers)
+    stitched = r2.stitched
+    cropped = r2.cropped
+  }
   const r = await callVisionCompletion({
     imageDataURL: `data:image/jpeg;base64,${stitched.toString('base64')}`,
     systemPrompt: '你是作业图片印刷题干转录助手。只转录印刷文字，不解题、不抄学生手写。',
@@ -329,6 +374,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
     visionExceptionReasons: {},
     visionExceptionStepReasons: {},
+    visionImageDropped: 0,
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -521,6 +567,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
               }
             }
             if (first.pageFallback) stats.visionPageFallback++
+            stats.visionImageDropped += first.imageDropped || 0
           }
           catch (e) {
             visionThrew = true
