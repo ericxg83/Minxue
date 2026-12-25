@@ -230,3 +230,15 @@ test('单页诊断带页码数字：分清题目页码=1/图片编号对不上/�
   assert.match(sweep, /pageNo: first\.pageNo/)
   assert.match(sweep, /totalImages: first\.totalImages/)
 })
+
+test('视觉找回抛错分类：配额/超时/未配置/空内容/HTTP，只出类别', async () => {
+  const { classifyStemVisionException } = await import('../server/services/stemTruncationSweep.js')
+  assert.equal(classifyStemVisionException(new Error('模型当日配额已用尽（跳过）')), 'quotaOrRateLimit')
+  assert.equal(classifyStemVisionException(new Error('request timeout after 60s')), 'timeout')
+  assert.equal(classifyStemVisionException(new Error('视觉供应商 X 未启用（缺少环境变量 Y）')), 'notConfigured')
+  assert.equal(classifyStemVisionException(new Error('返回空内容')), 'emptyContent')
+  assert.equal(classifyStemVisionException(new Error('upstream 503')), 'http503')
+  assert.equal(classifyStemVisionException(new Error('something else')), 'other')
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /visionExceptionReasons/)
+})

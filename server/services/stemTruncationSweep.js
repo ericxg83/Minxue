@@ -244,6 +244,21 @@ export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw 
   return 'invalidTailMismatch'
 }
 
+// 视觉找回抛错分类（2026-12-25 10:00 轮实锤）：启动清扫 visionAttempted2
+// 两道全 exception、quotaDegraded 为空，此前只记 exception 总数，分不清
+// 配额用尽/超时/供应商未配置/HTTP 错误——修法完全不同。只出类别计数，
+// 不下发供应商原文（可能带账号信息）。
+export function classifyStemVisionException(err) {
+  const msg = String(err?.message || err || '')
+  if (/配额|quota|429|rate.?limit|限流/i.test(msg)) return 'quotaOrRateLimit'
+  if (/timeout|timed out|超时|abort/i.test(msg)) return 'timeout'
+  if (/未启用|未配置|缺少环境变量|无法构建/.test(msg)) return 'notConfigured'
+  if (/返回空内容|empty/i.test(msg)) return 'emptyContent'
+  const http = msg.match(/\b(4\d\d|5\d\d)\b/)
+  if (http) return `http${http[1]}`
+  return 'other'
+}
+
 export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = 'stem_truncation_sweep' } = {}) => {
   if (_running) return { scanned: 0, skippedRun: true }
   _running = true
@@ -256,6 +271,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionSinglePageReasons: { taskSingleImage: 0, prevPageMissing: 0, fetchDropped: 0 },
     visionSinglePageSamples: [],
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
+    visionExceptionReasons: {},
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -449,7 +465,12 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             }
             if (first.pageFallback) stats.visionPageFallback++
           }
-          catch (e) { visionThrew = true; console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+          catch (e) {
+            visionThrew = true
+            const cat = classifyStemVisionException(e)
+            stats.visionExceptionReasons[cat] = (stats.visionExceptionReasons[cat] || 0) + 1
+            console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message)
+          }
           // 校验不过（模型找到了但抄不全/抄错）带纠正提示同轮重试一次；
           // 抛错/空返回不重试（通道问题重试也白烧），闸门不变。
           // 单页不重试：上一页不在图里，送同一张图必然再太短（08:00 轮
@@ -477,7 +498,11 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
               } else if (retryStem) {
                 recoveredStem = retryStem
               }
-            } catch (e) { console.error(`[${logTag}] 视觉找回重试失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
+            } catch (e) {
+              const cat = classifyStemVisionException(e)
+              stats.visionExceptionReasons[cat] = (stats.visionExceptionReasons[cat] || 0) + 1
+              console.error(`[${logTag}] 视觉找回重试失败 q=${String(q.id).slice(0, 8)}:`, e.message)
+            }
           }
         }
       }
