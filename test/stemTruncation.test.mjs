@@ -184,7 +184,7 @@ test('跨页裁剪拼图：上一页下半+本页上半，高度减半；单页�
   assert.equal(await buildCrossPageCrop([await page(0, 255, 0)]), null)
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
   // 重试必须换裁剪图，不再送同一张整页拼图；实际裁了才计数
-  assert.match(sweep, /\{ crop: true \}/)
+  assert.match(sweep, /crop: true,/)
   assert.match(sweep, /visionRetryCropped\+\+/)
 })
 
@@ -206,4 +206,19 @@ test('视觉找回选页：页码对不上退回数组相邻页，第1页不硬�
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
   assert.match(sweep, /visionSinglePage\+\+/)
   assert.match(sweep, /visionPageFallback\+\+/)
+})
+
+test('视觉找回单页原因分类：任务单图/选页缺上一页/下载丢页，单页不重试且重试复用已下载图', async () => {
+  const { classifyStemSinglePage } = await import('../server/services/stemTruncationSweep.js')
+  assert.equal(classifyStemSinglePage({ totalImages: 1, wantedPages: 1, fetchedPages: 1 }), 'taskSingleImage')
+  assert.equal(classifyStemSinglePage({ totalImages: 4, wantedPages: 1, fetchedPages: 1 }), 'prevPageMissing')
+  assert.equal(classifyStemSinglePage({ totalImages: 4, wantedPages: 2, fetchedPages: 1 }), 'fetchDropped')
+  assert.equal(classifyStemSinglePage({ totalImages: 4, wantedPages: 2, fetchedPages: 2 }), null)
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /visionSinglePageReasons/)
+  assert.match(sweep, /visionRetrySkippedSinglePage\+\+/)
+  // 单页跳过重试、双页才重试；重试复用首试 buffers 不重新下载
+  assert.match(sweep, /first\.pages <= 1/)
+  assert.match(sweep, /prefetched: \{/)
+  assert.match(sweep, /buffers: first\.buffers/)
 })

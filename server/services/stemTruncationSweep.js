@@ -160,19 +160,41 @@ export function selectStemVisionImages(imgs, pageNo) {
   return { images: wanted.length ? wanted : valid.slice(0, 1), fallback: false }
 }
 
-async function recoverStemByVision(q, logTag, retryHint = '', { crop = false } = {}) {
-  const { rows } = await query(
-    `SELECT images FROM ${TABLES.TASKS} WHERE id = $1 AND deleted_at IS NULL`, [q.task_id])
-  const imgs = parseJson(rows[0]?.images) || []
+// 单页原因分类（2026-12-25 08:00 轮实锤）：启动清扫 visionAttempted2
+// 两道都 visionSinglePage、retryCropped0、failReasons 全 invalidTooShort
+// ——上一页根本没进图，重试送同一张单页图必然再太短，visionRetryRecovered
+// 连续四轮为 0。单页分三类修法不同：任务只有 1 张图（前半不在系统里，
+// 只能转人工）/ 选页没选到上一页（页码对不上）/ 选到 2 页但下载丢 1 页。
+// 重试复用首试已下载的 buffers，不再重新下载（06:00 轮裁剪只行使 1/2
+// 即重试时重新下载丢页）；单页不重试，省额度与清扫时长。
+export function classifyStemSinglePage({ totalImages = 0, wantedPages = 0, fetchedPages = 0 } = {}) {
+  if (fetchedPages > 1) return null
+  if (totalImages <= 1) return 'taskSingleImage'
+  if (wantedPages <= 1) return 'prevPageMissing'
+  return 'fetchDropped'
+}
+
+async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, prefetched = null } = {}) {
   const pageNo = Number(q.page_number) || 1
-  const { images: wanted, fallback: pageFallback } = selectStemVisionImages(imgs, pageNo)
-  if (wanted.length === 0) return { stem: null, cropped: false, pages: 0, pageFallback }
-  const buffers = []
-  for (const im of wanted) {
-    try { buffers.push(Buffer.from(await (await fetch(im.image_url)).arrayBuffer())) }
-    catch { /* 单页失败跳过 */ }
+  let buffers, pageFallback, totalImages, wantedPages
+  if (prefetched) {
+    ({ buffers, pageFallback, totalImages, wantedPages } = prefetched)
+  } else {
+    const { rows } = await query(
+      `SELECT images FROM ${TABLES.TASKS} WHERE id = $1 AND deleted_at IS NULL`, [q.task_id])
+    const imgs = parseJson(rows[0]?.images) || []
+    totalImages = (Array.isArray(imgs) ? imgs : []).filter(im => im?.image_url).length
+    const selected = selectStemVisionImages(imgs, pageNo)
+    pageFallback = selected.fallback
+    wantedPages = selected.images.length
+    buffers = []
+    for (const im of selected.images) {
+      try { buffers.push(Buffer.from(await (await fetch(im.image_url)).arrayBuffer())) }
+      catch { /* 单页失败跳过，靠 classifyStemSinglePage 计数 */ }
+    }
   }
-  if (buffers.length === 0) return { stem: null, cropped: false, pages: 0, pageFallback }
+  const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo }
+  if (buffers.length === 0) return { stem: null, cropped: false, pages: 0, ...diag }
   let cropped = false
   let stitched = null
   if (crop && buffers.length > 1) {
@@ -194,10 +216,10 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false } =
   const text = String(r?.content || '').replace(/```(?:json)?|```/g, '').trim()
   try {
     const parsed = JSON.parse(text)
-    return { stem: typeof parsed?.content === 'string' ? parsed.content.trim() : null, cropped, pages: buffers.length, pageFallback }
+    return { stem: typeof parsed?.content === 'string' ? parsed.content.trim() : null, cropped, pages: buffers.length, ...diag }
   } catch {
     console.warn(`[${logTag}] 视觉找回题干 JSON 解析失败 q=${String(q.id).slice(0, 8)}`)
-    return { stem: null, cropped, pages: buffers.length, pageFallback }
+    return { stem: null, cropped, pages: buffers.length, ...diag }
   }
 }
 
@@ -225,6 +247,8 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
     visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0, visionSinglePage: 0, visionPageFallback: 0,
+    visionRetrySkippedSinglePage: 0,
+    visionSinglePageReasons: { taskSingleImage: 0, prevPageMissing: 0, fetchDropped: 0 },
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
   }
   try {
@@ -399,20 +423,38 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             const cutoff = Date.now() - STEM_VISION_COOLDOWN_MS
             for (const [k, v] of _visionAttemptedAt) if (v < cutoff) _visionAttemptedAt.delete(k)
           }
+          let first = null
           try {
-            const first = await recoverStemByVision(q, logTag)
+            first = await recoverStemByVision(q, logTag)
             recoveredStem = first.stem
-            if (first.pages <= 1) stats.visionSinglePage++
+            if (first.pages <= 1) {
+              stats.visionSinglePage++
+              const why = classifyStemSinglePage({
+                totalImages: first.totalImages, wantedPages: first.wantedPages, fetchedPages: first.pages,
+              })
+              if (why) stats.visionSinglePageReasons[why]++
+            }
             if (first.pageFallback) stats.visionPageFallback++
           }
           catch (e) { visionThrew = true; console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message) }
           // 校验不过（模型找到了但抄不全/抄错）带纠正提示同轮重试一次；
           // 抛错/空返回不重试（通道问题重试也白烧），闸门不变。
+          // 单页不重试：上一页不在图里，送同一张图必然再太短（08:00 轮
+          // 两道单页重试全太短、retryRecovered 四轮为 0），省额度与时长，
+          // 靠 visionSinglePageReasons 分清是任务单图还是选页/下载丢页。
           const firstFail = visionThrew ? null : classifyStemVisionFailure(recoveredStem, q.content)
-          if (firstFail && firstFail.startsWith('invalid')) {
+          if (firstFail && firstFail.startsWith('invalid') && first && first.pages <= 1) {
+            stats.visionRetrySkippedSinglePage++
+          } else if (firstFail && firstFail.startsWith('invalid')) {
             stats.visionRetried++
             try {
-              const retry = await recoverStemByVision(q, logTag, stemVisionRetryHint(firstFail, recoveredStem), { crop: true })
+              const retry = await recoverStemByVision(q, logTag, stemVisionRetryHint(firstFail, recoveredStem), {
+                crop: true,
+                prefetched: {
+                  buffers: first.buffers, pageFallback: first.pageFallback,
+                  totalImages: first.totalImages, wantedPages: first.wantedPages,
+                },
+              })
               const retryStem = retry.stem
               if (retry.cropped) stats.visionRetryCropped++
               if (retryStem && validateRecoveredStem(retryStem, q.content)) {
