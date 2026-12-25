@@ -23,7 +23,7 @@ import { callVisionCompletion } from '../config/ai.js'
 import { stitchPageBuffers } from '../worker.js'
 import {
   detectTruncatedStem, stemLooksUnfinished, mergeFragmentIntoPrev, STEM_TRUNCATED_REASON,
-  isStemTruncatedReason, resolveStemTruncatedReason,
+  isStemTruncatedReason, isStemTruncatedNeedsReshootReason, resolveStemTruncatedReason,
   STEM_TRUNCATED_REASON_IMAGE_LOST, STEM_TRUNCATED_REASON_SINGLE_IMAGE,
   findCompleteTwin,
 } from '../utils/stemCompleteness.js'
@@ -395,7 +395,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
     markedManual: 0, manualPreserved: 0, samples: [],
-    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0, visionSinglePage: 0, visionPageFallback: 0,
+    visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionSkippedNeedsReshoot: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0, visionSinglePage: 0, visionPageFallback: 0,
     visionRetrySkippedSinglePage: 0,
     visionSinglePageReasons: { taskSingleImage: 0, prevPageMissing: 0, fetchDropped: 0 },
     visionSinglePageSamples: [],
@@ -566,12 +566,17 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
       }
 
       // 前半没存进来：拼前后两页原图视觉找回完整题干。
-      // 冷却中的题不占名额（见 STEM_VISION_COOLDOWN_MS 注释）。
+      // 冷却中的题不占名额（见 STEM_VISION_COOLDOWN_MS 注释）；
+      // 已实锤需补拍的变体题（原图已丢/只有一页图）系统内找回
+      // 无望，同样不占名额、不再送视觉模型（见
+      // isStemTruncatedNeedsReshootReason），名额顺延给基础题。
       let recoveredStem = null
       let visionAttemptedThis = false
       let visionThrew = false
       let visionEvidence = null
-      if (visionBudget > 0 && q.task_id) {
+      if (isStemTruncatedNeedsReshootReason(q.answer_exception_reason)) {
+        stats.visionSkippedNeedsReshoot++
+      } else if (visionBudget > 0 && q.task_id) {
         if (!shouldAttemptStemVision(q.id)) {
           stats.visionCooldownSkipped++
         } else {

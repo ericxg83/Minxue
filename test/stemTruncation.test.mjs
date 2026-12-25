@@ -367,3 +367,22 @@ test('截断原因变体：原图已丢/单页明示需补拍，前缀匹配不�
   assert.match(sweep, /markedImageLost/)
   assert.match(sweep, /reasonVariants/)
 })
+
+test('已实锤需补拍变体不再送视觉找回，名额顺延给基础截断题', async () => {
+  const {
+    STEM_TRUNCATED_REASON, STEM_TRUNCATED_REASON_IMAGE_LOST,
+    STEM_TRUNCATED_REASON_SINGLE_IMAGE, isStemTruncatedNeedsReshootReason,
+  } = await import('../server/utils/stemCompleteness.js')
+  assert.equal(isStemTruncatedNeedsReshootReason(STEM_TRUNCATED_REASON_IMAGE_LOST), true)
+  assert.equal(isStemTruncatedNeedsReshootReason(STEM_TRUNCATED_REASON_SINGLE_IMAGE), true)
+  // 基础文案还能靠原图找回，不许误跳；无关原因/null 也不跳
+  assert.equal(isStemTruncatedNeedsReshootReason(STEM_TRUNCATED_REASON), false)
+  assert.equal(isStemTruncatedNeedsReshootReason('缺少参考答案，无法自动判定'), false)
+  assert.equal(isStemTruncatedNeedsReshootReason(null), false)
+  // 清扫须在消耗视觉名额前跳过变体题并计数暴露（源码锁）
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /visionSkippedNeedsReshoot/)
+  const skipAt = sweep.indexOf('isStemTruncatedNeedsReshootReason(q.answer_exception_reason)')
+  const budgetAt = sweep.indexOf('visionBudget--')
+  assert.ok(skipAt > 0 && budgetAt > skipAt, '变体跳过判断须在 visionBudget-- 之前')
+})

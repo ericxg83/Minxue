@@ -34,6 +34,17 @@ export const STEM_TRUNCATED_REASON_SINGLE_IMAGE =
 export const isStemTruncatedReason = (reason) =>
   String(reason || '').trim().startsWith(STEM_TRUNCATED_REASON)
 
+// 已实锤需补拍的变体（原图已丢/任务只有一页图）：系统内找回无望，
+// 清扫不得再送视觉模型重试——2026-12-26 02:00 轮实锤变体题仍在
+// 轮转消耗每轮 2 个视觉名额（本轮 1 个名额花在已标单页的题上），
+// 还能找回的基础截断题被挤到后面、白烧额度。孪生去重/同卷缝合
+// 不受此闸影响（那两条不靠原图）；老师补拍走新上传/人工处理。
+export const isStemTruncatedNeedsReshootReason = (reason) => {
+  const r = String(reason || '').trim()
+  return r === STEM_TRUNCATED_REASON_IMAGE_LOST
+    || r === STEM_TRUNCATED_REASON_SINGLE_IMAGE
+}
+
 /** 按视觉找回证据选截断原因文案：无证据回基础原因，不猜。 */
 export function stemTruncatedReasonForEvidence({ fetchDropReasons = {}, singlePageWhy = null } = {}) {
   if (Number(fetchDropReasons?.http404 || 0) > 0) return STEM_TRUNCATED_REASON_IMAGE_LOST
