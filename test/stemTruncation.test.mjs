@@ -298,6 +298,29 @@ test('坏图剔除+拼图失败降级：错误页不进拼图层，整道题不�
     async () => { throw new Error('too tall') })
   assert.equal(fb2.stitched, good)
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
-  assert.match(sweep, /if \(!res\.ok\) continue/)
+  assert.match(sweep, /if \(!res\.ok\)/)
   assert.match(sweep, /visionImageDropped/)
+})
+
+test('图片下载超时重试+丢页原因：5xx/网络重试一次，4xx不重试', async () => {
+  const { fetchStemImageBuffer } = await import('../server/services/stemTruncationSweep.js')
+  const okRes = { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }
+  // 5xx 后成功
+  let n = 0
+  const r1 = await fetchStemImageBuffer('x', { fetchFn: async () => (++n === 1 ? { ok: false, status: 503 } : okRes) })
+  assert.equal(r1.buffer.length, 3)
+  assert.equal(r1.retried, true)
+  // 403 链接过期不重试
+  n = 0
+  const r2 = await fetchStemImageBuffer('x', { fetchFn: async () => { n++; return { ok: false, status: 403 } } })
+  assert.equal(r2.buffer, null)
+  assert.equal(r2.dropReason, 'http403')
+  assert.equal(n, 1)
+  // 网络失败两次记 network
+  const r3 = await fetchStemImageBuffer('x', { fetchFn: async () => { throw new Error('fetch failed') } })
+  assert.equal(r3.dropReason, 'network')
+  assert.equal(r3.retried, true)
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /visionFetchDropReasons/)
+  assert.match(sweep, /AbortSignal\.timeout/)
 })

@@ -230,9 +230,37 @@ export function classifyStemSinglePage({ totalImages = 0, wantedPages = 0, fetch
   return 'fetchDropped'
 }
 
+// 图片下载带超时+一次重试+丢页原因（2026-12-25 18:00 轮，承 16:00 轮
+// fetchDropped 实锤）：此前 fetch 无超时（链接挂住整轮清扫跟着挂）、
+// 失败不重试（网络抖动/图床 5xx 就丢页，前半可能正在丢的那页上）、
+// 丢页不记原因（链接过期 403/404 与网络失败修法不同）。网络/超时/
+// 429/5xx 重试一次，4xx（链接过期/无权限）重试无用不重试；只出
+// 原因类别计数，不下发图片地址。
+export async function fetchStemImageBuffer(url, { fetchFn = fetch, timeoutMs = 20_000 } = {}) {
+  let lastReason = 'network'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) })
+      if (!res.ok) {
+        lastReason = `http${res.status}`
+        if (res.status !== 429 && res.status < 500) return { buffer: null, dropReason: lastReason, retried: attempt > 0 }
+        continue
+      }
+      const buf = Buffer.from(await res.arrayBuffer())
+      if (!buf.length) { lastReason = 'empty'; continue }
+      return { buffer: buf, dropReason: null, retried: attempt > 0 }
+    } catch (e) {
+      lastReason = /timeout|abort/i.test(`${e?.name || ''} ${e?.message || ''}`) ? 'timeout' : 'network'
+    }
+  }
+  return { buffer: null, dropReason: lastReason, retried: true }
+}
+
 async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, prefetched = null } = {}) {
   const pageNo = Number(q.page_number) || 1
   let buffers, pageFallback, totalImages, wantedPages, imagePageNos, imageDropped = 0
+  const fetchDropReasons = {}
+  let fetchRetried = 0
   if (prefetched) {
     ({ buffers, pageFallback, totalImages, wantedPages, imagePageNos } = prefetched)
   } else {
@@ -250,18 +278,16 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, pr
     wantedPages = selected.images.length
     buffers = []
     for (const im of selected.images) {
-      try {
-        const res = await fetch(im.image_url)
-        if (!res.ok) continue // 错误页不是图片，别送进拼图层抛错
-        const buf = Buffer.from(await res.arrayBuffer())
-        if (buf.length) buffers.push(buf)
-      } catch { /* 单页失败跳过，靠 classifyStemSinglePage 计数 */ }
+      const got = await fetchStemImageBuffer(im.image_url)
+      if (got.retried) fetchRetried++
+      if (got.buffer) buffers.push(got.buffer)
+      else if (got.dropReason) fetchDropReasons[got.dropReason] = (fetchDropReasons[got.dropReason] || 0) + 1
     }
     const filtered = await filterDecodableImageBuffers(buffers)
     buffers = filtered.buffers
     imageDropped = filtered.dropped
   }
-  const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo, imagePageNos, imageDropped }
+  const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo, imagePageNos, imageDropped, fetchDropReasons, fetchRetried }
   if (buffers.length === 0) return { stem: null, cropped: false, pages: 0, ...diag }
   let cropped = false
   let stitched = null
@@ -375,6 +401,8 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionExceptionReasons: {},
     visionExceptionStepReasons: {},
     visionImageDropped: 0,
+    visionFetchDropReasons: {},
+    visionFetchRetried: 0,
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -568,6 +596,10 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             }
             if (first.pageFallback) stats.visionPageFallback++
             stats.visionImageDropped += first.imageDropped || 0
+            stats.visionFetchRetried += first.fetchRetried || 0
+            for (const [reason, n] of Object.entries(first.fetchDropReasons || {})) {
+              stats.visionFetchDropReasons[reason] = (stats.visionFetchDropReasons[reason] || 0) + n
+            }
           }
           catch (e) {
             visionThrew = true
