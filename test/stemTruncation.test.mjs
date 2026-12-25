@@ -155,17 +155,24 @@ test('视觉找回失败三分类：抛错/空返回/校验不过，成功不计
   assert.match(sweep, /visionFailReasons/)
 })
 
-test('视觉找回校验不过带纠正提示重试：三类毛病各有提示，抛错/空不重试', () => {
+test('视觉找回校验不过带纠正提示重试：三类毛病各有提示，抛错不重试、空返回换裁剪图重试', () => {
   for (const r of ['invalidTooShort', 'invalidStillTruncated', 'invalidTailMismatch']) {
     const hint = stemVisionRetryHint(r, '上次抄的半截')
     assert.match(hint, /上次/)
     assert.match(hint, /结尾必须逐字以给定的后半截收尾/)
   }
   assert.equal(stemVisionRetryHint('exception', 'x'), '')
-  assert.equal(stemVisionRetryHint('empty', 'x'), '')
+  // 空返回（2026-12-26 06:00 轮）：双页没定位到题，换放大裁剪图重试
+  const emptyHint = stemVisionRetryHint('empty', '')
+  assert.match(emptyHint, /返回了空/)
+  assert.match(emptyHint, /结尾必须逐字以给定的后半截收尾/)
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
   assert.match(sweep, /visionRetried\+\+/)
   assert.match(sweep, /visionRetryRecovered\+\+/)
+  assert.match(sweep, /firstFail === 'empty'/)
+  // 找回题判定落点计数：judged0 时分得清转待人工/未答/预算跳过
+  assert.match(sweep, /recoveredDispositions/)
+  assert.match(sweep, /answeredUnjudged/)
   // 重试仍须过同一校验闸才写回，不放宽
   assert.match(sweep, /retryStem && validateRecoveredStem\(retryStem, q\.content\)/)
 })

@@ -142,9 +142,14 @@ export function stemVisionRetryHint(failReason, previousStem) {
     invalidStillTruncated: '你上次返回的题干仍是半句开头，漏了这道题最前面的条件',
     invalidTailMismatch: '你上次返回的题干结尾与给定的后半截对不上，可能抄错了题',
     invalidFrontMissing: '你上次没有返回上一页的前半部分原文，或前半与完整题干开头对不上',
+    // 空返回（2026-12-26 06:00 轮）：剩余基础截断题双页送图仍返回空，
+    // 此前空不重试、每轮整页拼图原样再送大概率再空。空多是整页拼图
+    // 缩小后没定位到题，换放大裁剪图带提示重试一次；抛错仍不重试，
+    // 单页空也不重试（上一页不在图里），校验闸不变。
+    empty: '你上次没有找到这道题、返回了空；这次图已放大裁剪，请先在下半图里逐行找到给定的后半截，再往上半图找它前面的条件',
   }[failReason]
   if (!what) return ''
-  return `注意：${what}（上次返回：「${prev}」）。这次必须从上一页这道题的开头第一个字抄起，` +
+  return `注意：${what}${prev ? `（上次返回：「${prev}」）` : ''}。这次必须从上一页这道题的开头第一个字抄起，` +
     `完整包含前半条件与后半截，结尾必须逐字以给定的后半截收尾，长度必须明显长于后半截。`
 }
 
@@ -430,6 +435,10 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
   const stats = {
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
+    // 找回题判定落点（2026-12-26 06:00 轮）：04:00 轮找回 2 道、
+    // recomputed2 但 judged0，落点不明（转待人工/无学生答案/重算
+    // 未答分不清）。只出类别计数，找回题不许落进看不见的池子。
+    recoveredDispositions: { judged: 0, answeredUnjudged: 0, notAnswered: 0, budgetSkipped: 0, error: 0 },
     markedManual: 0, manualPreserved: 0, samples: [],
     visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionSkippedNeedsReshoot: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0, visionSinglePage: 0, visionPageFallback: 0,
     visionRetrySkippedSinglePage: 0,
@@ -455,16 +464,19 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     let recomputeBudget = STEM_RECOMPUTE_PER_ROUND
     let visionBudget = STEM_VISION_PER_ROUND
     const tryRecompute = async (id) => {
-      if (recomputeBudget <= 0) return
+      if (recomputeBudget <= 0) return 'budgetSkipped'
       recomputeBudget--
       try {
         const r = await recomputeQuestionAnswer(id, { force: true, origin: 'auto_backfill' })
         if (r?.outcome === 'answered') {
           stats.recomputed++
-          if (r.isCorrect === true || r.isCorrect === false) stats.judged++
+          if (r.isCorrect === true || r.isCorrect === false) { stats.judged++; return 'judged' }
+          return 'answeredUnjudged'
         }
+        return 'notAnswered'
       } catch (e) {
         console.error(`[${logTag}] 重算失败 q=${String(id).slice(0, 8)}:`, e.message)
+        return 'error'
       }
     }
 
@@ -661,15 +673,17 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             recordStemVisionException(stats, e)
             console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message)
           }
-          // 校验不过（模型找到了但抄不全/抄错）带纠正提示同轮重试一次；
-          // 抛错/空返回不重试（通道问题重试也白烧），闸门不变。
+          // 校验不过（模型找到了但抄不全/抄错）或空返回（没定位到题）
+          // 带纠正提示换裁剪图同轮重试一次；抛错不重试（通道问题重试
+          // 也白烧），闸门不变。
           // 单页不重试：上一页不在图里，送同一张图必然再太短（08:00 轮
           // 两道单页重试全太短、retryRecovered 四轮为 0），省额度与时长，
           // 靠 visionSinglePageReasons 分清是任务单图还是选页/下载丢页。
           const firstFail = visionThrew ? null : classifyStemVisionFailure(recoveredStem, q.content, false, recoveredFront)
-          if (firstFail && firstFail.startsWith('invalid') && first && first.pages <= 1) {
+          const retryableFail = firstFail && (firstFail.startsWith('invalid') || firstFail === 'empty')
+          if (retryableFail && first && first.pages <= 1) {
             stats.visionRetrySkippedSinglePage++
-          } else if (firstFail && firstFail.startsWith('invalid')) {
+          } else if (retryableFail) {
             stats.visionRetried++
             try {
               const retry = await recoverStemByVision(q, logTag, stemVisionRetryHint(firstFail, recoveredStem), {
@@ -717,7 +731,8 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
             WHERE id = $2 AND deleted_at IS NULL AND content = $3`,
           [recoveredStem, q.id, q.content])
         stats.recovered++
-        await tryRecompute(q.id)
+        const disposition = await tryRecompute(q.id)
+        if (stats.recoveredDispositions[disposition] != null) stats.recoveredDispositions[disposition]++
         continue
       }
 
