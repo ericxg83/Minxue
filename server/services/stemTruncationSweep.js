@@ -176,14 +176,19 @@ export function classifyStemSinglePage({ totalImages = 0, wantedPages = 0, fetch
 
 async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, prefetched = null } = {}) {
   const pageNo = Number(q.page_number) || 1
-  let buffers, pageFallback, totalImages, wantedPages
+  let buffers, pageFallback, totalImages, wantedPages, imagePageNos
   if (prefetched) {
-    ({ buffers, pageFallback, totalImages, wantedPages } = prefetched)
+    ({ buffers, pageFallback, totalImages, wantedPages, imagePageNos } = prefetched)
   } else {
     const { rows } = await query(
       `SELECT images FROM ${TABLES.TASKS} WHERE id = $1 AND deleted_at IS NULL`, [q.task_id])
     const imgs = parseJson(rows[0]?.images) || []
     totalImages = (Array.isArray(imgs) ? imgs : []).filter(im => im?.image_url).length
+    // 单页诊断只带页码数字（2026-12-25 10:00 轮）：prevPageMissing 已实锤
+    // 1 道，但分不清题目页码=1（前半不在本任务）、图片页码编号对不上、
+    // 还是选页漏选——三类修法不同。只出数字、不下发题干/图片原文。
+    imagePageNos = (Array.isArray(imgs) ? imgs : []).filter(im => im?.image_url)
+      .map(im => Number(im?.page_number) || 0).slice(0, 12)
     const selected = selectStemVisionImages(imgs, pageNo)
     pageFallback = selected.fallback
     wantedPages = selected.images.length
@@ -193,7 +198,7 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, pr
       catch { /* 单页失败跳过，靠 classifyStemSinglePage 计数 */ }
     }
   }
-  const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo }
+  const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo, imagePageNos }
   if (buffers.length === 0) return { stem: null, cropped: false, pages: 0, ...diag }
   let cropped = false
   let stitched = null
@@ -249,6 +254,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionAttempted: 0, visionFailed: 0, visionCooldownSkipped: 0, visionRetried: 0, visionRetryRecovered: 0, visionRetryCropped: 0, visionSinglePage: 0, visionPageFallback: 0,
     visionRetrySkippedSinglePage: 0,
     visionSinglePageReasons: { taskSingleImage: 0, prevPageMissing: 0, fetchDropped: 0 },
+    visionSinglePageSamples: [],
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
   }
   try {
@@ -433,6 +439,13 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
                 totalImages: first.totalImages, wantedPages: first.wantedPages, fetchedPages: first.pages,
               })
               if (why) stats.visionSinglePageReasons[why]++
+              if (stats.visionSinglePageSamples.length < 4) {
+                stats.visionSinglePageSamples.push({
+                  q: String(q.id).slice(0, 8), why, pageNo: first.pageNo ?? null,
+                  totalImages: first.totalImages ?? null, wantedPages: first.wantedPages ?? null,
+                  imagePageNos: first.imagePageNos || [],
+                })
+              }
             }
             if (first.pageFallback) stats.visionPageFallback++
           }
@@ -453,6 +466,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
                 prefetched: {
                   buffers: first.buffers, pageFallback: first.pageFallback,
                   totalImages: first.totalImages, wantedPages: first.wantedPages,
+                  imagePageNos: first.imagePageNos,
                 },
               })
               const retryStem = retry.stem

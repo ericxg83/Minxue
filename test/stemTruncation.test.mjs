@@ -222,3 +222,11 @@ test('视觉找回单页原因分类：任务单图/选页缺上一页/下载丢
   assert.match(sweep, /prefetched: \{/)
   assert.match(sweep, /buffers: first\.buffers/)
 })
+
+test('单页诊断带页码数字：分清题目页码=1/图片编号对不上/选页漏选，只出数字', () => {
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /visionSinglePageSamples/)
+  assert.match(sweep, /imagePageNos/)
+  assert.match(sweep, /pageNo: first\.pageNo/)
+  assert.match(sweep, /totalImages: first\.totalImages/)
+})
