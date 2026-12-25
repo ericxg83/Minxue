@@ -247,8 +247,26 @@ test('视觉找回抛错分类：配额/超时/未配置/空内容/HTTP，只出
   assert.equal(classifyStemVisionException(new Error('通道 X 瞬时限流冷却中（剩 30s），跳过')), 'quotaOrRateLimit')
   assert.equal(classifyStemVisionException(new Error('fetch failed: ECONNRESET')), 'timeout')
   assert.equal(classifyStemVisionException(new Error('所有视觉模型（A + B）均不可用：未知错误')), 'allProvidersFailed')
+  // 2026-12-25 14:00 轮 other 复发：结构化字段（status/code/stepErrors）
+  // 与英文额度文案、拼图层错误此前不认；百炼步漏关思考模式。
+  assert.equal(classifyStemVisionException(new Error('All available accounts exhausted')), 'quotaOrRateLimit')
+  assert.equal(classifyStemVisionException(Object.assign(new Error('Request failed'), { response: { status: 503 } })), 'http503')
+  assert.equal(classifyStemVisionException(Object.assign(new Error('boom'), { code: 'ECONNABORTED' })), 'timeout')
+  assert.equal(classifyStemVisionException(new Error('Input buffer contains unsupported image format')), 'imageProcessing')
+  const wrapped = new Error('所有视觉模型（A + B）均不可用：未知错误')
+  wrapped.stepErrors = [
+    { step: 'HuihuiyunGemini:gemini-3.8-flash', message: 'All available accounts exhausted', skipped: false },
+    { step: 'Bailian:qwen3.8-flash', message: 'Request failed with status code 503', skipped: false },
+  ]
+  assert.equal(classifyStemVisionException(wrapped), 'quotaOrRateLimit')
+  const { recordStemVisionException } = await import('../server/services/stemTruncationSweep.js')
+  const stats = { visionExceptionReasons: {}, visionExceptionStepReasons: {} }
+  recordStemVisionException(stats, wrapped)
+  assert.equal(stats.visionExceptionStepReasons['HuihuiyunGemini:gemini-3.8-flash:quotaOrRateLimit'], 1)
+  assert.equal(stats.visionExceptionStepReasons['Bailian:qwen3.8-flash:http503'], 1)
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
   assert.match(sweep, /visionExceptionReasons/)
+  assert.match(sweep, /vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: \{ enable_thinking: false \}/)
 })
 
 test('题干清扫诊断带 running/startedAt：运行中 health 不再是 null', async () => {

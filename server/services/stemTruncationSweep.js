@@ -52,7 +52,11 @@ export function shouldAttemptStemVision(id, attemptedAt = _visionAttemptedAt, no
 
 const STRONG_VL_CHAIN = [
   { vendor: 'HuihuiyunGemini', model: 'gemini-3.8-flash' },
-  { vendor: 'Bailian', model: 'qwen3.8-flash' },
+  // 2026-12-25 14:00 轮：百炼步此前漏 enable_thinking:false——其它显式链
+  // （WORKBOOK/GENERAL_OCR 等）都带，注释实测 qwen3.8-flash 默认思考会把
+  // max_tokens 全烧在 reasoning 上不出 content（本链 maxTokens 仅 1024，
+  // 更易空返回/超时）。转录任务不需要思考，关掉与其它链同口径。
+  { vendor: 'Bailian', model: 'qwen3.8-flash', extraBody: { enable_thinking: false } },
 ]
 
 export const CANDIDATE_SQL = `
@@ -267,19 +271,47 @@ export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw 
 // 配额用尽/超时/供应商未配置/HTTP 错误——修法完全不同。只出类别计数，
 // 不下发供应商原文（可能带账号信息）。
 export function classifyStemVisionException(err) {
-  const msg = String(err?.message || err || '')
-  // 12:00 轮实锤 exception 记成 other：通道层真实文案是「额度已耗尽
-  // （冷却中），跳过」「瞬时限流冷却中」——旧正则只认「配额」不认
-  // 「额度/耗尽/冷却」；网络层 ECONNRESET/fetch failed 与鉴权失败
-  // 同样落 other。补齐这些已知文案，仍只出类别不下发原文。
-  if (/配额|额度|耗尽|冷却|quota|429|rate.?limit|限流/i.test(msg)) return 'quotaOrRateLimit'
-  if (/timeout|timed out|超时|abort|ETIMEDOUT|ECONNRESET|ECONNREFUSED|fetch failed|network/i.test(msg)) return 'timeout'
-  if (/未启用|未配置|未配|缺少环境变量|无法构建|api.?key|unauthorized|invalid.*key/i.test(msg)) return 'notConfigured'
-  if (/返回空内容|empty/i.test(msg)) return 'emptyContent'
+  // 14:00 轮实锤：启动清扫 2 道全 exception 且分类仍 other——包装错误
+  // 的文案里可能没有可认关键词（单步失败时 wrapVisionError 直接回原
+  // 错误），但结构化字段还在：err.response.status / err.code /
+  // err.stepErrors[].message / err.cause。分类须把这些一起看，只出
+  // 类别不下发原文。英文额度文案 exhausted/balance/insufficient 与
+  // 拼图层 sharp 错误此前也不认，一并补齐。
+  const texts = [String(err?.message || err || '')]
+  if (err?.code) texts.push(String(err.code))
+  if (err?.cause?.message) texts.push(String(err.cause.message))
+  for (const step of (Array.isArray(err?.stepErrors) ? err.stepErrors : [])) {
+    if (step?.message) texts.push(String(step.message))
+  }
+  const msg = texts.join(' | ')
+  const status = Number(err?.response?.status || err?.cause?.response?.status) || null
+  if (/配额|额度|耗尽|冷却|quota|429|rate.?limit|限流|exhausted|insufficient|balance|credit/i.test(msg) || status === 429) return 'quotaOrRateLimit'
+  if (/timeout|timed out|超时|abort|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|ENOTFOUND|EAI_AGAIN|ERR_NETWORK|fetch failed|socket|network/i.test(msg)) return 'timeout'
+  if (/未启用|未配置|未配|缺少环境变量|无法构建|api.?key|unauthorized|invalid.*key|forbidden|permission denied/i.test(msg) || status === 401) return 'notConfigured'
+  if (/返回空内容|内容为空|empty/i.test(msg)) return 'emptyContent'
+  if (/sharp|input buffer|unsupported image|stitchPageBuffers|空 buffer|空图像/i.test(msg)) return 'imageProcessing'
+  if (/排队|繁忙|queue/i.test(msg)) return 'queueBusy'
+  if (status) return `http${status}`
   const http = msg.match(/\b(4\d\d|5\d\d)\b/)
   if (http) return `http${http[1]}`
   if (/均不可用|providers failed/i.test(msg)) return 'allProvidersFailed'
   return 'other'
+}
+
+// 逐通道抛错计数（14:00 轮）：整链失败此前只记一个类别，链首真失败
+// 会被链尾类别盖掉，分不清是哪条通道挂。stepErrors 带 step 名与
+// message，逐条分类计数，只出「通道:类别」计数不下发原文。
+export function recordStemVisionException(stats, err) {
+  const cat = classifyStemVisionException(err)
+  stats.visionExceptionReasons[cat] = (stats.visionExceptionReasons[cat] || 0) + 1
+  if (!stats.visionExceptionStepReasons) stats.visionExceptionStepReasons = {}
+  for (const step of (Array.isArray(err?.stepErrors) ? err.stepErrors : [])) {
+    const name = String(step?.step || '?').slice(0, 60)
+    const stepCat = classifyStemVisionException(new Error(String(step?.message || '')))
+    const key = `${name}:${stepCat}`
+    stats.visionExceptionStepReasons[key] = (stats.visionExceptionStepReasons[key] || 0) + 1
+  }
+  return cat
 }
 
 export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = 'stem_truncation_sweep' } = {}) => {
@@ -296,6 +328,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionSinglePageSamples: [],
     visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
     visionExceptionReasons: {},
+    visionExceptionStepReasons: {},
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -491,8 +524,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           }
           catch (e) {
             visionThrew = true
-            const cat = classifyStemVisionException(e)
-            stats.visionExceptionReasons[cat] = (stats.visionExceptionReasons[cat] || 0) + 1
+            recordStemVisionException(stats, e)
             console.error(`[${logTag}] 视觉找回失败 q=${String(q.id).slice(0, 8)}:`, e.message)
           }
           // 校验不过（模型找到了但抄不全/抄错）带纠正提示同轮重试一次；
@@ -523,8 +555,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
                 recoveredStem = retryStem
               }
             } catch (e) {
-              const cat = classifyStemVisionException(e)
-              stats.visionExceptionReasons[cat] = (stats.visionExceptionReasons[cat] || 0) + 1
+              recordStemVisionException(stats, e)
               console.error(`[${logTag}] 视觉找回重试失败 q=${String(q.id).slice(0, 8)}:`, e.message)
             }
           }
