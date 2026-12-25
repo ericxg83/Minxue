@@ -142,7 +142,8 @@ export function selectStemVisionImages(imgs, pageNo) {
   // 的是本页+下一页，前半条件仍不在图里。认出 0 起就按数组顺序取页。
   if (valid.some(im => (Number(im?.page_number) || 0) === 0) && valid.length >= 2) {
     const idx = Math.min(Math.max(pageNo - 1, 0), valid.length - 1)
-    if (idx === 0) return { images: [valid[0]], fallback: true }
+    // 第 1 页片段送前两页一起找（见下 prevPageMissing 实锤），不单页白烧
+    if (idx === 0) return { images: [valid[0], valid[1]], fallback: true }
     return { images: [valid[idx - 1], valid[idx]], fallback: true }
   }
   const wanted = valid
@@ -156,6 +157,14 @@ export function selectStemVisionImages(imgs, pageNo) {
   if (currIdx === -1 && valid.length >= 2 && pageNo > 1) {
     const idx = Math.min(Math.max(pageNo - 1, 1), valid.length - 1)
     return { images: [valid[idx - 1], valid[idx]], fallback: true }
+  }
+  // prevPageMissing 实锤（2026-12-25 10:00 轮单页样本）：2 道全是题目
+  // pageNo=1、任务图片页码 [1,2]——片段在任务第一页，前半不在本任务里，
+  // 单页送模型必然空返回/仍截断、白占每轮 2 个名额。改送前两页一起找：
+  // 若题目页码标错、片段实际在第 2 页图上，前半就在第 1 页图上能找回；
+  // 若前半真不在任务里，校验闸（不截断+尾巴对上）照样拦住不写回。
+  if (pageNo <= 1 && valid.length >= 2) {
+    return { images: valid.slice(0, 2), fallback: true }
   }
   return { images: wanted.length ? wanted : valid.slice(0, 1), fallback: false }
 }

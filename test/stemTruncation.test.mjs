@@ -199,8 +199,10 @@ test('视觉找回选页：页码对不上退回数组相邻页，第1页不硬�
   const fb = selectStemVisionImages(zeroBased, 2)
   assert.deepEqual(fb.images.map(i => i.image_url), ['z0', 'z1'])
   assert.equal(fb.fallback, true)
-  // 第 1 页没有上一页：只送本页，不拿第 2 页冒充
-  assert.deepEqual(selectStemVisionImages(imgs, 1).images.map(i => i.image_url), ['u1'])
+  // 第 1 页片段（10:00 轮实锤 prevPageMissing 全是 pageNo=1、图片[1,2]）：
+  // 单页必然空返回/仍截断，改送前两页一起找，校验闸不变
+  assert.deepEqual(selectStemVisionImages(imgs, 1).images.map(i => i.image_url), ['u1', 'u2'])
+  assert.equal(selectStemVisionImages(imgs, 1).fallback, true)
   // 只有一张图：如实单页
   assert.equal(selectStemVisionImages([{ page_number: 5, image_url: 'only' }], 5).images.length, 1)
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
