@@ -1,6 +1,9 @@
 // ⚠️ 必须是第一个 import：dotenv 必须先于下面所有模块求值。
 // 详见 loadEnv.js 顶部注释（2026-09-21「.env 切换对 index.js 不生效」事故）。
 import './loadEnv.js'
+// sharp 原生内存收口（关 libvips 缓存+并发钉 1）：须先于各清扫/worker
+// 模块求值，进程级全局设置才全口径生效。见 config/sharpMemory.js。
+import { getSharpMemoryDiagnostics } from './config/sharpMemory.js'
 import dotenv from 'dotenv'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
@@ -324,7 +327,10 @@ app.get('/api/health', async (req, res) => {
     uptimeSec: Math.round(process.uptime()),
     // 后端多次重启原因未定案（2026-12-23 一天数次、含 21:58/23:59 非部署重启）：
     // health 带内存占用，巡检能看见重启前是否逼近免费实例上限，不再只靠猜。
-    memory: (() => { const m = process.memoryUsage(); const mb = (n) => Math.round(n / 1048576); return { rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external), arrayBuffersMb: mb(m.arrayBuffers || 0) } })(),
+    // nativeApproxMb = rss - heapTotal - external：2026-12-25 20:00 轮实锤
+    // rss 385MB 而 heapUsed 仅 52MB，涨的全是 sharp/libvips 等原生内存，
+    // 只看 rss 分不清 JS 泄漏还是原生缓存。sharp* 字段验缓存收口是否生效。
+    memory: (() => { const m = process.memoryUsage(); const mb = (n) => Math.round(n / 1048576); return { rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external), arrayBuffersMb: mb(m.arrayBuffers || 0), nativeApproxMb: mb(m.rss - m.heapTotal - m.external), ...getSharpMemoryDiagnostics() } })(),
     visionTimeoutMs: parseInt(process.env.VISION_TIMEOUT_MS) || 180000,
     disk,
     // ⛔ r241：家长拿到的分享卡/重练卷要是没有中文字形会整张变成方框（r134 那次），
