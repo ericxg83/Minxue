@@ -41,6 +41,24 @@ export function stemTruncatedReasonForEvidence({ fetchDropReasons = {}, singlePa
   return STEM_TRUNCATED_REASON
 }
 
+/**
+ * 合并已有原因与本轮证据定最终文案（2026-12-26 00:00 轮）：
+ * 已实锤的变体（原图已丢/缺上一页需补拍）不得被后续一次无证据的
+ * 重试降级回笼统文案——那次重试可能只是通道抖动，老师会重新干等
+ * 自动找回。只有新证据指向另一变体时才改写；无证据保留已有截断
+ * 原因，非截断原因回基础文案。
+ */
+export function resolveStemTruncatedReason(currentReason, evidence = null) {
+  const current = String(currentReason || '').trim()
+  if (evidence) {
+    const fromEvidence = stemTruncatedReasonForEvidence(evidence)
+    if (fromEvidence !== STEM_TRUNCATED_REASON) return fromEvidence
+    if (isStemTruncatedReason(current)) return current
+    return STEM_TRUNCATED_REASON
+  }
+  return isStemTruncatedReason(current) ? current : STEM_TRUNCATED_REASON
+}
+
 const stripLeadingNumbering = (s) => s
   .replace(/^\s*[一二三四五六七八九十]{1,3}\s*[、.．]\s*[^，。；：]{0,12}(题|空|择|答|算|明|图)\s*[：:]?\s*/, '')
   .replace(/^\s*\(?\d{1,3}\s*[.、)）]\s*/, '')

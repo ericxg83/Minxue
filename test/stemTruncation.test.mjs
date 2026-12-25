@@ -347,8 +347,23 @@ test('截断原因变体：原图已丢/单页明示需补拍，前缀匹配不�
   assert.equal(stemTruncatedReasonForEvidence({ fetchDropReasons: { network: 1 }, singlePageWhy: 'fetchDropped' }),
     STEM_TRUNCATED_REASON)
   assert.equal(stemTruncatedReasonForEvidence(), STEM_TRUNCATED_REASON)
+  // 已实锤变体不被无证据重试降级（2026-12-26 00:00 轮）
+  const { resolveStemTruncatedReason } = await import('../server/utils/stemCompleteness.js')
+  assert.equal(resolveStemTruncatedReason(STEM_TRUNCATED_REASON_IMAGE_LOST, { fetchDropReasons: { network: 1 } }),
+    STEM_TRUNCATED_REASON_IMAGE_LOST)
+  assert.equal(resolveStemTruncatedReason(STEM_TRUNCATED_REASON_SINGLE_IMAGE, {}),
+    STEM_TRUNCATED_REASON_SINGLE_IMAGE)
+  assert.equal(resolveStemTruncatedReason(STEM_TRUNCATED_REASON_IMAGE_LOST, null),
+    STEM_TRUNCATED_REASON_IMAGE_LOST)
+  // 新证据指向另一变体才改写；无变体无证据回基础文案
+  assert.equal(resolveStemTruncatedReason(STEM_TRUNCATED_REASON_SINGLE_IMAGE, { fetchDropReasons: { http404: 1 } }),
+    STEM_TRUNCATED_REASON_IMAGE_LOST)
+  assert.equal(resolveStemTruncatedReason(STEM_TRUNCATED_REASON, { fetchDropReasons: { network: 1 } }),
+    STEM_TRUNCATED_REASON)
+  assert.equal(resolveStemTruncatedReason('缺少参考答案，无法自动判定', null), STEM_TRUNCATED_REASON)
   // 清扫落库走证据文案且不降级已有变体（源码锁）
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
-  assert.match(sweep, /stemTruncatedReasonForEvidence\(visionEvidence\)/)
+  assert.match(sweep, /resolveStemTruncatedReason\(q\.answer_exception_reason, visionEvidence\)/)
   assert.match(sweep, /markedImageLost/)
+  assert.match(sweep, /reasonVariants/)
 })

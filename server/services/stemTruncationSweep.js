@@ -23,7 +23,7 @@ import { callVisionCompletion } from '../config/ai.js'
 import { stitchPageBuffers } from '../worker.js'
 import {
   detectTruncatedStem, stemLooksUnfinished, mergeFragmentIntoPrev, STEM_TRUNCATED_REASON,
-  isStemTruncatedReason, stemTruncatedReasonForEvidence,
+  isStemTruncatedReason, resolveStemTruncatedReason,
   STEM_TRUNCATED_REASON_IMAGE_LOST, STEM_TRUNCATED_REASON_SINGLE_IMAGE,
   findCompleteTwin,
 } from '../utils/stemCompleteness.js'
@@ -406,6 +406,9 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionFetchDropReasons: {},
     visionFetchRetried: 0,
     markedImageLost: 0, markedSingleImage: 0,
+    // 存量文案分布（待处理截断题最终文案计数）：marked* 只数本轮改写，
+    // 已落库变体在重启后 marked=0 看不出是否真落库，靠此分布核实。
+    reasonVariants: { base: 0, imageLost: 0, singleImage: 0 },
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -673,13 +676,13 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
 
       // 补不全：明示原因转待人工，不再笼统「需要人工补充」静默挂着。
       // 证据已实锤原图已丢（404）/任务只有一页图时写变体文案明示需
-      // 补拍（22:00 轮）；本轮没尝试（冷却/预算）时保留已有变体不降级
-      // 回笼统文案。变体以基础原因为前缀，各池子已改前缀匹配。
-      const desiredReason = visionEvidence
-        ? stemTruncatedReasonForEvidence(visionEvidence)
-        : (isStemTruncatedReason(q.answer_exception_reason)
-            ? String(q.answer_exception_reason).trim()
-            : STEM_TRUNCATED_REASON)
+      // 补拍（22:00 轮）；已有变体不降级回笼统文案——没尝试（冷却/
+      // 预算）或尝试了但无新证据都保留（00:00 轮）。变体以基础原因
+      // 为前缀，各池子已改前缀匹配。
+      const desiredReason = resolveStemTruncatedReason(q.answer_exception_reason, visionEvidence)
+      if (desiredReason === STEM_TRUNCATED_REASON_IMAGE_LOST) stats.reasonVariants.imageLost++
+      else if (desiredReason === STEM_TRUNCATED_REASON_SINGLE_IMAGE) stats.reasonVariants.singleImage++
+      else stats.reasonVariants.base++
       if (String(q.answer_exception_reason || '').trim() !== desiredReason) {
         await query(
           `UPDATE ${TABLES.QUESTIONS}
