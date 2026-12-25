@@ -386,3 +386,28 @@ test('已实锤需补拍变体不再送视觉找回，名额顺延给基础截�
   const budgetAt = sweep.indexOf('visionBudget--')
   assert.ok(skipAt > 0 && budgetAt > skipAt, '变体跳过判断须在 visionBudget-- 之前')
 })
+
+test('视觉找回须返回上一页前半原文且与题干开头一致，只抄后半截不写回', async () => {
+  const { isStemFrontConsistent } = await import('../server/services/stemTruncationSweep.js')
+  const full = '一辆公交车从A站出发，小海步行去A站，公交车行驶速度是小海步行' + FRAGMENT
+  // front 与题干开头一致（容忍题号/标点差异）才算数
+  assert.equal(isStemFrontConsistent('一辆公交车从A站出发，小海步行去A站', full), true)
+  assert.equal(isStemFrontConsistent('9. 一辆公交车从A站出发', full), true)
+  // front 缺失/太短/与题干无关一律不算
+  assert.equal(isStemFrontConsistent('', full), false)
+  assert.equal(isStemFrontConsistent(null, full), false)
+  assert.equal(isStemFrontConsistent('假设导火线的燃烧速度为0.9cm/s', full), false)
+  // 完整题干校验过了但 front 缺失 → invalidFrontMissing（带纠正提示重试）
+  assert.equal(classifyStemVisionFailure(full, FRAGMENT, false, ''), 'invalidFrontMissing')
+  assert.equal(classifyStemVisionFailure(full, FRAGMENT, false, '一辆公交车从A站出发，小海步行去A站'), null)
+  // 未传 front 的旧调用不查前半（兼容既有分类口径）
+  assert.equal(classifyStemVisionFailure(full, FRAGMENT), null)
+  assert.match(stemVisionRetryHint('invalidFrontMissing', '上次抄的'), /前半/)
+  // 提示词须要求 front、写回与重试都过前半校验、长度样本只出数字（源码锁）
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /"front":"上一页上这道题前半部分的原文"/)
+  assert.match(sweep, /isStemFrontConsistent\(recoveredFront, recoveredStem\)/)
+  assert.match(sweep, /isStemFrontConsistent\(retry\.front, retryStem\)/)
+  assert.match(sweep, /visionLengthSamples/)
+  assert.match(sweep, /invalidFrontMissing: 0/)
+})

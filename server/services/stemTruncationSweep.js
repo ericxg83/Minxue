@@ -101,6 +101,24 @@ export function validateRecoveredStem(recovered, fragmentContent) {
   return tail.length >= 6 && norm(rec).includes(tail)
 }
 
+// 前半一致性（2026-12-26 04:00 轮）：基础截断题连续多轮视觉找回全
+// invalidTooShort（本轮 2 道、裁剪重试后仍太短）——提示词里给了后半截
+// 原文，模型可能只把后半截抄回来交差，根本没看上一页。改要求模型同时
+// 返回上一页的前半原文 front，写回前校验 front 非空且与完整题干开头
+// 一致（归一后任一窗口命中，容忍题号/标点转录差异）；对不上不写回、
+// 带纠正提示重试。闸门只收紧不放宽，front 编造也须与题干自洽才过。
+export function isStemFrontConsistent(front, recoveredStem) {
+  const f = norm(front).replace(/^\d+/, '')
+  const rec = norm(recoveredStem)
+  if (f.length < 2 || !rec) return false
+  if (f.length < 6) return rec.includes(f)
+  for (const start of [0, 2, 4]) {
+    const window = f.slice(start, start + 10)
+    if (window.length >= 6 && rec.includes(window)) return true
+  }
+  return false
+}
+
 const parseJson = (v) => {
   if (v == null) return null
   if (typeof v === 'object') return v
@@ -117,6 +135,7 @@ export function stemVisionRetryHint(failReason, previousStem) {
     invalidTooShort: '你上次返回的题干太短，几乎只有后半截，漏了上一页的前半部分条件',
     invalidStillTruncated: '你上次返回的题干仍是半句开头，漏了这道题最前面的条件',
     invalidTailMismatch: '你上次返回的题干结尾与给定的后半截对不上，可能抄错了题',
+    invalidFrontMissing: '你上次没有返回上一页的前半部分原文，或前半与完整题干开头对不上',
   }[failReason]
   if (!what) return ''
   return `注意：${what}（上次返回：「${prev}」）。这次必须从上一页这道题的开头第一个字抄起，` +
@@ -290,7 +309,7 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, pr
     imageDropped = filtered.dropped
   }
   const diag = { buffers, pageFallback, totalImages, wantedPages, pageNo, imagePageNos, imageDropped, fetchDropReasons, fetchRetried }
-  if (buffers.length === 0) return { stem: null, cropped: false, pages: 0, ...diag }
+  if (buffers.length === 0) return { stem: null, front: '', cropped: false, pages: 0, ...diag }
   let cropped = false
   let stitched = null
   if (crop && buffers.length > 1) {
@@ -308,7 +327,9 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, pr
       ? `这张图上半是上一页的下半部分、下半是本页的上半部分。有一道题跨页，后半截题干是：「${String(q.content).trim()}」`
       : `这张图由前后两页拼成。有一道题跨页，后半截题干是：「${String(q.content).trim()}」`) +
       `请在图中找到这道题，逐字转录它的完整印刷题干（从上一页的前半到本页后半，含填空横线 __）。` +
-      `只返回 JSON：{"content":"完整题干"}。找不到或看不清返回 {"content":""}。` + retryHint,
+      `只返回 JSON：{"front":"上一页上这道题前半部分的原文","content":"完整题干"}，` +
+      `front 必须逐字抄自上一页、且是 content 的开头部分，不许只把给定的后半截抄回来。` +
+      `找不到或看不清返回 {"front":"","content":""}。` + retryHint,
     temperature: 0.1,
     maxTokens: 1024,
     vendorChain: STRONG_VL_CHAIN,
@@ -316,21 +337,29 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, pr
   const text = String(r?.content || '').replace(/```(?:json)?|```/g, '').trim()
   try {
     const parsed = JSON.parse(text)
-    return { stem: typeof parsed?.content === 'string' ? parsed.content.trim() : null, cropped, pages: buffers.length, ...diag }
+    return {
+      stem: typeof parsed?.content === 'string' ? parsed.content.trim() : null,
+      front: typeof parsed?.front === 'string' ? parsed.front.trim() : '',
+      cropped, pages: buffers.length, ...diag,
+    }
   } catch {
     console.warn(`[${logTag}] 视觉找回题干 JSON 解析失败 q=${String(q.id).slice(0, 8)}`)
-    return { stem: null, cropped, pages: buffers.length, ...diag }
+    return { stem: null, front: '', cropped, pages: buffers.length, ...diag }
   }
 }
 
 // 视觉找回失败分类（2026-12-25 02:00 轮）：此前只有 visionFailed 总数，
 // 每轮 2 道失败看不出是通道抛错、模型空返回、还是找回了但校验不过
 // （仍截断/尾巴对不上）——三类修法完全不同。只出计数不下发题干原文。
-export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw = false) {
+export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw = false, front = undefined) {
   if (threw) return 'exception'
   const rec = String(recoveredStem || '').trim()
   if (!rec) return 'empty'
-  if (validateRecoveredStem(rec, fragmentContent)) return null
+  if (validateRecoveredStem(rec, fragmentContent)) {
+    // front 传了（含空串）就必须与题干开头一致；未传（旧调用/单测）不查
+    if (front !== undefined && !isStemFrontConsistent(front, rec)) return 'invalidFrontMissing'
+    return null
+  }
   // invalid 再分：02:00 轮首测 2 道全 invalid，不分清是找回太短、
   // 找回仍截断、还是尾巴对不上（找错题/转录差异），下一步无从修。
   const frag = String(fragmentContent || '').trim()
@@ -399,7 +428,10 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionRetrySkippedSinglePage: 0,
     visionSinglePageReasons: { taskSingleImage: 0, prevPageMissing: 0, fetchDropped: 0 },
     visionSinglePageSamples: [],
-    visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0 },
+    visionFailReasons: { exception: 0, empty: 0, invalidTooShort: 0, invalidStillTruncated: 0, invalidTailMismatch: 0, invalidFrontMissing: 0 },
+    // 找回长度样本（只出数字不下发原文）：分清模型回声后半截
+    // （rec≈frag）还是差一点过线（rec 略大于 frag），修法不同。
+    visionLengthSamples: [],
     visionExceptionReasons: {},
     visionExceptionStepReasons: {},
     visionImageDropped: 0,
@@ -571,6 +603,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
       // 无望，同样不占名额、不再送视觉模型（见
       // isStemTruncatedNeedsReshootReason），名额顺延给基础题。
       let recoveredStem = null
+      let recoveredFront = ''
       let visionAttemptedThis = false
       let visionThrew = false
       let visionEvidence = null
@@ -592,6 +625,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           try {
             first = await recoverStemByVision(q, logTag)
             recoveredStem = first.stem
+            recoveredFront = first.front || ''
             visionEvidence = { fetchDropReasons: first.fetchDropReasons || {}, singlePageWhy: null }
             if (first.pages <= 1) {
               stats.visionSinglePage++
@@ -625,7 +659,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           // 单页不重试：上一页不在图里，送同一张图必然再太短（08:00 轮
           // 两道单页重试全太短、retryRecovered 四轮为 0），省额度与时长，
           // 靠 visionSinglePageReasons 分清是任务单图还是选页/下载丢页。
-          const firstFail = visionThrew ? null : classifyStemVisionFailure(recoveredStem, q.content)
+          const firstFail = visionThrew ? null : classifyStemVisionFailure(recoveredStem, q.content, false, recoveredFront)
           if (firstFail && firstFail.startsWith('invalid') && first && first.pages <= 1) {
             stats.visionRetrySkippedSinglePage++
           } else if (firstFail && firstFail.startsWith('invalid')) {
@@ -641,11 +675,13 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
               })
               const retryStem = retry.stem
               if (retry.cropped) stats.visionRetryCropped++
-              if (retryStem && validateRecoveredStem(retryStem, q.content)) {
+              if (retryStem && validateRecoveredStem(retryStem, q.content) && isStemFrontConsistent(retry.front, retryStem)) {
                 recoveredStem = retryStem
+                recoveredFront = retry.front || ''
                 stats.visionRetryRecovered++
               } else if (retryStem) {
                 recoveredStem = retryStem
+                recoveredFront = retry.front || ''
               }
             } catch (e) {
               recordStemVisionException(stats, e)
@@ -654,7 +690,14 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           }
         }
       }
-      if (recoveredStem && validateRecoveredStem(recoveredStem, q.content)) {
+      if (visionAttemptedThis && stats.visionLengthSamples.length < 4) {
+        stats.visionLengthSamples.push({
+          frag: String(q.content || '').trim().length,
+          rec: String(recoveredStem || '').trim().length,
+          front: String(recoveredFront || '').trim().length,
+        })
+      }
+      if (recoveredStem && validateRecoveredStem(recoveredStem, q.content) && isStemFrontConsistent(recoveredFront, recoveredStem)) {
         await query(
           `UPDATE ${TABLES.QUESTIONS}
               SET content = $1, answer_exception = FALSE,
@@ -668,7 +711,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
 
       if (visionAttemptedThis) {
         stats.visionFailed++
-        const failReason = classifyStemVisionFailure(recoveredStem, q.content, visionThrew)
+        const failReason = classifyStemVisionFailure(recoveredStem, q.content, visionThrew, recoveredFront)
         if (failReason) stats.visionFailReasons[failReason]++
         // 失败落库排队尾（候选最旧优先）：重启清内存冷却后也不会
         // 回到队头重复打，名额轮转给后面的截断题。只动时间戳，
