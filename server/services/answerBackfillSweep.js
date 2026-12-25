@@ -92,7 +92,7 @@ export const CANDIDATE_SQL = `
      -- 进补扫池后核心恒回 stem-truncated 且不消耗尝试预算，每 5 分钟
      -- 无限重扫（health 实测池里 5 道全是它）。与缺图等待同口径先排除：
      -- 等题干清扫找回完整题干并清 exception 后自动回池，不烧预算。
-     AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason = $3::text)
+     AND NOT (q.answer_exception = TRUE AND q.answer_exception_reason LIKE $3::text || '%')
      AND (a.attempts IS NULL OR a.attempts < ${MAX_BACKFILL_ATTEMPTS})
    ORDER BY (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q2
               WHERE q2.task_id = q.task_id AND q2.deleted_at IS NULL
@@ -113,7 +113,7 @@ export const BACKLOG_SQL = `
                        AND q.answer_exception_reason = $1::text
                        AND q.geometry_image_url IS NULL)::int AS missing_figure_waiting,
     COUNT(*) FILTER (WHERE q.answer_exception = TRUE
-                       AND q.answer_exception_reason = $2::text)::int AS stem_truncated_waiting
+                       AND q.answer_exception_reason LIKE $2::text || '%')::int AS stem_truncated_waiting
     FROM ${TABLES.QUESTIONS} q
     JOIN ${TABLES.TASKS} t ON t.id = q.task_id
     LEFT JOIN question_backfill_attempts a ON a.question_id = q.id
@@ -245,7 +245,7 @@ export const RECONCILE_FAILED_TASKS_SQL = `
                                  AND q.answer_exception_reason = $1::text
                                  AND q.geometry_image_url IS NULL)
                         AND NOT (q.answer_exception = TRUE
-                                 AND q.answer_exception_reason = $2::text))
+                                 AND q.answer_exception_reason LIKE $2::text || '%'))
   RETURNING t.id`
 export async function reconcileFailedTasks() {
   try {

@@ -120,7 +120,7 @@ export async function getManualPendingSummary() {
          -- 题干截断口径（2026-12-24）：done/failed 卷里题干半截、参考为空、
          -- 学生有作答的题已退出补扫池等题干清扫，自动推进不了；不进待确认
          -- 分布老师就找不到它（health 实测 5 道）。纳入分布可直达补题干/人工判。
-         OR q.answer_exception_reason = $1::text
+         OR q.answer_exception_reason LIKE $1::text || '%'
        )
      GROUP BY t.id, t.student_id, s.name, t.original_name, t.status
      ORDER BY pending_count DESC, t.updated_at DESC`, [STEM_TRUNCATED_REASON])

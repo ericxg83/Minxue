@@ -19,6 +19,28 @@
 
 export const STEM_TRUNCATED_REASON = '题干疑似跨页截断（缺前半条件），待人工补全题干'
 
+// 截断原因变体（2026-12-25 22:00 轮，承 18:00/20:00 轮实锤）：一类题
+// 原图链接已 404（OSS 公开地址无签名，404=文件已不在、无备用图源），
+// 一类任务只有一页图、前半不在系统里——两类系统内找回无望，只写笼统
+// 「待人工补全题干」老师会干等自动找回。变体以基础原因为前缀，老师在
+// 待确认里一眼看到「需补拍」；所有等值判断须改前缀匹配
+// （isStemTruncatedReason / SQL LIKE 前缀），否则变体题会掉出待确认
+// 分布、重进补扫池无限重扫、coverage 分桶错位。
+export const STEM_TRUNCATED_REASON_IMAGE_LOST =
+  STEM_TRUNCATED_REASON + '；原图已丢，需补拍上一页'
+export const STEM_TRUNCATED_REASON_SINGLE_IMAGE =
+  STEM_TRUNCATED_REASON + '；任务只有一页图，缺上一页，需补拍'
+
+export const isStemTruncatedReason = (reason) =>
+  String(reason || '').trim().startsWith(STEM_TRUNCATED_REASON)
+
+/** 按视觉找回证据选截断原因文案：无证据回基础原因，不猜。 */
+export function stemTruncatedReasonForEvidence({ fetchDropReasons = {}, singlePageWhy = null } = {}) {
+  if (Number(fetchDropReasons?.http404 || 0) > 0) return STEM_TRUNCATED_REASON_IMAGE_LOST
+  if (singlePageWhy === 'taskSingleImage') return STEM_TRUNCATED_REASON_SINGLE_IMAGE
+  return STEM_TRUNCATED_REASON
+}
+
 const stripLeadingNumbering = (s) => s
   .replace(/^\s*[一二三四五六七八九十]{1,3}\s*[、.．]\s*[^，。；：]{0,12}(题|空|择|答|算|明|图)\s*[：:]?\s*/, '')
   .replace(/^\s*\(?\d{1,3}\s*[.、)）]\s*/, '')

@@ -96,9 +96,12 @@ test('classifyUnjudgedCoverage：各池分桶与 orphan 原因', async () => {
     // 2026-12-24：题干截断等待单列，不冒充补扫池
     { task_status: 'done', student_answer: '120', answer: null, answer_exception: true,
       answer_exception_reason: '题干疑似跨页截断（缺前半条件），待人工补全题干' },
+    // 2026-12-25 22:00：原图已丢变体（基础原因+后缀）同桶，前缀匹配
+    { task_status: 'done', student_answer: '120', answer: null, answer_exception: true,
+      answer_exception_reason: '题干疑似跨页截断（缺前半条件），待人工补全题干；原图已丢，需补拍上一页' },
   ])
-  assert.equal(c.total, 8)
-  assert.equal(c.stemTruncatedWaiting, 1)
+  assert.equal(c.total, 9)
+  assert.equal(c.stemTruncatedWaiting, 2)
   assert.equal(c.autoJudgeCandidate, 1)
   assert.equal(c.blockedException, 1)
   assert.equal(c.backfillPool, 2) // '-' 占位入补扫池 + 无学生答案但无参考入补扫池

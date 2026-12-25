@@ -12,7 +12,7 @@ import {
   AI_SUBJECTIVE_JUDGE_ENABLED, isSubjectiveArbitrationCandidate,
   aiJudgeSubjectiveEquivalence,
 } from './aiJudgeService.js'
-import { STEM_TRUNCATED_REASON } from '../utils/stemCompleteness.js'
+import { isStemTruncatedReason } from '../utils/stemCompleteness.js'
 
 // 主观题等价仲裁试行（2026-12-19 20:46 拍板）：每轮清扫最多送裁 3 道、
 // 同题 24 小时内不重复送（防每 5 分钟连环打模型）；只判对不判错。
@@ -189,7 +189,7 @@ export function classifyUnjudgedCoverage(rows = []) {
     // 题干截断等待（2026-12-24）：无可用参考且原因已明示截断的题不在
     // 补扫池（补扫恒回 stem-truncated 无限重扫），等题干清扫找回后回池；
     // 单列计数暴露，不冒充补扫池在推进。真实参考在场仍走上面的 blocked。
-    if (!refReal && String(q.answer_exception_reason || '').trim() === STEM_TRUNCATED_REASON) {
+    if (!refReal && isStemTruncatedReason(q.answer_exception_reason)) {
       out.stemTruncatedWaiting++; continue
     }
     // 答案补扫池基底（候选+出池积压同口径）：done/failed 卷、无可用参考

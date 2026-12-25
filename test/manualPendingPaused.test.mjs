@@ -28,6 +28,7 @@ test('manualPending 含已复核卷占位参考孤题、不含补扫池', () => 
 test('manualPending 含题干截断等待题', () => {
   const s = readFileSync(new URL('../server/services/pendingReviewService.js', import.meta.url), 'utf8')
   const fn = s.slice(s.indexOf('getManualPendingSummary'))
-  assert.match(fn, /OR q\.answer_exception_reason = \$1::text/)
+  assert.match(fn, /OR q\.answer_exception_reason LIKE \$1::text \|\| '%'/)
+  // 2026-12-25 22:00：原图已丢/缺上一页变体以基础原因为前缀，前缀匹配才不掉出分布
   assert.match(fn, /\[STEM_TRUNCATED_REASON\]/)
 })

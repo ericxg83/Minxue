@@ -23,6 +23,8 @@ import { callVisionCompletion } from '../config/ai.js'
 import { stitchPageBuffers } from '../worker.js'
 import {
   detectTruncatedStem, stemLooksUnfinished, mergeFragmentIntoPrev, STEM_TRUNCATED_REASON,
+  isStemTruncatedReason, stemTruncatedReasonForEvidence,
+  STEM_TRUNCATED_REASON_IMAGE_LOST, STEM_TRUNCATED_REASON_SINGLE_IMAGE,
   findCompleteTwin,
 } from '../utils/stemCompleteness.js'
 import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
@@ -403,6 +405,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
     visionImageDropped: 0,
     visionFetchDropReasons: {},
     visionFetchRetried: 0,
+    markedImageLost: 0, markedSingleImage: 0,
   }
   try {
     const { rows } = await query(CANDIDATE_SQL, [limit])
@@ -564,6 +567,7 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
       let recoveredStem = null
       let visionAttemptedThis = false
       let visionThrew = false
+      let visionEvidence = null
       if (visionBudget > 0 && q.task_id) {
         if (!shouldAttemptStemVision(q.id)) {
           stats.visionCooldownSkipped++
@@ -580,11 +584,13 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           try {
             first = await recoverStemByVision(q, logTag)
             recoveredStem = first.stem
+            visionEvidence = { fetchDropReasons: first.fetchDropReasons || {}, singlePageWhy: null }
             if (first.pages <= 1) {
               stats.visionSinglePage++
               const why = classifyStemSinglePage({
                 totalImages: first.totalImages, wantedPages: first.wantedPages, fetchedPages: first.pages,
               })
+              visionEvidence.singlePageWhy = why
               if (why) stats.visionSinglePageReasons[why]++
               if (stats.visionSinglePageSamples.length < 4) {
                 stats.visionSinglePageSamples.push({
@@ -665,14 +671,24 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           [q.id])
       }
 
-      // 补不全：明示原因转待人工，不再笼统「需要人工补充」静默挂着
-      if (q.answer_exception_reason !== STEM_TRUNCATED_REASON) {
+      // 补不全：明示原因转待人工，不再笼统「需要人工补充」静默挂着。
+      // 证据已实锤原图已丢（404）/任务只有一页图时写变体文案明示需
+      // 补拍（22:00 轮）；本轮没尝试（冷却/预算）时保留已有变体不降级
+      // 回笼统文案。变体以基础原因为前缀，各池子已改前缀匹配。
+      const desiredReason = visionEvidence
+        ? stemTruncatedReasonForEvidence(visionEvidence)
+        : (isStemTruncatedReason(q.answer_exception_reason)
+            ? String(q.answer_exception_reason).trim()
+            : STEM_TRUNCATED_REASON)
+      if (String(q.answer_exception_reason || '').trim() !== desiredReason) {
         await query(
           `UPDATE ${TABLES.QUESTIONS}
               SET answer_exception = TRUE, answer_exception_reason = $1, updated_at = NOW()
             WHERE id = $2 AND deleted_at IS NULL`,
-          [STEM_TRUNCATED_REASON, q.id])
-        stats.markedManual++
+          [desiredReason, q.id])
+        if (!isStemTruncatedReason(q.answer_exception_reason)) stats.markedManual++
+        if (desiredReason === STEM_TRUNCATED_REASON_IMAGE_LOST) stats.markedImageLost++
+        if (desiredReason === STEM_TRUNCATED_REASON_SINGLE_IMAGE) stats.markedSingleImage++
       }
     }
     stats.finishedAt = new Date().toISOString()

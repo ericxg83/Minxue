@@ -324,3 +324,31 @@ test('图片下载超时重试+丢页原因：5xx/网络重试一次，4xx不重
   assert.match(sweep, /visionFetchDropReasons/)
   assert.match(sweep, /AbortSignal\.timeout/)
 })
+
+test('截断原因变体：原图已丢/单页明示需补拍，前缀匹配不掉池', async () => {
+  const {
+    STEM_TRUNCATED_REASON, STEM_TRUNCATED_REASON_IMAGE_LOST,
+    STEM_TRUNCATED_REASON_SINGLE_IMAGE, isStemTruncatedReason,
+    stemTruncatedReasonForEvidence,
+  } = await import('../server/utils/stemCompleteness.js')
+  assert.ok(STEM_TRUNCATED_REASON_IMAGE_LOST.startsWith(STEM_TRUNCATED_REASON))
+  assert.ok(STEM_TRUNCATED_REASON_SINGLE_IMAGE.startsWith(STEM_TRUNCATED_REASON))
+  assert.match(STEM_TRUNCATED_REASON_IMAGE_LOST, /原图已丢，需补拍/)
+  assert.match(STEM_TRUNCATED_REASON_SINGLE_IMAGE, /缺上一页，需补拍/)
+  assert.equal(isStemTruncatedReason(STEM_TRUNCATED_REASON), true)
+  assert.equal(isStemTruncatedReason(STEM_TRUNCATED_REASON_IMAGE_LOST), true)
+  assert.equal(isStemTruncatedReason('缺少参考答案，无法自动判定'), false)
+  assert.equal(isStemTruncatedReason(null), false)
+  // 证据选文案：404 优先，其次任务单图，无证据不猜回基础原因
+  assert.equal(stemTruncatedReasonForEvidence({ fetchDropReasons: { http404: 2 } }),
+    STEM_TRUNCATED_REASON_IMAGE_LOST)
+  assert.equal(stemTruncatedReasonForEvidence({ singlePageWhy: 'taskSingleImage' }),
+    STEM_TRUNCATED_REASON_SINGLE_IMAGE)
+  assert.equal(stemTruncatedReasonForEvidence({ fetchDropReasons: { network: 1 }, singlePageWhy: 'fetchDropped' }),
+    STEM_TRUNCATED_REASON)
+  assert.equal(stemTruncatedReasonForEvidence(), STEM_TRUNCATED_REASON)
+  // 清扫落库走证据文案且不降级已有变体（源码锁）
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /stemTruncatedReasonForEvidence\(visionEvidence\)/)
+  assert.match(sweep, /markedImageLost/)
+})
