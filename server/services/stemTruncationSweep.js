@@ -138,7 +138,7 @@ const parseJson = (v) => {
 export function stemVisionRetryHint(failReason, previousStem) {
   const prev = String(previousStem || '').trim().slice(0, 300)
   const what = {
-    invalidTooShort: '你上次返回的题干太短，几乎只有后半截，漏了上一页的前半部分条件',
+    invalidTooShort: '你上次返回的题干太短，几乎只有后半截，漏了上一页的前半部分条件；front 只写上一页前半原文，不要把完整题干抄进 front',
     invalidStillTruncated: '你上次返回的题干仍是半句开头，漏了这道题最前面的条件',
     invalidTailMismatch: '你上次返回的题干结尾与给定的后半截对不上，可能抄错了题',
     invalidFrontMissing: '你上次没有返回上一页的前半部分原文，或前半与完整题干开头对不上',
@@ -334,7 +334,8 @@ async function recoverStemByVision(q, logTag, retryHint = '', { crop = false, pr
       : `这张图由前后两页拼成。有一道题跨页，后半截题干是：「${String(q.content).trim()}」`) +
       `请在图中找到这道题，逐字转录它的完整印刷题干（从上一页的前半到本页后半，含填空横线 __）。` +
       `只返回 JSON：{"front":"上一页上这道题前半部分的原文","content":"完整题干"}，` +
-      `front 必须逐字抄自上一页、且是 content 的开头部分，不许只把给定的后半截抄回来。` +
+      `front 必须逐字抄自上一页、且是 content 的开头部分，长度必须明显短于 content，` +
+      `不许把完整题干抄进 front，也不许只把给定的后半截抄回来。` +
       `找不到或看不清返回 {"front":"","content":""}。` + retryHint,
     temperature: 0.1,
     maxTokens: 1024,

@@ -413,4 +413,5 @@ test('视觉找回须返回上一页前半原文且与题干开头一致，只�
   assert.match(sweep, /isStemFrontConsistent\(retry\.front, retryStem, q\.content\)/)
   assert.match(sweep, /visionLengthSamples/)
   assert.match(sweep, /invalidFrontMissing: 0/)
+  assert.match(sweep, /不许把完整题干抄进 front/)
 })
