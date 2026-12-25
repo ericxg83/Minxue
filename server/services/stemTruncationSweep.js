@@ -71,8 +71,17 @@ export const CANDIDATE_SQL = `
    LIMIT $1`
 
 let _running = false
+let _startedAt = null
 let _lastRun = null
-export const getStemTruncationSweepDiagnostics = () => _lastRun
+// 清扫运行中 health 不再是 null（2026-12-25 12:00 轮实锤）：后端 11:58:54
+// 冷启动、清扫 11:59:23 开跑，health.stemTruncationSweep 一直 null 到跑完，
+// 分不清「还没跑/正在跑/卡死」。与 answerBackfill/figureRelocate 同口径
+// 带 running+startedAt；已完成轮次的扁平字段不变，只多这两个键。
+export const getStemTruncationSweepDiagnostics = () => (
+  _lastRun
+    ? { running: _running, startedAt: _startedAt, ..._lastRun }
+    : { running: _running, startedAt: _startedAt, lastRun: null }
+)
 
 const norm = (s) => String(s || '').replace(/[\s，。；：、.．,;:]/g, '')
 
@@ -259,18 +268,24 @@ export function classifyStemVisionFailure(recoveredStem, fragmentContent, threw 
 // 不下发供应商原文（可能带账号信息）。
 export function classifyStemVisionException(err) {
   const msg = String(err?.message || err || '')
-  if (/配额|quota|429|rate.?limit|限流/i.test(msg)) return 'quotaOrRateLimit'
-  if (/timeout|timed out|超时|abort/i.test(msg)) return 'timeout'
-  if (/未启用|未配置|缺少环境变量|无法构建/.test(msg)) return 'notConfigured'
+  // 12:00 轮实锤 exception 记成 other：通道层真实文案是「额度已耗尽
+  // （冷却中），跳过」「瞬时限流冷却中」——旧正则只认「配额」不认
+  // 「额度/耗尽/冷却」；网络层 ECONNRESET/fetch failed 与鉴权失败
+  // 同样落 other。补齐这些已知文案，仍只出类别不下发原文。
+  if (/配额|额度|耗尽|冷却|quota|429|rate.?limit|限流/i.test(msg)) return 'quotaOrRateLimit'
+  if (/timeout|timed out|超时|abort|ETIMEDOUT|ECONNRESET|ECONNREFUSED|fetch failed|network/i.test(msg)) return 'timeout'
+  if (/未启用|未配置|未配|缺少环境变量|无法构建|api.?key|unauthorized|invalid.*key/i.test(msg)) return 'notConfigured'
   if (/返回空内容|empty/i.test(msg)) return 'emptyContent'
   const http = msg.match(/\b(4\d\d|5\d\d)\b/)
   if (http) return `http${http[1]}`
+  if (/均不可用|providers failed/i.test(msg)) return 'allProvidersFailed'
   return 'other'
 }
 
 export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = 'stem_truncation_sweep' } = {}) => {
   if (_running) return { scanned: 0, skippedRun: true }
   _running = true
+  _startedAt = new Date().toISOString()
   const stats = {
     at: new Date().toISOString(), scanned: 0, truncated: 0, merged: 0,
     deduped: 0, twinJudged: 0, recovered: 0, recomputed: 0, judged: 0,
@@ -550,6 +565,8 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
         stats.markedManual++
       }
     }
+    stats.finishedAt = new Date().toISOString()
+    stats.durationMs = Date.parse(stats.finishedAt) - Date.parse(stats.at)
     _lastRun = stats
     if (stats.truncated > 0) console.log(`[${logTag}]`, JSON.stringify(stats))
     return stats

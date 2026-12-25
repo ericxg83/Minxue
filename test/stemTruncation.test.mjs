@@ -241,6 +241,21 @@ test('视觉找回抛错分类：配额/超时/未配置/空内容/HTTP，只出
   assert.equal(classifyStemVisionException(new Error('返回空内容')), 'emptyContent')
   assert.equal(classifyStemVisionException(new Error('upstream 503')), 'http503')
   assert.equal(classifyStemVisionException(new Error('something else')), 'other')
+  // 2026-12-25 12:00 轮 other 实锤：通道真实文案用「额度/耗尽/冷却」，
+  // 网络层与全通道失败也须有类别，不再笼统 other。
+  assert.equal(classifyStemVisionException(new Error('通道 X 额度已耗尽（冷却中），跳过')), 'quotaOrRateLimit')
+  assert.equal(classifyStemVisionException(new Error('通道 X 瞬时限流冷却中（剩 30s），跳过')), 'quotaOrRateLimit')
+  assert.equal(classifyStemVisionException(new Error('fetch failed: ECONNRESET')), 'timeout')
+  assert.equal(classifyStemVisionException(new Error('所有视觉模型（A + B）均不可用：未知错误')), 'allProvidersFailed')
   const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
   assert.match(sweep, /visionExceptionReasons/)
+})
+
+test('题干清扫诊断带 running/startedAt：运行中 health 不再是 null', async () => {
+  const { getStemTruncationSweepDiagnostics } = await import('../server/services/stemTruncationSweep.js')
+  const diag = getStemTruncationSweepDiagnostics()
+  assert.equal(typeof diag.running, 'boolean')
+  assert.ok('startedAt' in diag)
+  const sweep = readFileSync(new URL('../server/services/stemTruncationSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /durationMs/)
 })
