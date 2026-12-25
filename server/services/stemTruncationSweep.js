@@ -702,6 +702,11 @@ export const sweepTruncatedStems = async ({ limit = STEM_SWEEP_LIMIT, logTag = '
           frag: String(q.content || '').trim().length,
           rec: String(recoveredStem || '').trim().length,
           front: String(recoveredFront || '').trim().length,
+          // 长度闸（rec 须 > frag+4）是否误杀真找回：找回题干本身
+          // 不截断且尾巴对上、只差长度，就是闸门误杀而非模型回声。
+          recTruncated: recoveredStem ? detectTruncatedStem(recoveredStem).truncated : null,
+          tailMatch: recoveredStem
+            ? norm(recoveredStem).includes(norm(q.content).slice(-12)) : null,
         })
       }
       if (recoveredStem && validateRecoveredStem(recoveredStem, q.content) && isStemFrontConsistent(recoveredFront, recoveredStem, q.content)) {
