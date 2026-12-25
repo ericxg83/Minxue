@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "start": "node server/index.js",
+    "start": "MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 node server/index.js",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",

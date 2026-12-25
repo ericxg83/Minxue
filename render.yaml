@@ -6,7 +6,7 @@ services:
     env: node
     nodeVersion: "22"
     buildCommand: npm ci
-    startCommand: node index.js
+    startCommand: MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 node index.js
     envVars:
       - key: NODE_ENV
         value: production

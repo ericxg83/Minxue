@@ -6,7 +6,7 @@
     "node": ">=18 <23"
   },
   "scripts": {
-    "start": "node index.js",
+    "start": "MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 node index.js",
     "dev": "node --watch index.js"
   },
   "dependencies": {

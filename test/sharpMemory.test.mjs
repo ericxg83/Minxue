@@ -24,3 +24,14 @@ test('index.js 紧跟 loadEnv 后 import sharpMemory，先于路由与清扫模�
   assert.match(src, /nativeApproxMb/)
   assert.match(src, /getSharpMemoryDiagnostics\(\)/)
 })
+
+test('启动命令带 glibc arena 收口（原生内存用完归还系统）', () => {
+  // 线上实测关缓存后 rss 仍 222→315MB（nativeApprox 169→260、缓存占用 0、
+  // 无任务在跑）：libvips/canvas 等原生分配被 glibc 多 arena 扣住不归还。
+  // MALLOC_ARENA_MAX/TRIM 必须在进程启动前设，代码里改无效，只能写启动命令；
+  // Render 实际走哪条启动路不确定，三个入口全带。
+  for (const rel of ['../server/package.json', '../package.json', '../render.yaml']) {
+    const s = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.match(s, /MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 node/, rel)
+  }
+})
