@@ -158,6 +158,25 @@ export const sweepReferenceFragmentRepair = async ({ logTag = 'reference_fragmen
         result.flipped++
       }
     }
+    // 只读回读四处现状作验证证据（参考结论/判定/错题本行数，不带学生姓名）
+    result.state = []
+    for (const target of REPAIR_TARGETS) {
+      const { rows } = await query(
+        `SELECT q.answer, q.is_correct, q.review_status,
+                (SELECT COUNT(*)::int FROM ${TABLES.WRONG_QUESTIONS} w
+                  WHERE w.student_id = q.student_id AND w.question_id = q.id) AS wrong_book_rows,
+                (SELECT COUNT(*)::int FROM reference_repair_backups b
+                  WHERE b.repair_key = $2 AND b.question_id = q.id) AS backup_rows
+           FROM ${TABLES.QUESTIONS} q WHERE q.id::text LIKE $1 AND q.deleted_at IS NULL`,
+        [`${target.prefix}%`, REPAIR_KEY]
+      ).catch(() => ({ rows: [] }))
+      const r = rows[0] || {}
+      result.state.push({
+        prefix: target.prefix, answer: r.answer ?? null, isCorrect: r.is_correct ?? null,
+        reviewStatus: r.review_status ?? null, wrongBookRows: r.wrong_book_rows ?? null,
+        backupRows: r.backup_rows ?? null,
+      })
+    }
   } finally {
     _running = false
     _diag = { runs: _diag.runs + 1, lastRunAt: new Date().toISOString(), ...result }
