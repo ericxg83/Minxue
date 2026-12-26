@@ -183,6 +183,11 @@ export const getReviewStateLabel = (question, threshold = DEFAULT_CONFIDENCE_THR
  *   · 答案已存在 → 直接不显示（没有任何待老师做的事，挂红条纯属噪音）。
  * 判据只用展示层已有的字段，不新增接口。
  */
+// 2026-12-26 08:00 轮 health 实锤：待人工 31 道中 1 道原因为空，页面只剩
+// 「AI未判定」没有为什么，老师无从判断。空原因给明示兜底（与后端清扫
+// 补写文案同字面，server/services/unjudgedRejudgeSweep.js）。
+export const MISSING_UNJUDGED_REASON_TEXT = '系统未记录未判定原因，请人工核对'
+
 export const getUnjudgedReasonText = (question, threshold = DEFAULT_CONFIDENCE_THRESHOLD) => {
   if (getReviewState(question, threshold) !== 'exception') return ''
   if (question?.answer_source === 'blank') return ''
@@ -205,6 +210,10 @@ export const getUnjudgedReasonText = (question, threshold = DEFAULT_CONFIDENCE_T
     if (decided) return ''
   }
 
+  if (!text) {
+    // 人工已下结论（含排除）不挂红条；其余空原因明示，不留空白
+    return question?.review_status ? '' : MISSING_UNJUDGED_REASON_TEXT
+  }
   return text
 }
 

@@ -104,6 +104,11 @@ export const CANDIDATE_SQL = `
 // 防空题识别补全、原因不明），永不自动判。参考后补类（缺参考/批改未
 // 完成）同理：答案已真实在场才进 blocked 池，客观题确凿判定可清。
 const SUBJECTIVE_TYPES = new Set(['answer', 'essay', 'proof', 'drawing', 'composition'])
+// 2026-12-26 08:00 轮 health 实锤：待人工 31 道中 1 道 answer_exception
+// 为真但原因为空，老师在待确认里只看见「AI未判定」、不知道为什么。
+// 清扫把空原因补写成明示文案（与前端兜底同字面）；该文案不在
+// CLEARABLE_REASONS 里，原因不明仍留人工，绝不因此自动判定。
+export const MISSING_BLOCKED_REASON = '系统未记录未判定原因，请人工核对'
 const CLEARABLE_REASONS = new Set([
   UNJUDGED_REASONS.subjective,
   UNJUDGED_REASONS.no_reference_answer,
@@ -325,6 +330,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
     let blockedVisibility = null
     let blockedTrueBreakdown = null
     let blockedCleared = 0
+    let blockedReasonBackfilled = 0
     let subjectiveArbitration = null
     const arbitrationQueue = []
     try {
@@ -343,6 +349,21 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
            AND NOT ${placeholderReferenceSql('q.answer')}
            AND COALESCE(q.answer_exception, FALSE) = TRUE
          LIMIT 1000`)
+      // 空原因补写明示文案（只补空、人工护栏）：老师看得见为什么要人工，
+      // health blockedReasonBackfilled 可核本轮补了几道。
+      for (const b of blockedAll) {
+        if (String(b.answer_exception_reason || '').trim()) continue
+        try {
+          const { rowCount } = await query(
+            `UPDATE ${TABLES.QUESTIONS}
+                SET answer_exception_reason = $1, updated_at = NOW()
+              WHERE id = $2 AND review_status IS NULL
+                AND COALESCE(answer_exception, FALSE) = TRUE
+                AND (answer_exception_reason IS NULL OR btrim(answer_exception_reason) = '')`,
+            [MISSING_BLOCKED_REASON, b.id])
+          if (rowCount) { b.answer_exception_reason = MISSING_BLOCKED_REASON; blockedReasonBackfilled++ }
+        } catch (e) { console.error(`[${logTag}] 空原因补写失败 q=${String(b.id).slice(0, 8)}:`, e.message) }
+      }
       // 先按 decideBlockedClear 的闸清掉确凿可判的（见上方注释），
       // 结算成功后清 exception 标记，避免判完还挂「AI未判定」红条；
       // 清标记带 review_status IS NULL 护栏，人工结论永不被动。
@@ -611,7 +632,7 @@ export const sweepUnjudgedRejudge = async ({ limit = UNJUDGED_REJUDGE_LIMIT, log
          WHERE deleted_at IS NULL AND answer IS NOT NULL`)
       residualForms = residuals.rows[0] || null
     } catch (e) { console.error(`[${logTag}] 残留形态计数失败:`, e.message) }
-    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, staleBlankCleared, blockedException, blockedCleared, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, proofAutoCorrect, subjectiveReferenceForms, subjectiveArbitration, residualForms }
+    _lastRun = { at: new Date().toISOString(), scanned: rows.length, judged, staleBlankCleared, blockedException, blockedCleared, blockedReasonBackfilled, blockedReasons, blockedJudge, blockedVisibility, blockedTrueBreakdown, coverage, falseWrongFlipped, openEndedFalseWrong, proofAutoCorrect, subjectiveReferenceForms, subjectiveArbitration, residualForms }
     // 仲裁后台串行，不阻塞清扫主干与下一轮自动判题（见 processArbitrationQueue）。
     if (arbitrationQueue.length) {
       processArbitrationQueue(arbitrationQueue, logTag, _lastRun)

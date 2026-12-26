@@ -98,7 +98,12 @@ test('非 exception 态不显示原因', () => {
   assert.equal(getUnjudgedReasonText(q), '')
 })
 
-test('无 reason 时返回空串', () => {
-  assert.equal(getUnjudgedReasonText(excQ()), '')
-  assert.equal(getUnjudgedReasonText(excQ({ answer_exception_reason: '   ' })), '')
+test('无 reason 时明示未记录原因，不让老师对着空白猜', () => {
+  // 2026-12-26 08:00 轮 health 实锤：待人工 31 道中 1 道原因为空，
+  // 页面只剩「AI未判定」没有为什么。空原因须给可行动兜底文案。
+  const fallback = '系统未记录未判定原因，请人工核对'
+  assert.equal(getUnjudgedReasonText(excQ()), fallback)
+  assert.equal(getUnjudgedReasonText(excQ({ answer_exception_reason: '   ' })), fallback)
+  // 人工已下结论（含排除）不挂红条
+  assert.equal(getUnjudgedReasonText(excQ({ review_status: REVIEW_STATUS.EXCLUDE })), '')
 })

@@ -72,8 +72,9 @@ test('未作答与已判定的题不显示原因', () => {
   assert.equal(getUnjudgedReasonText({
     is_correct: false, confidence: 0.95, answer_source: 'recognized', answer_exception_reason: '缺少参考答案，无法自动判定'
   }), '')
-  // 没有原因时返回空串而不是 undefined
-  assert.equal(getUnjudgedReasonText({ is_correct: null, confidence: 0.9, answer_source: 'recognized' }), '')
+  // 没有原因时明示未记录（2026-12-26：待人工 1 道原因为空，页面只剩
+  // 「AI未判定」没有为什么），不返回空串/undefined 让老师猜
+  assert.equal(getUnjudgedReasonText({ is_correct: null, confidence: 0.9, answer_source: 'recognized' }), '系统未记录未判定原因，请人工核对')
 })
 
 // 2026-09-02 用户报 #18/#25/#26 等多道填空题学生答案与参考答案字面一致却显示红 X。

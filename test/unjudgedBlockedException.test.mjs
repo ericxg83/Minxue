@@ -184,3 +184,17 @@ test('仲裁后台串行：不在清扫主干内 await 模型，下一轮自动�
   assert.match(src, /_arbitrationRunning/)
   assert.match(src, /for \(const b of queue\)/)
 })
+
+test('待人工空原因补写明示文案：只补空、不动人工、不进可自动清名单', async () => {
+  const { decideBlockedClear, MISSING_BLOCKED_REASON } = await import('../server/services/unjudgedRejudgeSweep.js')
+  assert.equal(MISSING_BLOCKED_REASON, '系统未记录未判定原因，请人工核对')
+  // 补写文案不是可自动清原因：哪怕现行判题能判，也留人工（原因不明不猜）
+  assert.equal(decideBlockedClear({
+    reason: MISSING_BLOCKED_REASON, questionType: 'fill', confidence: 0.99,
+    judgment: { isCorrect: true }, decisiveMismatch: false,
+  }), null)
+  // 清扫须把空原因落库补写（带人工护栏），health 计数可核
+  assert.match(src, /blockedReasonBackfilled/)
+  assert.match(src, /answer_exception_reason IS NULL OR btrim\(answer_exception_reason\) = ''/)
+  assert.match(src, /review_status IS NULL/)
+})
