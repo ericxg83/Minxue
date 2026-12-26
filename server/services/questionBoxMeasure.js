@@ -225,6 +225,22 @@ export function validateMeasureSegments (segs, expected, list = null) {
 }
 
 /**
+ * 是否信段不信锚点（2026-12-26 陆晨曦12/23两轮实锤）：题干核对过闸
+ * 只证明段题配对大体对（命中≥1/3），但成品仍被逐行上移的锚点整行
+ * 上拉。判据收窄：题干过闸 且 半数以上锚点落在自身段顶上方>10
+ * （正常答案行锚点应在段内；整批在段外上方=锚点是上一行行顶）。
+ * 锚点在段内时不信段，锚点平铺救援（漏题干上扩）照常。
+ */
+export function stemTrustSegments ({ stemReported = 0, stemHits = 0, boxes = {}, list = [], anchorBoxes = null } = {}) {
+  if (stemReported < 3 || stemHits < Math.ceil(stemReported / 3)) return false
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const present = (list || []).filter(q => boxes?.[q.id] && Number.isFinite(anchors[q.id]?.y))
+  if (present.length < 3) return false
+  const above = present.filter(q => anchors[q.id].y < boxes[q.id].y - 10).length
+  return above * 2 >= present.length
+}
+
+/**
  * 子集量框段闸门（2026-12-26 陈昊煜英语卷三轮实锤）。
  *
  * 老卷题目 page_number 全缺失/全为 1：30 题全挂第 1 页，卷面第 1 页
@@ -1344,7 +1360,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       continue
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${sorted.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${sorted.length - bad} 条正常出框`)
-    const stemVerified = !subsetMode && gate.stemReported >= 3 && gate.stemHits >= Math.ceil(gate.stemReported * 2 / 3)
+    const stemVerified = !subsetMode && stemTrustSegments({ stemReported: gate.stemReported, stemHits: gate.stemHits, boxes, list, anchorBoxes })
     return { boxes: subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0 }
   }
 
@@ -1589,7 +1605,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     const rawSegs = Array.isArray(r.raw?.segments)
       ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
       : null
-    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, ...diag })
+    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, ...diag })
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true })
     else {
       lastError = scored.error

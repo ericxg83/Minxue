@@ -88,3 +88,13 @@ test('trustSegments 评分：锚点闸不拒题干核对通过的框', () => {
   assert.equal(r.ok, true, r.error || '')
   assert.ok(r.boxes.q3.y >= 540, `q3.y=${r.boxes.q3.y}`)
 })
+
+import { stemTrustSegments } from '../server/services/questionBoxMeasure.js'
+test('stemTrustSegments：题干过闸且锚点整批在段顶上方 → 信段', () => {
+  assert.equal(stemTrustSegments({ stemReported: 8, stemHits: 4, boxes: mkBoxes(), list: mkList(), anchorBoxes: mkAnchors() }), true)
+  // 锚点在段内（正常答案行）→ 不信段，锚点平铺照常救援
+  const inside = Object.fromEntries(rawSegs.map((s, i) => ['q' + (i + 1), { y: s[0] + 20, left: 60, right: 960, center: 510, height: 30 }]))
+  assert.equal(stemTrustSegments({ stemReported: 8, stemHits: 8, boxes: mkBoxes(), list: mkList(), anchorBoxes: inside }), false)
+  // 题干命中不足 → 不信
+  assert.equal(stemTrustSegments({ stemReported: 8, stemHits: 2, boxes: mkBoxes(), list: mkList(), anchorBoxes: mkAnchors() }), false)
+})
