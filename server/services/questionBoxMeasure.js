@@ -169,10 +169,22 @@ export function validateMeasureSegments (segs, expected) {
   if (tops.some(t => !Number.isFinite(t))) return { ok: false, error: '坐标非数值' }
   // 页脚横条/塌缩段闸门（2026-12-19 周末卷16第9/10/11题框成页脚横条）：
   // 段上沿落进页脚区（≥935）或段高不足一行（<18）= 模型把末尾题压到页脚，
-  // 旧校验只查单调性，横条单调递增照样过。整页作废重试，宁可无框不画错框。
+  // 旧校验只查单调性，横条单调递增照样过。
+  // 2026-12-26 陈昊煜英语卷实锤：20 段只有第 20 段落页脚（935..960），
+  // 整页作废后模型每测都把末段压页脚、确定性失败连环重试，整页永远无框。
+  // 大页（≥8 段）塌缩段占比 ≤1/4 时只剔除塌缩段、其余段照常出框
+  // （与组装层局部剔除同口径，段题按下标映射不变）；小页或占比超限
+  // 说明模型整体丢尾，仍整页作废重试，宁可无框不画错框。
+  const droppedIndices = []
   for (let i = 0; i < sorted.length; i++) {
     const t = Number(sorted[i].y_top), b = Number(sorted[i].y_bottom)
-    if (Number.isFinite(b) && (t >= 935 || b - t < 18)) {
+    if (Number.isFinite(b) && (t >= 935 || b - t < 18)) droppedIndices.push(i)
+  }
+  if (droppedIndices.length) {
+    const salvageable = expected >= 8 && droppedIndices.length * 4 <= expected
+    if (!salvageable) {
+      const i = droppedIndices[0]
+      const t = Number(sorted[i].y_top), b = Number(sorted[i].y_bottom)
       return { ok: false, error: `第 ${i + 1} 段塌缩/落页脚（${t}..${b}），作废重试` }
     }
   }
@@ -184,7 +196,7 @@ export function validateMeasureSegments (segs, expected) {
   if (expected >= 3 && new Set(tops.map(t => Math.round(t / 8))).size === 1) {
     return { ok: false, error: '所有题共用同一纵向带（疑似整页占位）' }
   }
-  return { ok: true, sorted }
+  return { ok: true, sorted, droppedIndices }
 }
 
 
@@ -1119,7 +1131,10 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
     const boxes = {}
     let bad = 0
     let badDetail = []
+    const droppedSegs = new Set(gate.droppedIndices || [])
     for (let i = 0; i < list.length; i++) {
+      // 塌缩/落页脚段已在闸门判定可剔除：该题不出框，其余照常（2026-12-26）
+      if (droppedSegs.has(i)) { bad++; badDetail.push(`${i + 1}:塌缩/落页脚剔除`); continue }
       const seg = sorted[i]
       const rawTop = Number(seg.y_top)
       const rawBottom = Number(seg.y_bottom)

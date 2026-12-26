@@ -1109,3 +1109,25 @@ test('放大锚点下限不顶分界进末题题干：期末复习3 Q14/Q15双�
     assert.ok(out.q14.y + out.q14.height <= 876, `${label}平铺q14下沿${out.q14.y + out.q14.height}不得吞Q15题干`)
   }
 })
+
+test('大页单段落页脚 → 只剔除该段其余放行（2026-12-26 陈昊煜英语卷第20段935..960整页无框连环重试）', () => {
+  const segs = Array.from({ length: 20 }, (_, i) => seg(i + 1, 40 + i * 44, 40 + (i + 1) * 44))
+  segs[19] = seg(20, 935, 960)
+  const r = validateMeasureSegments(segs, 20)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.droppedIndices, [19])
+  assert.equal(r.sorted.length, 20)
+})
+
+test('大页塌缩段占比超四分之一 → 仍整页作废（模型整体丢尾）', () => {
+  const segs = Array.from({ length: 11 }, (_, i) => seg(i + 1, 60 + i * 70, 60 + (i + 1) * 70))
+  segs[8] = seg(9, 935, 950); segs[9] = seg(10, 948, 962); segs[10] = seg(11, 960, 974)
+  assert.equal(validateMeasureSegments(segs, 11).ok, false)
+})
+
+test('无塌缩段时 droppedIndices 为空', () => {
+  const segs = Array.from({ length: 10 }, (_, i) => seg(i + 1, 60 + i * 80, 60 + (i + 1) * 80))
+  const r = validateMeasureSegments(segs, 10)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.droppedIndices, [])
+})
