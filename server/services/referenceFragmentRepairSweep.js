@@ -33,6 +33,13 @@ export const REPAIR_TARGETS = [
 ]
 
 const normAnswer = (v) => String(v ?? '').replace(/\s+/g, '')
+// 学生答案可能是完整过程（末行「=3+√6」）：取末个等号后的结论做等价判定
+const studentConclusionEquivalent = (studentAnswer, expected) => {
+  const text = String(studentAnswer ?? '')
+  if (answersEquivalent(text, expected)) return true
+  const tail = text.split(/[=＝]/).pop()
+  return answersEquivalent(tail, expected)
+}
 
 let _diag = { runs: 0, lastRunAt: null, repaired: 0, flipped: 0, alreadyDone: 0, skipped: [] }
 export const getReferenceFragmentRepairDiagnostics = () => ({ ..._diag, skipped: [..._diag.skipped] })
@@ -83,7 +90,7 @@ export const sweepReferenceFragmentRepair = async ({ logTag = 'reference_fragmen
       const q = rows[0]
       if (normAnswer(q.answer) === normAnswer(target.newAnswer)) {
         // 参考已改完整；Q19 若判定仍错且形态未变，补走改判（上轮中途失败的续跑）
-        if (target.flipToCorrect && q.is_correct === false && answersEquivalent(q.student_answer, target.newAnswer) && !q.review_status) {
+        if (target.flipToCorrect && q.is_correct === false && studentConclusionEquivalent(q.student_answer, target.newAnswer) && !q.review_status) {
           await flipVerdict(q, target, logTag)
           result.flipped++
         } else {
@@ -104,7 +111,7 @@ export const sweepReferenceFragmentRepair = async ({ logTag = 'reference_fragmen
           result.skipped.push({ prefix: target.prefix, reason: '判定形态已变（非判错）' })
           continue
         }
-        if (!answersEquivalent(q.student_answer, target.newAnswer)) {
+        if (!studentConclusionEquivalent(q.student_answer, target.newAnswer)) {
           result.skipped.push({ prefix: target.prefix, reason: `学生答案与3+√6不等价（实存:${normAnswer(q.student_answer).slice(0, 40)}）` })
           continue
         }
