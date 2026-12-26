@@ -52,8 +52,8 @@ test('子集段：塌缩/落页脚段 → 整批拦下（不剔除凑数）', ()
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })
 
-test('子集段：段号越出清单 → 拦下', () => {
-  const segs = [seg(29, 60, 300), seg(30, 310, 600), seg(31, 610, 900)]
+test('子集段：印刷题号全越出清单 → 拦下', () => {
+  const segs = [seg(1, 60, 300, 31), seg(2, 310, 600, 32), seg(3, 610, 900, 33)]
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })
 
@@ -113,4 +113,18 @@ test('measureBestOf 子集模式：同一闸门错误连犯两次早停，不四
   })
   assert.equal(calls, 2)
   assert.ok(r.error)
+})
+
+test('子集段：印刷4-13、清单缺11-13（线上实锤）→ 已提取的4-10配题出框，未提取段丢弃', () => {
+  const list = [1,2,3,4,5,6,7,8,9,10,14,15,16].map(n => ({ id: `q${n}`, question_number: n }))
+  const segs = Array.from({ length: 10 }, (_, i) => seg(i + 1, 40 + i * 92, 120 + i * 92, 4 + i))
+  const r = validateSubsetMeasureSegments(segs, list)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.indices, [3, 4, 5, 6, 7, 8, 9])
+  assert.equal(r.sorted.length, 7)
+})
+
+test('子集段：印刷序列大半对不上清单 → 拦下', () => {
+  const segs = [seg(1, 40, 200, 40), seg(2, 210, 400, 41), seg(3, 410, 600, 42), seg(4, 610, 900, 1)]
+  assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })

@@ -252,6 +252,26 @@ export function validateSubsetMeasureSegments (segs, list) {
     if (printedSeq.every((n, i) => listPrinted[start + i] === n)) windows.push(start)
   }
   if (!windows.length) {
+    // 卷面有题未被提取进清单（2026-12-26 线上实锤：本页印刷 4..13，
+    // 清单只有 1..10,14..，11-13 未提取）：印刷题号在清单里唯一命中
+    // 的段照常配题出框，未命中的段丢弃。护栏：印刷序列严格递增、
+    // 命中段≥2 且占段数一半以上、命中下标在清单里连续递增；
+    // 印刷题号在清单里重复出现（栏目重启）不走此路，歧义作废。
+    const increasing = printedSeq.every((n, i) => i === 0 || n > printedSeq[i - 1])
+    const hitIdx = printedSeq.map(n => {
+      const hits = listPrinted.map((v, i) => (v === n ? i : -1)).filter(i => i >= 0)
+      return hits.length === 1 ? hits[0] : -1
+    })
+    const mapped = hitIdx.map((idx, i) => ({ idx, seg: segs[i] })).filter(x => x.idx >= 0)
+    const mappedContiguous = mapped.every((x, i) => i === 0 || x.idx === mapped[i - 1].idx + 1)
+    if (increasing && mapped.length >= 2 && mapped.length * 2 >= segs.length && mappedContiguous) {
+      return {
+        ok: true,
+        sorted: mapped.map(x => x.seg),
+        indices: mapped.map(x => x.idx),
+        droppedIndices: [],
+      }
+    }
     return { ok: false, error: `子集段印刷题号序列在清单中无连续窗口：模型报 ${printedSeq.join(',')}` }
   }
   let start = windows[0]
