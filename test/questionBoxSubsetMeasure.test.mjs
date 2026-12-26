@@ -7,7 +7,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateSubsetMeasureSegments, measureBestOf, scoreMeasureBoxes } from '../server/services/questionBoxMeasure.js'
+import { validateSubsetMeasureSegments, measureBestOf, scoreMeasureBoxes, subsetPageAlreadyCovered } from '../server/services/questionBoxMeasure.js'
 
 const list30 = Array.from({ length: 30 }, (_, i) => ({
   id: `q${i + 1}`, question_number: i + 1, content: `stem number ${i + 1} content here`,
@@ -167,4 +167,39 @@ test('子集打分不平铺：末题框不被下方选项行墨迹拉长（线�
   const r = scoreMeasureBoxes(JSON.parse(JSON.stringify(boxes)), list, null, bands, { skipTile: true })
   assert.equal(r.boxes.q10.y, 705)
   assert.ok(r.boxes.q10.y + r.boxes.q10.height <= 760, `末题下沿${r.boxes.q10.y + r.boxes.q10.height}被拉长`)
+})
+
+test('子集段：印刷45-50配系统28-33偏移17（2026-12-27陈昊煜卷第6页误框实锤）→ 拦下', () => {
+  const list = [1,2,3,4,5,6,7,8,9,10,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33]
+    .map(n => ({ id: `q${n}`, question_number: n, content: `stem number ${n} content here` }))
+  // 模型把卷面45-50题段配给清单28-33，stem_head照抄清单题干（命中），偏移恒定17
+  const segs = [28,29,30,31,32,33].map((n, i) => seg(25 + i, 158 + i * 20, 179 + i * 20, 45 + i))
+  segs.forEach((s, i) => { s.stem_head = `stem number ${28 + i}` })
+  const r = validateSubsetMeasureSegments(segs, list)
+  assert.equal(r.ok, false)
+})
+
+test('子集段：印刷39-50整段不在清单范围且题干对不上（第5页实锤）→ 本页无清单题终局', () => {
+  const list = [1,2,3,4,5,6,7,8,9,10,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33]
+    .map(n => ({ id: `q${n}`, question_number: n, content: `stem number ${n} content here` }))
+  const segs = Array.from({ length: 12 }, (_, i) => ({
+    no: 39 + i, printed_no: 39 + i, stem_head: 'unrelated reading passage text', y_top: 60 + i * 70, y_bottom: 120 + i * 70,
+  }))
+  const r = validateSubsetMeasureSegments(segs, list)
+  assert.equal(r.ok, false)
+  assert.match(r.error, /^子集本页无清单题/)
+})
+
+test('子集跨页覆盖：整卷题已在其他页全部出框 → 本页不再量框（第4页重复配Q1-Q10实锤）', () => {
+  const qs = list30
+  const entries = [
+    { page: 1, subsetV: 7, boxes: Object.fromEntries(qs.slice(0, 10).map(q => [q.id, {}])) },
+    { page: 2, subsetV: 7, boxes: Object.fromEntries(qs.slice(10, 25).map(q => [q.id, {}])) },
+    { page: 3, subsetV: 7, boxes: Object.fromEntries(qs.slice(25).map(q => [q.id, {}])) },
+    // 旧版误框缓存（无 subsetV 标记）不算覆盖证据
+    { page: 6, boxes: { q1: {} } },
+  ]
+  assert.equal(subsetPageAlreadyCovered(qs, entries, 4), true)
+  assert.equal(subsetPageAlreadyCovered(qs, entries, 3), false) // 本页自己的框不算别页覆盖
+  assert.equal(subsetPageAlreadyCovered(qs, entries.slice(0, 2), 4), false) // 还没全覆盖
 })

@@ -369,7 +369,11 @@ export function validateSubsetMeasureSegments (segs, list) {
       const qn = listPrinted[cand.indices[i]]
       return Number.isFinite(qn) ? mainNo(sg.printed_no) - qn : null
     }).filter(v => v !== null)
-    const offsetOk = !offsets.length || offsets.every(v => v === offsets[0])
+    // 偏移恒定还不够：幅度须小（2026-12-27陈昊煜卷第6页实锤：卷面印刷
+    // 45-50不在系统30题内，模型配给系统28-33、偏移恒定17、stem_head照抄
+    // 清单题干命中，误框罩住无关题选项行并入缓存）。已知合法错位是完形
+    // 空格号重编+3；偏移>10说明本页段落是清单外的另一节，宁可无框不画错框。
+    const offsetOk = !offsets.length || (offsets.every(v => v === offsets[0]) && Math.abs(offsets[0]) <= 10)
     const scores = cand.segs.map((sg, i) => stemHeadMatchScore(sg.stem_head, arr[cand.indices[i]]?.content))
     const stemHits = scores.filter(v => v > 0).length
     const stemScore = scores.reduce((a, b) => a + b, 0)
@@ -381,13 +385,41 @@ export function validateSubsetMeasureSegments (segs, list) {
     return c.stemHits >= need
   }).sort((a, b) => (b.stemHits - a.stemHits) || (b.stemScore - a.stemScore))
   if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits || eligible[0].stemScore > eligible[1].stemScore)) {
-    return { ok: true, sorted: eligible[0].segs, indices: eligible[0].indices, droppedIndices: [] }
+    return { ok: true, sorted: eligible[0].segs, indices: eligible[0].indices, droppedIndices: [], stemHits: eligible[0].stemHits, stemReported: eligible[0].segs.filter(sg => sg.stem_head).length }
   }
   if (eligible.length > 1) {
     return { ok: false, error: `子集段配题多解歧义（候选清单下标 ${eligible.map(g => g.indices.join('/')).join(' | ')}），作废重试` }
   }
   const bestStemHits = scored.length ? Math.max(...scored.map(c => c.stemHits)) : 0
+  // 本页无清单题终局（2026-12-27陈昊煜卷第5页实锤：卷面印刷39-50整段
+  // 不在系统题号1-33内、题干命中0/12，本页内容根本没被提取进系统；
+  // 旧口径当普通失败，前端连环重试整页无框白烧通道）。印刷序列整段落在
+  // 清单题号范围外且无候选过闸 = 本页没有清单题，端点据此前缀终局无框、
+  // 不重试。合法错位（完形+3）印刷序列与清单范围有交叠，不触发。
+  const finitePrinted = listPrinted.filter(Number.isFinite)
+  if (segs.length >= 3 && finitePrinted.length
+    && (printedSeq2[0] > Math.max(...finitePrinted) || printedSeq2[printedSeq2.length - 1] < Math.min(...finitePrinted))) {
+    return { ok: false, error: `子集本页无清单题：印刷题号 ${printedSeq2.join(',')} 不在清单题号 ${Math.min(...finitePrinted)}-${Math.max(...finitePrinted)} 内，题干首行最佳命中 ${bestStemHits}/${segs.length}` }
+  }
   return { ok: false, error: `子集段配题无解：段号 ${nos.join(',')}，印刷题号 ${printedSeq2.join(',')}，题干首行最佳命中 ${bestStemHits}/${segs.length}` }
+}
+
+/**
+ * 子集跨页覆盖（2026-12-27陈昊煜卷第4页实锤）：系统30题已在第1-3页
+ * 全部出框，第4页卷面是未提取的阅读题，子集量框仍把Q1-Q10重复配到
+ * 第4页并入缓存（老师点Q1-Q10会看到别页误框）。整卷题已在其他页
+ * 全部有框时，本页必无清单题，不再量框。只认当前版（subsetV=7）缓存
+ * 条目作覆盖证据，旧版误框不算；本页自己的框不算别页覆盖。
+ */
+export function subsetPageAlreadyCovered (qs, entries, pageNumber) {
+  const ids = (qs || []).map(q => q?.id).filter(Boolean)
+  if (!ids.length) return false
+  const covered = new Set()
+  for (const e of entries || []) {
+    if (!e || e.subsetV !== 7 || Number(e.page) === Number(pageNumber)) continue
+    for (const id of Object.keys(e.boxes || {})) covered.add(id)
+  }
+  return ids.every(id => covered.has(id))
 }
 
 /**
@@ -1672,6 +1704,9 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     if (subsetMode && attempts.length >= 2 && !okRuns.length) {
       const [a, b] = attempts.slice(-2)
       if (a.error && a.error === b.error) return true
+      // 本页无清单题两测同证即停（印刷序列可略有出入，前缀同即同结论）
+      if (String(a.error || '').startsWith('子集本页无清单题')
+        && String(b.error || '').startsWith('子集本页无清单题')) return true
     }
     // 锚点可疑已坐实（≥2测只被锚点闸拒、框位一致、缩放签名齐）立即停测
     // 走下方兜底（2026-12-22晚）：旧口径测满4轮——锚点整体放大时正常测
