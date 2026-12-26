@@ -98,3 +98,48 @@ test('stemTrustSegments：题干过闸且锚点整批在段顶上方 → 信段'
   // 题干命中不足 → 不信
   assert.equal(stemTrustSegments({ stemReported: 8, stemHits: 2, boxes: mkBoxes(), list: mkList(), anchorBoxes: mkAnchors() }), false)
 })
+
+// ── 命中率根因（2026-12-26 22:00轮复现）：提示词要求 stem_head 前20字，
+// 旧核对却要6词元连续窗且≥8字：英文20字约4词元、带题号（存量题干无题号）
+// 窗口=全部词元必对不上；中文6词元=6字被≥8整批跳过。一字不差也命中0。
+test('英文 stem_head 按提示词报前20字带题号 → 命中放行', () => {
+  const heads = ['1. Would you mind __', '2. The farmers on t', '3. We should keep th', '4. My brother enjoys']
+  const segs = heads.map((h, i) => seg(i + 1, 100 + i * 60, h))
+  const r = validateMeasureSegments(segs, 4, list)
+  assert.equal(r.ok, true, r.error || '')
+  assert.equal(r.stemHits, 4)
+})
+
+test('中文 stem_head 一字不差 → 命中放行', () => {
+  const clist = [
+    { id: 'c1', content: '已知二次函数图象经过点求解析式' },
+    { id: 'c2', content: '如图在三角形中点为中点求证平行' },
+    { id: 'c3', content: '计算下列各式的值并写出过程' },
+  ]
+  const segs = [
+    seg(1, 100, '已知二次函数图象经过点求'),
+    seg(2, 200, '如图在三角形中点为中点求'),
+    seg(3, 300, '计算下列各式的值并写出过'),
+  ]
+  const r = validateMeasureSegments(segs, 3, clist)
+  assert.equal(r.ok, true, r.error || '')
+  assert.equal(r.stemHits, 3)
+})
+
+test('中文模板前缀相同但段上移一题 → 仍作废（与上一题对得更长）', () => {
+  const clist = [
+    { id: 'c1', content: '计算下列各式的值：根号十二加根号二十七' },
+    { id: 'c2', content: '计算下列各式的值：根号十八减根号八' },
+    { id: 'c3', content: '计算下列各式的值：根号五十除以根号二' },
+    { id: 'c4', content: '计算下列各式的值：根号三乘以根号十二' },
+  ]
+  const segs = [
+    seg(1, 100, '计算下列各式的值：根号十二加根号'),
+    seg(2, 160, '计算下列各式的值：根号十二加根号'),
+    seg(3, 220, '计算下列各式的值：根号十八减根号'),
+    seg(4, 280, '计算下列各式的值：根号五十除以根'),
+  ]
+  const r = validateMeasureSegments(segs, 4, clist)
+  assert.equal(r.ok, false)
+  assert.match(r.error, /题干核对/)
+})

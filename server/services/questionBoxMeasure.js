@@ -69,7 +69,7 @@ export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试
 必须是在图上逐题看出来的真实位置。
 
 只输出 JSON，不要任何解释：
-{"segments":[{"no":1,"y_top":0,"y_bottom":0,"x_left":60,"x_right":960,"stem_head":"该题题干句原文前20字"}]}`
+{"segments":[{"no":1,"y_top":0,"y_bottom":0,"x_left":60,"x_right":960,"stem_head":"该题题干句原文前30字（不含题号）"}]}`
 
 /** 纵向区间允许的逆序容差（模型给的整数会有几格抖动；同一道题的相邻小问偶发标反） */
 const ORDER_TOLERANCE = 40
@@ -210,8 +210,10 @@ export function validateMeasureSegments (segs, expected, list = null) {
     sorted.forEach((sg, i) => {
       if (dropped.has(i) || !String(sg.stem_head || '').trim()) return
       reported++
-      if (stemHeadMatches(sg.stem_head, list[i]?.content)) hits++
-      else if (i > 0 && stemHeadMatches(sg.stem_head, list[i - 1]?.content)) prevHits++
+      const own = stemHeadMatchScore(sg.stem_head, list[i]?.content)
+      const prev = i > 0 ? stemHeadMatchScore(sg.stem_head, list[i - 1]?.content) : 0
+      if (own > 0 && own >= prev) hits++
+      else if (prev > own) prevHits++
     })
     if (reported > 0 && prevHits >= 3 && prevHits > hits) {
       return { ok: false, error: `题干核对：${prevHits}段段首对上上一题题干（疑段整体上移一行），作废重试` }
@@ -260,26 +262,34 @@ const stemTokens = (v) => String(v ?? '')
   .toLowerCase()
   .replace(/__\d+__/g, ' ')
   .match(/[a-z]+|\d+(?:\.\d+)?|[\u4e00-\u9fff]/g) || []
-const stemHeadMatches = (head, content) => {
+// 题干首行与清单题干的最长连续公共词元段字数（0=不算命中）。
+// 2026-12-26 22:00轮复现旧口径必漏：提示词要求 stem_head 前20字，旧核对
+// 要6词元连续窗且≥8字——英文20字约4词元、还带题号（存量题干无题号），
+// 窗口=全部词元必对不上；中文6词元=6字被≥8整批跳过。一字不差命中0，
+// 量框反复作废重试（陆晨曦卷约13分钟）。改最长公共段：≥3词元且≥8字
+// （含数字词元≥6字，数字辨识度高）；段首题号词元先剔（题号不在题干里）。
+// 模板化公共前缀靠分数比较判错位：与上一题对得更长才算上移，不靠一刀切。
+const stemHeadMatchScore = (head, content) => {
   const h = stemTokens(head)
-  const c = stemTokens(content)
-  if (h.length < 3 || c.length < 3) return false
-  // 题干首行词元序列须有一段连续子序列出现在清单题干里（或反之）；
-  // 数字词元逐字比对，防 stem1 误配 stem11、模板化题干公共前缀误配。
-  const windowIn = (needle, hay) => {
-    const w = Math.min(6, needle.length)
-    if (w < 3) return false
-    for (let i = 0; i + w <= needle.length; i++) {
-      const frag = needle.slice(i, i + w).join('\u0001')
-      if (frag.replace(/\u0001/g, '').length < 8) continue
-      for (let j = 0; j + w <= hay.length; j++) {
-        if (hay.slice(j, j + w).join('\u0001') === frag) return true
-      }
+  while (h.length && /^\d+(?:\.\d+)?$/.test(h[0])) h.shift()
+  const c = stemTokens(content).slice(0, 600)
+  if (h.length < 3 || c.length < 3) return 0
+  let best = { chars: 0, tokens: 0, digit: false }
+  let prev = new Array(c.length + 1).fill(null)
+  for (let i = 1; i <= h.length; i++) {
+    const cur = new Array(c.length + 1).fill(null)
+    for (let j = 1; j <= c.length; j++) {
+      if (h[i - 1] !== c[j - 1]) continue
+      const p = prev[j - 1] || { chars: 0, tokens: 0, digit: false }
+      cur[j] = { chars: p.chars + h[i - 1].length, tokens: p.tokens + 1, digit: p.digit || /\d/.test(h[i - 1]) }
+      if (cur[j].chars > best.chars || (cur[j].chars === best.chars && cur[j].tokens > best.tokens)) best = cur[j]
     }
-    return false
+    prev = cur
   }
-  return windowIn(h, c) || windowIn(c, h)
+  if (best.tokens < 3) return 0
+  return (best.chars >= 8 || (best.chars >= 6 && best.digit)) ? best.chars : 0
 }
+const stemHeadMatches = (head, content) => stemHeadMatchScore(head, content) > 0
 
 export function validateSubsetMeasureSegments (segs, list) {
   const arr = list || []
@@ -356,15 +366,17 @@ export function validateSubsetMeasureSegments (segs, list) {
       return Number.isFinite(qn) ? mainNo(sg.printed_no) - qn : null
     }).filter(v => v !== null)
     const offsetOk = !offsets.length || offsets.every(v => v === offsets[0])
-    const stemHits = cand.segs.filter((sg, i) => stemHeadMatches(sg.stem_head, arr[cand.indices[i]]?.content)).length
-    scored.push({ ...cand, offsetOk, stemHits })
+    const scores = cand.segs.map((sg, i) => stemHeadMatchScore(sg.stem_head, arr[cand.indices[i]]?.content))
+    const stemHits = scores.filter(v => v > 0).length
+    const stemScore = scores.reduce((a, b) => a + b, 0)
+    scored.push({ ...cand, offsetOk, stemHits, stemScore })
   }
   const eligible = scored.filter(c => {
     if (!c.offsetOk) return false
     const need = c.segs.length <= 4 ? c.segs.length : Math.max(3, Math.ceil(c.segs.length / 3))
     return c.stemHits >= need
-  }).sort((a, b) => b.stemHits - a.stemHits)
-  if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits)) {
+  }).sort((a, b) => (b.stemHits - a.stemHits) || (b.stemScore - a.stemScore))
+  if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits || eligible[0].stemScore > eligible[1].stemScore)) {
     return { ok: true, sorted: eligible[0].segs, indices: eligible[0].indices, droppedIndices: [] }
   }
   if (eligible.length > 1) {
@@ -1219,8 +1231,8 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 连续一段。只切本页真能找到题干的题，段号=清单序号并逐段报印刷题号
   // 核对；不在本页的题绝不编段（编段尾部塌缩落页脚、整页作废）。
   const subsetHead = subsetMode
-    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=清单中该题题干句在卷面上的原文前20字（不是段首行、不是选项行；配题核对用，印刷题号与清单题号可能整体错位，以题干为准）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
-    : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）；每段必须填 stem_head=该段 y_top 所在行起、卷面上该题题干句的原文前20字（照卷面抄，不是选项行；段首若是上一题的选项行，说明段整体上移一行，必须把 y_top 下移到本题题号行再抄）。`
+    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=清单中该题题干句在卷面上的原文前30字（不含题号）（不是段首行、不是选项行；配题核对用，印刷题号与清单题号可能整体错位，以题干为准）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
+    : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）；每段必须填 stem_head=该段 y_top 所在行起、卷面上该题题干句的原文前30字（不含题号）（照卷面抄，不是选项行；段首若是上一题的选项行，说明段整体上移一行，必须把 y_top 下移到本题题号行再抄）。`
   const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。⛔ 选择题的选项行属于本题、必须在段内：段只罩题干一行、选项落在下一段里是错的（2026-12-26 实测英语单选每段只切一行、框整体上移一行）；下一段只能从下一题题号行开始。${extraInstruction ? '\n' + extraInstruction : ''}`
 
   const callOnce = async () => {
