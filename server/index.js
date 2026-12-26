@@ -4175,7 +4175,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const diagMode = paperIds.length ? 'paper' : (subsetMode ? 'subset' : 'image')
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
-      && (cachedEntry.stemVerified === true || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).filter(x => cachedEntry.stemVerified !== true || !(x.includes('切掉本题答案行') || x.includes('粗锚点仅扣分') || x.includes('只罩答案行'))).length === 0) {
+      && (cachedEntry.stemVerified === true || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).filter(x => !(cachedEntry.stemVerified === true && (x.includes('切掉本题答案行') || x.includes('粗锚点仅扣分') || x.includes('只罩答案行'))) && !(cachedEntry.weakPartial === true && (x.includes('只罩答案行') || x.includes('大片空白')))).length === 0) { // weakPartial(2026-12-27): 多测一致+题干强命中兜底采用的框,弱检出不许在缓存读时把框再拒掉重测
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
       return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
     }
@@ -4243,7 +4243,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框', retryAfterMs })
     }
     _refineFailMemo.delete(memoKey)
-    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true } } }
+    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, weakPartial: r.weakPartialAccepted === true } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     _refineInFlight.delete(inflightKey)
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })

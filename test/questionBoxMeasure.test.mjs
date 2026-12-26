@@ -1131,3 +1131,39 @@ test('无塌缩段时 droppedIndices 为空', () => {
   assert.equal(r.ok, true)
   assert.deepEqual(r.droppedIndices, [])
 })
+
+test('弱部分框多测一致兜底：谭Day02作答区大片留白+锚点间距拉大不再整页无框（2026-12-27实锤）', async () => {
+  // 真实数据：4测段界几乎一致、题干命中5-6/6，score86只因两条弱启发式
+  // （题1框高43<锚点间距140的0.42、题2框高174墨迹10%）被整批拒绝，
+  // 前端连环重试整页无框。题2实为作答区大片留白、题1锚点间距被题2
+  // 作答区锚点(280)拉大，框本身是对的。
+  const nos = ['1', '2', '3(1)', '3(2)', '4', '5']
+  const list = nos.map((n, i) => ({ id: 'q' + (i + 1), question_number: n }))
+  const segs = [[152, 206], [230, 420], [448, 560], [565, 665], [670, 775], [780, 920]]
+  const anchors = {
+    q1: { y: 140, left: 600, right: 650, center: 625, height: 40 },
+    q2: { y: 280, left: 200, right: 700, center: 450, height: 100 },
+    q3: { y: 485, left: 520, right: 570, center: 545, height: 40 },
+    q4: { y: 580, left: 100, right: 900, center: 500, height: 60 },
+    q5: { y: 680, left: 100, right: 900, center: 500, height: 60 },
+    q6: { y: 880, left: 100, right: 900, center: 500, height: 60 },
+  }
+  const bands = [[51, 171], [173, 225], [231, 246], [385, 388], [415, 418], [428, 465], [469, 480], [484, 507], [508, 512], [516, 548], [550, 561], [567, 585], [589, 604], [617, 640], [645, 653], [670, 690], [694, 713], [717, 720], [775, 820], [831, 839], [884, 901], [910, 929]]
+    .map(([top, bottom]) => ({ top, bottom }))
+  const mkBoxes = () => Object.fromEntries(segs.map(([t, b], i) => ['q' + (i + 1), { x: 60, y: t, width: 900, height: b - t, left: 60, right: 960 }]))
+  // 单测仍被弱启发式拒绝（不单测放行，防真错位框靠题干自报过闸）
+  const one = await measureBestOf({ list, anchorBoxes: anchors, maxRuns: 1, measureFn: async () => ({ boxes: mkBoxes(), bands, stemHits: 6, stemReported: 6 }) })
+  assert.equal(one.picked, null)
+  assert.match(one.error, /部分框未修回/)
+  // 题干命中弱（2/6）多测一致也不兜底
+  const weakStem = await measureBestOf({ list, anchorBoxes: anchors, maxRuns: 4, measureFn: async () => ({ boxes: mkBoxes(), bands, stemHits: 2, stemReported: 6 }) })
+  assert.equal(weakStem.picked, null)
+  // 题干强命中+两测一致 → 兜底采用，两测即停不白烧后两测
+  let calls = 0
+  const r = await measureBestOf({ list, anchorBoxes: anchors, maxRuns: 4, measureFn: async () => { calls++; return { boxes: mkBoxes(), bands, stemHits: 5, stemReported: 6 } } })
+  assert.ok(r.picked, '弱部分框兜底应采用')
+  assert.equal(r.weakPartialAccepted, true)
+  assert.equal(calls, 2, '两测一致即停')
+  assert.equal(Object.keys(r.boxes).length, 6)
+  assert.ok(r.boxes.q2.y <= 231 && r.boxes.q2.y + r.boxes.q2.height >= 400, '题2框罩住题干与作答区')
+})

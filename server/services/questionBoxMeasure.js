@@ -1406,6 +1406,17 @@ export function snapBoundaryToGap (y, bands, maxSnap = 40) {
   return y
 }
 
+/**
+ * 弱部分框检出（2026-12-27谭轶轩Day02实锤）：「只罩答案行」靠锚点间距推断、
+ * 「大片空白」靠墨迹覆盖推断，两条都是疑似级——作答区大片留白、下一题锚点
+ * 落在作答区深处时都会误报。单测仍按残留拒绝（防真错位），但多测一致+
+ * 题干强命中时只扣分不整页无框（见 measureBestOf 兜底）。误切半/留白未
+ * 覆盖/切掉答案行是硬检出，不在此列。
+ */
+export function isWeakPartialIssue (x) {
+  return String(x || '').includes('只罩答案行') || String(x || '').includes('大片空白')
+}
+
 export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = [], opts = {}) {
   const boxes = {}
   for (const [id, b] of Object.entries(boxesIn || {})) {
@@ -1486,7 +1497,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   const gatingResidual = [...new Set(residualIssues.filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分')))]
   const partialFailed = gatingResidual.length >= 2 || gatingResidual.some(x => x.includes('误切半'))
   const ok = !failed && !partialFailed && coverage >= 0.5 && present.length > 0
-  return { boxes, score, parts, ok, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }
+  return { boxes, score, parts, ok, residualIssues, gatingResidual, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }
 }
 
 /** 中位拼框候选（原端点平铺逻辑下沉）：逐题中位+边界共识平铺，并排对跳过平铺。 */
@@ -1592,6 +1603,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   const attempts = []
   const okRuns = []
   const anchorGateRuns = [] // 只被锚点闸拒的测（锚点本身可疑时兜底，见下）
+  const weakPartialRuns = [] // 只被弱部分框检出拒的测（多测一致+题干强命中时兜底，见下）
   let pageBands = [] // 同一页图行带各测相同，任一测带回即可供打分/拼框二次平铺
   let lastError = ''
   // 单测执行+记账（结果按 run 序入账，并行首对也保持确定性）。
@@ -1622,6 +1634,16 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     else {
       lastError = scored.error
       if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
+      // 弱部分框兜底候选：残留全是弱检出、其余评分项满分（覆盖/锚点/
+      // 单调/段高/并排无一扣分）、题干强命中（报≥3且命中≥2/3）。单测
+      // 不放行——题干是模型自报，真错位框也可能自报对；须多测一致互证。
+      const stemStrong = (r.stemReported || 0) >= 3 && (r.stemHits || 0) * 3 >= (r.stemReported || 0) * 2
+      const restFull = scored.parts.coverage === 20 && scored.parts.anchor === 25
+        && scored.parts.monotonic === 15 && scored.parts.heights === 10 && scored.parts.sideBySide === 10
+      if (stemStrong && restFull && scored.gatingResidual?.length
+        && scored.gatingResidual.every(isWeakPartialIssue)) {
+        weakPartialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual })
+      }
     }
   }
   // 锚点系统性缩放签名：框外锚点≥3且≥80%同侧（段题配错是两侧乱偏）。
@@ -1654,6 +1676,11 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     // 被选中。停测后兜底判据不变，不放宽任何闸门。
     if (!okRuns.length && anchorGateRuns.length >= 2 &&
       anchorGateRuns.some(r => hasAgreeingPartner(r) && anchorSuspectSig(r.boxes))) return true
+    // 弱部分框兜底已坐实（≥2测只被弱检出拒、框位一致）立即停测走兜底：
+    // 旧口径测满4轮全被同一弱检出拒（谭Day02四测score86、约78秒），
+    // 前端再连环重试整页无框，白烧通道额度。
+    if (!okRuns.length && weakPartialRuns.length >= 2 &&
+      weakPartialRuns.some(r => weakPartialRuns.some(o => o !== r && measureBoxesAgree(r.boxes, o.boxes, 20)))) return true
     if (okRuns.length >= 2) {
       const [a, b] = okRuns.slice(-2)
       if (measureBoxesAgree(a.boxes, b.boxes)) return true
@@ -1682,6 +1709,24 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       attempts.push({ run: 'median', score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
       // 中位边界历史上更稳（漏末行少），同分附近优先；但拼坏被闸拒时绝不采用
       if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2), stemVerified: medianTrust })
+    }
+  }
+  // 弱部分框兜底（2026-12-27谭轶轩Day02实锤）：四测段界几乎一致、题干
+  // 命中5-6/6、其余评分项满分，只因「题1框高43明显小于锚点间距140」+
+  // 「题2框高174墨迹覆盖仅10%」两条弱检出凑满≥2残留整批拒绝，前端
+  // 连环重试整页无框。题2实为作答区大片留白（题干带231..246、作答
+  // 墨迹385起）、题1锚点间距被题2作答区锚点280拉大，框本身是对的。
+  // 判据须齐：≥2测只被弱检出拒（硬检出/锚点闸/框序闸一律不兜底）+
+  // 两测框位一致（±20独立互证）+每测题干强命中与其余项满分（record
+  // 处已筛）。齐了采用分最高测，attempts留痕，不静默放行。
+  if (!candidates.length && weakPartialRuns.length >= 2) {
+    const tries = weakPartialRuns
+      .filter(r => weakPartialRuns.some(o => o !== r && measureBoxesAgree(r.boxes, o.boxes, 20)))
+      .sort((a, b) => b.score - a.score)
+    if (tries.length) {
+      const pick = tries[0]
+      attempts.push({ run: 'weak-partial-consensus', score: pick.score, ok: true, error: `弱部分框检出（${pick.residual.join('；')}）但多测框位一致且题干强命中，兜底采用run${pick.run}` })
+      candidates.push({ label: `run${pick.run}-weakpartial`, boxes: pick.boxes, score: pick.score, rank: pick.score, weakPartial: true })
     }
   }
   // 锚点坐标系可疑兜底（2026-12-22谭轶轩期末复习3实锤）：原图核对末题
@@ -1734,7 +1779,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   }
   candidates.sort((a, b) => b.rank - a.rank)
   const best = candidates[0]
-  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true }
+  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true, weakPartialAccepted: best.weakPartial === true }
 }
 
 const clamp = (v) => Math.max(0, Math.min(1000, Number.isFinite(v) ? v : 0))
