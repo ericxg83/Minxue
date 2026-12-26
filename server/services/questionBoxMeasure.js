@@ -218,7 +218,11 @@ export function validateMeasureSegments (segs, expected, list = null) {
     if (reported > 0 && prevHits >= 3 && prevHits > hits) {
       return { ok: false, error: `题干核对：${prevHits}段段首对上上一题题干（疑段整体上移一行），作废重试` }
     }
-    if (reported > 0 && hits < Math.ceil(reported / 3)) {
+    // 报<3不走命中率闸（2026-12-27谭Day02第2页实锤）：单题页纯公式
+    // 题干 stem_head 与存量公式写法对不上命中0/1，四测确定性作废整页
+    // 无框。本闸防多段整体上移，1-2段无整批上移可查（prevHits闸同为
+    // ≥3才触发），配对由段数/框序/锚点/部分框闸兜底。
+    if (reported >= 3 && hits < Math.ceil(reported / 3)) {
       return { ok: false, error: `题干核对：段首题干仅命中${hits}/${reported}，段题配对不可信，作废重试` }
     }
     stemReported = reported; stemHits = hits

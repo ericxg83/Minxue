@@ -143,3 +143,23 @@ test('中文模板前缀相同但段上移一题 → 仍作废（与上一题对
   assert.equal(r.ok, false)
   assert.match(r.error, /题干核对/)
 })
+
+test('单题页公式题干 stem_head 命中0 → 不整页作废（2026-12-27谭Day02第2页实锤）', () => {
+  // 第2页只有印刷第6题，题干纯公式（根式化简），stem_head 与存量
+  // content 的公式写法对不上命中0/1，四测确定性作废整页无框。
+  // 题干核对闸防的是多段整体上移，1-2段无整批上移可查，配对由
+  // 段数/框序/锚点/部分框闸兜底；报<3不走命中率闸。
+  const flist = [{ id: 'f1', content: '化简：$\\sqrt{8-2\\sqrt{15}}$ 与 $\\sqrt{2-\\sqrt{3}}$' }]
+  const r = validateMeasureSegments([seg(1, 120, '6. ★★☆ (1)√(8-2√15)')], 1, flist)
+  assert.equal(r.ok, true, r.error || '')
+  assert.equal(r.stemReported, 1)
+  assert.equal(r.stemHits, 0)
+  // 3段起命中率闸照常（防整批上移不放松）
+  const r3 = validateMeasureSegments([
+    seg(1, 100, 'Choose the best answer below'),
+    seg(2, 200, 'Read the passage and answer'),
+    seg(3, 300, 'Complete the following sentences'),
+  ], 3, list.slice(0, 3))
+  assert.equal(r3.ok, false)
+  assert.match(r3.error, /题干核对/)
+})
