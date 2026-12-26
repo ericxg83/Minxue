@@ -31,7 +31,7 @@ test('护栏：旧值逐字乐观锁+人工确认不动+误判形态核对', () 
   assert.match(svc, /人工已确认，不动/)
   assert.match(svc, /btrim\(COALESCE\(answer, ''\)\) = \$3/)
   assert.match(svc, /q\.is_correct !== false/)
-  assert.match(svc, /normAnswer\(q\.student_answer\) !== normAnswer\(target\.newAnswer\)/)
+  assert.match(svc, /answersEquivalent\(q\.student_answer, target\.newAnswer\)/)
   assert.match(svc, /rows\.length !== 1/)
 })
 

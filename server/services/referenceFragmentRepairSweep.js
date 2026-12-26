@@ -21,6 +21,7 @@
 import { query, TABLES } from '../config/neon.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 import { createJudgement } from './neonService.js'
+import { answersEquivalent } from '../utils/answerConsensus.js'
 
 export const REPAIR_KEY = 'reference-fragment-20261226'
 
@@ -82,7 +83,7 @@ export const sweepReferenceFragmentRepair = async ({ logTag = 'reference_fragmen
       const q = rows[0]
       if (normAnswer(q.answer) === normAnswer(target.newAnswer)) {
         // 参考已改完整；Q19 若判定仍错且形态未变，补走改判（上轮中途失败的续跑）
-        if (target.flipToCorrect && q.is_correct === false && normAnswer(q.student_answer) === normAnswer(target.newAnswer) && !q.review_status) {
+        if (target.flipToCorrect && q.is_correct === false && answersEquivalent(q.student_answer, target.newAnswer) && !q.review_status) {
           await flipVerdict(q, target, logTag)
           result.flipped++
         } else {
@@ -103,8 +104,8 @@ export const sweepReferenceFragmentRepair = async ({ logTag = 'reference_fragmen
           result.skipped.push({ prefix: target.prefix, reason: '判定形态已变（非判错）' })
           continue
         }
-        if (normAnswer(q.student_answer) !== normAnswer(target.newAnswer)) {
-          result.skipped.push({ prefix: target.prefix, reason: '学生答案形态与核实不一致' })
+        if (!answersEquivalent(q.student_answer, target.newAnswer)) {
+          result.skipped.push({ prefix: target.prefix, reason: `学生答案与3+√6不等价（实存:${normAnswer(q.student_answer).slice(0, 40)}）` })
           continue
         }
       }
