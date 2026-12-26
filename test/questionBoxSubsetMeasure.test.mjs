@@ -40,11 +40,11 @@ test('子集段：缺印刷题号 → 拦下（无据不配题）', () => {
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })
 
-test('子集段：不连续（跳题）→ 拦下', () => {
+test('子集段：跳一题但其余段题干/偏移都对 → 其余照常出框（缺口容忍）', () => {
   const segs = [seg(1, 60, 140), seg(2, 150, 230), seg(4, 240, 320)]
   const r = validateSubsetMeasureSegments(segs, list30)
-  assert.equal(r.ok, false)
-  assert.match(r.error, /配题无解/)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.indices, [0, 1, 3])
 })
 
 test('子集段：塌缩/落页脚段 → 整批拦下（不剔除凑数）', () => {
@@ -139,4 +139,12 @@ test('子集段：缺题干首行 → 拦下（无据不配题）', () => {
   const segs = [seg(1, 60, 300), seg(2, 310, 600), seg(3, 610, 900)]
   delete segs[0].stem_head
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
+})
+
+test('子集段：一小段塌缩（完形单行段高<18）只丢该段、其余照常配题', () => {
+  const segs = Array.from({ length: 10 }, (_, i) => seg(i + 1, 40 + i * 92, 120 + i * 92))
+  segs[7] = seg(8, 684, 694) // 高10塌缩
+  const r = validateSubsetMeasureSegments(segs, list30)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.indices, [0, 1, 2, 3, 4, 5, 6, 8, 9])
 })

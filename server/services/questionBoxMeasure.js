@@ -259,13 +259,21 @@ export function validateSubsetMeasureSegments (segs, list) {
   if (!printedSeq.every((n, i) => i === 0 || n > printedSeq[i - 1])) {
     return { ok: false, error: `子集段印刷题号不严格递增：模型报 ${printedSeq.join(',')}` }
   }
+  // 塌缩/落页脚小段（完形单行段高<18 实锤）占比≤1/4 时只丢该段、
+  // 其余照常配题（与普通模式大页剔除同口径）；超限说明模型整体丢尾。
+  const usable = []
+  let collapsed = 0
   for (const s of segs) {
     const t = Number(s.y_top), b = Number(s.y_bottom)
     if (!Number.isFinite(t) || !Number.isFinite(b)) return { ok: false, error: '坐标非数值' }
-    if (t >= 935 || b - t < 18 || b > 1010 || t < -10) {
-      return { ok: false, error: `子集段塌缩/落页脚（印刷题号${s.printed_no} ${t}..${b}），作废重试` }
-    }
+    if (t >= 935 || b - t < 18 || b > 1010 || t < -10) { collapsed++; continue }
+    usable.push(s)
   }
+  if (collapsed && (usable.length < 2 || collapsed * 4 > segs.length)) {
+    return { ok: false, error: `子集段塌缩/落页脚 ${collapsed}/${segs.length} 段超限，作废重试` }
+  }
+  segs = usable
+  const printedSeq2 = segs.map(s => mainNo(s.printed_no))
   const tops = segs.map(s => Number(s.y_top))
   for (let i = 1; i < tops.length; i++) {
     if (tops[i] < tops[i - 1] - ORDER_TOLERANCE) {
@@ -276,21 +284,21 @@ export function validateSubsetMeasureSegments (segs, list) {
   // 候选配题：{segs: 参与配题的段, indices: 对应清单下标}
   const candidates = []
   const nos = segs.map(s => Number(s.no))
-  if (nos.every((n, i) => Number.isInteger(n) && n >= 1 && n <= arr.length && (i === 0 || n === nos[i - 1] + 1))) {
+  if (nos.every((n, i) => Number.isInteger(n) && n >= 1 && n <= arr.length && (i === 0 || n > nos[i - 1]))) {
     candidates.push({ segs, indices: nos.map(n => n - 1) })
   }
   for (let start = 0; start + segs.length <= arr.length; start++) {
-    if (printedSeq.every((n, i) => listPrinted[start + i] === n)) {
+    if (printedSeq2.every((n, i) => listPrinted[start + i] === n)) {
       candidates.push({ segs, indices: segs.map((_, i) => start + i) })
     }
   }
-  const hitIdx = printedSeq.map(n => {
+  const hitIdx = printedSeq2.map(n => {
     const hits = listPrinted.map((v, i) => (v === n ? i : -1)).filter(i => i >= 0)
     return hits.length === 1 ? hits[0] : -1
   })
   const mapped = hitIdx.map((idx, i) => ({ idx, seg: segs[i] })).filter(x => x.idx >= 0)
   if (mapped.length >= 2 && mapped.length * 2 >= segs.length
-    && mapped.every((x, i) => i === 0 || x.idx === mapped[i - 1].idx + 1)) {
+    && mapped.every((x, i) => i === 0 || x.idx > mapped[i - 1].idx)) {
     candidates.push({ segs: mapped.map(x => x.seg), indices: mapped.map(x => x.idx) })
   }
   const passes = (cand) => {
@@ -315,7 +323,10 @@ export function validateSubsetMeasureSegments (segs, list) {
   if (good.length > 1) {
     return { ok: false, error: `子集段配题多解歧义（候选清单下标 ${good.map(g => g.indices.join('/')).join(' | ')}），作废重试` }
   }
-  return { ok: false, error: `子集段配题无解：段号 ${nos.join(',')}，印刷题号 ${printedSeq.join(',')}，题干首行与清单对不上` }
+  const bestStemHits = candidates.length
+    ? Math.max(...candidates.map(cand => cand.segs.filter((sg, i) => stemHeadMatches(sg.stem_head, arr[cand.indices[i]]?.content)).length))
+    : 0
+  return { ok: false, error: `子集段配题无解：段号 ${nos.join(',')}，印刷题号 ${printedSeq2.join(',')}，题干首行最佳命中 ${bestStemHits}/${segs.length}` }
 }
 
 /**
@@ -1160,7 +1171,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 连续一段。只切本页真能找到题干的题，段号=清单序号并逐段报印刷题号
   // 核对；不在本页的题绝不编段（编段尾部塌缩落页脚、整页作废）。
   const subsetHead = subsetMode
-    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=该段第一行印刷文字的前20字原文（配题核对用，逐段核对与清单该题题干对得上；印刷题号与清单题号可能整体错位，以题干为准）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
+    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=清单中该题题干句在卷面上的原文前20字（不是段首行、不是选项行；配题核对用，印刷题号与清单题号可能整体错位，以题干为准）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
     : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。`
   const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
 

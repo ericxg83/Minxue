@@ -4159,7 +4159,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 锚点覆盖足够时以锚点序（答案行实测序）为卷面序再量框。
     // 子集模式保入库/题号序（连续子集判据靠它），不按锚点重排
     if (!subsetMode) qs = orderQuestionsByAnchors(qs, anchorBoxes)
-    const cacheSig = measureCacheSignature(qs, pageImg.image_url + (subsetMode ? '#subset3' : ''))
+    const cacheSig = measureCacheSignature(qs, pageImg.image_url + (subsetMode ? '#subset4' : ''))
     const diagDetail = (boxes) => qs.map((q, i) => ({
       i: i + 1, no: q.question_number ?? null,
       top: boxes?.[q.id]?.y ?? null,
@@ -4229,7 +4229,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         imageBuffer: buf, questions: qs, anchorBoxes, maxAttempts: 1, subsetMode,
         vendorChain: rotateMeasureChain(MEASURE_CHAIN, variant, lastError),
         extraInstruction: (MEASURE_VARIANT_HINTS[variant] || '')
-          + (subsetMode ? '\n子集模式重申：只切本页真有的题，每段 no=清单序号、printed_no=印刷题号、stem_head=该段第一行印刷文字前20字，不在本页的题不要输出段。' : ''),
+          + (subsetMode ? '\n子集模式重申：只切本页真有的题，每段 no=清单序号、printed_no=印刷题号、stem_head=该题题干句在卷面上的原文前20字（不是段首行/选项行），不在本页的题不要输出段。' : ''),
       }),
     })
     recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
