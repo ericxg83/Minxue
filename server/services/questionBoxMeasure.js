@@ -69,7 +69,7 @@ export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试
 必须是在图上逐题看出来的真实位置。
 
 只输出 JSON，不要任何解释：
-{"segments":[{"no":1,"y_top":0,"y_bottom":0,"x_left":60,"x_right":960}]}`
+{"segments":[{"no":1,"y_top":0,"y_bottom":0,"x_left":60,"x_right":960,"stem_head":"该题题干句原文前20字"}]}`
 
 /** 纵向区间允许的逆序容差（模型给的整数会有几格抖动；同一道题的相邻小问偶发标反） */
 const ORDER_TOLERANCE = 40
@@ -140,7 +140,7 @@ export function normalizeMeasureObj (content) {
  * @param {number} expected 该页题目数
  * @returns {{ok:true, sorted:Array}|{ok:false, error:string}}
  */
-export function validateMeasureSegments (segs, expected) {
+export function validateMeasureSegments (segs, expected, list = null) {
   if (!Array.isArray(segs) || segs.length === 0) return { ok: false, error: '返回不可解析' }
   if (segs.length !== expected) {
     return { ok: false, error: `段数不符：期望 ${expected} 实得 ${segs.length}` }
@@ -195,6 +195,29 @@ export function validateMeasureSegments (segs, expected) {
   }
   if (expected >= 3 && new Set(tops.map(t => Math.round(t / 8))).size === 1) {
     return { ok: false, error: '所有题共用同一纵向带（疑似整页占位）' }
+  }
+  // 题干核对闸（2026-12-26 陆晨曦12/23英语卷实锤）：段整体上移一行
+  // （Q1只罩题干漏选项、Q2罩Q1选项行、Q3罩Q2题干），答案行锚点与框
+  // 同源错位，锚点闸/框序闸全放行并入缓存。子集模式已有 stem_head
+  // 核对，普通模式补同口径：模型逐段报段首题干原文，与清单该题题干
+  // 对不上、尤其整批对上上一题 = 段题错位，作废换提示重试。
+  // 全不报 stem_head 的旧通道不可核、放行（不整页无框）；报了就须
+  // 命中≥1/3（完形/公式题段首未必是题干句，全中闸会误杀，子集同口径）。
+  if (Array.isArray(list) && list.length === expected) {
+    const dropped = new Set(droppedIndices)
+    let reported = 0, hits = 0, prevHits = 0
+    sorted.forEach((sg, i) => {
+      if (dropped.has(i) || !String(sg.stem_head || '').trim()) return
+      reported++
+      if (stemHeadMatches(sg.stem_head, list[i]?.content)) hits++
+      else if (i > 0 && stemHeadMatches(sg.stem_head, list[i - 1]?.content)) prevHits++
+    })
+    if (reported > 0 && prevHits >= 3 && prevHits > hits) {
+      return { ok: false, error: `题干核对：${prevHits}段段首对上上一题题干（疑段整体上移一行），作废重试` }
+    }
+    if (reported > 0 && hits < Math.ceil(reported / 3)) {
+      return { ok: false, error: `题干核对：段首题干仅命中${hits}/${reported}，段题配对不可信，作废重试` }
+    }
   }
   return { ok: true, sorted, droppedIndices }
 }
@@ -1176,8 +1199,8 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 核对；不在本页的题绝不编段（编段尾部塌缩落页脚、整页作废）。
   const subsetHead = subsetMode
     ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=清单中该题题干句在卷面上的原文前20字（不是段首行、不是选项行；配题核对用，印刷题号与清单题号可能整体错位，以题干为准）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
-    : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。`
-  const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
+    : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）；每段必须填 stem_head=该段 y_top 所在行起、卷面上该题题干句的原文前20字（照卷面抄，不是选项行；段首若是上一题的选项行，说明段整体上移一行，必须把 y_top 下移到本题题号行再抄）。`
+  const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。⛔ 选择题的选项行属于本题、必须在段内：段只罩题干一行、选项落在下一段里是错的（2026-12-26 实测英语单选每段只切一行、框整体上移一行）；下一段只能从下一题题号行开始。${extraInstruction ? '\n' + extraInstruction : ''}`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')
@@ -1232,7 +1255,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
     // ── 退化输出闸门（纯函数，回归测试 test/questionBoxMeasure.test.mjs 锁定）──
     const gate = subsetMode
       ? validateSubsetMeasureSegments(segs, list)
-      : validateMeasureSegments(segs, list.length)
+      : validateMeasureSegments(segs, list.length, list)
     if (!gate.ok) { lastErr = gate.error; continue }
     const sorted = gate.sorted
     // 段→清单题映射：普通模式段序=清单序；子集模式段号=清单序号
