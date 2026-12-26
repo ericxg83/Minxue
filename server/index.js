@@ -127,6 +127,7 @@ import { scheduleUnjudgedRejudgeSweep, getUnjudgedRejudgeDiagnostics } from './s
 import { scheduleReferenceAudit, getReferenceAuditDiagnostics, getReferenceAuditLatest } from './services/referenceAuditSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { scheduleReferenceFragmentRepairSweep, getReferenceFragmentRepairDiagnostics } from './services/referenceFragmentRepairSweep.js'
+import { schedulePageNumberAuditSweep, getPageNumberAuditDiagnostics } from './services/pageNumberAuditSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
 import { recordManualPaper, flipManualVerdict } from './services/manualRecordService.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
@@ -350,6 +351,7 @@ app.get('/api/health', async (req, res) => {
     stemTruncationSweep: getStemTruncationSweepDiagnostics(),
     referenceAudit: getReferenceAuditDiagnostics(),
     referenceFragmentRepair: getReferenceFragmentRepairDiagnostics(),
+    pageNumberAudit: getPageNumberAuditDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
@@ -4085,6 +4087,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const paperIds = Array.isArray(req.body?.questionIds) ? req.body.questionIds.filter(Boolean) : []
     const paperLabels = Array.isArray(req.body?.questionLabels) ? req.body.questionLabels : []
     let qs = []
+    let subsetMode = false
     if (paperIds.length) {
       const { rows } = await query(
         `SELECT id, question_number, sub_no, page_number, content, block_coordinates
@@ -4109,14 +4112,23 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       const { orderQuestionsForMeasure } = await import('./services/questionBoxMeasure.js')
       qs = orderQuestionsForMeasure(qs) // 题号重启(重复)时保卷面序，唯一时按题号序
     } else {
-      const { rows } = await query(
+      const { rows: allRows } = await query(
         `SELECT id, question_number, sub_no, page_number, content, block_coordinates
          FROM ${TABLES.QUESTIONS}
-         WHERE task_id = $1 AND COALESCE(page_number, 1) = $2
+         WHERE task_id = $1 AND deleted_at IS NULL
          ORDER BY created_at`,
-        [taskId, pageNumber])
+        [taskId])
       const { orderQuestionsForMeasure } = await import('./services/questionBoxMeasure.js')
-      qs = orderQuestionsForMeasure(rows) // 入库序=卷面序；题号栏目重启时禁按题号排序打乱配对
+      // 老卷页码缺失（2026-12-26 陈昊煜英语卷：多页图、30题全挂第1页，
+      // 卷面第1页实际只有Q1-Q10）：按页取题会把别页题混进清单，模型编段
+      // 塌缩落页脚、整页确定性无框。形态坐实（图≥2页、题≥4、题目最大
+      // 页码≤1）时走子集量框：清单=整卷题，只切本页真有的连续一段
+      // （段号+印刷题号双核，见 validateSubsetMeasureSegments）。
+      subsetMode = imgs.length >= 2 && allRows.length >= 4
+        && allRows.every(q => Number(q.page_number || 1) <= 1)
+      qs = subsetMode
+        ? orderQuestionsForMeasure(allRows)
+        : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
     const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues } = await import('./services/questionBoxMeasure.js')
@@ -4145,8 +4157,9 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const anchorYs = Object.fromEntries(Object.entries(anchorBoxes).map(([id, b]) => [id, b.y]))
     // 清单序可能≠卷面序，段按下标配题+框序闸按清单序查=同源自证；
     // 锚点覆盖足够时以锚点序（答案行实测序）为卷面序再量框。
-    qs = orderQuestionsByAnchors(qs, anchorBoxes)
-    const cacheSig = measureCacheSignature(qs, pageImg.image_url)
+    // 子集模式保入库/题号序（连续子集判据靠它），不按锚点重排
+    if (!subsetMode) qs = orderQuestionsByAnchors(qs, anchorBoxes)
+    const cacheSig = measureCacheSignature(qs, pageImg.image_url + (subsetMode ? '#subset' : ''))
     const diagDetail = (boxes) => qs.map((q, i) => ({
       i: i + 1, no: q.question_number ?? null,
       top: boxes?.[q.id]?.y ?? null,
@@ -4159,7 +4172,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       anchorRight: anchorBoxes[q.id]?.right ?? null,
       anchorHeight: anchorBoxes[q.id]?.height ?? null,
     }))
-    const diagMode = paperIds.length ? 'paper' : 'image'
+    const diagMode = paperIds.length ? 'paper' : (subsetMode ? 'subset' : 'image')
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).length === 0) {
@@ -4209,12 +4222,14 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const r = await measureBestOf({
       list: qs,
       anchorBoxes,
+      subsetMode,
       maxRuns: 4,
       deadlineMs: 170000,
       measureFn: (variant, lastError) => measurePageQuestionBoxes({
-        imageBuffer: buf, questions: qs, anchorBoxes, maxAttempts: 1,
+        imageBuffer: buf, questions: qs, anchorBoxes, maxAttempts: 1, subsetMode,
         vendorChain: rotateMeasureChain(MEASURE_CHAIN, variant, lastError),
-        extraInstruction: MEASURE_VARIANT_HINTS[variant] || '',
+        extraInstruction: (MEASURE_VARIANT_HINTS[variant] || '')
+          + (subsetMode ? '\n子集模式重申：只切本页真有的题，每段 no=清单序号、printed_no=题号行印刷题号，不在本页的题不要输出段。' : ''),
       }),
     })
     recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
@@ -6258,6 +6273,13 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleReferenceFragmentRepairSweep()
     } catch (err) {
       console.error('存量残缺参考修复定时器启动失败:', err.message)
+    }
+
+    // 题目页码缺失量化（2026-12-26）：多页图题目全挂第1页的卷数，只读计数进 health
+    try {
+      schedulePageNumberAuditSweep()
+    } catch (err) {
+      console.error('页码缺失量化定时器启动失败:', err.message)
     }
 
     console.log(`并发数: ${process.env.CONCURRENCY || 2}`)

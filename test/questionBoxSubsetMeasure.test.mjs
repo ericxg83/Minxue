@@ -1,0 +1,90 @@
+/**
+ * 老卷题目 page_number 全缺失/全为 1（2026-12-26 陈昊煜英语卷实锤：
+ * 30 题全挂第 1 页、卷面第 1 页实际只有 Q1-Q10）时，量框清单混入不在
+ * 本页的题，模型被迫给不存在的题编段、尾部塌缩落页脚，整页确定性无框。
+ * 子集量框：只切本页真有的题，段号=清单序号、印刷题号逐段核对、
+ * 段须为清单的连续子集，宁可无框不画错框。
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { validateSubsetMeasureSegments, measureBestOf } from '../server/services/questionBoxMeasure.js'
+
+const list30 = Array.from({ length: 30 }, (_, i) => ({
+  id: `q${i + 1}`, question_number: i + 1, content: `stem ${i + 1}`,
+}))
+const seg = (no, top, bottom, printed = no) => ({ no, printed_no: printed, y_top: top, y_bottom: bottom })
+
+test('子集段：本页 Q1-Q10 连续子集、印刷题号对得上 → 放行', () => {
+  const segs = Array.from({ length: 10 }, (_, i) => seg(i + 1, 60 + i * 85, 130 + i * 85))
+  const r = validateSubsetMeasureSegments(segs, list30)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.indices, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+})
+
+test('子集段：第 2 页 Q11-Q20（清单中段）→ 放行', () => {
+  const segs = Array.from({ length: 10 }, (_, i) => seg(11 + i, 60 + i * 85, 130 + i * 85))
+  const r = validateSubsetMeasureSegments(segs, list30)
+  assert.equal(r.ok, true)
+  assert.equal(r.indices[0], 10)
+})
+
+test('子集段：印刷题号与清单对不上（段题错位）→ 拦下', () => {
+  const segs = [seg(1, 60, 140, 1), seg(2, 150, 230, 3), seg(3, 240, 320, 4)]
+  const r = validateSubsetMeasureSegments(segs, list30)
+  assert.equal(r.ok, false)
+  assert.match(r.error, /印刷题号/)
+})
+
+test('子集段：缺印刷题号 → 拦下（无据不配题）', () => {
+  const segs = [{ no: 1, y_top: 60, y_bottom: 140 }, seg(2, 150, 230), seg(3, 240, 320)]
+  assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
+})
+
+test('子集段：不连续（跳题）→ 拦下', () => {
+  const segs = [seg(1, 60, 140), seg(2, 150, 230), seg(4, 240, 320)]
+  const r = validateSubsetMeasureSegments(segs, list30)
+  assert.equal(r.ok, false)
+  assert.match(r.error, /不连续/)
+})
+
+test('子集段：塌缩/落页脚段 → 整批拦下（不剔除凑数）', () => {
+  const segs = [seg(1, 60, 300), seg(2, 310, 600), seg(3, 940, 965)]
+  assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
+})
+
+test('子集段：段号越出清单 → 拦下', () => {
+  const segs = [seg(29, 60, 300), seg(30, 310, 600), seg(31, 610, 900)]
+  assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
+})
+
+test('子集段：只有 1 段 → 拦下（证据太薄）', () => {
+  assert.equal(validateSubsetMeasureSegments([seg(1, 60, 900)], list30).ok, false)
+})
+
+test('measureBestOf 子集模式：只出本页 10 题框也算合格（覆盖率按子集算）', async () => {
+  const boxes = {}
+  for (let i = 0; i < 10; i++) {
+    boxes[`q${i + 1}`] = { x: 60, y: 60 + i * 85, width: 900, height: 75, left: 60, right: 960 }
+  }
+  let calls = 0
+  const r = await measureBestOf({
+    list: list30, subsetMode: true,
+    measureFn: async () => { calls++; return { boxes: JSON.parse(JSON.stringify(boxes)) } },
+  })
+  assert.equal(r.error, null)
+  assert.equal(Object.keys(r.boxes).length, 10)
+  assert.ok(calls >= 1)
+})
+
+test('measureBestOf 非子集模式：10/30 框仍判覆盖不足（旧口径不变）', async () => {
+  const boxes = {}
+  for (let i = 0; i < 10; i++) {
+    boxes[`q${i + 1}`] = { x: 60, y: 60 + i * 85, width: 900, height: 75, left: 60, right: 960 }
+  }
+  const r = await measureBestOf({
+    list: list30,
+    measureFn: async () => ({ boxes: JSON.parse(JSON.stringify(boxes)) }),
+  })
+  assert.ok(r.error)
+  assert.equal(Object.keys(r.boxes).length, 0)
+})

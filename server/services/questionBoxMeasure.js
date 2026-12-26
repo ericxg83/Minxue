@@ -199,6 +199,62 @@ export function validateMeasureSegments (segs, expected) {
   return { ok: true, sorted, droppedIndices }
 }
 
+/**
+ * 子集量框段闸门（2026-12-26 陈昊煜英语卷实锤）。
+ *
+ * 老卷题目 page_number 全缺失/全为 1：30 题全挂第 1 页，卷面第 1 页
+ * 实际只有 Q1-Q10。按全清单量框，模型被迫给不在本页的 20 题编段，
+ * 尾部必然塌缩落页脚，整页确定性失败、连环重试永远无框。
+ * 子集模式清单=整卷题目，模型只切本页真有的题。放行判据收紧：
+ * ①段数 2..清单数（1 段证据太薄；等于清单数=全在本页，照常放行）；
+ * ②段号 no=清单序号（1 起），须为连续子集（本页题在卷面序里必连续，
+ *    跳题=漏认或错配）；③每段必须带 printed_no 且与清单该题印刷题号
+ *    主号一致（段题配对的独立证据，无据不配题）；④段高≥18、上沿<935、
+ *    下沿≤1010，塌缩/落页脚整批作废不剔除凑数；⑤上沿自上而下单调。
+ */
+export function validateSubsetMeasureSegments (segs, list) {
+  const arr = list || []
+  if (!Array.isArray(segs) || segs.length < 2) {
+    return { ok: false, error: `子集段数不足：实得 ${Array.isArray(segs) ? segs.length : 0}` }
+  }
+  if (segs.length > arr.length) {
+    return { ok: false, error: `子集段数超过清单：期望至多 ${arr.length} 实得 ${segs.length}` }
+  }
+  const nos = segs.map(s => Number(s.no))
+  if (nos.some(n => !Number.isInteger(n) || n < 1 || n > arr.length)) {
+    return { ok: false, error: `子集段号越出清单（1..${arr.length}）：实得 ${nos.join(',')}` }
+  }
+  const sorted = [...segs].sort((a, b) => Number(a.no) - Number(b.no))
+  const sortedNos = sorted.map(s => Number(s.no))
+  if (!sortedNos.every((n, i) => n === sortedNos[0] + i)) {
+    return { ok: false, error: `子集段号不连续（本页题应为清单连续子集）：实得 ${sortedNos.join(',')}` }
+  }
+  const mainNo = (v) => {
+    const m = String(v ?? '').match(/^\s*(\d+(?:\.\d+)?)/)
+    return m ? parseFloat(m[1]) : NaN
+  }
+  for (const s of sorted) {
+    const q = arr[Number(s.no) - 1]
+    const printed = mainNo(s.printed_no)
+    const expectedPrinted = mainNo(q?.question_number)
+    if (!Number.isFinite(printed) || !Number.isFinite(expectedPrinted) || printed !== expectedPrinted) {
+      return { ok: false, error: `子集段印刷题号对不上：清单第${s.no}题印刷题号 ${q?.question_number ?? '?'}，模型报 ${s.printed_no ?? '缺'}` }
+    }
+    const t = Number(s.y_top), b = Number(s.y_bottom)
+    if (!Number.isFinite(t) || !Number.isFinite(b)) return { ok: false, error: '坐标非数值' }
+    if (t >= 935 || b - t < 18 || b > 1010 || t < -10) {
+      return { ok: false, error: `子集第 ${s.no} 段塌缩/落页脚（${t}..${b}），作废重试` }
+    }
+  }
+  const tops = sorted.map(s => Number(s.y_top))
+  for (let i = 1; i < tops.length; i++) {
+    if (tops[i] < tops[i - 1] - ORDER_TOLERANCE) {
+      return { ok: false, error: `子集纵向区间乱序：第 ${sortedNos[i]} 题 y_top=${tops[i]} 高于上一题 ${tops[i - 1]}` }
+    }
+  }
+  return { ok: true, sorted, indices: sortedNos.map(n => n - 1), droppedIndices: [] }
+}
+
 
 /**
  * 量框前题目排序（2026-12-19 周末卷16第8/9/10题串题修复）。
@@ -1028,7 +1084,7 @@ export function measureCacheSignature (list, imageUrl) {
  *        （魔搭欠费禁用后后者只会落 gemini-3.7-flash，绕开了矩阵评测的场景三赢家）。
  * @returns {Promise<{boxes: Object<string,{x,y,width,height}>, raw: Object|null, error?: string}>}
  */
-export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '', timeoutMs = 60000 }) {
+export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchorBoxes = null, onlyVendor = null, textLeft = 60, textRight = 960, freeOnly = false, noBackup = false, strongBackupOnly = false, vendorChain = null, maxAttempts = 4, extraInstruction = '', timeoutMs = 60000, subsetMode = false }) {
   const list = (questions || []).filter(q => q && q.id)
   if (!list.length) return { boxes: {}, raw: null, error: '无题目' }
 
@@ -1038,7 +1094,13 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 栏目重启消歧（2026-12-19）：印刷题号会重复（选择1-5、填空1-4…），
   // 清单以「卷面第 i 题」为唯一身份，印刷题号只作定位参考，题干片段核对是哪道。
   const hint = list.map((q, i) => `卷面第${i + 1}题（印刷题号 ${q.question_number ?? '?'}${q.sub_no ? '(' + q.sub_no + ')' : ''}）：${String(q.content || '').replace(/\s+/g, ' ').slice(0, 42)}`).join('\n')
-  const userText = `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
+  // 子集模式（2026-12-26）：清单是整卷题目、页码数据缺失，本页只有其中
+  // 连续一段。只切本页真能找到题干的题，段号=清单序号并逐段报印刷题号
+  // 核对；不在本页的题绝不编段（编段尾部塌缩落页脚、整页作废）。
+  const subsetHead = subsetMode
+    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段：segments 每段 no 填清单序号（卷面第几题），并填 printed_no=该段题号行上印的印刷题号数字；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
+    : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。`
+  const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
 
   const callOnce = async () => {
     const { callVisionCompletion } = await import('../config/ai.js')
@@ -1091,9 +1153,13 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
     }
 
     // ── 退化输出闸门（纯函数，回归测试 test/questionBoxMeasure.test.mjs 锁定）──
-    const gate = validateMeasureSegments(segs, list.length)
+    const gate = subsetMode
+      ? validateSubsetMeasureSegments(segs, list)
+      : validateMeasureSegments(segs, list.length)
     if (!gate.ok) { lastErr = gate.error; continue }
     const sorted = gate.sorted
+    // 段→清单题映射：普通模式段序=清单序；子集模式段号=清单序号
+    const segListIdx = subsetMode ? gate.indices : sorted.map((_, i) => i)
 
   // ── 吸附用的行段：必须用【未合并】的原始行段，不能用 bands ──
     // [2026-09-20 修复] analyzePageLayout 的 bands 做过「相邻行带合并」：行距紧的版面
@@ -1132,16 +1198,17 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
     let bad = 0
     let badDetail = []
     const droppedSegs = new Set(gate.droppedIndices || [])
-    for (let i = 0; i < list.length; i++) {
+    for (let i = 0; i < sorted.length; i++) {
+      const li = segListIdx[i]
       // 塌缩/落页脚段已在闸门判定可剔除：该题不出框，其余照常（2026-12-26）
-      if (droppedSegs.has(i)) { bad++; badDetail.push(`${i + 1}:塌缩/落页脚剔除`); continue }
+      if (droppedSegs.has(i)) { bad++; badDetail.push(`${li + 1}:塌缩/落页脚剔除`); continue }
       const seg = sorted[i]
       const rawTop = Number(seg.y_top)
       const rawBottom = Number(seg.y_bottom)
-      if (!Number.isFinite(rawTop) || !Number.isFinite(rawBottom)) { bad++; badDetail.push(`${i + 1}:坐标非数值`); continue }
+      if (!Number.isFinite(rawTop) || !Number.isFinite(rawBottom)) { bad++; badDetail.push(`${li + 1}:坐标非数值`); continue }
       // 模型编造越出页面 / 区间不足一行 → 这条不要
       if (rawTop < -10 || rawTop > 1010 || rawBottom < -10 || rawBottom > 1010 || (rawBottom - rawTop) < 12) {
-        bad++; badDetail.push(`${i + 1}:[${rawTop}..${rawBottom}]`); continue
+        bad++; badDetail.push(`${li + 1}:[${rawTop}..${rawBottom}]`); continue
       }
       let top = clamp(snapToGap(rawTop))
       let bottom = clamp(snapToGap(rawBottom))
@@ -1153,26 +1220,26 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
         top = clamp(rawTop)
         bottom = clamp(rawBottom)
       }
-      if (bottom - top < 12) { bad++; badDetail.push(`${i + 1}:区间退化${top}..${bottom}`); continue }
+      if (bottom - top < 12) { bad++; badDetail.push(`${li + 1}:区间退化${top}..${bottom}`); continue }
       // 横向范围：仅同带并排段采信模型 x_left/x_right（单列题模型切半会截题，
       // 一律全宽）；最终分界由 splitSideBySideBoxes 按锚点 x 确定性收口。
       const normAnchors = normalizeAnchorBoxes(anchorBoxes)
       const sameBand = sorted.some((o, j) => j !== i && Math.abs(Number(o.y_top) - rawTop) <= 40
-        && anchorsTrulySideBySide(normAnchors[list[i].id], normAnchors[list[j].id])) // 锚点x未真分开不采信模型切半（第8/9题误切）
+        && anchorsTrulySideBySide(normAnchors[list[li].id], normAnchors[list[segListIdx[j]].id])) // 锚点x未真分开不采信模型切半（第8/9题误切）
       let left = clamp(textLeft), right = clamp(textRight)
       const mxL = Number(seg.x_left), mxR = Number(seg.x_right)
       if (sameBand && Number.isFinite(mxL) && Number.isFinite(mxR) && mxR - mxL >= 120 && mxL >= 0 && mxR <= 1000) {
         left = clamp(mxL); right = clamp(mxR)
       }
-      boxes[list[i].id] = { x: left, y: top, width: right - left, height: bottom - top, left, right }
+      boxes[list[li].id] = { x: left, y: top, width: right - left, height: bottom - top, left, right }
     }
     if (bad > 0) badDetail = badDetail.slice(0, 5).join(', ')
-    if (bad > 0 && (list.length - bad) / list.length < 0.5) {
-      lastErr = `模型有效段不足一半（${list.length - bad}/${list.length}）：${badDetail}`
+    if (bad > 0 && (sorted.length - bad) / sorted.length < 0.5) {
+      lastErr = `模型有效段不足一半（${sorted.length - bad}/${sorted.length}）：${badDetail}`
       continue
     }
-    if (bad > 0) console.warn(`[questionBoxMeasure] ${list.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${list.length - bad} 条正常出框`)
-    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands, vendor, model }
+    if (bad > 0) console.warn(`[questionBoxMeasure] ${sorted.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${sorted.length - bad} 条正常出框`)
+    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null }
   }
 
   // 两次尝试都失败
@@ -1374,7 +1441,13 @@ export function rotateMeasureChain (chain, variant = 0, lastError = '') {
 // health 看不到尾部通道失败原因；放宽到能容纳完整各通道摘要（≤1500）+主错误，
 // 仍封顶防 health 膨胀（冷却即停轮，失败 attempts 通常只有 1 条）。
 export const ATTEMPT_ERROR_MAX = 1600
-export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxRuns = 4, deadlineMs = 170000, now = Date.now }) {
+export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxRuns = 4, deadlineMs = 170000, now = Date.now, subsetMode = false }) {
+  // 子集模式（2026-12-26 老卷页码缺失）：清单是整卷题，本页只有连续一段，
+  // 覆盖率/完整性按本测实际出框的子集算（子集本身已过连续+印刷题号闸），
+  // 否则 10/30 框永远判覆盖不足、整页无框。普通模式口径不变。
+  const scoreListOf = (boxes) => subsetMode
+    ? (list || []).filter(q => boxes?.[q.id])
+    : list
   const started = now()
   const attempts = []
   const okRuns = []
@@ -1398,7 +1471,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       return
     }
     if (Array.isArray(r.bands) && r.bands.length) pageBands = r.bands
-    const scored = scoreMeasureBoxes(r.boxes, list, anchorBoxes, pageBands)
+    const scored = scoreMeasureBoxes(r.boxes, scoreListOf(r.boxes), anchorBoxes, pageBands)
     // 诊断（2026-12-21）：模型原始段界进 attempts，health 可见段本身下移还是
     // 平铺分界推过下一题题干（陈昊煜Day07第2/3、7/8分界一线之差无据可查）。
     const rawSegs = Array.isArray(r.raw?.segments)
@@ -1458,7 +1531,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   if (okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) {
     const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes, pageBands)
     if (combined) {
-      const scored = scoreMeasureBoxes(combined, list, anchorBoxes, pageBands)
+      const scored = scoreMeasureBoxes(combined, scoreListOf(combined), anchorBoxes, pageBands)
       attempts.push({ run: 'median', score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
       // 中位边界历史上更稳（漏末行少），同分附近优先；但拼坏被闸拒时绝不采用
       if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2) })
