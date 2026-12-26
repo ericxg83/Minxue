@@ -143,9 +143,15 @@ const initQueue = async () => {
       // 2 个并行 Worker 可同时处理不同阶段（一个在 OCR，另一个在答案生成），充分利用等待时间。
       const concurrency = parseInt(process.env.CONCURRENCY) || 2
 
-      // Polling tuning: BullMQ idle-workers poll Redis on `drainDelay` (seconds).
-      // Default 5s => ~12 req/min/worker. 60s => ~1 req/min/worker => ~12x fewer.
-      const drainDelay = parseInt(process.env.REDIS_DRAIN_DELAY) || 60
+      // Polling tuning: BullMQ idle-workers block on BZPOPMIN for `drainDelay`
+      // seconds, then issue one moveToActive check before blocking again:
+      // ~2 Redis commands per drainDelay per worker, even with zero jobs.
+      // 60s => 3 workers ≈ 8,640 cmds/day/process idle burn (2026-12-26:
+      // Upstash primary hit 90% of 500k monthly quota by the 26th).
+      // 300s cuts idle burn to 1/5 (≈1,728/day/process). New jobs are NOT
+      // delayed: adding a job inserts a marker that wakes BZPOPMIN instantly;
+      // delayed jobs keep BullMQ's own ≤10s block cap. Env can override.
+      const drainDelay = parseInt(process.env.REDIS_DRAIN_DELAY) || 300
       const stalledInterval = parseInt(process.env.REDIS_STALLED_INTERVAL) || 300000 // 5 min
 
       console.log(`🔄 [Queue] 创建 Worker (concurrency=${concurrency}, drainDelay=${drainDelay}s)...`)
