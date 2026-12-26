@@ -381,10 +381,20 @@ export const useReviewStore = defineStore('review', () => {
       const hit = parsePageAlignRecords(pages[i]).find(r => r?.questionId === q.id)
       if (!hit) continue
       const hasBox = !!(hit.text_bbox || hit.image_bbox || hit.block_coordinates)
+      // pageIndex 不能直接用容器序号 i：单行 task 展开多页时每页都带着同一份
+      // retryAlign（...row 展开），第 2 页的记录在第 1 页容器里就先被找到，
+      // i=0 会让「跳到第 2 页看框」跳回当前页（2026-12-27 谭Day02实锤）。
+      // 容器页码与记录页码不一致时按记录页码找真页；一致时容器即真页
+      // （多行 task 各行 page_number 都可能是 1，容器序号才分得清）。
+      const hitPageNumber = Number(hit.pageNumber || 1)
+      const byPageNumber = pages.findIndex(p => Number(p?.page_number || 1) === hitPageNumber)
+      const pageIndex = Number(pages[i]?.page_number || 1) === hitPageNumber
+        ? i
+        : (byPageNumber >= 0 ? byPageNumber : i)
       return {
         kind: hasBox ? 'otherPage' : 'noTrace',
-        pageNumber: Number(hit.pageNumber || 1),
-        pageIndex: i,
+        pageNumber: hitPageNumber,
+        pageIndex,
         matchedBy: hit.matchedBy || null,
       }
     }
@@ -870,7 +880,14 @@ export const useReviewStore = defineStore('review', () => {
       const prevP = pageOf(cur - 1)
       const nextP = pageOf(cur + 1)
       let fallback = null
-      if (prevP != null && nextP != null && prevP === nextP) {
+      // 本题自己在页码表里（position 对位、痕迹页明确）就去本题的页，
+      // 别被邻题页码带走（2026-12-27 谭Day02：第7题痕迹在第2页，
+      // 兜底只看邻题把老师留在第1页，还弹「框在第2页」横幅）。
+      // 同 origQ 借用仍排在前面：那是为纠正 position 误判留的（2026-10-15）。
+      const selfP = pageOf(cur)
+      if (selfP != null) {
+        fallback = selfP
+      } else if (prevP != null && nextP != null && prevP === nextP) {
         fallback = prevP
       } else {
         for (let d = 1; d < n && fallback == null; d++) {
