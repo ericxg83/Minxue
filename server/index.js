@@ -4190,6 +4190,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
       return res.json({ success: true, cached: true, boxes: cachedEntry.boxes, ...boxPagesPayload(cachedEntry.boxes) })
     }
+    // 缓存条目在却没命中时留诊断（2026-12-27陈昊煜卷第2页：04:00量过、
+    // 06:00又整页重测约3分钟，原因无据）：下次同类可直接看哪道闸拒的。
+    if (!force && cachedEntry && Object.keys(cachedEntry.boxes || {}).length > 0) {
+      recordRefineBoxesDiag(pageNumber, 'cache-rejected', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `sigMatch=${cachedEntry.sig === cacheSig} stemVerified=${cachedEntry.stemVerified === true} weakPartial=${cachedEntry.weakPartial === true} anchorOk=${validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok} orderOk=${validateBoxOrder(cachedEntry.boxes, qs).ok} sideOk=${validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok} partial=${partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).join('；') || '无'}` })
+    }
     // 子集跨页全覆盖（2026-12-27陈昊煜卷第4页实锤）：整卷题已在其他页
     // 全部出框，本页卷面是未提取内容，再量只会把别页题重复配过来误框。
     // 终局无框（不带error，前端不重试）；老师手动重新量框(force)可绕过。
@@ -4213,7 +4218,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { task: String(taskId).slice(0, 8), questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
     if (_refineInFlight.has(memoKey)) {
       recordRefineBoxesDiag(pageNumber, 'measure-inflight', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: 0, error: '定位框生成中，请稍候' })
-      return res.json({ success: true, cached: false, boxes: {}, error: '定位框生成中，请稍候', retryAfterMs: 30000 })
+      return res.json({ success: true, cached: false, boxes: {}, error: '定位框生成中，请稍候', retryAfterMs: 30000, inflight: true, ...boxPagesPayload() })
     }
     inflightKey = memoKey
     _refineInFlight.add(inflightKey)

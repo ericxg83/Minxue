@@ -2409,15 +2409,30 @@ export const useReviewStore = defineStore('review', () => {
     // 手动重测才带 force（跳后端缓存）；自动重试/预取不带，不自打通道
     const force = refineForceNext
     refineForceNext = false
-    let boxes = {}, error = null, retryAfterMs = null, boxPages = null
+    let boxes = {}, error = null, retryAfterMs = null, boxPages = null, inflight = false
     try {
-      ;({ boxes, error, retryAfterMs, boxPages } = await refineQuestionBoxes(req.reqTaskId, req.pageNumber, force ? { ...req.opts, force: true } : req.opts))
+      ;({ boxes, error, retryAfterMs, boxPages, inflight } = await refineQuestionBoxes(req.reqTaskId, req.pageNumber, force ? { ...req.opts, force: true } : req.opts))
     } catch (e) {
       error = e?.message || '定位框生成失败'
     }
     // 期间老师可能已经切页/切卷，结果作废
     if (refinedPageKey.value !== key) return
     mergeRefinedBoxPages(req.reqTaskId, boxPages)
+    // 后端同页量框进行中（多为预取下一页与点题撞车，2026-12-27陈昊煜卷
+    // 第2页实锤）：不是失败，不涨失败计数、不弹「生成失败」，保持生成中
+    // 状态等它量完再取缓存。旧口径把撞车算失败重试，老师等数分钟看假失败。
+    if (inflight) {
+      refineStatus.value = 'loading'
+      refineError.value = null
+      const delay = Math.min(Math.max(retryAfterMs || 15000, 5000), 30000)
+      refineNextRetryAt.value = Date.now() + delay
+      clearRefineRetryTimer()
+      refineRetryTimer = setTimeout(() => {
+        refineRetryTimer = null
+        if (refinedPageKey.value === key) { refinedPageKey.value = null; ensureRefinedBoxes() }
+      }, delay)
+      return
+    }
     refinedBoxes.value = boxes || {}
     if (!error) {
       refineStatus.value = 'done'

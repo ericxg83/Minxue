@@ -52,3 +52,14 @@ test('子集卷点跨页题：页码全挂第1页时按后端框页码表翻页�
   // 量框响应里的 boxPages 必须被存下来，且切卷清掉防串卷
   assert.ok(store.includes('boxPages'), 'ensureRefinedBoxes 须接收 boxPages')
 })
+
+test('量框撞车：后端生成中(inflight)不算失败、不涨失败计数', () => {
+  const api = readFileSync(resolve(ROOT, 'src/services/apiService.js'), 'utf8')
+  assert.ok(api.includes('inflight'), 'apiService 须透传 inflight')
+  const anchor = store.indexOf('const ensureRefinedBoxes')
+  const seg = store.slice(anchor, anchor + 3200)
+  assert.ok(seg.includes('inflight'), 'ensureRefinedBoxes 须识别 inflight')
+  const inflightAt = seg.indexOf('if (inflight)')
+  const failAt = seg.indexOf('refineFailedCount.value += 1')
+  assert.ok(inflightAt >= 0 && failAt > inflightAt, 'inflight 分支须在失败计数之前返回/续等')
+})
