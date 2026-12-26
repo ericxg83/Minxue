@@ -124,6 +124,7 @@ import { getTaskRecoveryDiagnostics } from './pendingTaskRecovery.js'
 import { scheduleChoiceAnswerLetterSweep, getChoiceLetterSweepDiagnostics } from './services/choiceAnswerLetterSweep.js'
 import { scheduleStemTruncationSweep, getStemTruncationSweepDiagnostics } from './services/stemTruncationSweep.js'
 import { scheduleUnjudgedRejudgeSweep, getUnjudgedRejudgeDiagnostics } from './services/unjudgedRejudgeSweep.js'
+import { scheduleReferenceAudit, getReferenceAuditDiagnostics, getReferenceAuditLatest } from './services/referenceAuditSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
 import { recordManualPaper, flipManualVerdict } from './services/manualRecordService.js'
@@ -346,10 +347,20 @@ app.get('/api/health', async (req, res) => {
     unjudgedRejudge: getUnjudgedRejudgeDiagnostics(),
     choiceLetterSweep: getChoiceLetterSweepDiagnostics(),
     stemTruncationSweep: getStemTruncationSweepDiagnostics(),
+    referenceAudit: getReferenceAuditDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
   })
+})
+
+// 参考答案抽样审计明细（2026-12-26 拍板B）：登录后可读，health 只露计数
+app.get('/api/reference-audit/latest', async (req, res) => {
+  try {
+    res.json(await getReferenceAuditLatest())
+  } catch (e) {
+    res.status(500).json({ error: e.message })
+  }
 })
 
 // Proxy image fetch — avoids CORS issues when drawing cross-origin images to canvas
@@ -3384,7 +3395,7 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
         { question_type: question.question_type, options }, raw || ''
       ) || '').trim()
       if (!candidate) return null
-      if (!validateAIAnswer(candidate, analysisText).isValid) return null
+      if (!validateAIAnswer(candidate, analysisText, { questionType: question.question_type, content: question.content }).isValid) return null
       if (isNarrativeAnswer(candidate)) return null
       if (['choice', 'fill', 'judge'].includes(question.question_type) && /[0-9]/.test(candidate)) {
         const content = [question.parent_stem, question.content]
@@ -3500,14 +3511,14 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
         strictPrimary: true,
         // 题干明示引图的题，图不可用 ⇒ 引擎内快速失败、不再烧文字链（同缺配图预判闸口径）
         figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q),
-        choiceOptions: options
+        choiceOptions: options, questionType: q.question_type
       } : {
         vendorOverride: ch.vendor,
         modelOverride: ch.model,
         strictPrimary: true,
         timeoutMs: channelTimeoutMs,
         maxRetries: 0,
-        choiceOptions: options
+        choiceOptions: options, questionType: q.question_type
       })
       result = r
       // 题干为空是终态：换哪个模型都一样，别再往下试第二级。
@@ -3518,7 +3529,7 @@ app.post('/api/questions/:id/ensure-analysis', async (req, res) => {
       const rawAnswer = extractAnswerFromAnalysis(r.answer || '', r.analysis || '', options)
       const normalized = normalizeGeneratedAnswer({ question_type: q.question_type, options }, rawAnswer || '')
       const check = normalized && normalized.trim()
-        ? validateAIAnswer(normalized, r.analysis || '')
+        ? validateAIAnswer(normalized, r.analysis || '', { questionType: q.question_type, content: q.content })
         : { isValid: false, reason: '答案为空' }
       const analysisText = String(r.analysis || '').trim()
       if (check.isValid && analysisText) {
@@ -6222,6 +6233,13 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleUnjudgedRejudgeSweep()
     } catch (err) {
       console.error('有答案未判定重判清扫定时器启动失败:', err.message)
+    }
+
+    // 存量结论型参考抽样重算审计（2026-12-26 拍板B）：同 seed 只跑一次
+    try {
+      scheduleReferenceAudit()
+    } catch (err) {
+      console.error('参考答案抽样审计启动失败:', err.message)
     }
 
     // 文字条配图修复清扫（2026-12-15）：配图裁成下一题题干文字条的存量题，

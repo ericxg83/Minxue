@@ -446,13 +446,13 @@ return { outcome: 'construction', hasFigure: true}
       strictPrimary: true,
       // 题干明示引图的题，图不可用 ⇒ 引擎内快速失败、不再烧文字链（同缺配图预判闸口径）
       figureRequired: isFigurePreflightSkipEnabled() && hasFigureReference(q),
-      choiceOptions: options
+      choiceOptions: options, questionType: q.question_type
     } : {
       vendorOverride: ch.vendor,
       modelOverride: ch.model,
       strictPrimary: true,
       timeoutMs: channelTimeoutMs,
-      choiceOptions: options,
+      choiceOptions: options, questionType: q.question_type,
       // 不做整轮递归重跑（HTTP 层的 429 退避仍保留），否则超时预算被重试吃光。
       maxRetries: 0
     })
@@ -461,6 +461,7 @@ return { outcome: 'construction', hasFigure: true}
     if (r.source === 'empty-input') break
     // 题干跨页截断是终态：换通道同样缺前半条件，别逐级烧额度。
     if (r.source === 'stem-truncated') { rejectReason = r.reason; break }
+    if (r.source === 'derivation-missing') { rejectReason = r.reason; continue }
     // 题干明示引图但配图不可用（下载失败/分辨率过小）：换哪个模型都同样无图可读，终态。
     if (r.source === 'figure-unusable') { figureUnusableReason = r.figureError; break }
     // 与 worker.js 同口径：先尝试从 analysis 抽出标准答案，再用归一化兜底。
@@ -473,7 +474,7 @@ return { outcome: 'construction', hasFigure: true}
     //   ⇒ 好端端做对的题被判成错。
     //   「AI 不会」必须体现为「这次没拿到答案」，绝不能当成答案落库。
     const check = normalized && normalized.trim()
-      ? validateAIAnswer(normalized, r.analysis || '')
+      ? validateAIAnswer(normalized, r.analysis || '', { questionType: q.question_type, content: q.content })
       : { isValid: false, reason: '答案为空' }
     if (check.isValid) { finalAnswer = normalized; break }
     rejectReason = check.reason

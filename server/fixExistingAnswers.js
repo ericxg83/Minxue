@@ -73,10 +73,10 @@ async function fixExistingAnswers() {
     process.stdout.write(`  [${index}/${rows.length}] 🔄 ${q.id.substring(0, 8)}: ${content.substring(0, 40)}... `)
 
     try {
-      const result = await generateAnswerForQuestion(contentWithOpts)
+      const result = await generateAnswerForQuestion(contentWithOpts, 0, { questionType: q.question_type })
 
       // 1) 优先使用 validateAIAnswer 通过的答案
-      const validation = validateAIAnswer(result.answer, result.analysis)
+      const validation = validateAIAnswer(result.answer, result.analysis, { questionType: q.question_type, content: q.content })
 
       if (validation.isValid) {
         const finalAnswer = extractAnswerFromAnalysis(result.answer, result.analysis, options)

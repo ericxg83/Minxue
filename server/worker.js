@@ -208,6 +208,7 @@ import { extractFinalAnswerFromAnalysis, isNarrativeAnswer, isMultiValueAnswer }
 import { verifyComparisonAnswer } from './utils/comparisonAnswerVerifier.js'
 import { rescueReferenceAnswer } from './utils/referenceAnswerRescue.js'
 import { describeReferenceAnswerRisk } from './utils/referenceAnswerSelfCheck.js'
+import { checkReferenceDerivation, DERIVATION_MISSING_REASON } from './utils/referenceDerivation.js'
 import { voteAnswers, describeConsensus, answersEquivalent } from './utils/answerConsensus.js'
 import { coerceAIText } from './utils/aiTextCoerce.js'
 import { looksLikeLostParentStem } from './utils/parentStemTrust.js'
@@ -2812,6 +2813,20 @@ export const generateAnswerForQuestion = async (questionContent, retryCount = 0,
       }
     }
 
+    // 推导闸（2026-12-26 拍板A）：解答/证明类只有结论无推导 ⇒ answer 置空拒收，
+    // analysis 保留供老师看；调用方按「没拿到可用答案」转人工/重算，宁可留空不猜。
+    const derivationReject = checkReferenceDerivation({
+      questionType: opts.questionType, content: questionContent, answer, analysis,
+    })
+    if (derivationReject) {
+      console.warn(`     [推导闸] 解答/证明类参考只有结论无推导，拒收转人工/重算`)
+      return {
+        success: true, answer: '', analysis, subject,
+        source: 'derivation-missing', reason: derivationReject,
+        engine, expectedProvider, consensus,
+      }
+    }
+
     return {
       success: true,
       answer,
@@ -2851,7 +2866,7 @@ export const generateAnswerForQuestion = async (questionContent, retryCount = 0,
  * Check if the AI-generated answer is valid and not abnormal.
  * Returns { isValid: boolean, reason?: string }
  */
-export function validateAIAnswer(answer, analysis) {
+export function validateAIAnswer(answer, analysis, opts = {}) {
   if (!answer || answer.trim() === '') {
     return { isValid: false, reason: '答案为空' }
   }
@@ -2865,6 +2880,12 @@ export function validateAIAnswer(answer, analysis) {
   if (/^[\s_]+$/.test(answer)) {
     return { isValid: false, reason: '答案仅包含空白或下划线' }
   }
+  // 推导闸（2026-12-26 拍板A）：新生成的解答/证明类参考只有结论无推导 ⇒ 拒收。
+  // opts 缺失（旧脚本调用）时按题干证明措辞兜底；印刷转录/人工参考不走本函数。
+  const derivationReject = checkReferenceDerivation({
+    questionType: opts.questionType, content: opts.content, answer: trimmed, analysis,
+  })
+  if (derivationReject) return { isValid: false, reason: derivationReject }
   return { isValid: true }
 }
 
@@ -2960,7 +2981,7 @@ const resolveCopiedAnswerViaTextOnly = async (q, original = {}) => {
       Array.isArray(q?.options) ? q.options : [],
       q?.question_type
     )
-    const run = solveAnswerShared(retryFingerprint, () => generateAnswerForQuestion(textOnlyInput, 0, { choiceOptions: Array.isArray(q?.options) ? q.options : [] }))
+    const run = solveAnswerShared(retryFingerprint, () => generateAnswerForQuestion(textOnlyInput, 0, { choiceOptions: Array.isArray(q?.options) ? q.options : [], questionType: q?.question_type }))
     retryResult = await run.promise
   } catch (e) {
     console.warn(`     [L1-c] q=${String(q?.id).substring(0, 8)} 纯题干重解异常: ${e.message}`)
@@ -2969,7 +2990,7 @@ const resolveCopiedAnswerViaTextOnly = async (q, original = {}) => {
 
   if (!retryResult || retryResult.success === false) return { adopted: false, why: 'engine_failed' }
 
-  const validation = validateAIAnswer(retryResult.answer, retryResult.analysis)
+  const validation = validateAIAnswer(retryResult.answer, retryResult.analysis, { questionType: q?.question_type, content: q?.content })
   if (!validation.isValid) return { adopted: false, why: 'invalid_answer' }
 
   // 关键闸：重解结果**仍然**与学生答案逐字全等 ⇒ 污染没被切断（可能题干本身就残缺、
@@ -3333,7 +3354,10 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
             return
           }
           finalAnswer = normalizeEnglishBlankAnswer(q, finalAnswer)
-          const cacheAnswerStillBad = !String(finalAnswer || '').trim() || (isObjectiveForAnswerGate(q) && isNarrativeAnswer(finalAnswer))
+          const cacheDerivationReject = checkReferenceDerivation({
+            questionType: q.question_type, content: q.content, answer: finalAnswer, analysis: cached.analysis,
+          })
+          const cacheAnswerStillBad = !String(finalAnswer || '').trim() || (isObjectiveForAnswerGate(q) && isNarrativeAnswer(finalAnswer)) || !!cacheDerivationReject
           if (cacheAnswerStillBad) {
             console.warn(`     题目 ${q.id.substring(0, 8)}: 缓存答案疑似叙述残句且救不回来 ${JSON.stringify(String(finalAnswer).slice(0, 24))}，放弃缓存改用答案引擎`)
           } else {
@@ -3416,9 +3440,9 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
       if (figDataURL) {
         figureVisionCount++
         console.log(`     题目 ${q.id.substring(0, 8)}: 👁 带配图，走视觉求解`)
-        result = await generateAnswerForQuestion(fullContent, 0, { imageDataURL: figDataURL, choiceOptions: options })
+        result = await generateAnswerForQuestion(fullContent, 0, { imageDataURL: figDataURL, choiceOptions: options, questionType: q.question_type })
       } else {
-        const solveRun = solveAnswerShared(fingerprint, () => generateAnswerForQuestion(fullContent, 0, { choiceOptions: options }))
+        const solveRun = solveAnswerShared(fingerprint, () => generateAnswerForQuestion(fullContent, 0, { choiceOptions: options, questionType: q.question_type }))
         result = await solveRun.promise
         isShared = solveRun.shared
       }
@@ -3479,7 +3503,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
       // 表现就是：批改页显示「AI 没算出答案」，解析弹窗里却明明写着最终答案。
       // 对「当前结果」重新校验后，重解答案走与普通引擎答案完全相同的成功闸门
       // （叙述残句闸 / 算术验算 / 比较验算 / 缓存占坑），不是绕过任何一道闸。
-      const validation = validateAIAnswer(result.answer, result.analysis)
+      const validation = validateAIAnswer(result.answer, result.analysis, { questionType: q.question_type, content: q.content })
 
       if (!validation.isValid) {
         if (result.analysis && result.analysis.trim()) {
@@ -3488,7 +3512,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
           const extracted = (isObjectiveForAnswerGate(q) && isNarrativeAnswer(extractedRaw))
             ? tryRescueReferenceAnswer(extractedRaw, result.analysis, q)
             : extractedRaw
-          if (extracted && extracted !== '-' && extracted !== result.answer) {
+          if (validation.reason !== DERIVATION_MISSING_REASON && extracted && extracted !== '-' && extracted !== result.answer) {
             try {
               const safeExtracted = normalizeGeneratedAnswer(q, extracted)
               if (!String(safeExtracted || '').trim()) throw new Error('选择题答案形态不合格，拒收')
