@@ -98,7 +98,7 @@ export async function runReferenceAuditOnce() {
     }
     let consistent = 0, inconsistent = 0, undecidable = 0
     const inconsistentIds = []
-    for (const q of sample) {
+    const auditOne = async (q) => {
       const content = [q.parent_stem, q.content].filter(s => s && String(s).trim()).join('\n')
       const opts = Array.isArray(q.options) && q.options.length
         ? `\n选项：${q.options.map(o => String(o ?? '').trim()).filter(Boolean).join('、')}` : ''
@@ -129,6 +129,11 @@ export async function runReferenceAuditOnce() {
         [REFERENCE_AUDIT_SEED, String(q.id), q.question_number ?? null, q.kind,
          q.answer, recomputed || null, verdict, !!q.review_status, detail || null])
     }
+    // 3 路并发（引擎内部信号量仍限流，不会打爆通道）；失败记无法判定不重试
+    let cursor = 0
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      while (cursor < sample.length) await auditOne(sample[cursor++])
+    }))
     _lastRun = await summarize()
     _lastRun.at = new Date().toISOString()
     console.log(`[参考审计] seed=${REFERENCE_AUDIT_SEED} 抽样${sample.length} 一致${consistent} 不一致${inconsistent} 无法判定${undecidable}`)
