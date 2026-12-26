@@ -101,9 +101,10 @@ export async function getManualPendingSummary() {
      WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
        AND COALESCE(s.enrollment_status, 'active') <> 'paused'
        AND q.review_status IS NULL AND q.is_correct IS NULL
-       AND q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
-       AND btrim(q.student_answer) <> '未作答'
        AND (
+         (q.student_answer IS NOT NULL AND btrim(q.student_answer) <> ''
+          AND btrim(q.student_answer) <> '未作答'
+          AND (
          -- 主口径：双答案齐全、系统刻意转人工。
          (q.answer IS NOT NULL AND btrim(q.answer) <> ''
           AND NOT ${placeholderReferenceSql('q.answer')}
@@ -121,6 +122,32 @@ export async function getManualPendingSummary() {
          -- 学生有作答的题已退出补扫池等题干清扫，自动推进不了；不进待确认
          -- 分布老师就找不到它（health 实测 5 道）。纳入分布可直达补题干/人工判。
          OR q.answer_exception_reason LIKE $1::text || '%'
+          ))
+         -- 无作答孤题口径（2026-12-26）：学生答案没转录出来（空/未作答）、
+         -- 非 blank 终态、未判定，health 覆盖分桶记 orphan/noStudentAnswer
+         -- （实测 1 道），但上面三口径都要求学生有作答，老师页面上看不见，
+         -- 无法核对原图是真没写还是识别漏了。与 classifyUnjudgedCoverage
+         -- 同口径纳入：排除 blank 终态、题干截断等待（无可用参考+截断
+         -- 原因）与答案补扫池（done/failed 卷缺参考仍归自动补扫）。
+         -- 只读聚合，不自动判空、不动判定。
+         OR ((q.student_answer IS NULL OR btrim(q.student_answer) = ''
+              OR btrim(q.student_answer) = '未作答')
+             AND q.answer_source IS DISTINCT FROM 'blank'
+             -- 卷还在批改中（pending/processing/queued）时答案未转录是
+             -- 正常中间态，不进老师待办，免得批改中途待确认数虚高。
+             AND t.status NOT IN ('pending', 'processing', 'queued')
+             AND NOT ((q.answer IS NULL OR btrim(q.answer) = ''
+                       OR ${placeholderReferenceSql('q.answer')}
+                       OR btrim(q.answer) = btrim(COALESCE(q.answer_exception_reason, '')))
+                      AND q.answer_exception_reason LIKE $1::text || '%')
+             AND NOT (t.status IN ('done', 'failed')
+                      AND COALESCE(btrim(q.answer), '') <> '此为主观题，无唯一标准答案'
+                      AND (q.answer IS NULL OR btrim(q.answer) = ''
+                           OR ${placeholderReferenceSql('q.answer')}
+                           OR COALESCE(q.answer_exception, FALSE) = TRUE)
+                      AND (q.answer IS NULL OR btrim(q.answer) = ''
+                           OR ${placeholderReferenceSql('q.answer')}
+                           OR btrim(q.answer) = btrim(COALESCE(q.answer_exception_reason, '')))))
        )
      GROUP BY t.id, t.student_id, s.name, t.original_name, t.status
      ORDER BY pending_count DESC, t.updated_at DESC`, [STEM_TRUNCATED_REASON])

@@ -32,3 +32,24 @@ test('manualPending 含题干截断等待题', () => {
   // 2026-12-25 22:00：原图已丢/缺上一页变体以基础原因为前缀，前缀匹配才不掉出分布
   assert.match(fn, /\[STEM_TRUNCATED_REASON\]/)
 })
+
+/** 2026-12-26 10:00 轮：health orphan 4 道中 1 道 noStudentAnswer
+ * （学生答案没转录出来、非 blank 终态、未判定），待确认分布查询
+ * 外层要求学生答案非空，这道题老师在页面上看不见。与
+ * classifyUnjudgedCoverage 的 orphan/noStudentAnswer 同口径纳入：
+ * 排除 blank 终态、题干截断等待与答案补扫池，只读聚合不改判定。 */
+test('manualPending 含学生答案未转录的孤题、不含 blank/补扫池', () => {
+  const s = readFileSync(new URL('../server/services/pendingReviewService.js', import.meta.url), 'utf8')
+  const fn = s.slice(s.indexOf('getManualPendingSummary'))
+  // 学生有作答不再是外层总闸（否则无作答孤题永远进不来）
+  assert.doesNotMatch(fn, /q\.review_status IS NULL AND q\.is_correct IS NULL\s*\n\s*AND q\.student_answer IS NOT NULL/)
+  // 无作答孤题子句：空/未作答 + 非 blank 终态
+  assert.match(fn, /q\.answer_source IS DISTINCT FROM 'blank'/)
+  assert.match(fn, /btrim\(q\.student_answer\) = '未作答'\)\s*\n\s*AND q\.answer_source IS DISTINCT FROM 'blank'/)
+  // 卷批改中答案未转录是中间态，不进待办免虚高
+  assert.match(fn, /t\.status NOT IN \('pending', 'processing', 'queued'\)/)
+  // 补扫池（done/failed 卷缺参考）仍归自动补扫，不进老师待办
+  assert.match(fn, /NOT \(t\.status IN \('done', 'failed'\)/)
+  // 只读聚合
+  assert.doesNotMatch(fn, /UPDATE|INSERT|DELETE/)
+})
