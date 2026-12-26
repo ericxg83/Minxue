@@ -51,7 +51,12 @@ const ANSWER_MARKER_PATTERNS = [
 // 必须带因此/所以/故/解得/求得/得出/得到 等强信号词，纯数字句不触发，降低误抓。
 // 捕获组支持三种答案形态：①数字/分数/带根式系数（2、3/2、2√3、-1）；
 // ②小数（1.5）；③根式开头（√2、-√2、±√2、√2/2）—— 数学填空题高频。
-const NUM_VALUE = '([+]?\\-?\\d+(?:\\s*/\\s*\\d+)?(?:\\s*[√∛]\\s*\\d+(?:\\(\\d+\\))?)?|\\d+\\.?\\d+|[±]?[+-]?[√∛]\\s*\\d+(?:\\s*/\\s*\\d+)?)'
+// 2026-12-26 参考审计实锤：单项捕获会把「因此结果是 3+√6」抽成残缺片段
+// 「+√6」（`.*?` 吞掉首项 3），存量参考因此误判两名学生答对判错。
+// 现捕获完整加减表达式（项 ± 项 ± …），且表达式前不得紧贴数字/字母/根号
+// （防从表达式中间起抽）；抽不到完整式宁可返回 null 保留 answer 原值。
+const NUM_TERM = '(?:\\d+(?:\\.\\d+)?(?:\\s*/\\s*\\d+)?(?:\\s*[√∛]\\s*\\d+(?:\\(\\d+\\))?)?(?:\\s*/\\s*\\d+)?|[√∛]\\s*\\d+(?:\\s*/\\s*\\d+)?)'
+const NUM_VALUE = `(?<![0-9A-Za-z√∛)）])([±]?[+-]?${NUM_TERM}(?:\\s*[+-]\\s*${NUM_TERM})*)`
 const NUMERIC_TAIL_PATTERNS = [
   new RegExp(`(?:因此|所以|故|由此可知|综上).*?${NUM_VALUE}\\s*[.。]?\\s*$`, 'i'),
   new RegExp(`(?:解得|求得|得出|得到|结果是|答案为|答案是).*?${NUM_VALUE}\\s*[.。]?\\s*$`, 'i'),
@@ -89,6 +94,27 @@ export function isNarrativeAnswer(answer) {
   const s = String(answer ?? '').trim()
   if (!s) return false
   return NARRATION_HINTS.test(s)
+}
+
+/**
+ * 参考答案是否是「残缺片段」（2026-12-26 存量抽样审计实锤 3 道）：
+ * ① `+√6` / `+2√3`——完整表达式（3+√6）被截掉首项的尾巴，
+ *    入库后学生答 3+√6 被判错（陈昊煜、朱思诺同题各一次）；
+ * ② `DC/DF 均成立`——比例等式只剩右边半截；
+ * ③ 证明/解答题 answer 只有裸线段比 `AF/FD`——等式左边被截掉。
+ * 命中 ⇒ 新生成参考拒收转人工/重算，宁可留空不拿片段判学生。
+ * 判据刻意收窄：`3+√6`、`-√2`、`+5`、`3/4`、完整等式都不命中。
+ */
+export function isFragmentReferenceAnswer(answer, { questionType, content } = {}) {
+  const s = String(answer ?? '').trim()
+  if (!s) return false
+  if (/^\+\s*(?:\d+\s*)?[√∛]/.test(s)) return true
+  if (/(?:均|都)成立/.test(s) && !s.includes('=')) return true
+  const t = String(questionType || '').toLowerCase()
+  const proofLike = t === 'proof' || t === 'answer'
+    || /求证|证明|试说明|说明理由|论证/.test(String(content || ''))
+  if (proofLike && /^[A-Z]{2,3}\s*\/\s*[A-Z]{2,3}$/.test(s)) return true
+  return false
 }
 
 /**

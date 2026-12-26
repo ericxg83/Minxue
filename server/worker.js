@@ -204,7 +204,7 @@ async function refineStoredImageBoxes ({ questions, pageBuffers }) {
   return { checked, fixed }
 }
 
-import { extractFinalAnswerFromAnalysis, isNarrativeAnswer, isMultiValueAnswer } from './utils/aiParseSelfCheck.js'
+import { extractFinalAnswerFromAnalysis, isNarrativeAnswer, isMultiValueAnswer, isFragmentReferenceAnswer } from './utils/aiParseSelfCheck.js'
 import { verifyComparisonAnswer } from './utils/comparisonAnswerVerifier.js'
 import { rescueReferenceAnswer } from './utils/referenceAnswerRescue.js'
 import { describeReferenceAnswerRisk } from './utils/referenceAnswerSelfCheck.js'
@@ -2513,6 +2513,12 @@ export function extractAnswerFromAnalysis(answer, analysis, options) {
       console.log(`   [AnswerExtraction] 提取值「${extracted}」是多值答案「${answer}」的片段，保留原答案`)
       return answer
     }
+    // 残缺片段保护（2026-12-26）：提取值是「+√6」这类尾巴片段、原 answer
+    // 完整时，绝不拿片段覆盖完整答案（存量「+√6」误判两名学生即此形态）。
+    if (isFragmentReferenceAnswer(extracted) && answer && !isFragmentReferenceAnswer(answer)) {
+      console.log(`   [AnswerExtraction] 提取值「${extracted}」是残缺片段，保留原答案「${answer}」`)
+      return answer
+    }
     console.log(`   [AnswerExtraction] 答案标记匹配: ${extracted} (原: ${answer})`)
     return extracted
   }
@@ -2879,6 +2885,11 @@ export function validateAIAnswer(answer, analysis, opts = {}) {
   }
   if (/^[\s_]+$/.test(answer)) {
     return { isValid: false, reason: '答案仅包含空白或下划线' }
+  }
+  // 残缺片段闸（2026-12-26 审计实锤）：「+√6」「AF/FD」「DC/DF 均成立」
+  // 这类被截掉前半的参考入库会把答对的学生判错 ⇒ 拒收转人工/重算。
+  if (isFragmentReferenceAnswer(trimmed, { questionType: opts.questionType, content: opts.content })) {
+    return { isValid: false, reason: '参考答案是残缺片段（疑似完整结论被截断），已拒收转人工核对' }
   }
   // 推导闸（2026-12-26 拍板A）：新生成的解答/证明类参考只有结论无推导 ⇒ 拒收。
   // opts 缺失（旧脚本调用）时按题干证明措辞兜底；印刷转录/人工参考不走本函数。
@@ -3516,6 +3527,7 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
             try {
               const safeExtracted = normalizeGeneratedAnswer(q, extracted)
               if (!String(safeExtracted || '').trim()) throw new Error('选择题答案形态不合格，拒收')
+              if (isFragmentReferenceAnswer(safeExtracted, { questionType: q.question_type, content: q.content })) throw new Error('提取值是残缺片段，拒收转人工')
               await updateQuestionAnswer(q.id, safeExtracted, result.analysis, true)
               q.answer = safeExtracted
               q.analysis = result.analysis
@@ -3565,11 +3577,12 @@ const generateMissingAnswers = async (questions, imageBuffer = null, taskId = nu
         // 选择题形态闸（2026-12-24）：normalizeGeneratedAnswer 对部分匹配/
         // 对不上选项表的答案返回 '' 拒收（如双空题只回第一空的词），
         // 清空转人工/补扫重算，绝不把形态错误的参考答案入库判错学生。
-        if (!String(finalAnswer || '').trim()) {
+        if (!String(finalAnswer || '').trim()
+            || isFragmentReferenceAnswer(finalAnswer, { questionType: q.question_type, content: q.content })) {
           await updateQuestionAnswer(q.id, '', result.analysis, true)
           q.answer = ''
           exceptionCount++
-          await markAnswerException(q.id, '选择题参考答案形态错误（不是选项字母），已转自动重算/人工核对')
+          await markAnswerException(q.id, '参考答案形态不合格（选择题非选项字母或残缺片段），已转自动重算/人工核对')
           return
         }
         // 叙述型残句：先救回；救不回来才清空转人工

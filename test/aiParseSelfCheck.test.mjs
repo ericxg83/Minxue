@@ -14,6 +14,7 @@ import { resolve } from 'node:path'
 import {
   extractFinalAnswerFromAnalysis,
   isNarrativeAnswer,
+  isFragmentReferenceAnswer,
 } from '../server/utils/aiParseSelfCheck.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -184,3 +185,28 @@ test('只抽末行 + 强信号词，避免误抓中间步骤', () => {
   assert.equal(extractFinalAnswerFromAnalysis('所以参加活动的一共有 12 人。'), null)
 })
 
+
+// ── 2026-12-26 参考审计实锤：末句数值兜底把完整表达式抽成残缺片段 ──────────
+// 存量参考「+√6」（正确 3+√6）导致陈昊煜、朱思诺同题答对被判错。
+// 根因：NUM_VALUE 只认单个项，`.*?` 把「3」吞掉，只剩尾巴「+√6」。
+test('末句「因此结果是 3+√6」抽完整表达式，不抽残缺片段 +√6', () => {
+  assert.equal(extractFinalAnswerFromAnalysis('化简得 3-√6+2√6，因此结果是 3+√6'), '3+√6')
+  assert.equal(extractFinalAnswerFromAnalysis('所以原式的值是 3+√6'), '3+√6')
+  assert.equal(extractFinalAnswerFromAnalysis('因此结果是 -2+√3'), '-2+√3')
+  assert.equal(extractFinalAnswerFromAnalysis('因此结果是 1/2+√3/2'), '1/2+√3/2')
+  assert.equal(extractFinalAnswerFromAnalysis('故该数为 2√3'), '2√3')
+  assert.equal(extractFinalAnswerFromAnalysis('因此减去的数是 55'), '55')
+})
+
+test('残缺片段参考答案识别（审计3道存量错的形态）', () => {
+  assert.equal(isFragmentReferenceAnswer('+√6'), true)
+  assert.equal(isFragmentReferenceAnswer('+2√3'), true)
+  assert.equal(isFragmentReferenceAnswer('DC/DF 均成立'), true)
+  assert.equal(isFragmentReferenceAnswer('AF/FD', { questionType: 'proof', content: '求证 AE/AB=AF/FD' }), true)
+  // 完整答案不误伤
+  assert.equal(isFragmentReferenceAnswer('3+√6'), false)
+  assert.equal(isFragmentReferenceAnswer('-√2'), false)
+  assert.equal(isFragmentReferenceAnswer('AE/AB=AF/FD', { questionType: 'proof' }), false)
+  assert.equal(isFragmentReferenceAnswer('3/4'), false)
+  assert.equal(isFragmentReferenceAnswer('+5'), false)
+})
