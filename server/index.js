@@ -126,6 +126,7 @@ import { scheduleStemTruncationSweep, getStemTruncationSweepDiagnostics } from '
 import { scheduleUnjudgedRejudgeSweep, getUnjudgedRejudgeDiagnostics } from './services/unjudgedRejudgeSweep.js'
 import { scheduleReferenceAudit, getReferenceAuditDiagnostics, getReferenceAuditLatest } from './services/referenceAuditSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
+import { scheduleReferenceFragmentRepairSweep, getReferenceFragmentRepairDiagnostics } from './services/referenceFragmentRepairSweep.js'
 import { reassignTaskStudent } from './services/taskReassignService.js'
 import { recordManualPaper, flipManualVerdict } from './services/manualRecordService.js'
 import { isGateAutoSkippedRow } from './utils/wrongGateRequeue.js'
@@ -348,6 +349,7 @@ app.get('/api/health', async (req, res) => {
     choiceLetterSweep: getChoiceLetterSweepDiagnostics(),
     stemTruncationSweep: getStemTruncationSweepDiagnostics(),
     referenceAudit: getReferenceAuditDiagnostics(),
+    referenceFragmentRepair: getReferenceFragmentRepairDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
@@ -6248,6 +6250,14 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleFigureTextStripRepairSweep()
     } catch (err) {
       console.error('文字条配图修复清扫定时器启动失败:', err.message)
+    }
+
+    // 存量残缺参考修复（2026-12-26 拍板）：审计实锤3道结论截断改完整，
+    // Q19两处误判经正规结算改回对；护栏+备份+幂等见服务头注。
+    try {
+      scheduleReferenceFragmentRepairSweep()
+    } catch (err) {
+      console.error('存量残缺参考修复定时器启动失败:', err.message)
     }
 
     console.log(`并发数: ${process.env.CONCURRENCY || 2}`)
