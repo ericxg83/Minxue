@@ -44,7 +44,7 @@ test('子集段：不连续（跳题）→ 拦下', () => {
   const segs = [seg(1, 60, 140), seg(2, 150, 230), seg(4, 240, 320)]
   const r = validateSubsetMeasureSegments(segs, list30)
   assert.equal(r.ok, false)
-  assert.match(r.error, /不连续/)
+  assert.match(r.error, /无连续窗口/)
 })
 
 test('子集段：塌缩/落页脚段 → 整批拦下（不剔除凑数）', () => {
@@ -87,4 +87,30 @@ test('measureBestOf 非子集模式：10/30 框仍判覆盖不足（旧口径不
   })
   assert.ok(r.error)
   assert.equal(Object.keys(r.boxes).length, 0)
+})
+
+test('子集段：段号从1顺序编、印刷题号4起（线上四测实锤形态）→ 按印刷窗口配清单第4题起', () => {
+  const segs = Array.from({ length: 7 }, (_, i) => seg(i + 1, 60 + i * 120, 160 + i * 120, 4 + i))
+  const r = validateSubsetMeasureSegments(segs, list30)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.indices, [3, 4, 5, 6, 7, 8, 9])
+})
+
+test('子集段：印刷题号多窗歧义且段号对不上 → 拦下', () => {
+  const restart = [1, 2, 3, 1, 2, 3, 4].map((n, i) => ({ id: `r${i}`, question_number: n }))
+  const segs = [seg(1, 60, 300, 1), seg(2, 310, 600, 2), seg(3, 610, 900, 3)]
+  // 段号1..3 与第一窗一致 → 放行配第一窗
+  assert.deepEqual(validateSubsetMeasureSegments(segs, restart).indices, [0, 1, 2])
+  const ambiguous = [seg(9, 60, 300, 1), seg(10, 310, 600, 2), seg(11, 610, 900, 3)]
+  assert.equal(validateSubsetMeasureSegments(ambiguous, restart).ok, false)
+})
+
+test('measureBestOf 子集模式：同一闸门错误连犯两次早停，不四测打爆通道', async () => {
+  let calls = 0
+  const r = await measureBestOf({
+    list: list30, subsetMode: true,
+    measureFn: async () => { calls++; return { boxes: {}, error: '子集段印刷题号序列在清单中无连续窗口：模型报 4,5,6' } },
+  })
+  assert.equal(calls, 2)
+  assert.ok(r.error)
 })

@@ -203,14 +203,19 @@ export function validateMeasureSegments (segs, expected) {
  * 子集量框段闸门（2026-12-26 陈昊煜英语卷实锤）。
  *
  * 老卷题目 page_number 全缺失/全为 1：30 题全挂第 1 页，卷面第 1 页
- * 实际只有 Q1-Q10。按全清单量框，模型被迫给不在本页的 20 题编段，
- * 尾部必然塌缩落页脚，整页确定性失败、连环重试永远无框。
- * 子集模式清单=整卷题目，模型只切本页真有的题。放行判据收紧：
- * ①段数 2..清单数（1 段证据太薄；等于清单数=全在本页，照常放行）；
- * ②段号 no=清单序号（1 起），须为连续子集（本页题在卷面序里必连续，
- *    跳题=漏认或错配）；③每段必须带 printed_no 且与清单该题印刷题号
- *    主号一致（段题配对的独立证据，无据不配题）；④段高≥18、上沿<935、
- *    下沿≤1010，塌缩/落页脚整批作废不剔除凑数；⑤上沿自上而下单调。
+ * 实际只有其中一段。按全清单量框，模型被迫给不在本页的题编段，尾部
+ * 必然塌缩落页脚，整页确定性失败、连环重试永远无框。子集模式清单=
+ * 整卷题目，模型只切本页真有的题。
+ *
+ * 配题凭据是印刷题号序列、不是段号 no：线上四测一致，模型把段号从 1
+ * 顺序编（no=1..），首段印刷题号却是 4（本页首题印刷 4，清单第 4 题）。
+ * 旧闸门按 no 配题再核印刷题号，四测全被拒。现行判据：
+ * ①段数 2..清单数（1 段证据太薄）；②每段必须带 printed_no；
+ * ③印刷题号序列须在清单印刷题号序列里命中连续窗口：恰一窗直接配题；
+ *    多窗（栏目重启题号重复）须段号 no 的连续子集与其中一窗一致才配，
+ *    否则歧义作废；零窗作废并报印刷序列留证；
+ * ④段高≥18、上沿<935、下沿≤1010，塌缩/落页脚整批作废不剔除凑数；
+ * ⑤上沿按输出序自上而下单调。
  */
 export function validateSubsetMeasureSegments (segs, list) {
   const arr = list || []
@@ -220,41 +225,52 @@ export function validateSubsetMeasureSegments (segs, list) {
   if (segs.length > arr.length) {
     return { ok: false, error: `子集段数超过清单：期望至多 ${arr.length} 实得 ${segs.length}` }
   }
-  const nos = segs.map(s => Number(s.no))
-  if (nos.some(n => !Number.isInteger(n) || n < 1 || n > arr.length)) {
-    return { ok: false, error: `子集段号越出清单（1..${arr.length}）：实得 ${nos.join(',')}` }
-  }
-  const sorted = [...segs].sort((a, b) => Number(a.no) - Number(b.no))
-  const sortedNos = sorted.map(s => Number(s.no))
-  if (!sortedNos.every((n, i) => n === sortedNos[0] + i)) {
-    return { ok: false, error: `子集段号不连续（本页题应为清单连续子集）：实得 ${sortedNos.join(',')}` }
-  }
   const mainNo = (v) => {
     const m = String(v ?? '').match(/^\s*(\d+(?:\.\d+)?)/)
     return m ? parseFloat(m[1]) : NaN
   }
-  for (const s of sorted) {
-    const q = arr[Number(s.no) - 1]
-    const printed = mainNo(s.printed_no)
-    const expectedPrinted = mainNo(q?.question_number)
-    if (!Number.isFinite(printed) || !Number.isFinite(expectedPrinted) || printed !== expectedPrinted) {
-      return { ok: false, error: `子集段印刷题号对不上：清单第${s.no}题印刷题号 ${q?.question_number ?? '?'}，模型报 ${s.printed_no ?? '缺'}` }
-    }
+  const printedSeq = segs.map(s => mainNo(s.printed_no))
+  if (printedSeq.some(n => !Number.isFinite(n))) {
+    return { ok: false, error: `子集段缺印刷题号（printed_no）：实得 ${segs.map(s => s.printed_no ?? '缺').join(',')}` }
+  }
+  for (const s of segs) {
     const t = Number(s.y_top), b = Number(s.y_bottom)
     if (!Number.isFinite(t) || !Number.isFinite(b)) return { ok: false, error: '坐标非数值' }
     if (t >= 935 || b - t < 18 || b > 1010 || t < -10) {
-      return { ok: false, error: `子集第 ${s.no} 段塌缩/落页脚（${t}..${b}），作废重试` }
+      return { ok: false, error: `子集段塌缩/落页脚（印刷题号${s.printed_no} ${t}..${b}），作废重试` }
     }
   }
-  const tops = sorted.map(s => Number(s.y_top))
+  const tops = segs.map(s => Number(s.y_top))
   for (let i = 1; i < tops.length; i++) {
     if (tops[i] < tops[i - 1] - ORDER_TOLERANCE) {
-      return { ok: false, error: `子集纵向区间乱序：第 ${sortedNos[i]} 题 y_top=${tops[i]} 高于上一题 ${tops[i - 1]}` }
+      return { ok: false, error: `子集纵向区间乱序：印刷题号${segs[i].printed_no} y_top=${tops[i]} 高于上一段 ${tops[i - 1]}` }
     }
   }
-  return { ok: true, sorted, indices: sortedNos.map(n => n - 1), droppedIndices: [] }
+  const listPrinted = arr.map(q => mainNo(q?.question_number))
+  const windows = []
+  for (let start = 0; start + segs.length <= arr.length; start++) {
+    if (printedSeq.every((n, i) => listPrinted[start + i] === n)) windows.push(start)
+  }
+  if (!windows.length) {
+    return { ok: false, error: `子集段印刷题号序列在清单中无连续窗口：模型报 ${printedSeq.join(',')}` }
+  }
+  let start = windows[0]
+  if (windows.length > 1) {
+    const nos = segs.map(s => Number(s.no))
+    const noStart = nos[0] - 1
+    const noContiguous = nos.every((n, i) => Number.isInteger(n) && n === nos[0] + i)
+    if (!noContiguous || !windows.includes(noStart)) {
+      return { ok: false, error: `子集段印刷题号多窗歧义（窗口起于清单第 ${windows.map(w => w + 1).join('/')} 题，段号 ${nos.join(',')} 对不上），作废重试` }
+    }
+    start = noStart
+  }
+  return {
+    ok: true,
+    sorted: segs,
+    indices: segs.map((_, i) => start + i),
+    droppedIndices: [],
+  }
 }
-
 
 /**
  * 量框前题目排序（2026-12-19 周末卷16第8/9/10题串题修复）。
@@ -1098,7 +1114,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 连续一段。只切本页真能找到题干的题，段号=清单序号并逐段报印刷题号
   // 核对；不在本页的题绝不编段（编段尾部塌缩落页脚、整页作废）。
   const subsetHead = subsetMode
-    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段：segments 每段 no 填清单序号（卷面第几题），并填 printed_no=该段题号行上印的印刷题号数字；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
+    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 printed_no=该段题号行上印的印刷题号数字（配题以印刷题号为准，逐段核对题干片段与清单中该印刷题号的题对得上）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
     : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。`
   const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
 
@@ -1501,6 +1517,12 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   const hasAgreeingPartner = (run) => anchorGateRuns.some(o => o !== run && measureBoxesAgree(run.boxes, o.boxes, 20))
   const shouldStop = () => {
     if (attempts.some(a => maxCooldownLeftSec(a.error))) return true // 全通道冷却不陪绑再测
+    // 子集闸门错误确定性复现（2026-12-26 线上四测同错、整链被打进
+    // 429/403 冷却）：同错连犯两次即停，前端按 retryAfter 再来。
+    if (subsetMode && attempts.length >= 2 && !okRuns.length) {
+      const [a, b] = attempts.slice(-2)
+      if (a.error && a.error === b.error) return true
+    }
     // 锚点可疑已坐实（≥2测只被锚点闸拒、框位一致、缩放签名齐）立即停测
     // 走下方兜底（2026-12-22晚）：旧口径测满4轮——锚点整体放大时正常测
     // 永远过不了锚点闸，白等两轮串行调用（整页可超前端210s超时、首次
