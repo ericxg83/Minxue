@@ -40,3 +40,15 @@ test('syncPage 兜底：本题自己有痕迹页时先去本题的页，不被�
   const neighborAt = seg.indexOf('prevP === nextP')
   assert.ok(selfAt >= 0 && neighborAt > selfAt, '本题页优先于邻题推断')
 })
+
+test('子集卷点跨页题：页码全挂第1页时按后端框页码表翻页，不知道不猜', () => {
+  const anchor = store.indexOf('老卷页码缺失（2026-12-26 陈昊煜英语卷')
+  assert.ok(anchor >= 0)
+  const seg = store.slice(anchor, anchor + 1200)
+  assert.ok(seg.includes('refinedBoxPages.value[q.id]'), '必须查后端回传的框页码表')
+  assert.ok(seg.includes('setPageIndex(boxIdx)'), '知道本题框在哪页就翻过去')
+  // 不知道页码时仍不自动翻（防把老师从当前页拽走的原口径保留）
+  assert.ok(seg.includes('return'), '无据时不翻页')
+  // 量框响应里的 boxPages 必须被存下来，且切卷清掉防串卷
+  assert.ok(store.includes('boxPages'), 'ensureRefinedBoxes 须接收 boxPages')
+})

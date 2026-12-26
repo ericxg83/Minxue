@@ -910,7 +910,16 @@ export const useReviewStore = defineStore('review', () => {
     // page_number 无据，点题自动跳回第1页会把老师从第2页拽走、该页
     // 子集量框的框也看不见。形态坐实时不自动翻页，老师手动翻页看框。
     if (pages.length >= 2 && allQuestions.value.length >= 4
-      && allQuestions.value.every(x => Number(x.page_number || 1) <= 1)) return
+      && allQuestions.value.every(x => Number(x.page_number || 1) <= 1)) {
+      // 但后端量框缓存知道本题框在哪一页时（refinedBoxPages），点题就翻过去
+      // （2026-12-27 陈昊煜卷：点第2页题留在第1页、手动翻页才出框）。
+      // 不知道（该页还没量过）仍不猜、不翻，保原口径不拽走老师。
+      const boxPage = refinedBoxPagesTaskId.value === currentTask.value?.id
+        ? Number(refinedBoxPages.value[q.id] || 0) : 0
+      const boxIdx = boxPage > 0 ? pages.findIndex(p => Number(p.page_number || 1) === boxPage) : -1
+      if (boxIdx >= 0 && boxIdx !== currentPageIndex.value) setPageIndex(boxIdx)
+      return
+    }
     const pageNum = q.page_number || 1
     const idx = pages.findIndex(p => p.page_number === pageNum)
     if (idx >= 0 && idx !== currentPageIndex.value) {
@@ -2263,6 +2272,10 @@ export const useReviewStore = defineStore('review', () => {
   // 这里只负责取回来给 PaperViewerPanel 用；取不到就**不画**（不退回占位框 ——
   // 占位框会把邻题的框画到本题上，比不画严重得多，见 PaperViewerPanel.getDisplayBox）。
   const refinedBoxes = ref({})        // { [questionId]: {x,y,width,height} }
+  // 子集卷（题目页码全挂第1页）每题框所在页：后端量框响应回传（只认新版
+  // 子集缓存），点跨页题据此自动翻页；带 taskId 防切卷串用（2026-12-27）。
+  const refinedBoxPages = ref({})     // { [questionId]: pageNumber }
+  const refinedBoxPagesTaskId = ref(null)
   const refineStatus = ref('idle')    // idle | loading | done | error
   const refinedPageKey = ref(null)    // `${taskId}|${pageNumber}`，避免重复请求
   // 量框状态可见（2026-12-21）：老师报线框等几分钟没提示。失败原因/已失败次数/
@@ -2350,6 +2363,15 @@ export const useReviewStore = defineStore('review', () => {
 
   // 当前页量到框后预取下一页（只预取一页、失败不重试）：后端按页缓存，
   // 老师翻到下一页时直接命中缓存秒出框，不再现场等量框。
+  const mergeRefinedBoxPages = (taskId, boxPages) => {
+    if (!boxPages || typeof boxPages !== 'object' || !Object.keys(boxPages).length) return
+    if (refinedBoxPagesTaskId.value !== taskId) {
+      refinedBoxPagesTaskId.value = taskId
+      refinedBoxPages.value = {}
+    }
+    refinedBoxPages.value = { ...refinedBoxPages.value, ...boxPages }
+  }
+
   const prefetchNextPageBoxes = () => {
     const pages = currentPaperPages.value
     if (!pages.length || currentPageIndex.value + 1 >= pages.length) return
@@ -2357,7 +2379,8 @@ export const useReviewStore = defineStore('review', () => {
     if (!next || next.clearBoxes || next.key === refinedPageKey.value) return
     if (prefetchedRefineKeys.has(next.key)) return
     prefetchedRefineKeys.add(next.key)
-    refineQuestionBoxes(next.reqTaskId, next.pageNumber, next.opts).catch(() => {})
+    refineQuestionBoxes(next.reqTaskId, next.pageNumber, next.opts)
+      .then(r => mergeRefinedBoxPages(next.reqTaskId, r?.boxPages)).catch(() => {})
   }
 
   /** 取当前页的实测定位框；同一页只请求一次，失败按节奏自动重试并显示原因 */
@@ -2386,14 +2409,15 @@ export const useReviewStore = defineStore('review', () => {
     // 手动重测才带 force（跳后端缓存）；自动重试/预取不带，不自打通道
     const force = refineForceNext
     refineForceNext = false
-    let boxes = {}, error = null, retryAfterMs = null
+    let boxes = {}, error = null, retryAfterMs = null, boxPages = null
     try {
-      ;({ boxes, error, retryAfterMs } = await refineQuestionBoxes(req.reqTaskId, req.pageNumber, force ? { ...req.opts, force: true } : req.opts))
+      ;({ boxes, error, retryAfterMs, boxPages } = await refineQuestionBoxes(req.reqTaskId, req.pageNumber, force ? { ...req.opts, force: true } : req.opts))
     } catch (e) {
       error = e?.message || '定位框生成失败'
     }
     // 期间老师可能已经切页/切卷，结果作废
     if (refinedPageKey.value !== key) return
+    mergeRefinedBoxPages(req.reqTaskId, boxPages)
     refinedBoxes.value = boxes || {}
     if (!error) {
       refineStatus.value = 'done'

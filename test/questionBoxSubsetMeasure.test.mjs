@@ -7,7 +7,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateSubsetMeasureSegments, measureBestOf, scoreMeasureBoxes, subsetPageAlreadyCovered } from '../server/services/questionBoxMeasure.js'
+import { validateSubsetMeasureSegments, measureBestOf, scoreMeasureBoxes, subsetPageAlreadyCovered, subsetBoxPages } from '../server/services/questionBoxMeasure.js'
 
 const list30 = Array.from({ length: 30 }, (_, i) => ({
   id: `q${i + 1}`, question_number: i + 1, content: `stem number ${i + 1} content here`,
@@ -202,4 +202,18 @@ test('子集跨页覆盖：整卷题已在其他页全部出框 → 本页不再
   assert.equal(subsetPageAlreadyCovered(qs, entries, 4), true)
   assert.equal(subsetPageAlreadyCovered(qs, entries, 3), false) // 本页自己的框不算别页覆盖
   assert.equal(subsetPageAlreadyCovered(qs, entries.slice(0, 2), 4), false) // 还没全覆盖
+})
+
+test('子集框页码表：只认 subsetV=7 缓存、本页新框覆盖旧记录（点跨页题自动翻页依据）', () => {
+  const entries = [
+    { page: 1, subsetV: 7, boxes: { q1: {}, q2: {} } },
+    { page: 2, subsetV: 7, boxes: { q11: {}, q12: {} } },
+    { page: 6, boxes: { q30: {} } }, // 旧版误框不算
+    { page: 3, subsetV: 6, boxes: { q26: {} } }, // 旧子集版不算
+  ]
+  assert.deepEqual(subsetBoxPages(entries), { q1: 1, q2: 1, q11: 2, q12: 2 })
+  // 本页刚量出的框优先于缓存里同题的旧页记录
+  assert.deepEqual(subsetBoxPages(entries, 3, { q11: {}, q26: {} }),
+    { q1: 1, q2: 1, q11: 3, q12: 2, q26: 3 })
+  assert.deepEqual(subsetBoxPages(null), {})
 })

@@ -451,7 +451,7 @@ export const refineQuestionBoxes = async (taskId, pageNumber, opts = {}) => {
       body: JSON.stringify(body),
       timeout: 210_000
     }, 1)
-    return { boxes: data?.boxes || {}, error: data?.error || null, retryAfterMs: data?.retryAfterMs || null }
+    return { boxes: data?.boxes || {}, error: data?.error || null, retryAfterMs: data?.retryAfterMs || null, boxPages: data?.boxPages || null }
   } catch (e) {
     return { boxes: {}, error: e?.message || '实测定位框失败' }
   }

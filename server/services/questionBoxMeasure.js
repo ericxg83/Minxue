@@ -423,6 +423,24 @@ export function subsetPageAlreadyCovered (qs, entries, pageNumber) {
 }
 
 /**
+ * 子集框页码表（2026-12-27 陈昊煜卷实锤）：题目 page_number 全挂第1页，
+ * 点第2页的题页面不自动翻、老师手动翻页才触发该页量框。量框缓存里
+ * 本就知道每题的框在哪一页，回传给前端作点题翻页依据。只认当前版
+ * （subsetV=7）缓存，旧版误框页码不算；本页刚量出的框覆盖同题旧记录。
+ */
+export function subsetBoxPages (entries, currentPage = null, currentBoxes = null) {
+  const map = {}
+  for (const e of entries || []) {
+    if (!e || e.subsetV !== 7 || !Number.isFinite(Number(e.page))) continue
+    for (const id of Object.keys(e.boxes || {})) map[id] = Number(e.page)
+  }
+  if (currentPage != null) {
+    for (const id of Object.keys(currentBoxes || {})) map[id] = Number(currentPage)
+  }
+  return map
+}
+
+/**
  * 量框前题目排序（2026-12-19 周末卷16第8/9/10题串题修复）。
  * 题号在栏目间重启（如选择1-5、填空1-4、计算1-2）时，按题号数值排序会把
  * 卷面顺序打乱，模型按卷面切的段再按下标配题 → 框整体串题（第10题框到

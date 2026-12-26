@@ -4131,7 +4131,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, subsetPageAlreadyCovered } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, subsetPageAlreadyCovered, subsetBoxPages } = await import('./services/questionBoxMeasure.js')
     // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
     // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
     // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
@@ -4173,11 +4173,22 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       anchorHeight: anchorBoxes[q.id]?.height ?? null,
     }))
     const diagMode = paperIds.length ? 'paper' : (subsetMode ? 'subset' : 'image')
+    // 子集卷点题翻页依据（2026-12-27）：把缓存里每题框所在页随响应回传，
+    // 前端点跨页题自动翻到框所在页；只认 subsetV=7 条目（见 subsetBoxPages）。
+    const boxPagesPayload = (curBoxes = null) => {
+      if (!subsetMode) return {}
+      const entries = []
+      for (const k of ['refinedBoxesV73', 'refinedBoxesV65']) {
+        const all = result[k] && typeof result[k] === 'object' ? result[k] : {}
+        for (const [pg, e] of Object.entries(all)) entries.push({ page: Number(pg), boxes: e?.boxes, subsetV: e?.subsetV })
+      }
+      return { boxPages: subsetBoxPages(entries, curBoxes ? pageNumber : null, curBoxes) }
+    }
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && (cachedEntry.stemVerified === true || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).filter(x => !(cachedEntry.stemVerified === true && (x.includes('切掉本题答案行') || x.includes('粗锚点仅扣分') || x.includes('只罩答案行'))) && !(cachedEntry.weakPartial === true && (x.includes('只罩答案行') || x.includes('大片空白')))).length === 0) { // weakPartial(2026-12-27): 多测一致+题干强命中兜底采用的框,弱检出不许在缓存读时把框再拒掉重测
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
-      return res.json({ success: true, cached: true, boxes: cachedEntry.boxes })
+      return res.json({ success: true, cached: true, boxes: cachedEntry.boxes, ...boxPagesPayload(cachedEntry.boxes) })
     }
     // 子集跨页全覆盖（2026-12-27陈昊煜卷第4页实锤）：整卷题已在其他页
     // 全部出框，本页卷面是未提取内容，再量只会把别页题重复配过来误框。
@@ -4190,14 +4201,14 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       }
       if (subsetPageAlreadyCovered(qs, entries, pageNumber)) {
         recordRefineBoxesDiag(pageNumber, 'subset-page-covered', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: 0, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail({}) })
-        return res.json({ success: true, cached: false, boxes: {}, noQuestionsOnPage: true })
+        return res.json({ success: true, cached: false, boxes: {}, noQuestionsOnPage: true, ...boxPagesPayload() })
       }
     }
     const memoKey = `${taskId}|${pageNumber}|${cacheSig}`
     const memo = _refineFailMemo.get(memoKey)
     if (!force && memo && Date.now() < memo.until) {
       recordRefineBoxesDiag(pageNumber, 'measure-failed', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: 0, error: memo.error })
-      return res.json({ success: true, cached: false, boxes: {}, error: memo.error, retryAfterMs: Math.max(5000, memo.until - Date.now()) })
+      return res.json({ success: true, cached: false, boxes: {}, error: memo.error, retryAfterMs: Math.max(5000, memo.until - Date.now()), ...boxPagesPayload() })
     }
     if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { task: String(taskId).slice(0, 8), questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
     if (_refineInFlight.has(memoKey)) {
@@ -4251,7 +4262,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 不是量框失败——不带error回前端（不连环重试）、不写失败备忘。
     if (subsetMode && String(r.error || '').startsWith('子集本页无清单题')) {
       _refineInFlight.delete(inflightKey)
-      return res.json({ success: true, cached: false, boxes: {}, noQuestionsOnPage: true })
+      return res.json({ success: true, cached: false, boxes: {}, noQuestionsOnPage: true, ...boxPagesPayload() })
     }
     if (r.error || !Object.keys(r.boxes).length) {
       // 量框失败绝不回退旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
@@ -4266,7 +4277,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, weakPartial: r.weakPartialAccepted === true, ...(subsetMode ? { subsetV: 7 } : {}) } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     _refineInFlight.delete(inflightKey)
-    res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop })
+    res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, ...boxPagesPayload(r.boxes) })
   } catch (error) {
     if (inflightKey) _refineInFlight.delete(inflightKey)
     console.error('实测题目定位框失败:', error)
