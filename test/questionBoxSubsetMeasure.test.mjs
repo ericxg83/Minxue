@@ -7,7 +7,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateSubsetMeasureSegments, measureBestOf } from '../server/services/questionBoxMeasure.js'
+import { validateSubsetMeasureSegments, measureBestOf, scoreMeasureBoxes } from '../server/services/questionBoxMeasure.js'
 
 const list30 = Array.from({ length: 30 }, (_, i) => ({
   id: `q${i + 1}`, question_number: i + 1, content: `stem number ${i + 1} content here`,
@@ -156,4 +156,15 @@ test('子集段：一小段塌缩（完形单行段高<18）只丢该段、其�
   const r = validateSubsetMeasureSegments(segs, list30)
   assert.equal(r.ok, true)
   assert.deepEqual(r.indices, [0, 1, 2, 3, 4, 5, 6, 8, 9])
+})
+
+test('子集打分不平铺：末题框不被下方选项行墨迹拉长（线上Q10框741..890罩选项实锤）', () => {
+  const list = list30.slice(0, 10)
+  const boxes = {}
+  for (let i = 0; i < 10; i++) boxes[`q${i + 1}`] = { x: 60, y: 300 + i * 45, width: 900, height: 40, left: 60, right: 960 }
+  const bands = []
+  for (let y = 300; y < 920; y += 24) bands.push({ top: y, bottom: y + 18 })
+  const r = scoreMeasureBoxes(JSON.parse(JSON.stringify(boxes)), list, null, bands, { skipTile: true })
+  assert.equal(r.boxes.q10.y, 705)
+  assert.ok(r.boxes.q10.y + r.boxes.q10.height <= 760, `末题下沿${r.boxes.q10.y + r.boxes.q10.height}被拉长`)
 })

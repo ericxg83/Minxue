@@ -1316,7 +1316,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       continue
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${sorted.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${sorted.length - bad} 条正常出框`)
-    return { boxes: tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null }
+    return { boxes: subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null }
   }
 
   // 两次尝试都失败
@@ -1349,7 +1349,7 @@ export function snapBoundaryToGap (y, bands, maxSnap = 40) {
   return y
 }
 
-export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []) {
+export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = [], opts = {}) {
   const boxes = {}
   for (const [id, b] of Object.entries(boxesIn || {})) {
     if (!b) continue
@@ -1360,7 +1360,11 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   const rawIssues = partialBoxIssues(boxes, list, anchorBoxes, bands) // 修复前部分框检出，扣完整性分
   // 二次平铺必须带同一页墨迹行带：无行带时精确下限把已吸附到间隙的
   // 分界重新顶回锚点+18切下一题题干（2026-12-21陈昊煜Day07实锤）。
-  tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
+  // 子集模式不平铺（2026-12-26 陈昊煜完形卷实锤：模型段690..715是对的，
+  // 平铺把分界推到741、末题下沿补墨迹拉到890罩住整块选项行）。
+  // 子集段本身已过连续/题干/偏移闸，信模型段界，只做并排分框。
+  if (!opts.skipTile) tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
+  else splitSideBySideBoxes(boxes, anchorBoxes)
   const residualIssues = partialBoxIssues(boxes, list, anchorBoxes, bands) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
@@ -1548,7 +1552,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       return
     }
     if (Array.isArray(r.bands) && r.bands.length) pageBands = r.bands
-    const scored = scoreMeasureBoxes(r.boxes, scoreListOf(r.boxes), anchorBoxes, pageBands)
+    const scored = scoreMeasureBoxes(r.boxes, scoreListOf(r.boxes), anchorBoxes, pageBands, { skipTile: subsetMode })
     // 诊断（2026-12-21）：模型原始段界进 attempts，health 可见段本身下移还是
     // 平铺分界推过下一题题干（陈昊煜Day07第2/3、7/8分界一线之差无据可查）。
     const rawSegs = Array.isArray(r.raw?.segments)
@@ -1611,10 +1615,10 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     record(await runOne(i, lastError))
   }
   const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score }))
-  if (okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) {
+  if (!subsetMode && okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) { // 子集不拼中位：combineMeasureRuns内部平铺会拉长末框罩选项（2026-12-26实锤）
     const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes, pageBands)
     if (combined) {
-      const scored = scoreMeasureBoxes(combined, scoreListOf(combined), anchorBoxes, pageBands)
+      const scored = scoreMeasureBoxes(combined, scoreListOf(combined), anchorBoxes, pageBands, { skipTile: subsetMode })
       attempts.push({ run: 'median', score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
       // 中位边界历史上更稳（漏末行少），同分附近优先；但拼坏被闸拒时绝不采用
       if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2) })
