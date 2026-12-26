@@ -10,9 +10,9 @@ import assert from 'node:assert/strict'
 import { validateSubsetMeasureSegments, measureBestOf } from '../server/services/questionBoxMeasure.js'
 
 const list30 = Array.from({ length: 30 }, (_, i) => ({
-  id: `q${i + 1}`, question_number: i + 1, content: `stem ${i + 1}`,
+  id: `q${i + 1}`, question_number: i + 1, content: `stem number ${i + 1} content here`,
 }))
-const seg = (no, top, bottom, printed = no) => ({ no, printed_no: printed, y_top: top, y_bottom: bottom })
+const seg = (no, top, bottom, printed = no) => ({ no, printed_no: printed, stem_head: `stem number ${no}`, y_top: top, y_bottom: bottom })
 
 test('子集段：本页 Q1-Q10 连续子集、印刷题号对得上 → 放行', () => {
   const segs = Array.from({ length: 10 }, (_, i) => seg(i + 1, 60 + i * 85, 130 + i * 85))
@@ -44,7 +44,7 @@ test('子集段：不连续（跳题）→ 拦下', () => {
   const segs = [seg(1, 60, 140), seg(2, 150, 230), seg(4, 240, 320)]
   const r = validateSubsetMeasureSegments(segs, list30)
   assert.equal(r.ok, false)
-  assert.match(r.error, /无连续窗口/)
+  assert.match(r.error, /配题无解/)
 })
 
 test('子集段：塌缩/落页脚段 → 整批拦下（不剔除凑数）', () => {
@@ -52,8 +52,8 @@ test('子集段：塌缩/落页脚段 → 整批拦下（不剔除凑数）', ()
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })
 
-test('子集段：印刷题号全越出清单 → 拦下', () => {
-  const segs = [seg(1, 60, 300, 31), seg(2, 310, 600, 32), seg(3, 610, 900, 33)]
+test('子集段：印刷题号全越出清单且题干也对不上 → 拦下', () => {
+  const segs = [31, 32, 33].map((n, i) => ({ no: i + 1, printed_no: n, stem_head: `stem number ${n}`, y_top: 60 + i * 300, y_bottom: 300 + i * 300 }))
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })
 
@@ -89,15 +89,15 @@ test('measureBestOf 非子集模式：10/30 框仍判覆盖不足（旧口径不
   assert.equal(Object.keys(r.boxes).length, 0)
 })
 
-test('子集段：段号从1顺序编、印刷题号4起（线上四测实锤形态）→ 按印刷窗口配清单第4题起', () => {
+test('子集段：段号从1顺序编、印刷题号4起、题干对清单前段 → 按段号配题（印刷偏移恒定）', () => {
   const segs = Array.from({ length: 7 }, (_, i) => seg(i + 1, 60 + i * 120, 160 + i * 120, 4 + i))
   const r = validateSubsetMeasureSegments(segs, list30)
   assert.equal(r.ok, true)
-  assert.deepEqual(r.indices, [3, 4, 5, 6, 7, 8, 9])
+  assert.deepEqual(r.indices, [0, 1, 2, 3, 4, 5, 6])
 })
 
 test('子集段：印刷题号多窗歧义且段号对不上 → 拦下', () => {
-  const restart = [1, 2, 3, 1, 2, 3, 4].map((n, i) => ({ id: `r${i}`, question_number: n }))
+  const restart = [1, 2, 3, 1, 2, 3, 4].map((n, i) => ({ id: `r${i}`, question_number: n, content: `stem number ${i + 1} content here` }))
   const segs = [seg(1, 60, 300, 1), seg(2, 310, 600, 2), seg(3, 610, 900, 3)]
   // 段号1..3 与第一窗一致 → 放行配第一窗
   assert.deepEqual(validateSubsetMeasureSegments(segs, restart).indices, [0, 1, 2])
@@ -115,16 +115,28 @@ test('measureBestOf 子集模式：同一闸门错误连犯两次早停，不四
   assert.ok(r.error)
 })
 
-test('子集段：印刷4-13、清单缺11-13（线上实锤）→ 已提取的4-10配题出框，未提取段丢弃', () => {
-  const list = [1,2,3,4,5,6,7,8,9,10,14,15,16].map(n => ({ id: `q${n}`, question_number: n }))
+test('子集段：印刷4-13、系统题号1-10错位3（线上实锤）→ 按段号+题干配清单前10题', () => {
+  const list = [1,2,3,4,5,6,7,8,9,10,14,15,16].map(n => ({ id: `q${n}`, question_number: n, content: `stem number ${n} content here` }))
   const segs = Array.from({ length: 10 }, (_, i) => seg(i + 1, 40 + i * 92, 120 + i * 92, 4 + i))
   const r = validateSubsetMeasureSegments(segs, list)
   assert.equal(r.ok, true)
-  assert.deepEqual(r.indices, [3, 4, 5, 6, 7, 8, 9])
-  assert.equal(r.sorted.length, 7)
+  // 系统题号比印刷空格号小3（提取时重编），段号+题干首行才是配题凭据
+  assert.deepEqual(r.indices, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.equal(r.sorted.length, 10)
 })
 
 test('子集段：印刷序列大半对不上清单 → 拦下', () => {
   const segs = [seg(1, 40, 200, 40), seg(2, 210, 400, 41), seg(3, 410, 600, 42), seg(4, 610, 900, 1)]
+  assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
+})
+
+test('子集段：题干首行与清单对不上（段题错配）→ 拦下', () => {
+  const segs = [1, 2, 3].map(i => ({ no: i, printed_no: i, stem_head: '完全无关的文字内容啊', y_top: i * 200, y_bottom: i * 200 + 150 }))
+  assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
+})
+
+test('子集段：缺题干首行 → 拦下（无据不配题）', () => {
+  const segs = [seg(1, 60, 300), seg(2, 310, 600), seg(3, 610, 900)]
+  delete segs[0].stem_head
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })

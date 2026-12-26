@@ -200,23 +200,46 @@ export function validateMeasureSegments (segs, expected) {
 }
 
 /**
- * 子集量框段闸门（2026-12-26 陈昊煜英语卷实锤）。
+ * 子集量框段闸门（2026-12-26 陈昊煜英语卷三轮实锤）。
  *
  * 老卷题目 page_number 全缺失/全为 1：30 题全挂第 1 页，卷面第 1 页
  * 实际只有其中一段。按全清单量框，模型被迫给不在本页的题编段，尾部
- * 必然塌缩落页脚，整页确定性失败、连环重试永远无框。子集模式清单=
- * 整卷题目，模型只切本页真有的题。
+ * 必然塌缩落页脚，整页确定性失败。子集模式清单=整卷题目，只切本页题。
  *
- * 配题凭据是印刷题号序列、不是段号 no：线上四测一致，模型把段号从 1
- * 顺序编（no=1..），首段印刷题号却是 4（本页首题印刷 4，清单第 4 题）。
- * 旧闸门按 no 配题再核印刷题号，四测全被拒。现行判据：
- * ①段数 2..清单数（1 段证据太薄）；②每段必须带 printed_no；
- * ③印刷题号序列须在清单印刷题号序列里命中连续窗口：恰一窗直接配题；
- *    多窗（栏目重启题号重复）须段号 no 的连续子集与其中一窗一致才配，
- *    否则歧义作废；零窗作废并报印刷序列留证；
- * ④段高≥18、上沿<935、下沿≤1010，塌缩/落页脚整批作废不剔除凑数；
- * ⑤上沿按输出序自上而下单调。
+ * 配题凭据三轮修正：①段号 no=清单序号（模型看题干清单认题）；
+ * ②印刷题号 printed_no 与系统题号可恒定错位（本卷完形印刷空格 4..13，
+ * 提取时系统题号重编 1..10，错位 +3；按印刷号配题框整体错位 3 题，
+ * 云浏览器点验实锤）；③每段题干首行 stem_head 须与清单该题题干对得上
+ * （空格号差异归一掉）。候选配题三种（段号子集/印刷连续窗口/印刷唯一
+ * 命中子集），逐个过「印刷序列严格递增 + 印刷与系统题号偏移恒定 +
+ * 题干首行逐段对得上」，恰一种候选通过才放行，多解歧义/无解作废。
+ * 段高≥18、上沿<935、塌缩落页脚整批作废；段数 2..清单数。
  */
+const stemTokens = (v) => String(v ?? '')
+  .toLowerCase()
+  .replace(/__\d+__/g, ' ')
+  .match(/[a-z]+|\d+(?:\.\d+)?|[\u4e00-\u9fff]/g) || []
+const stemHeadMatches = (head, content) => {
+  const h = stemTokens(head)
+  const c = stemTokens(content)
+  if (h.length < 3 || c.length < 3) return false
+  // 题干首行词元序列须有一段连续子序列出现在清单题干里（或反之）；
+  // 数字词元逐字比对，防 stem1 误配 stem11、模板化题干公共前缀误配。
+  const windowIn = (needle, hay) => {
+    const w = Math.min(6, needle.length)
+    if (w < 3) return false
+    for (let i = 0; i + w <= needle.length; i++) {
+      const frag = needle.slice(i, i + w).join('\u0001')
+      if (frag.replace(/\u0001/g, '').length < 8) continue
+      for (let j = 0; j + w <= hay.length; j++) {
+        if (hay.slice(j, j + w).join('\u0001') === frag) return true
+      }
+    }
+    return false
+  }
+  return windowIn(h, c) || windowIn(c, h)
+}
+
 export function validateSubsetMeasureSegments (segs, list) {
   const arr = list || []
   if (!Array.isArray(segs) || segs.length < 2) {
@@ -233,6 +256,9 @@ export function validateSubsetMeasureSegments (segs, list) {
   if (printedSeq.some(n => !Number.isFinite(n))) {
     return { ok: false, error: `子集段缺印刷题号（printed_no）：实得 ${segs.map(s => s.printed_no ?? '缺').join(',')}` }
   }
+  if (!printedSeq.every((n, i) => i === 0 || n > printedSeq[i - 1])) {
+    return { ok: false, error: `子集段印刷题号不严格递增：模型报 ${printedSeq.join(',')}` }
+  }
   for (const s of segs) {
     const t = Number(s.y_top), b = Number(s.y_bottom)
     if (!Number.isFinite(t) || !Number.isFinite(b)) return { ok: false, error: '坐标非数值' }
@@ -247,49 +273,49 @@ export function validateSubsetMeasureSegments (segs, list) {
     }
   }
   const listPrinted = arr.map(q => mainNo(q?.question_number))
-  const windows = []
+  // 候选配题：{segs: 参与配题的段, indices: 对应清单下标}
+  const candidates = []
+  const nos = segs.map(s => Number(s.no))
+  if (nos.every((n, i) => Number.isInteger(n) && n >= 1 && n <= arr.length && (i === 0 || n === nos[i - 1] + 1))) {
+    candidates.push({ segs, indices: nos.map(n => n - 1) })
+  }
   for (let start = 0; start + segs.length <= arr.length; start++) {
-    if (printedSeq.every((n, i) => listPrinted[start + i] === n)) windows.push(start)
-  }
-  if (!windows.length) {
-    // 卷面有题未被提取进清单（2026-12-26 线上实锤：本页印刷 4..13，
-    // 清单只有 1..10,14..，11-13 未提取）：印刷题号在清单里唯一命中
-    // 的段照常配题出框，未命中的段丢弃。护栏：印刷序列严格递增、
-    // 命中段≥2 且占段数一半以上、命中下标在清单里连续递增；
-    // 印刷题号在清单里重复出现（栏目重启）不走此路，歧义作废。
-    const increasing = printedSeq.every((n, i) => i === 0 || n > printedSeq[i - 1])
-    const hitIdx = printedSeq.map(n => {
-      const hits = listPrinted.map((v, i) => (v === n ? i : -1)).filter(i => i >= 0)
-      return hits.length === 1 ? hits[0] : -1
-    })
-    const mapped = hitIdx.map((idx, i) => ({ idx, seg: segs[i] })).filter(x => x.idx >= 0)
-    const mappedContiguous = mapped.every((x, i) => i === 0 || x.idx === mapped[i - 1].idx + 1)
-    if (increasing && mapped.length >= 2 && mapped.length * 2 >= segs.length && mappedContiguous) {
-      return {
-        ok: true,
-        sorted: mapped.map(x => x.seg),
-        indices: mapped.map(x => x.idx),
-        droppedIndices: [],
-      }
+    if (printedSeq.every((n, i) => listPrinted[start + i] === n)) {
+      candidates.push({ segs, indices: segs.map((_, i) => start + i) })
     }
-    return { ok: false, error: `子集段印刷题号序列在清单中无连续窗口：模型报 ${printedSeq.join(',')}` }
   }
-  let start = windows[0]
-  if (windows.length > 1) {
-    const nos = segs.map(s => Number(s.no))
-    const noStart = nos[0] - 1
-    const noContiguous = nos.every((n, i) => Number.isInteger(n) && n === nos[0] + i)
-    if (!noContiguous || !windows.includes(noStart)) {
-      return { ok: false, error: `子集段印刷题号多窗歧义（窗口起于清单第 ${windows.map(w => w + 1).join('/')} 题，段号 ${nos.join(',')} 对不上），作废重试` }
-    }
-    start = noStart
+  const hitIdx = printedSeq.map(n => {
+    const hits = listPrinted.map((v, i) => (v === n ? i : -1)).filter(i => i >= 0)
+    return hits.length === 1 ? hits[0] : -1
+  })
+  const mapped = hitIdx.map((idx, i) => ({ idx, seg: segs[i] })).filter(x => x.idx >= 0)
+  if (mapped.length >= 2 && mapped.length * 2 >= segs.length
+    && mapped.every((x, i) => i === 0 || x.idx === mapped[i - 1].idx + 1)) {
+    candidates.push({ segs: mapped.map(x => x.seg), indices: mapped.map(x => x.idx) })
   }
-  return {
-    ok: true,
-    sorted: segs,
-    indices: segs.map((_, i) => start + i),
-    droppedIndices: [],
+  const passes = (cand) => {
+    const offsets = cand.segs.map((s, i) => {
+      const qn = listPrinted[cand.indices[i]]
+      return Number.isFinite(qn) ? mainNo(s.printed_no) - qn : null
+    }).filter(v => v !== null)
+    if (offsets.length && !offsets.every(v => v === offsets[0])) return false
+    return cand.segs.every((s, i) => stemHeadMatches(s.stem_head, arr[cand.indices[i]]?.content))
   }
+  const good = []
+  const seen = new Set()
+  for (const cand of candidates) {
+    const key = cand.indices.join(',')
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (passes(cand)) good.push(cand)
+  }
+  if (good.length === 1) {
+    return { ok: true, sorted: good[0].segs, indices: good[0].indices, droppedIndices: [] }
+  }
+  if (good.length > 1) {
+    return { ok: false, error: `子集段配题多解歧义（候选清单下标 ${good.map(g => g.indices.join('/')).join(' | ')}），作废重试` }
+  }
+  return { ok: false, error: `子集段配题无解：段号 ${nos.join(',')}，印刷题号 ${printedSeq.join(',')}，题干首行与清单对不上` }
 }
 
 /**
@@ -1134,7 +1160,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 连续一段。只切本页真能找到题干的题，段号=清单序号并逐段报印刷题号
   // 核对；不在本页的题绝不编段（编段尾部塌缩落页脚、整页作废）。
   const subsetHead = subsetMode
-    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 printed_no=该段题号行上印的印刷题号数字（配题以印刷题号为准，逐段核对题干片段与清单中该印刷题号的题对得上）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
+    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=该段第一行印刷文字的前20字原文（配题核对用，逐段核对与清单该题题干对得上；印刷题号与清单题号可能整体错位，以题干为准）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
     : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）。`
   const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。${extraInstruction ? '\n' + extraInstruction : ''}`
 

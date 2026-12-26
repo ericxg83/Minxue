@@ -888,8 +888,13 @@ export const useReviewStore = defineStore('review', () => {
       }
       return
     }
-    const pageNum = q.page_number || 1
     const pages = currentPaperPages.value
+    // 老卷页码缺失（2026-12-26 陈昊煜英语卷：多页图、题目全挂第1页）：
+    // page_number 无据，点题自动跳回第1页会把老师从第2页拽走、该页
+    // 子集量框的框也看不见。形态坐实时不自动翻页，老师手动翻页看框。
+    if (pages.length >= 2 && allQuestions.value.length >= 4
+      && allQuestions.value.every(x => Number(x.page_number || 1) <= 1)) return
+    const pageNum = q.page_number || 1
     const idx = pages.findIndex(p => p.page_number === pageNum)
     if (idx >= 0 && idx !== currentPageIndex.value) {
       // [2026-09-20 修复] 此前这里是直接写 currentPageIndex.value，绕过了 setPageIndex 内的
