@@ -301,31 +301,35 @@ export function validateSubsetMeasureSegments (segs, list) {
     && mapped.every((x, i) => i === 0 || x.idx > mapped[i - 1].idx)) {
     candidates.push({ segs: mapped.map(x => x.seg), indices: mapped.map(x => x.idx) })
   }
-  const passes = (cand) => {
-    const offsets = cand.segs.map((s, i) => {
-      const qn = listPrinted[cand.indices[i]]
-      return Number.isFinite(qn) ? mainNo(s.printed_no) - qn : null
-    }).filter(v => v !== null)
-    if (offsets.length && !offsets.every(v => v === offsets[0])) return false
-    return cand.segs.every((s, i) => stemHeadMatches(s.stem_head, arr[cand.indices[i]]?.content))
-  }
-  const good = []
+  // 候选评分：印刷偏移恒定是硬条件；题干命中不必全中（完形段首是短文、
+  // 选项段报选项行，线上实锤最佳候选命中 9/10 与 5/15，全中闸整页无框），
+  // 但须过门槛（小页全中、大页≥1/3）且为唯一最佳，错位候选命中显著更低。
+  const scored = []
   const seen = new Set()
   for (const cand of candidates) {
     const key = cand.indices.join(',')
     if (seen.has(key)) continue
     seen.add(key)
-    if (passes(cand)) good.push(cand)
+    const offsets = cand.segs.map((sg, i) => {
+      const qn = listPrinted[cand.indices[i]]
+      return Number.isFinite(qn) ? mainNo(sg.printed_no) - qn : null
+    }).filter(v => v !== null)
+    const offsetOk = !offsets.length || offsets.every(v => v === offsets[0])
+    const stemHits = cand.segs.filter((sg, i) => stemHeadMatches(sg.stem_head, arr[cand.indices[i]]?.content)).length
+    scored.push({ ...cand, offsetOk, stemHits })
   }
-  if (good.length === 1) {
-    return { ok: true, sorted: good[0].segs, indices: good[0].indices, droppedIndices: [] }
+  const eligible = scored.filter(c => {
+    if (!c.offsetOk) return false
+    const need = c.segs.length <= 4 ? c.segs.length : Math.max(3, Math.ceil(c.segs.length / 3))
+    return c.stemHits >= need
+  }).sort((a, b) => b.stemHits - a.stemHits)
+  if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits)) {
+    return { ok: true, sorted: eligible[0].segs, indices: eligible[0].indices, droppedIndices: [] }
   }
-  if (good.length > 1) {
-    return { ok: false, error: `子集段配题多解歧义（候选清单下标 ${good.map(g => g.indices.join('/')).join(' | ')}），作废重试` }
+  if (eligible.length > 1) {
+    return { ok: false, error: `子集段配题多解歧义（候选清单下标 ${eligible.map(g => g.indices.join('/')).join(' | ')}），作废重试` }
   }
-  const bestStemHits = candidates.length
-    ? Math.max(...candidates.map(cand => cand.segs.filter((sg, i) => stemHeadMatches(sg.stem_head, arr[cand.indices[i]]?.content)).length))
-    : 0
+  const bestStemHits = scored.length ? Math.max(...scored.map(c => c.stemHits)) : 0
   return { ok: false, error: `子集段配题无解：段号 ${nos.join(',')}，印刷题号 ${printedSeq2.join(',')}，题干首行最佳命中 ${bestStemHits}/${segs.length}` }
 }
 

@@ -4159,7 +4159,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 锚点覆盖足够时以锚点序（答案行实测序）为卷面序再量框。
     // 子集模式保入库/题号序（连续子集判据靠它），不按锚点重排
     if (!subsetMode) qs = orderQuestionsByAnchors(qs, anchorBoxes)
-    const cacheSig = measureCacheSignature(qs, pageImg.image_url + (subsetMode ? '#subset4' : ''))
+    const cacheSig = measureCacheSignature(qs, pageImg.image_url + (subsetMode ? '#subset5' : ''))
     const diagDetail = (boxes) => qs.map((q, i) => ({
       i: i + 1, no: q.question_number ?? null,
       top: boxes?.[q.id]?.y ?? null,

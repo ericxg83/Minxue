@@ -135,10 +135,19 @@ test('子集段：题干首行与清单对不上（段题错配）→ 拦下', (
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
 })
 
-test('子集段：缺题干首行 → 拦下（无据不配题）', () => {
+test('子集段：小页缺题干首行 → 拦下（无据不配题）', () => {
   const segs = [seg(1, 60, 300), seg(2, 310, 600), seg(3, 610, 900)]
   delete segs[0].stem_head
   assert.equal(validateSubsetMeasureSegments(segs, list30).ok, false)
+})
+
+test('子集段：大页题干命中过三分之一且为唯一最佳 → 放行（完形/选项段题干难报全，线上9/10与5/15实锤）', () => {
+  const segs = Array.from({ length: 15 }, (_, i) => seg(11 + i, 30 + i * 62, 85 + i * 62, 14 + i))
+  // 只有前5段报对题干句，其余报选项行（与清单题干对不上）
+  for (let i = 5; i < 15; i++) segs[i].stem_head = `${14 + i}. A. option one B. option two`
+  const r = validateSubsetMeasureSegments(segs, list30)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.indices, Array.from({ length: 15 }, (_, i) => 10 + i))
 })
 
 test('子集段：一小段塌缩（完形单行段高<18）只丢该段、其余照常配题', () => {
