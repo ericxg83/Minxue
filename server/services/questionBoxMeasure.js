@@ -203,6 +203,7 @@ export function validateMeasureSegments (segs, expected, list = null) {
   // 对不上、尤其整批对上上一题 = 段题错位，作废换提示重试。
   // 全不报 stem_head 的旧通道不可核、放行（不整页无框）；报了就须
   // 命中≥1/3（完形/公式题段首未必是题干句，全中闸会误杀，子集同口径）。
+  let stemReported = 0, stemHits = 0
   if (Array.isArray(list) && list.length === expected) {
     const dropped = new Set(droppedIndices)
     let reported = 0, hits = 0, prevHits = 0
@@ -218,8 +219,9 @@ export function validateMeasureSegments (segs, expected, list = null) {
     if (reported > 0 && hits < Math.ceil(reported / 3)) {
       return { ok: false, error: `题干核对：段首题干仅命中${hits}/${reported}，段题配对不可信，作废重试` }
     }
+    stemReported = reported; stemHits = hits
   }
-  return { ok: true, sorted, droppedIndices }
+  return { ok: true, sorted, droppedIndices, stemReported, stemHits }
 }
 
 /**
@@ -598,7 +600,10 @@ export function splitSideBySideBoxes (boxes, anchorBoxes) {
  * 分界贴上一题下沿（留白大部归下一题，保证含题干首行），下一题上沿
  * 随之上扩、上一题下沿吸附到分界前。真并排题作一个单元整体平铺。
  */
-export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []) {
+export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = [], opts = {}) {
+  // 题干核对已证明段题配对（stemVerified）时锚点与段冲突信段：锚点逐行
+  // 上移型（2026-12-26陆晨曦12/23）平铺锚点上下限会把对的分界整行上拉。
+  const trustSegments = opts.trustSegments === true
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const present = (list || []).filter(q => boxes?.[q.id])
   if (present.length < 2) return withLeftRight(boxes)
@@ -704,13 +709,13 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       // 远距离吸附只认宽间隙（题间空白，如周末卷16 q9分界680宽空白上移62）。
       if (width < 8 && Math.abs(mid - nominal) > 40) continue
       if (mid <= effPrevTop + 24 || mid >= unitBottom(units[i + 1]) - 24) continue
-      if (prevAnchor != null && mid <= prevAnchor - 55) continue
+      if (!trustSegments && prevAnchor != null && mid <= prevAnchor - 55) continue
       // 精确下限是答案墨迹下沿的代理：锚点上沿之后真实墨迹间隙（宽≥8）
       // 本身证明分界不切墨迹，可越过下限上移——陈昊煜Day07 Q2锚点235、
       // 下限253切进Q3题干，答案行与Q3题干间隙在253上方（2026-12-21）。
       // 间隙须在锚点上沿+4之下（锚点上方间隙会把答案行划进下一框，谭卷Q5型）。
-      if (preciseFloor != null && mid <= preciseFloor && !(width >= 8 && mid > prevAnchor + 4)) continue
-      if (nextAnchor != null && !anchorOverlap && mid >= nextAnchor - 4) continue
+      if (!trustSegments && preciseFloor != null && mid <= preciseFloor && !(width >= 8 && mid > prevAnchor + 4)) continue
+      if (!trustSegments && nextAnchor != null && !anchorOverlap && mid >= nextAnchor - 4) continue
       candidates.push({ mid, width, start, end })
     }
     let chosenFromBand = false
@@ -734,7 +739,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
       const stripEdge = gap >= 16 && near.start >= nominalBand.bottom - 2 && Math.abs(near.mid - nominal) <= 45
       if ((hugsSegEdge && Math.abs(near.mid - nominal) <= 18) || stripEdge) { nominal = near.mid; chosenFromBand = true }
     }
-    if (candidates.length && !expandedBand && !chosenFromBand) {
+    if (!trustSegments && candidates.length && !expandedBand && !chosenFromBand) {
       // 候选间隙择优：最早宽间隙会选到上一题内部行距（q6/q7实测选458、
       // 上一题整行468..486串进q7框）。真分界应同时接近模型名义分界与
       // 「上一题锚点上方约一行半」（锚点比真实答案行低30~50，分界在
@@ -775,14 +780,14 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 延伸到960后hi不再挡住下限，二次平铺分界901切掉Q15题干874..901
     // 整行、题干落框外）。锚点落在下一段顶下方本身即不可信作下限，
     // 封顶下一段顶+4。
-    if (prevAnchor != null) lo = Math.max(lo, Math.min(prevAnchor - 55, nextTop + 4))
+    if (!trustSegments && prevAnchor != null) lo = Math.max(lo, Math.min(prevAnchor - 55, nextTop + 4))
     // 精确下限只救「名义分界在锚点上方、答案行被划进下一框」型
     // （旧谭卷分界249<锚点257）；名义分界已在锚点+12之下时下限
     // （锚点+18）只会把分界再推进下一题题干——2026-12-22实锤：
     // 谭卷名义271、下限275、外扩12下沿287串Q3整行题干。此时信
     // 模型名义分界；锚点重叠型外扩同步减半（见 boundaryExpand）。
-    if (preciseFloor != null && !chosenFromBand && nominal < prevAnchor + 12) lo = Math.max(lo, preciseFloor)
-    if (nextAnchor != null && !anchorOverlap) hi = Math.min(hi, nextAnchor - 4)
+    if (!trustSegments && preciseFloor != null && !chosenFromBand && nominal < prevAnchor + 12) lo = Math.max(lo, preciseFloor)
+    if (!trustSegments && nextAnchor != null && !anchorOverlap) hi = Math.min(hi, nextAnchor - 4)
     if (boundaries.length) lo = Math.max(lo, boundaries[boundaries.length - 1] + 20)
     boundaries.push(Math.round(lo <= hi ? Math.max(lo, Math.min(hi, nominal)) : nominal))
     boundaryExpand.push(anchorOverlap ? 6 : 12)
@@ -813,7 +818,7 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
   let firstTop = firstBand
     ? Math.max(0, firstBand.top - 4, bandAboveFirst ? bandAboveFirst.bottom + 1 : 0)
     : unitTop(units[0])
-  if (!firstBand && firstAnchor != null && firstTop > firstAnchor - 50) {
+  if (!trustSegments && !firstBand && firstAnchor != null && firstTop > firstAnchor - 50) {
     // 上沿已在某行带内（多为高>60合并带，见上）时不再上补：往上补只会
     // 更深地吞进卷头/标题带；不在带内才按上一带下沿作屏障小幅上补。
     const containingBand = cleanBands.find(b => b.top < firstTop && firstTop < b.bottom)
@@ -1339,7 +1344,8 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
       continue
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${sorted.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${sorted.length - bad} 条正常出框`)
-    return { boxes: subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null }
+    const stemVerified = !subsetMode && gate.stemReported >= 3 && gate.stemHits >= Math.ceil(gate.stemReported * 2 / 3)
+    return { boxes: subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0 }
   }
 
   // 两次尝试都失败
@@ -1380,22 +1386,24 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
     const right = Number.isFinite(b.right) ? b.right : left + (Number.isFinite(b.width) ? b.width : 900)
     boxes[id] = { ...b, x: left, width: right - left, left, right }
   }
-  const rawIssues = partialBoxIssues(boxes, list, anchorBoxes, bands) // 修复前部分框检出，扣完整性分
+  const trustSegments = opts.trustSegments === true
+  const anchorIssue = (x) => x.includes('切掉本题答案行') || x.includes('粗锚点仅扣分') || x.includes('只罩答案行')
+  const rawIssues = partialBoxIssues(boxes, list, anchorBoxes, bands).filter(x => !trustSegments || !anchorIssue(x)) // 修复前部分框检出，扣完整性分；题干核对通过时锚点类检出不扣（锚点已证上移）
   // 二次平铺必须带同一页墨迹行带：无行带时精确下限把已吸附到间隙的
   // 分界重新顶回锚点+18切下一题题干（2026-12-21陈昊煜Day07实锤）。
   // 子集模式不平铺（2026-12-26 陈昊煜完形卷实锤：模型段690..715是对的，
   // 平铺把分界推到741、末题下沿补墨迹拉到890罩住整块选项行）。
   // 子集段本身已过连续/题干/偏移闸，信模型段界，只做并排分框。
-  if (!opts.skipTile) tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
+  if (!opts.skipTile) tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments })
   else splitSideBySideBoxes(boxes, anchorBoxes)
-  const residualIssues = partialBoxIssues(boxes, list, anchorBoxes, bands) // 修复后仍残留 → 闸门拒绝
+  const residualIssues = partialBoxIssues(boxes, list, anchorBoxes, bands).filter(x => !trustSegments || !anchorIssue(x)) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
   const present = (list || []).filter(q => boxes[q.id])
   const coverage = list?.length ? present.length / list.length : 0
   // 锚点覆盖：框罩住本题答案行（±40）的比例；无锚点时以覆盖率作代理，不虚高
   const anchored = present.filter(q => Number.isFinite(anchorYs[q.id]))
-  const anchorRatio = anchored.length
+  const anchorRatio = trustSegments ? coverage : anchored.length
     ? anchored.filter(q => anchorYs[q.id] >= boxes[q.id].y - 40 && anchorYs[q.id] <= boxes[q.id].y + boxes[q.id].height + 40).length / anchored.length
     : coverage
   // 框序单调：逆序次数与最大逆序幅度
@@ -1438,7 +1446,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   }
   const score = parts.coverage + parts.anchor + parts.monotonic + parts.heights + parts.sideBySide + parts.completeness
   const gates = [validateBoxOrder(boxes, list), validateFinalBoxes(boxes, list),
-    validateAnchorBoxes(boxes, anchorYs), validateSideBySideBoxes(boxes, anchorBoxes)]
+    ...(trustSegments ? [] : [validateAnchorBoxes(boxes, anchorYs)]), validateSideBySideBoxes(boxes, anchorBoxes)]
   const failed = gates.find(g => !g.ok)
   // 零墨迹只扣完整性分、不进残留拒绝计数：行带检出对浅色印刷题干可能
   // 整行漏检（2026-12-21陈昊煜Day07第1/2题正常框墨迹=0），拿它凑满
@@ -1454,7 +1462,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
 }
 
 /** 中位拼框候选（原端点平铺逻辑下沉）：逐题中位+边界共识平铺，并排对跳过平铺。 */
-export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands = []) {
+export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands = [], opts = {}) {
   const runs = (runsBoxes || []).filter(b => b && Object.keys(b).length)
   if (runs.length < 2) return null
   const med = (arr) => { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] }
@@ -1512,7 +1520,7 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
     const topAdj = i === 0 || (i > 0 && sideBySidePair(i - 1)) ? top : top - 4
     ordered[i].y = Math.max(0, topAdj); ordered[i].height = Math.max(12, bottom + 4 - topAdj)
   }
-  return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands)
+  return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: opts.trustSegments === true })
 }
 
 /**
@@ -1575,14 +1583,14 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       return
     }
     if (Array.isArray(r.bands) && r.bands.length) pageBands = r.bands
-    const scored = scoreMeasureBoxes(r.boxes, scoreListOf(r.boxes), anchorBoxes, pageBands, { skipTile: subsetMode })
+    const scored = scoreMeasureBoxes(r.boxes, scoreListOf(r.boxes), anchorBoxes, pageBands, { skipTile: subsetMode, trustSegments: r.stemVerified === true })
     // 诊断（2026-12-21）：模型原始段界进 attempts，health 可见段本身下移还是
     // 平铺分界推过下一题题干（陈昊煜Day07第2/3、7/8分界一线之差无据可查）。
     const rawSegs = Array.isArray(r.raw?.segments)
       ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
       : null
     attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, ...diag })
-    if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
+    if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true })
     else {
       lastError = scored.error
       if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
@@ -1637,14 +1645,15 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     if (i > 0 && now() - started > deadlineMs) break
     record(await runOne(i, lastError))
   }
-  const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score }))
+  const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score, stemVerified: x.stemVerified === true }))
   if (!subsetMode && okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) { // 子集不拼中位：combineMeasureRuns内部平铺会拉长末框罩选项（2026-12-26实锤）
-    const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes, pageBands)
+    const medianTrust = okRuns.filter(x => x.stemVerified).length * 2 >= okRuns.length
+    const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes, pageBands, { trustSegments: medianTrust })
     if (combined) {
-      const scored = scoreMeasureBoxes(combined, scoreListOf(combined), anchorBoxes, pageBands, { skipTile: subsetMode })
+      const scored = scoreMeasureBoxes(combined, scoreListOf(combined), anchorBoxes, pageBands, { skipTile: subsetMode, trustSegments: medianTrust })
       attempts.push({ run: 'median', score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts })
       // 中位边界历史上更稳（漏末行少），同分附近优先；但拼坏被闸拒时绝不采用
-      if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2) })
+      if (scored.ok) candidates.push({ label: 'median', boxes: scored.boxes, score: scored.score, rank: Math.min(100, scored.score + 2), stemVerified: medianTrust })
     }
   }
   // 锚点坐标系可疑兜底（2026-12-22谭轶轩期末复习3实锤）：原图核对末题
@@ -1697,7 +1706,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   }
   candidates.sort((a, b) => b.rank - a.rank)
   const best = candidates[0]
-  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands }
+  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true }
 }
 
 const clamp = (v) => Math.max(0, Math.min(1000, Number.isFinite(v) ? v : 0))

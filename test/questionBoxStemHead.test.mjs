@@ -60,3 +60,31 @@ test('不传清单（旧调用口径）→ 行为不变', () => {
   const segs = [seg(1, 100, 'anything here now'), seg(2, 200, 'whatever else here')]
   assert.equal(validateMeasureSegments(segs, 2).ok, true)
 })
+
+// ── 题干核对通过后锚点不得再上拉分界（2026-12-26 线上实锤续）──
+// run3 原始段 [445,490][490,555]… 本是对的，答案行锚点却逐行上移
+// （476/501/531…是上一行行顶），平铺 hi=下一锚点-4 把分界整行上拉，
+// 成品框与改前逐数相同。stem_head 核对已证明段题配对，锚点与段冲突
+// 时信段：平铺跳过锚点上下限，评分跳过锚点闸。
+import { tileSequentialBoxes, scoreMeasureBoxes } from '../server/services/questionBoxMeasure.js'
+
+const rawSegs = [[445, 490], [490, 555], [555, 615], [615, 670], [670, 730], [730, 785], [785, 885], [885, 960]]
+const anchorYs = [445, 476, 501, 531, 590, 648, 710, 831]
+const mkList = () => rawSegs.map((_, i) => ({ id: 'q' + (i + 1), question_number: i + 1, content: list[i % 4].content }))
+const mkBoxes = () => Object.fromEntries(rawSegs.map((s, i) => ['q' + (i + 1), { x: 60, y: s[0], width: 900, height: s[1] - s[0], left: 60, right: 960 }]))
+const mkAnchors = () => Object.fromEntries(anchorYs.map((y, i) => ['q' + (i + 1), { y, left: 60, right: 960, center: 510, height: 30 }]))
+const bands = [[450, 471], [480, 495], [507, 525], [537, 552], [567, 582], [595, 614], [625, 640], [655, 679], [681, 702], [715, 735], [739, 762], [777, 797], [799, 826], [835, 859], [867, 923], [931, 959]].map(([top, bottom]) => ({ top, bottom }))
+
+test('trustSegments 平铺：分界不被上移锚点整行上拉', () => {
+  const out = tileSequentialBoxes(mkBoxes(), mkList(), mkAnchors(), bands, { trustSegments: true })
+  // Q2 上沿应在自身题干行附近（490±15），不是 Q1 选项行 472
+  assert.ok(out.q2.y >= 475, `q2.y=${out.q2.y}`)
+  assert.ok(out.q3.y >= 540, `q3.y=${out.q3.y}`)
+  assert.ok(out.q4.y >= 600, `q4.y=${out.q4.y}`)
+})
+
+test('trustSegments 评分：锚点闸不拒题干核对通过的框', () => {
+  const r = scoreMeasureBoxes(mkBoxes(), mkList(), mkAnchors(), bands, { trustSegments: true })
+  assert.equal(r.ok, true, r.error || '')
+  assert.ok(r.boxes.q3.y >= 540, `q3.y=${r.boxes.q3.y}`)
+})
