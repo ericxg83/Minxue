@@ -83,14 +83,19 @@ export async function runReferenceAuditOnce() {
   _running = true
   try {
     await ensureTable()
-    const done = await query(
-      `SELECT count(*)::int AS n FROM reference_answer_audits WHERE seed = $1`,
+    // 断点续跑：已审计的跳过（重启不重烧额度），只补剩余样本；
+    // 样本确定性抽样，重启后仍是同一批。
+    const doneRows = await query(
+      `SELECT question_id FROM reference_answer_audits WHERE seed = $1`,
       [REFERENCE_AUDIT_SEED])
-    if (done.rows[0].n > 0) {
+    const doneIds = new Set(doneRows.rows.map(r => String(r.question_id)))
+    const fullSample = await pickSample()
+    const sample = fullSample.filter(q => !doneIds.has(String(q.id)))
+    _lastRun = { seed: REFERENCE_AUDIT_SEED, running: true, sampled: fullSample.length, done: doneIds.size }
+    if (sample.length === 0) {
       _lastRun = await summarize()
       return _lastRun
     }
-    const sample = await pickSample()
     let consistent = 0, inconsistent = 0, undecidable = 0
     const inconsistentIds = []
     for (const q of sample) {
@@ -115,6 +120,7 @@ export async function runReferenceAuditOnce() {
       if (verdict === 'consistent') consistent++
       else if (verdict === 'inconsistent') { inconsistent++; inconsistentIds.push(String(q.id).slice(0, 8)) }
       else undecidable++
+      _lastRun = { seed: REFERENCE_AUDIT_SEED, running: true, sampled: fullSample.length, done: doneIds.size + consistent + inconsistent + undecidable }
       await query(`
         INSERT INTO reference_answer_audits
           (seed, question_id, question_number, kind, stored_answer, recomputed_answer, verdict, manual_confirmed, detail)
@@ -123,10 +129,8 @@ export async function runReferenceAuditOnce() {
         [REFERENCE_AUDIT_SEED, String(q.id), q.question_number ?? null, q.kind,
          q.answer, recomputed || null, verdict, !!q.review_status, detail || null])
     }
-    _lastRun = {
-      seed: REFERENCE_AUDIT_SEED, at: new Date().toISOString(),
-      sampled: sample.length, consistent, inconsistent, undecidable, inconsistentIds,
-    }
+    _lastRun = await summarize()
+    _lastRun.at = new Date().toISOString()
     console.log(`[参考审计] seed=${REFERENCE_AUDIT_SEED} 抽样${sample.length} 一致${consistent} 不一致${inconsistent} 无法判定${undecidable}`)
     return _lastRun
   } catch (e) {
