@@ -1349,7 +1349,7 @@ export function applyPassageBoxPolicy (boxes, list) {
         const ob = boxes[oq.id].y + boxes[oq.id].height
         if (ob > prevBottom) { prevBottom = ob; prevHeight = boxes[oq.id].height || 0 }
       }
-      const gapWant = (medianBoxH > 0 && prevHeight > medianBoxH * 2.2) ? 9 : b.height >= 60 ? 5 : 8 // a279 Q8上题离群：850离C/D带842仅8、02:41点验仍读作含C/D，拉9→854（题干857不切）；e189保持5→867，小框Day03保持8
+      const gapWant = (medianBoxH > 0 && prevHeight > medianBoxH * 2.2) ? 9 : 8 // a279 Q8上题离群拉9→854（题干857不切）；e189 Q8间隙5→867离C/D带859仅8、03:10点验仍读作含C/D，拉8→870离带11；小框Day03保持8
       // 高框门槛90漏掉a279 Q8（高75、上题Q7高285离群、框顶845贴Q7下沿、
       // 离C/D带826..842仅3，画面读作含C/D）：上题框高离群时高≥60也治；
       // 上题不离群不治（e189 Q7高62、上题高62，框顶800即题干带799起，
