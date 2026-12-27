@@ -2418,6 +2418,20 @@ export const useReviewStore = defineStore('review', () => {
     // 期间老师可能已经切页/切卷，结果作废
     if (refinedPageKey.value !== key) return
     mergeRefinedBoxPages(req.reqTaskId, boxPages)
+    // 二次打开初始框错位（2026-12-27陈卷实锤）：选中题停留在第2页题、
+    // 页码重置第1页，初始框画在第1页卷首。boxPages已知选中题框所在页
+    // 且不在当前页时自动翻过去（与点题翻页同口径），不让老师复点恢复。
+    {
+      const selQ = currentReviewQuestion.value
+      const selPage = selQ && refinedBoxPagesTaskId.value === req.reqTaskId
+        ? Number(refinedBoxPages.value[selQ.id] || 0) : 0
+      const pages = currentPaperPages.value
+      const selIdx = selPage > 0 ? pages.findIndex(p => Number(p.page_number || 1) === selPage) : -1
+      if (selIdx >= 0 && selIdx !== currentPageIndex.value && !(selQ.id in (boxes || {}))) {
+        setPageIndex(selIdx)
+        return
+      }
+    }
     // 后端同页量框进行中（多为预取下一页与点题撞车，2026-12-27陈昊煜卷
     // 第2页实锤）：不是失败，不涨失败计数、不弹「生成失败」，保持生成中
     // 状态等它量完再取缓存。旧口径把撞车算失败重试，老师等数分钟看假失败。

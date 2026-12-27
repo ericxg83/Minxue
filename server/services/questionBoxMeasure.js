@@ -704,9 +704,10 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   const numberedBlank = present.filter(q => /__\d+__/.test(String(q?.content || ''))).length
   const unnumberedBlank = present.filter(q => /_{2,}/.test(String(q?.content || '')) && !/__\d+__/.test(String(q?.content || ''))).length
   const latin2 = present.filter(q => ((String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length >= 2)).length
-  const isChoice = choiceLike >= Math.ceil(present.length / 2)
-    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2) && numberedBlank < Math.ceil(present.length / 2))
-  const isCloze = !isChoice && blankLike >= Math.ceil(present.length / 2) && englishLike >= Math.ceil(present.length / 2)
+  const isClozePage = blankLike >= Math.ceil(present.length / 2) && englishLike >= Math.ceil(present.length / 2)
+  const isChoice = !isClozePage && (choiceLike >= Math.ceil(present.length / 2)
+    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2) && numberedBlank < Math.ceil(present.length / 2)))
+  const isCloze = isClozePage && !isChoice
   const bandsIn = (b) => clean.filter(bd => bd.bottom > b.y + 4 && bd.top < b.y + b.height - 4)
   // 顺序吸附（2026-12-27 10:16 实锤）：单选 Q6 补选项带后，Q7 框顶
   // 仍含 Q6 选项带、Q8 只落选项行——逐题独立吸附选错带。按卷面序
@@ -715,7 +716,18 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 混合页逐题分类（2026-12-27陈第2页实锤：完形7题+选择8题同页，
   // 整页多数判据isCloze=false，完形吸附/碰撞兜底整页没触发，Q13/Q16
   // 下移多轮修不掉）：编号空+英文语篇的题逐题走完形吸附。
-  const clozeQ = (q) => /__\d+__/.test(String(q?.content || '')) && ((String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length >= 2 || englishLike >= Math.ceil(present.length / 2)) // 逐题认英文语篇：混合页整页englishLike<半数时旧判据全灭（陈第2页实锤）
+  // 空号未编号型（2026-12-27 U6/陈实锤）：content空位是长下划线无__N__，
+  // 旧clozeQ全灭→U6整页完形被误判单选两带吸附（框罩上一行+本行）、
+  // 陈混合页完形吸附/双上移从未触发。长空+英文语篇页（englishLike过半）
+  // 逐题认完形；陆单选englishLike=1/9不误判，阅读选择题干无长空不误判。
+  const clozeQ = (q) => {
+    const t = String(q?.content || '')
+    const latin = (t.match(/[A-Za-z]{2,}/g) || []).length
+    if (latin < 2 && englishLike < Math.ceil(present.length / 2)) return false
+    if (/__\d+__/.test(t)) return true
+    return /_{4,}/.test(t) && latin >= 2 && englishLike >= Math.ceil(present.length / 2)
+  }
+  if (opts.diag) { opts.diag.present = present.length; opts.diag.clozeCount = present.filter(clozeQ).length; opts.diag.isChoice = isChoice; opts.diag.isClozePage = isClozePage; opts.diag.blankLike = blankLike; opts.diag.englishLike = englishLike; opts.diag.numberedBlank = numberedBlank }
   const origTops = Object.fromEntries(present.map(q => [q.id, boxes[q.id].y]))
   const origHeights = present.map(q => boxes[q.id].height).sort((x, y) => x - y)
   const medianBoxH = origHeights[Math.floor(origHeights.length / 2)] || 0

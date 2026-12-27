@@ -4218,8 +4218,9 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
           if (imgResp.ok) cacheBands = (await computePageLineBands(Buffer.from(await imgResp.arrayBuffer()))).bands
         } catch { /* 算不出带就原样出框，不整页无框 */ }
       }
-      const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {} }) // 旧缓存错框读时行带吸附收口，不重测
-      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null }] })
+      const snapDiag = {}
+      const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {}, diag: snapDiag }) // 旧缓存错框读时行带吸附收口，不重测
+      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null, snapDiag }] })
       if (cacheBands.length && !(cachedEntry.bands || []).length) {
         await writeBoxCacheEntry({ ...cachedEntry, boxes: cachedBoxes, bands: cacheBands }).catch(() => {})
       }

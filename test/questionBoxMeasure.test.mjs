@@ -1665,3 +1665,30 @@ test('U6整页完形不双上移+混合页低englishLike逐题完形：12:35点�
   assert.equal(cout.q16.y, 368, `混合页Q13(空16)须回371带，实得${cout.q16.y}`)
   assert.equal(cout.q19.y, 490, `混合页Q16(空19)须回493带，实得${cout.q19.y}`)
 })
+
+test('空号未编号完形逐题认：U6整页+陈混合页12:46点验回放', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // U6 health实数：8题content长空无__N__、englishLike=8，旧判据误判单选
+  // 两带吸附框罩上一行+本行（Q5 682..738罩681/715两带）。完形单带后
+  // Q5落715带、Q6落777带、Q7落835带、Q8落931带（中心最近带）。
+  const uBands = [[422,437],[450,471],[480,495],[507,525],[537,552],[567,582],[595,614],[625,640],[655,679],[681,702],[715,735],[739,762],[777,797],[799,826],[835,859],[867,923],[931,959]].map(([top,bottom])=>({top,bottom}))
+  const uList = [1,2,3,4,5,6,7,8].map(n=>({id:'u'+n,question_number:n,content:'passage sentence ______ word word word word'}))
+  const uBoxes = {u1:{y:447,height:51,left:60,right:960},u2:{y:504,height:51,left:60,right:960},u3:{y:564,height:53,left:60,right:960},u4:{y:622,height:60,left:60,right:960},u5:{y:682,height:56,left:60,right:960},u6:{y:738,height:62,left:60,right:960},u7:{y:800,height:62,left:60,right:960},u8:{y:887,height:73,left:60,right:960}}
+  const diag = {}
+  const uout = snapBoxesToLineBands(structuredClone(uBoxes), uList, uBands, { diag })
+  assert.equal(diag.clozeCount, 8, `U6未编号完形须逐题认满8，实得${diag.clozeCount}`)
+  assert.equal(uout.u5.y, 712, `U6 Q5须落715单带，实得${uout.u5.y}`)
+  assert.ok(uout.u5.height <= 30, `U6 Q5须单行高，实得${uout.u5.height}`)
+  assert.equal(uout.u8.y, 928, `U6 Q8须落931单带，实得${uout.u8.y}`)
+  // 陈混合页型：完形长空无编号+阅读选择无长空，englishLike过半
+  const chenBands = [[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[660,680],[690,710],[720,740],[750,770],[780,800]].map(([top,bottom])=>({top,bottom}))
+  const chenList = [14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:'passage sentence ______ word word word word'}))
+    .concat([21,22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'reading choice question word word word word'})))
+  const chenBoxes = {q14:{y:258,height:25,left:60,right:960},q15:{y:323,height:46,left:60,right:960},q16:{y:387,height:34,left:60,right:960},q17:{y:417,height:30,left:60,right:960},q18:{y:516,height:40,left:60,right:960},q19:{y:522,height:30,left:60,right:960},q20:{y:596,height:29,left:60,right:960}}
+  for (let n=21;n<=28;n++) chenBoxes['q'+n]={y:655+(n-21)*30,height:25,left:60,right:960}
+  const cdiag = {}
+  const cout = snapBoxesToLineBands(structuredClone(chenBoxes), chenList, chenBands, { blankShifts: {}, diag: cdiag })
+  assert.equal(cdiag.clozeCount, 7, `陈混合页完形须认7题，实得${cdiag.clozeCount}`)
+  assert.equal(cout.q16.y, 368, `陈Q13(空16)须回371带，实得${cout.q16.y}`)
+  assert.equal(cout.q19.y, 490, `陈Q16(空19)须回493带，实得${cout.q19.y}`)
+})
