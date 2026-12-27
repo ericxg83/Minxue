@@ -1746,3 +1746,24 @@ test('多测择优：首测强证据单测早停，弱证据仍两测互证', as
   assert.ok(calls >= 2, '题干未全命中不得单测停')
   assert.equal(weak.error, null)
 })
+
+test('逐题锚点证据：完形认锚点带/单选并集/Day03细线，整批锚点偏移不用 15:03', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  const bands = [100,140,180,220,260,300,340,380].map(top=>({top,bottom:top+24}))
+  // 完形框下移一行，锚点在本空行
+  const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage ______ word word word word'}))
+  const cboxes={c1:{y:137,height:30,left:60,right:960},c2:{y:217,height:30,left:60,right:960},c3:{y:257,height:30,left:60,right:960}}
+  const cout=snapBoxesToLineBands(structuredClone(cboxes),cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:270}}})
+  assert.equal(cout.c2.y,177,'锚点带180须胜中心带220')
+  // 单选只题干（锚点选项行在下）/只选项（锚点题干行在上）并集完整
+  const choice=[1,2,3].map(n=>({id:'s'+n,question_number:n,content:'choose ______ word'}))
+  const sboxes={s1:{y:97,height:30,left:60,right:960},s2:{y:217,height:30,left:60,right:960},s3:{y:337,height:14,left:60,right:960}}
+  const sout=snapBoxesToLineBands(structuredClone(sboxes),choice,bands,{anchorBoxes:{s1:{y:150},s2:{y:190},s3:{y:390}}})
+  assert.ok(sout.s1.y+sout.s1.height>=164,'只题干须扩到锚点选项带')
+  assert.ok(sout.s2.y<=177,'只选项须扩回锚点题干带')
+  assert.ok(sout.s3.y+sout.s3.height>=404,'细线须扩到锚点答案带')
+  // 整批锚点在段顶上方=系统性偏移，锚点证据整批不用
+  const diag={}
+  snapBoxesToLineBands(structuredClone(cboxes),cloze,bands,{anchorBoxes:{c1:{y:60},c2:{y:140},c3:{y:220}},diag})
+  assert.equal(diag.anchorTrust,false)
+})

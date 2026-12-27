@@ -37,11 +37,14 @@ export default function ImagePreview({ src, children }) {
   const measure = useCallback(() => {
     const img = imgRef.current
     const box = containerRef.current
-    if (!img || !box) return
-    const ir = img.getBoundingClientRect()
+    if (!img || !box || !img.naturalWidth || !img.naturalHeight) return
+    // 按自然比例算 object-contain 可见盒：getBoundingClientRect 含缩放
+    // transform，放大后 resize/切页重测会把叠加层算偏（手机定位错位）。
     const br = box.getBoundingClientRect()
-    if (ir.width < 1 || ir.height < 1) return
-    setImgBox({ left: ir.left - br.left, top: ir.top - br.top, width: ir.width, height: ir.height })
+    const availW = Math.max(1, br.width - 16), availH = Math.max(1, br.height - 16) // p-2
+    const ratio = Math.min(availW / img.naturalWidth, availH / img.naturalHeight)
+    const width = img.naturalWidth * ratio, height = img.naturalHeight * ratio
+    setImgBox({ left: (br.width - width) / 2, top: (br.height - height) / 2, width, height })
   }, [])
 
   useEffect(() => {

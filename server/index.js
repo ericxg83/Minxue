@@ -4219,7 +4219,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         } catch { /* 算不出带就原样出框，不整页无框 */ }
       }
       const snapDiag = {}
-      const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {}, diag: snapDiag }) // 旧缓存错框读时行带吸附收口，不重测
+      const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {}, diag: snapDiag, anchorBoxes }) // 旧缓存错框读时行带吸附收口，不重测
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null, snapDiag }] })
       if (cacheBands.length && !(cachedEntry.bands || []).length) {
         await writeBoxCacheEntry({ ...cachedEntry, boxes: cachedBoxes, bands: cacheBands, snapV: BOX_SNAP_VERSION }).catch(() => {})
@@ -4318,7 +4318,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `重测失败（${r.error}）回退历史最佳框` })
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
-        const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {} })
+        const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {}, anchorBoxes })
         await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
         _refineInFlight.delete(inflightKey)
         return res.json({ success: true, cached: true, degraded: true, boxes: fbBoxes, paperClass, ...boxPagesPayload(fbBoxes) })

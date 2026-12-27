@@ -732,6 +732,24 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     return /_{4,}/.test(t) && latin >= 4
   }
   if (opts.diag) { opts.diag.present = present.length; opts.diag.clozeCount = present.filter(clozeQ).length; opts.diag.isChoice = isChoice; opts.diag.isClozePage = isClozePage; opts.diag.blankLike = blankLike; opts.diag.englishLike = englishLike; opts.diag.numberedBlank = numberedBlank }
+  // 逐题锚点证据（2026-12-27 15:03换方法：不再叠形态规则）。
+  // 锚点=retryAlign答案行位置，是逐题身份证据；整批锚点系统性偏移时
+  // （半数以上落在段顶上方>10，stemTrustSegments同判据）整批不用，
+  // 防期末复习3型锚点上拉。锚点可信时：完形选锚点所在带（治中心选带
+  // 下移一行）、选择/细框与锚点带取并集（治只题干/只选项/细线）。
+  const anchors = normalizeAnchorBoxes(opts.anchorBoxes)
+  const anchoredPresent = present.filter(q => Number.isFinite(anchors[q.id]?.y))
+  const anchorAbove = anchoredPresent.filter(q => anchors[q.id].y < boxes[q.id].y - 10).length
+  const anchorTrust = anchoredPresent.length >= 3 && anchorAbove * 2 < anchoredPresent.length
+  if (opts.diag) { opts.diag.anchorTrust = anchorTrust; opts.diag.anchored = anchoredPresent.length }
+  const anchorBandOf = (q) => {
+    if (!anchorTrust) return null
+    const ay = anchors[q.id]?.y
+    if (!Number.isFinite(ay)) return null
+    return clean.find(bd => ay >= bd.top - 6 && ay <= bd.bottom + 6)
+      || [...clean].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - ay) - Math.abs((y.top + y.bottom) / 2 - ay))
+        .find(bd => Math.abs((bd.top + bd.bottom) / 2 - ay) <= 45) || null
+  }
   const origTops = Object.fromEntries(present.map(q => [q.id, boxes[q.id].y]))
   const origHeights = present.map(q => boxes[q.id].height).sort((x, y) => x - y)
   const medianBoxH = origHeights[Math.floor(origHeights.length / 2)] || 0
@@ -771,6 +789,8 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       // prevBottom 过滤（不选上一题已占带），选带认框中心。
       const center = b.y + b.height / 2
       let band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
+      const aBand = anchorBandOf(q) // 锚点带与中心带相邻时认锚点（逐题证据优先于形态）
+      if (aBand && Math.abs(aBand.top - band.top) <= 70) band = aBand
       // 空号锚定修正（陈子集页Q11/Q13实锤）：stem_head空号比本题大1=
       // 段实际落在下一空行，单行下移框形态与正确框不可区分，唯空号可判；
       // 选带上移一带（小1则下移一带），无邻带不修正。
@@ -851,6 +871,19 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       b.y = Math.round(inside[1].top - 3); b.height = Math.max(12, Math.round(inside[inside.length - 1].bottom + 3) - b.y)
     }
   })
+  // 非完形锚点并集：锚点带在框外（只题干锚点在下/只选项锚点在上/
+  // Day03细线锚点在下）时框扩到锚点带，完整题干+选项/题干+答案行。
+  // 扩幅封顶180防锚点异常罩整页；完形已认锚点带不走此路。
+  if (anchorTrust) {
+    for (const q of present) {
+      if (clozeQ(q)) continue
+      const b = boxes[q.id], aBand = anchorBandOf(q)
+      if (!aBand || (!isChoice && b.height >= 16)) continue // 数学平铺框不扩（周末卷16/Day08回归），只治单选完整性与细线
+      const top = Math.min(b.y, Math.round(aBand.top - 3))
+      const bottom = Math.max(b.y + b.height, Math.round(aBand.bottom + 3))
+      if (bottom - top <= 180 && (top < b.y || bottom > b.y + b.height)) { b.y = top; b.height = bottom - top }
+    }
+  }
   // 完形连续框重叠双上移（陈Q13/Q16实锤：Q16框387..421与Q17框
   // 417..447重叠、Q18/Q19框同落525合并带，整批自Q16起下移一行；
   // 同带碰撞只移前空、下一空行带合并时inside为空，兜底够不着）。
@@ -1644,7 +1677,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 5
+export const BOX_SNAP_VERSION = 6
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }
@@ -2017,7 +2050,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
     const stemVerified = !subsetMode && stemTrustSegments({ stemReported: gate.stemReported, stemHits: gate.stemHits, boxes, list, anchorBoxes })
     const blankShiftsById = {}
     ;(gate.blankShifts || []).forEach((v, i) => { if (v) blankShiftsById[list[segListIdx[i]].id] = v })
-    return { boxes: snapBoxesToLineBands(subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), list, bands, { blankShifts: blankShiftsById }), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0, blankShifts: blankShiftsById }
+    return { boxes: snapBoxesToLineBands(subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), list, bands, { blankShifts: blankShiftsById, anchorBoxes }), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0, blankShifts: blankShiftsById }
   }
 
   // 两次尝试都失败
@@ -2079,7 +2112,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   // 子集段本身已过连续/题干/偏移闸，信模型段界，只做并排分框。
   if (!opts.skipTile) tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments })
   else splitSideBySideBoxes(boxes, anchorBoxes)
-  snapBoxesToLineBands(boxes, list, bands, { blankShifts: opts.blankShifts || {} }) // 行带吸附收口：完形单带/单选两带/标题带排除
+  snapBoxesToLineBands(boxes, list, bands, { blankShifts: opts.blankShifts || {}, anchorBoxes }) // 行带吸附收口：完形单带/单选两带/标题带排除
   const residualIssues = partialBoxIssues(boxes, list, anchorBoxes, bands).filter(x => !trustSegments || !anchorIssue(x)) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
@@ -2204,7 +2237,7 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
     const topAdj = i === 0 || (i > 0 && sideBySidePair(i - 1)) ? top : top - 4
     ordered[i].y = Math.max(0, topAdj); ordered[i].height = Math.max(12, bottom + 4 - topAdj)
   }
-  return snapBoxesToLineBands(tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: opts.trustSegments === true }), list, bands)
+  return snapBoxesToLineBands(tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: opts.trustSegments === true }), list, bands, { anchorBoxes })
 }
 
 /**
