@@ -1559,3 +1559,16 @@ test('空号shift无标记推导+吸附幂等：stem_head不带空号靠邻题�
   const twice = snapBoxesToLineBands(structuredClone(once), cloze, bands, { blankShifts: { c11: 1 } })
   assert.equal(once.c11.y, 258); assert.equal(twice.c11.y, 258, '二次吸附不得再上移一带')
 })
+
+test('子集完形降级采用：题干强命中+残留全留白，无同意对也出框带blankShifts', async () => {
+  const { measureBestOf } = await import('../server/services/questionBoxMeasure.js')
+  const list = [11,12,13,14].map(n => ({ id: 'd' + n, question_number: n, content: `English passage sentence blank __${n + 3}__ here` }))
+  const mk = (off) => ({ boxes: Object.fromEntries(list.map((q, i) => [q.id, { x: 60, y: 100 + i * 100 + off, width: 900, height: 24, left: 60, right: 960 }])),
+    bands: list.map((q, i) => ({ top: 100 + i * 100 + off, bottom: 124 + i * 100 + off })),
+    stemHits: 4, stemReported: 4, blankShifts: { d11: 1 } })
+  let calls = 0
+  const r = await measureBestOf({ list, subsetMode: true, measureFn: async () => mk((calls++) * 30) })
+  assert.ok(!r.error, `子集降级须出框不整页无框：${r.error}`)
+  assert.equal(r.degradedPartialAccepted, true)
+  assert.deepEqual(r.blankShifts, { d11: 1 }, '降级测blankShifts须带出入缓存锚定修正')
+})

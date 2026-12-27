@@ -4214,7 +4214,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 缓存条目在却没命中时留诊断（2026-12-27陈昊煜卷第2页：04:00量过、
     // 06:00又整页重测约3分钟，原因无据）：下次同类可直接看哪道闸拒的。
     if (!force && cachedEntry && Object.keys(cachedEntry.boxes || {}).length > 0) {
-      recordRefineBoxesDiag(pageNumber, 'cache-rejected', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `sigMatch=${cachedEntry.sig === cacheSig} stemVerified=${cachedEntry.stemVerified === true} weakPartial=${cachedEntry.weakPartial === true} anchorOk=${validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok} orderOk=${validateBoxOrder(cachedEntry.boxes, qs).ok} sideOk=${validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok} partial=${partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).join('；') || '无'}` })
+      recordRefineBoxesDiag(pageNumber, 'cache-rejected', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `sigMatch=${cachedEntry.sig === cacheSig} stemVerified=${cachedEntry.stemVerified === true} weakPartial=${cachedEntry.weakPartial === true} anchorOk=${validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok} orderOk=${validateBoxOrder(cachedEntry.boxes, qs).ok} sideOk=${validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok} partial=${partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).join('；') || '无'} shiftV=${cachedEntry.shiftV ?? '无'} hard=${hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length}` })
     }
     // 子集跨页全覆盖（2026-12-27陈昊煜卷第4页实锤）：整卷题已在其他页
     // 全部出框，本页卷面是未提取内容，再量只会把别页题重复配过来误框。
@@ -4298,8 +4298,13 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       if (cachedEntry && cachedEntry.sig === cacheSig && Object.keys(cachedEntry.boxes || {}).length >= (subsetMode ? Math.min(3, qs.length) : Math.max(1, Math.ceil(qs.length / 2))) // 子集qs=整卷题数、页框只本页子集，半数门槛永不过（陈卷整卷无框11分钟实锤）
         && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) {
         recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `重测失败（${r.error}）回退历史最佳框` })
+        // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
+        // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
+        const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {} })
+        const fbResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 1, ...(subsetMode ? { subsetV: 7 } : {}) } } }
+        await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(fbResult)]).catch(() => {})
         _refineInFlight.delete(inflightKey)
-        return res.json({ success: true, cached: true, degraded: true, boxes: cachedEntry.boxes, paperClass, ...boxPagesPayload(cachedEntry.boxes) })
+        return res.json({ success: true, cached: true, degraded: true, boxes: fbBoxes, paperClass, ...boxPagesPayload(fbBoxes) })
       }
       // 量框失败不回退无签名/硬闸不过的旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
       // 本请求内已多测择优仍全不合格，备忘30s防重试风暴自打限流。

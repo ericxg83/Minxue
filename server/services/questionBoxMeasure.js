@@ -758,7 +758,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       let use = inside
       // 首带已在上一题原框下沿内=上题选项续行（单选Q8含Q7 C/D实锤：
       // prevBottom 约束在吸附序异常时失效时兜底），三带以上才丢首带。
-      if (use.length >= 3 && use[0].bottom <= prevOrigBottom + 4) use = use.slice(1)
+      if (use.length >= 3 && (use[0].bottom <= prevOrigBottom + 4 || use[0].bottom <= prevBottom + 4)) use = use.slice(1) // 首带已在上一题吸附框内=上题选项续行
       if (use.length >= 3) {
         // 选项分两行（A/B行+C/D行）时第三带是选项续行，须并入，
         // 否则 C/D 行被下一题当首带（陆单选 Q8 顶部含 Q7 C/D 实锤）。
@@ -2182,7 +2182,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
         weakPartialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual })
       }
       if (!scored.gateFailed && scored.coverage >= 0.5 && scored.gatingResidual?.length) {
-        partialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual, stemVerified: r.stemVerified === true, stemStrong })
+        partialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual, stemVerified: r.stemVerified === true, stemStrong, blankShifts: r.blankShifts || {} })
       }
     }
   }
@@ -2314,12 +2314,16 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   // 降级兜底（2026-12-27铁律：闸门不许造成整页无框干等）：全测只因
   // 部分框残留被拒、硬闸（框序/锚点/并排/末框）全过时，采用最佳测出框
   // 并留痕，页面有框可看；错框风险靠扣分择优+逐题残留证据，不靠无框。
-  const degradedTries = partialRuns.filter(r => partialRuns.some(o => o !== r && measureBoxesAgree(r.boxes, o.boxes, 20))
+  const degradedTries = partialRuns.filter(r => (partialRuns.some(o => o !== r && measureBoxesAgree(r.boxes, o.boxes, 20))
     && (r.stemStrong === true || r.residual.some(x => !isWeakPartialIssue(x))))
+    // 子集完形（陈周末卷六第2页实锤）：三测段界互差>20无同意对、残留全是
+    // 留白未覆盖/框高离群，但题干命中15/15——段题配对可信，降级采用最佳测
+    // 带blankShifts入缓存（锚定修正错行），否则回退旧错框且每次打开重测65-180秒。
+    || (subsetMode && r.stemStrong === true && r.residual.every(x => x.includes('留白') || isHeightOutlierIssue(x))))
   if (!candidates.length && degradedTries.length) {
     const pick = [...degradedTries].sort((a, b) => b.score - a.score)[0]
     attempts.push({ run: 'degraded-partial', score: pick.score, ok: true, error: `全测部分框残留（${pick.residual.join('；')}），硬闸全过，降级采用run${pick.run}出框不整页无框` })
-    candidates.push({ label: `run${pick.run}-degraded`, boxes: pick.boxes, score: pick.score, rank: pick.score, degradedPartial: true, stemVerified: pick.stemVerified })
+    candidates.push({ label: `run${pick.run}-degraded`, boxes: pick.boxes, score: pick.score, rank: pick.score, degradedPartial: true, stemVerified: pick.stemVerified, blankShifts: pick.blankShifts || {} })
   }
   if (!candidates.length) {
     const informative = [...attempts].sort((a, b) => String(b.error || '').length - String(a.error || '').length)[0]
