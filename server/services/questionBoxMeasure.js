@@ -77,7 +77,7 @@ stem_head 抄本段 y_top 所在行空前空后的语篇原文并保留空号标
 必须是在图上逐题看出来的真实位置。
 
 只输出 JSON，不要任何解释：
-{"segments":[{"no":1,"y_top":0,"y_bottom":0,"x_left":60,"x_right":960,"stem_head":"该题题干句原文前30字（不含题号）"}]}`
+{"segments":[{"no":1,"printed_no":1,"blank_no":null,"y_top":0,"y_bottom":0,"x_left":60,"x_right":960,"stem_head":"本段y_top所在行卷面原文前30字（完形保留空号标记如__14__，blank_no填该行印的空号数字，非完形填null）"}]}`
 
 /** 纵向区间允许的逆序容差（模型给的整数会有几格抖动；同一道题的相邻小问偶发标反） */
 const ORDER_TOLERANCE = 40
@@ -371,8 +371,8 @@ const stemHeadMatches = (head, content) => stemHeadMatchScore(head, content) > 0
 // 退回文本判据：stem_head 与下一题题干对得比本题长=段落下一空行(+1)，
 // 与上一题对得更长=段落上一空行(-1)。
 const deriveBlankShift = (head, own, prev, next, blankNo) => {
-  const segBlank = Number(blankNo)
-  const ownB = Number(String(own || '').match(/__(\d+)__/)?.[1])
+  const segBlank = Number(String(blankNo ?? '').match(/\d+/)?.[0])
+  const ownB = Number(String(own || '').match(/_{2,}\s*(\d+)\s*_{2,}/)?.[1])
   if (Number.isFinite(segBlank) && segBlank > 0 && Number.isFinite(ownB)) return segBlank - ownB
   const ownBlank = Number(String(own || '').match(/__(\d+)__/)?.[1])
   const headBlank = Number(String(head || '').match(/__(\d+)__/)?.[1])
@@ -709,7 +709,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     const b = boxes[q.id]
     // 完形不带 prevBottom 过滤：一题错位会级联把下一题的本空带滤掉
     // （陈 Q13 型）；中心选带本身防串行。单选/标题类保留顺序约束。
-    const inside = isCloze ? bandsIn(b) : bandsIn(b).filter(bd => bd.top >= prevBottom - 4)
+    const inside = isCloze ? bandsIn(b) : bandsIn(b).filter(bd => bd.bottom > prevBottom + 4) // 合并带(CD+下题题干)top在prevBottom上但bottom在其下，须保留靠钳制排除CD，过滤掉则钳制够不着
     if (!inside.length) {
       // 完形框落在合并大带内（陈Q16型：525..610两空行+手写并一带被
       // ≤60过滤，框525..568罩两空行）：收成合并带顶起的典型行高单行。
@@ -782,7 +782,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         let top = Math.max(0, Math.round(use[0].top - 3))
         // 首带与上题选项续行合并成一带（单选Q8含Q7 C/D实锤）：带丢不掉，
         // 上沿钳到上一题吸附下沿之下，视觉上排除上题选项行。
-        if (idx > 0 && Number.isFinite(prevBottom) && top < prevBottom && use[0].bottom > prevBottom) top = Math.round(prevBottom)
+        if (idx > 0 && Number.isFinite(prevBottom) && top < prevBottom) top = Math.round(prevBottom)
         b.y = top; b.height = Math.round(use[use.length - 1].bottom + 3) - b.y
       }
       prevBottom = b.y + b.height; prevOrigBottom = origBottom
@@ -2175,7 +2175,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     const rawSegs = Array.isArray(r.raw?.segments)
       ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
       : null
-    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {}, ...diag })
+    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {}, blankNos: Array.isArray(r.raw?.segments) ? r.raw.segments.map(x => x.blank_no ?? null) : null, ...diag })
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {} })
     else {
       lastError = scored.error

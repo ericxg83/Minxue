@@ -1597,3 +1597,18 @@ test('blank_no段首行空号推导shift+单选合并带上沿钳制+子集降�
   const r = await measureBestOf({ list: dlist, subsetMode: true, measureFn: async () => mk((calls++) * 30) })
   assert.ok(!r.error); assert.equal(calls, 2, `子集降级坐实须2测早停，实测${calls}测`)
 })
+
+test('提示词示例含blank_no字段+blank_no字符串解析+单选合并带钳制', async () => {
+  const { MEASURE_PROMPT, snapBoxesToLineBands, validateSubsetMeasureSegments } = await import('../server/services/questionBoxMeasure.js')
+  assert.ok(MEASURE_PROMPT.includes('"blank_no"'), 'JSON示例须含blank_no字段否则模型照示例不填')
+  const list = [11,12,13,14].map(n => ({ id:'q'+n, question_number:n, content:`Passage blank ___${n+3}___ continues here` }))
+  const segs = list.map((q,i)=>({ no:i+1, printed_no:q.question_number+3, y_top:100+i*40, y_bottom:130+i*40, blank_no:`__${q.question_number+3+(i===0?1:0)}__`, stem_head:q.content }))
+  const gate = validateSubsetMeasureSegments(segs, list)
+  assert.equal(gate.ok, true); assert.deepEqual(gate.blankShifts, [1,0,0,0])
+  // Q7 CD行与Q8题干合并一带205..255，Q7吸附下沿229，Q8上沿须钳到229下
+  const choice=[7,8,9].map(n=>({id:'s'+n,question_number:n,content:`He ___ to school ${n}`}))
+  const sb=[{top:100,bottom:124},{top:135,bottom:159},{top:170,bottom:194},{top:205,bottom:255},{top:265,bottom:289},{top:330,bottom:354},{top:365,bottom:389}]
+  const sboxes={s7:{x:60,y:97,width:900,height:135,left:60,right:960},s8:{x:60,y:202,width:900,height:90,left:60,right:960},s9:{x:60,y:327,width:900,height:65,left:60,right:960}}
+  const out=snapBoxesToLineBands(structuredClone(sboxes),choice,sb)
+  assert.ok(out.s8.y>=out.s7.y+out.s7.height-1, `s8上沿${out.s8.y}须在s7下沿${out.s7.y+out.s7.height}之下`)
+})
