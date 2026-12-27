@@ -882,7 +882,14 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       // 间隙门槛16漏触发（2026-12-27 20:13点验单选Q8仍含Q7 C/D：
       // health实数Q7框560..808、CD带826..842，间隙18）：放宽到24，
       // 上题框高离群（>1.8中位）仍是硬门，正常相邻题不误丢首带。
-      if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 1.8 && use[0].top - prevOrigBottom <= 24) use = use.slice(1)
+      if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 1.8 && use[0].top - prevOrigBottom <= 24 && use[0].top >= prevOrigBottom - 4) {
+        // 丢掉的首带是上题选项续行，须回填上题下沿（2026-12-27 20:22
+        // 点验Q7漏C/D与Q8多含互错：只丢带不回填，CD行两框都不含，
+        // 锚点并集又把Q8上沿拉回CD带；回填后顺序钳制以Q7新下沿为准）。
+        const prevBox = idx > 0 ? boxes[present[idx - 1].id] : null
+        if (prevBox && use[0].bottom + 3 > prevBox.y + prevBox.height) prevBox.height = Math.round(use[0].bottom + 3) - prevBox.y
+        use = use.slice(1)
+      }
       if (use.length === 1) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
         if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
@@ -1105,10 +1112,13 @@ export function applyPassageBoxPolicy (boxes, list) {
       const groupStart = segStartIdx
       const endIdx = segEndIdx
       const tops = group.map(q => boxes[q.id].y)
-      const diffs = tops.slice(1).map((y, i) => y - tops[i]).filter(d => d >= 12 && d <= 80).sort((a, b) => a - b)
+      const sortedTops = [...tops].sort((a, b) => a - b)
+      const diffs = sortedTops.slice(1).map((y, i) => y - sortedTops[i]).filter(d => d >= 12 && d <= 80).sort((a, b) => a - b)
       const spacing = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 28
-      const firstTop = tops[0], lastTop = tops[tops.length - 1]
-      const lastBottom = lastTop + (boxes[group[group.length - 1].id].height || spacing)
+      // 首尾认极值不认清单序（个别空框顶塌缩/清单序乱时末空顶偏小，
+      // 整段下界跟着截断漏尾）。
+      const firstTop = sortedTops[0], lastTop = sortedTops[sortedTops.length - 1]
+      const lastBottom = Math.max(...group.map(q => boxes[q.id].y + (boxes[q.id].height || spacing)))
       let top = firstTop - Math.min(70, Math.max(24, spacing * 1.5))
       // 下界再收（2026-12-27 19:47 点验整段仍罩下一大题）：2.2 倍行距
       // 估界在行距 25–30 时下探 55–66，下一大题标题就在这段里。下沿
@@ -1119,6 +1129,11 @@ export function applyPassageBoxPolicy (boxes, list) {
       const prevQ = list.slice(0, groupStart).reverse().find(q => boxes[q.id])
       const nextQ = list.slice(endIdx).find(q => boxes[q.id])
       if (prevQ) top = Math.max(top, boxes[prevQ.id].y + boxes[prevQ.id].height + 2)
+      // 集中选项区纳入整段（2026-12-27 20:22点验U6漏(7)-(10)选项尾：
+      // 末空顶498→II首空顶798空距300，中间是本大题集中选项区+II标题/
+      // 篇首；空距>180才扩，下沿停在下一大题首空顶上方90含选项尾、
+      // 不罩II。陈IV→V空距约117（无集中选项区）不扩，整段不回退。
+      if (nextQ && boxes[nextQ.id].y - lastTop > 180) bottom = Math.max(bottom, boxes[nextQ.id].y - 90)
       if (nextQ && boxes[nextQ.id].y > lastTop) bottom = Math.min(bottom, boxes[nextQ.id].y - 2)
       top = Math.round(Math.max(0, Math.min(top, firstTop)))
       bottom = Math.round(Math.max(bottom, top + spacing))
