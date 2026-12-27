@@ -326,19 +326,21 @@ const getDisplayBox = (q) => {
   return getQuestionDisplayBox(q)
 }
 
-/** 定位框样式：bbox 为归一化 0-1000 坐标，按图片自然尺寸换算为像素 */
+/** 定位框样式：bbox 为归一化 0-1000 坐标，按百分比定位。
+ *  百分比基准=image-layer 盒（收缩包裹 img 渲染盒），与图片实际
+ *  渲染尺寸恒一致；旧口径按 naturalWidth/Height 换算像素，渲染盒
+ *  与自然尺寸不一致（CSS 约束/EXIF 方向/旧图自然尺寸残留）时框与
+ *  图错位（2026-12-28 00:00 点验后端坐标与画面不一致定性项）。 */
 const getOverlayStyle = (q) => {
   const bbox = getDisplayBox(q)
   if (!bbox) return { display: 'none' }
-  const nW = imgNaturalW.value, nH = imgNaturalH.value
-  if (!nW || !nH) return { display: 'none' }
   const bx = bbox.left ?? bbox.x
   const bw = (bbox.right ?? bbox.x + bbox.width) - bx
   return {
-    left: (bx / 1000 * nW) + 'px',
-    top: (bbox.y / 1000 * nH) + 'px',
-    width: (bw / 1000 * nW) + 'px',
-    height: (bbox.height / 1000 * nH) + 'px'
+    left: (bx / 10) + '%',
+    top: (bbox.y / 10) + '%',
+    width: (bw / 10) + '%',
+    height: (bbox.height / 10) + '%'
   }
 }
 

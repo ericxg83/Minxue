@@ -1291,20 +1291,23 @@ export function applyPassageBoxPolicy (boxes, list) {
         b.height = Math.round(b.y + b.height - prevBottom0 - 2); b.y = Math.round(prevBottom0 + 2)
       }
       const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y + 10 && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
-      if (nextTop < 1000 && b.y + b.height > nextTop - 2 && nextTop - 6 - b.y >= 24) { // 下沿贴下一行顶也钳（Q9/Q10罩下一行多轮）：本题框底不得越下一行顶上方
+      // 只钳真罩进下一行的下沿（越过下一题顶2以上）；下沿恰贴下一题顶
+      // 是平铺分界本身，钳掉6会切本题末行（2026-12-28 00:00点验单选
+      // a279901e Q8 845..920被钳成845..914，自身选项带891..917被切）。
+      if (nextTop < 1000 && b.y + b.height > nextTop + 2 && nextTop - 6 - b.y >= 24) {
         b.height = Math.round(nextTop - 6 - b.y)
       }
-      // 并排填空过高框收顶（22:07点验Q9/Q10 692..774罩邻行）：左右半栏题
-      // 正常一至两行，框高>75且下沿已贴下一行时上沿收到下沿上方62，
-      // 不动全宽大题/选择题（上方已跳真英文）。
+      // 并排填空过高框收高（2026-12-28 00:00点验期末复习3 Q9/Q10）：
+      // 段上沿是模型按题号行定的印刷行顶（原始段692..720），手写在
+      // 印刷行下方。旧口径把上沿下移收高（692→712→724→725）方向反了，
+      // 框落到印刷行下方的手写/下一行区、印刷9/10行在框外上方。
+      // 收高只收下沿、上沿不动：Q9/Q10 692..774→692..712，Q7/Q8
+      // 660..686→660..680 不变。不动全宽大题/选择题（上方已跳真英文）。
       const bw=(b.right??960)-(b.left??60)
       if (bw<600 && b.height>75 && nextTop<1000 && b.y+b.height>=nextTop-12) {
-        const newTop=Math.round(b.y+b.height-62); b.height=Math.round(b.y+b.height-newTop); b.y=newTop
+        b.height = 62
       }
-      // 并排填空框高52仍罩手写区（22:26点验Q9/Q10 712..764，印刷题干带
-      // 724起、上方712..723是上一行手写）：半栏一至两行上沿下移12贴题干、
-      // 高封顶40（724..764），下沿不动不罩下一行。
-      if (bw<600 && b.height>20 && nextTop<1000 && b.y+b.height>=nextTop-32) { const oneLine=present.some(oq=>oq!==q&&((boxes[oq.id].right??960)-(boxes[oq.id].left??60))<600&&boxes[oq.id].y<=b.y&&boxes[oq.id].height>=20&&boxes[oq.id].height<=32); if(oneLine){ if(b.height>40)b.y+=12; b.height=20 } else if(b.height>40){ b.y+=12; b.height=40 } } // 22:37点验Q9/Q10高40仍罩手写，同页并排单行高26，封顶28贴题干
+      if (bw<600 && b.height>20 && nextTop<1000 && b.y+b.height>=nextTop-32) { const oneLine=present.some(oq=>oq!==q&&((boxes[oq.id].right??960)-(boxes[oq.id].left??60))<600&&boxes[oq.id].y<=b.y&&boxes[oq.id].height>=20&&boxes[oq.id].height<=32); b.height = oneLine ? 20 : Math.min(b.height, 40) }
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
         // Q15实数930..960、Q13下沿930贴住：prevBottom门把上扩挡死，
@@ -1335,36 +1338,33 @@ export function applyPassageBoxPolicy (boxes, list) {
     // 下沿461、手写带460..465、题干469起）：框顶与同列上一题下沿间隙
     // <8时下移到下沿+8，贴本题题干带、不贴上一行。并排同顶/整段不动，
     // 下移后高度不足24不移（保细框含题干）。
+    const medianBoxH = [...present.map(q => boxes[q.id].height || 0)].sort((a, b) => a - b)[Math.floor(present.length / 2)] || 0
     for (const q of present) {
       const b = boxes[q.id]
       if (b.passageBox) continue
       if (present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10)) continue // 并排同顶行不移
-      const prevBottom = Math.max(...present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
-      const gapWant = b.height >= 90 ? 5 : 8 // 22:47点验间隙守卫误切Q5/Q7/Q8题干首行：只治高框Q8且只拉5贴题干867，小框Day03保持8
-      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && (b.height >= 90 || b.height <= 30) && b.y + b.height - (prevBottom + gapWant) >= 24) {
+      let prevBottom = 0, prevHeight = 0
+      for (const oq of present) {
+        if (oq === q || boxes[oq.id].passageBox || boxes[oq.id].y >= b.y || !xOverlap(boxes[oq.id], b)) continue
+        const ob = boxes[oq.id].y + boxes[oq.id].height
+        if (ob > prevBottom) { prevBottom = ob; prevHeight = boxes[oq.id].height || 0 }
+      }
+      const gapWant = b.height >= 60 ? 5 : 8 // 高框只拉5贴题干（e189 Q8→867、a279 Q8→850），小框Day03保持8（→469）
+      // 高框门槛90漏掉a279 Q8（高75、上题Q7高285离群、框顶845贴Q7下沿、
+      // 离C/D带826..842仅3，画面读作含C/D）：上题框高离群时高≥60也治；
+      // 上题不离群不治（e189 Q7高62、上题高62，框顶800即题干带799起，
+      // 下移会切题干）。只许下移不许上移，防间隙已足时反向漂移。
+      const tallEnough = (b.height >= 90 && b.height <= 110 && prevHeight >= medianBoxH && prevHeight <= medianBoxH * 1.2) || b.height <= 30 || (b.height >= 60 && medianBoxH > 0 && prevHeight > medianBoxH * 2.2)
+      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && tallEnough
+        && prevBottom + gapWant > b.y && b.y + b.height - (prevBottom + gapWant) >= 24) {
         b.height = Math.round(b.y + b.height - (prevBottom + gapWant)); b.y = Math.round(prevBottom + gapWant)
       }
     }
   }
-  {
-    // 画面严格口径微内缩（22:57点验：坐标已离邻行、画面仍读作串行/罩手写）：
-    // 高单选框顶与上题下沿留6（Q8 867→868，离CD带859共9、不切题干867）；下排并排
-    // 单行框上下各内缩1（Q9/Q10 724..744→725..743，不切印刷行）；单栏小框顶内缩3
-    // （Day03 469→472）。均幂等，二次打开不漂移。
-    for (const q of present) {
-      const b = boxes[q.id]
-      if (b.passageBox) continue
-      const bw = (b.right ?? 960) - (b.left ?? 60)
-      const prevBottom = Math.max(...present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
-      if (bw >= 600 && b.height >= 90 && prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom <= 8) {
-        b.height = Math.round(b.y + b.height - (prevBottom + 6)); b.y = Math.round(prevBottom + 6)
-      } else if (bw < 600 && b.height === 20 && b.y > 700) {
-        b.y += 1; b.height = 18
-      } else if (bw >= 600 && b.height >= 20 && b.height <= 30 && prevBottom > 400 && b.y - prevBottom >= 6 && b.y - prevBottom <= 10 && !present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10)) {
-        b.y += 3; b.height -= 3
-      }
-    }
-  }
+  // 微内缩已删（2026-12-28 00:00点验三处仍错）：内缩切题干顶
+  // （Day03 469→472切题干带469..486、Q9/Q10 724..744→725..743），
+  // 且单栏小框内缩二次不幂等（a279 Q9 923→926逐轮漂移）。框边与
+  // 坐标一致靠前端box-sizing:border-box+内阴影，不靠坐标内缩凑。
   // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越912（932仍含页脚行）
   for (const q of present) { const b=boxes[q.id]; if (!(choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) && !b.passageBox && b.y>=820 && b.y+b.height>925) b.height=Math.max(24,912-b.y) } // 单选末题选项贴页脚不封（Q8下沿920）；数学填空误判单选页不豁免
   return boxes

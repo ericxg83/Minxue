@@ -2241,7 +2241,7 @@ test('21:33点验续修：Q8末题无下一题顶/数学拉丁记号误跳钳制
     f11:{y:410,height:30,left:60,right:500},f12:{y:410,height:30,left:500,right:960},
     f14:{y:800,height:88,left:60,right:960},f15:{y:905,height:25,left:60,right:960}}
   const fOut=applyPassageBoxPolicy(structuredClone(fBoxes),fList)
-  assert.ok(fOut.f9.y>=330,`Q9上沿不得含上一行实得${fOut.f9.y}`)
+  assert.equal(fOut.f9.y,320,'并排收高只收下沿、上沿认段顶印刷行不下移（00:00点验方向纠正）')
   assert.ok(fOut.f9.y+fOut.f9.height<=404,'Q9下沿不得罩下一行')
   assert.ok(fOut.f10.y+fOut.f10.height<=404,'Q10下沿不得含下一行')
   assert.ok(fOut.f15.y<=895,`Q15细条须上扩含题干实得${fOut.f15.y}`)
@@ -2302,8 +2302,8 @@ test('22:07点验续修：数学填空误判单选页/Q9Q10并排过高/Q15页�
   const tops=[[158,224,60,960],[226,301,60,960],[305,414,60,960],[414,466,60,960],[466,583,60,960],[583,639,60,960],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875,60,960],[875,904,60,960],[904,930,60,960],[864,904,60,960],[930,960,60,960]]
   const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i][0],height:tops[i][1]-tops[i][0],left:tops[i][2],right:tops[i][3]}]))
   const out=applyPassageBoxPolicy(structuredClone(boxes),list)
-  assert.ok(out.f9.y>=712&&out.f9.y+out.f9.height<=774,`Q9并排过高须收顶实得${out.f9.y}..${out.f9.y+out.f9.height}`)
-  assert.ok(out.f10.y>=712&&out.f10.y+out.f10.height<=774,'Q10并排过高须收顶')
+  assert.ok(out.f9.y===692&&out.f9.y+out.f9.height<=712,`Q9并排过高只收下沿认段顶实得${out.f9.y}..${out.f9.y+out.f9.height}`)
+  assert.ok(out.f10.y===692&&out.f10.y+out.f10.height<=712,'Q10并排过高只收下沿认段顶')
   assert.ok(out.f15.y<=876&&out.f15.y+out.f15.height<=912,`Q15须上扩含题干不含页脚实得${out.f15.y}..${out.f15.y+out.f15.height}`)
   const again=applyPassageBoxPolicy(structuredClone(out),list)
   assert.equal(again.f15.y,out.f15.y,'Q15二次不漂移')
@@ -2329,13 +2329,13 @@ test('22:26点验续修：Q8/Day03上沿间隙/Q9Q10并排贴题干', async () =
   const sTops=[[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]]
   const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1]-sTops[i][0],left:60,right:960}]))
   const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
-  assert.ok(sOut.s8.y>=868&&sOut.s8.y<=868&&sOut.s8.y+sOut.s8.height>=959,`Q8上沿须离CD带含自身选项实得${sOut.s8.y}..${sOut.s8.y+sOut.s8.height}`)
+  assert.ok(sOut.s8.y===867&&sOut.s8.y+sOut.s8.height>=959,`Q8上沿贴题干867离CD带含自身选项实得${sOut.s8.y}..${sOut.s8.y+sOut.s8.height}`)
   // 期末复习3实数：Q9/Q10 712..764（题干724起），Q15已过不回退
   const fList=Array.from({length:15},(_,i)=>({id:'f'+(i+1),content:i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'}))
   const fTops=[[158,224,60,960],[226,301,60,960],[305,408,60,960],[414,460,60,960],[466,614,60,960],[620,654,60,960],[660,686,60,500],[660,686,500,960],[712,764,60,500],[712,764,500,960],[780,858,60,960],[875,904,60,960],[904,928,60,960],[864,904,60,960],[875,912,60,960]]
   const fBoxes=Object.fromEntries(fList.map((q,i)=>[q.id,{y:fTops[i][0],height:fTops[i][1]-fTops[i][0],left:fTops[i][2],right:fTops[i][3]}]))
   const fOut=applyPassageBoxPolicy(structuredClone(fBoxes),fList)
-  assert.ok(fOut.f9.y>=725&&fOut.f9.height<=18&&fOut.f10.y>=725&&fOut.f10.height<=18&&fOut.f7.height<=20,`Q9/Q10须贴题干收高实得${fOut.f9.y}+${fOut.f9.height}/${fOut.f10.y}+${fOut.f10.height}`)
+  assert.ok(fOut.f9.y===712&&fOut.f9.height<=20&&fOut.f10.y===712&&fOut.f10.height<=20&&fOut.f7.height<=20,`Q9/Q10收高认段顶不下移实得${fOut.f9.y}+${fOut.f9.height}/${fOut.f10.y}+${fOut.f10.height}`)
   assert.ok(fOut.f15.y<=876&&fOut.f15.y+fOut.f15.height<=912,'Q15不回退')
   const again=applyPassageBoxPolicy(structuredClone(fOut),fList)
   assert.equal(again.f9.y,fOut.f9.y,'Q9二次不漂移')
@@ -2343,7 +2343,7 @@ test('22:26点验续修：Q8/Day03上沿间隙/Q9Q10并排贴题干', async () =
   const dList=[{id:'d1',content:'计算下列各式'},{id:'d2',content:'化简下列各式'},{id:'d3',content:'求下列各式的值'},{id:'d4',content:'计算下列各式'}]
   const dBoxes={d1:{y:407,height:26,left:60,right:960},d2:{y:433,height:28,left:60,right:960},d3:{y:467,height:26,left:60,right:960},d4:{y:493,height:49,left:60,right:960}}
   const dOut=applyPassageBoxPolicy(structuredClone(dBoxes),dList)
-  assert.ok(dOut.d3.y>=472&&dOut.d3.y+dOut.d3.height>=486,`Day03 Q3上沿须离手写含题干实得${dOut.d3.y}..${dOut.d3.y+dOut.d3.height}`)
+  assert.ok(dOut.d3.y<=469&&dOut.d3.y>465&&dOut.d3.y+dOut.d3.height>=486,`Day03 Q3上沿在手写带465与题干469之间实得${dOut.d3.y}..${dOut.d3.y+dOut.d3.height}`)
 })
 
 test('22:47点验续修：间隙守卫不切Q5/Q7题干', async () => {
@@ -2354,5 +2354,45 @@ test('22:47点验续修：间隙守卫不切Q5/Q7题干', async () => {
   const out=applyPassageBoxPolicy(structuredClone(boxes),list)
   assert.equal(out.s5.y,682,'Q5题干首行不得被间隙守卫切掉')
   assert.equal(out.s7.y,800,'Q7题干首行不得被间隙守卫切掉')
-  assert.ok(out.s8.y>=868&&out.s8.y<=868,'Q8微内缩868离CD带859不切题干')
+  assert.ok(out.s8.y===867,'Q8上沿贴题干867离CD带859不切题干（微内缩已删）')
+})
+
+test('00:00点验续修：三处残留health实数回放+前端百分比/切题刷新锁', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const fs = await import('node:fs')
+  const mk=(tops,contents)=>{const list=tops.map((t,i)=>({id:'q'+i,content:contents[i]}));const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i][0],height:tops[i][1]-tops[i][0],left:tops[i][2]??60,right:tops[i][3]??960}]));return [list,boxes]}
+  // a279901e单选：Q8 detail845..920、C/D带826..842、题干857..886、选项891..917
+  // 旧展示845..914（数学钳切选项+框顶贴Q7下沿）；新须850..920
+  let [l,b]=mk([[35,165],[165,245],[245,403],[425,478],[478,525],[525,560],[560,845],[845,920],[920,943]],Array.from({length:9},(_,i)=>i===0?'听力选择':'选词填空 ______ 中文说明'))
+  let out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.ok(out.q7.y>842&&out.q7.y<=857&&out.q7.y+out.q7.height>=917,`a279 Q8须排除C/D含题干选项实得${out.q7.y}..${out.q7.y+out.q7.height}`)
+  assert.equal(out.q4.y,478,'a279 Q5上沿不回退'); assert.equal(out.q5.y,525,'a279 Q6上沿不回退'); assert.equal(out.q6.y,560,'a279 Q7上沿不回退')
+  let again=applyPassageBoxPolicy(structuredClone(out),l)
+  assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'a279二次打开不漂移')
+  // e189f32f单选过项：Q5-Q7上沿不变，Q8贴题干867含选项959
+  ;[l,b]=mk([[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]],Array.from({length:8},()=>'choose ______ word'))
+  out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.deepEqual([out.q4.y,out.q5.y,out.q6.y],[682,738,800],'e189 Q5-Q7不回退')
+  assert.ok(out.q7.y===867&&out.q7.y+out.q7.height>=959,'e189 Q8贴题干含选项')
+  // 21ee22d9期末复习3：Q9/Q10 detail692..774印刷行在段顶，旧展示725..743落手写区
+  ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[930,960]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
+  out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.ok(out.q8.y===692&&out.q8.y+out.q8.height<=720&&out.q9.y===692&&out.q9.y+out.q9.height<=720,`Q9/Q10须认段顶印刷行实得${out.q8.y}..${out.q8.y+out.q8.height}`)
+  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.y,out.q7.y+out.q7.height],[660,680,660,680],'期末复习3 Q7/Q8不回退')
+  assert.ok(out.q14.y<=876&&out.q14.y+out.q14.height<=912,'期末复习3 Q15不回退')
+  again=applyPassageBoxPolicy(structuredClone(out),l)
+  assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'21ee二次打开不漂移')
+  // e88090a4 Day03：Q3 detail467..493、手写带460..465、题干469..486，旧展示472切题干顶
+  ;[l,b]=mk([[153,203],[203,285],[285,378],[407,433],[433,467],[467,493],[493,548],[548,606],[606,670],[701,832,60,480],[701,832,480,960]],Array.from({length:11},()=>'计算下列各式'))
+  out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.ok(out.q5.y>465&&out.q5.y<=469&&out.q5.y+out.q5.height>=486,`Day03 Q3上沿须在手写与题干之间实得${out.q5.y}..${out.q5.y+out.q5.height}`)
+  again=applyPassageBoxPolicy(structuredClone(out),l)
+  assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'e880二次打开不漂移')
+  // 前端：叠加框百分比定位（基准=图片渲染盒，不靠自然尺寸换算）
+  const panel=fs.readFileSync(new URL('../src/workbench/components/review/PaperViewerPanel.vue',import.meta.url),'utf8')
+  assert.ok(panel.includes("top: (bbox.y / 10) + '%'"),'叠加框须百分比定位')
+  assert.ok(!panel.includes("top: (bbox.y / 1000 * nH)"),'叠加框不得再按自然尺寸换算像素')
+  // 切题全路径静默刷新（上一题/下一题/判定前进此前绕过刷新拿旧框）
+  const store=fs.readFileSync(new URL('../src/workbench/stores/reviewStore.js',import.meta.url),'utf8')
+  assert.ok((store.match(/切题静默刷新定位框/g)||[]).length>=3,'next/prev/advance须触发静默刷新')
 })

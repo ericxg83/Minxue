@@ -753,6 +753,7 @@ export const useReviewStore = defineStore('review', () => {
     if (currentReviewIndex.value < allQuestions.value.length - 1) {
       currentReviewIndex.value++
       syncPageForCurrentQuestion()
+      ensureRefinedBoxes() // 切题静默刷新定位框，与jumpToQuestion同口径防旧框
       return true
     }
     return false
@@ -763,6 +764,7 @@ export const useReviewStore = defineStore('review', () => {
     if (currentReviewIndex.value > 0) {
       currentReviewIndex.value--
       syncPageForCurrentQuestion()
+      ensureRefinedBoxes() // 切题静默刷新定位框，与jumpToQuestion同口径防旧框
       return true
     }
     return false
@@ -783,6 +785,7 @@ export const useReviewStore = defineStore('review', () => {
       if (!candidate || questionConfirmationMap.value[candidate.id]) continue
       currentReviewIndex.value = idx
       syncPageForCurrentQuestion()
+      ensureRefinedBoxes() // 切题静默刷新定位框，与jumpToQuestion同口径防旧框
       return true
     }
     return false
