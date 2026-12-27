@@ -180,7 +180,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useReviewStore } from '../../stores/reviewStore'
 import { Picture, WarningFilled, View, ArrowRight } from '@element-plus/icons-vue'
 // bbox 判据统一走共享实现（2026-09-18）：
@@ -285,46 +285,14 @@ const prefetchPageImages = () => {
 }
 const imgNaturalW = ref(0)
 const imgNaturalH = ref(0)
-// img 实际渲染盒（onImgLoad 时量 offsetWidth/Height）：image-layer 显式
-// 同步成这个尺寸，定位框百分比基准恒等于 img 渲染盒。旧口径 layer
-// position:absolute 无显式宽高、靠收缩包裹 img——收缩包裹按规范受
-// 包含块可用宽封顶、且 img 一旦被任何约束改了渲染尺寸 layer 就与
-// img 脱钩，百分比基准偏小则框按比例上移、越靠页底越明显
-// （2026-12-28 点验：单选 Q7 框底缺 C/D、Q8 框顶罩 Q7 C/D，
-// 后端坐标 800..862/867..962 本身正确）。
-const imgBoxW = ref(0)
-const imgBoxH = ref(0)
+// 定位框基准结构保证（2026-12-28 04:26点验：后端Q7 800..862含C/D带
+// 835..859、Q8 876..962离C/D带17，画面却Q7缺C/D、Q8含C/D——量
+// 渲染盒尺寸再回写img/layer的基准仍可与图片脱钩）。
+// 改为不量渲染盒：image-layer宽高=图片自然尺寸，img width/height:100%
+// 填满layer，定位框百分比定位——框%恒等于图片%，无测量、无回写。
 const imgStyle = computed(() => ({
-  visibility: imgLoaded.value ? 'visible' : 'hidden',
-  ...(imgBoxW.value && imgBoxH.value
-    ? { width: imgBoxW.value + 'px', height: imgBoxH.value + 'px' }
-    : {})
+  visibility: imgLoaded.value ? 'visible' : 'hidden'
 }))
-// img渲染盒持续同步：load时量到的尺寸可能被后续布局/缩放约束改掉，
-// 只量一次会让定位框基准停在旧尺寸（03:33串行/窄条）。ResizeObserver
-// 盯img实际盒，变了就同步；同值不写，防imgStyle回写触发循环。
-const syncImgBox = () => {
-  const el = imgRef.value
-  if (!el || !el.offsetWidth || !el.offsetHeight) return
-  if (imgBoxW.value !== el.offsetWidth) imgBoxW.value = el.offsetWidth
-  if (imgBoxH.value !== el.offsetHeight) imgBoxH.value = el.offsetHeight
-}
-let imgResizeObserver = null
-onMounted(() => { window.addEventListener('resize', syncImgBox) })
-// img在选卷后才渲染，onMounted时可能还不存在，盯imgRef出现再观察
-watch(imgRef, (el) => {
-  imgResizeObserver?.disconnect()
-  imgResizeObserver = null
-  if (el && typeof ResizeObserver !== 'undefined') {
-    imgResizeObserver = new ResizeObserver(syncImgBox)
-    imgResizeObserver.observe(el)
-  }
-  syncImgBox()
-})
-onUnmounted(() => {
-  imgResizeObserver?.disconnect()
-  window.removeEventListener('resize', syncImgBox)
-})
 
 // ─── 工具函数 ─────────────────────────────────────────────
 // parseBbox / unionBbox 已改为 import 共享实现（见文件顶部注释），此处不再各留一份。
@@ -366,26 +334,14 @@ const getDisplayBox = (q) => {
   return getQuestionDisplayBox(q)
 }
 
-/** 定位框样式：bbox 为归一化 0-1000 坐标，按百分比定位。
- *  百分比基准=image-layer 盒，layer 宽高由 onImgLoad 显式同步为
- *  img 实际渲染盒（imgBoxW/H），基准与图片恒一致，不靠收缩包裹、
- *  不靠自然尺寸换算（2026-12-28 点验 Q7/Q8 画面按比例上移项）。 */
+/** 定位框样式：bbox为归一化0-1000坐标，百分比定位。百分比基准=
+ * image-layer盒，layer宽高=图片自然尺寸、img填满layer，框%恒等于
+ * 图片%（2026-12-28 Q7/Q8画面与坐标不一致项）。 */
 const getOverlayStyle = (q) => {
   const bbox = getDisplayBox(q)
   if (!bbox) return { display: 'none' }
   const bx = bbox.left ?? bbox.x
   const bw = (bbox.right ?? bbox.x + bbox.width) - bx
-  // 03:33点验：后端坐标Q8 870..962离C/D带859、期末Q7/Q8 660..680
-  // 左右分开，画面却串行/窄条——百分比基准与img渲染盒脱钩时框按比例
-  // 挪位。改按img实际渲染盒像素定位，基准就是图片本身，不经layer百分比。
-  if (imgBoxW.value && imgBoxH.value) {
-    return {
-      left: (bx / 1000 * imgBoxW.value) + 'px',
-      top: (bbox.y / 1000 * imgBoxH.value) + 'px',
-      width: (bw / 1000 * imgBoxW.value) + 'px',
-      height: (bbox.height / 1000 * imgBoxH.value) + 'px'
-    }
-  }
   return {
     left: (bx / 10) + '%',
     top: (bbox.y / 10) + '%',
@@ -460,8 +416,8 @@ const imageLayerStyle = computed(() => ({
   transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoom.value})`,
   transformOrigin: '0 0',
   cursor: isDragging.value ? 'grabbing' : 'grab',
-  ...(imgBoxW.value && imgBoxH.value
-    ? { width: imgBoxW.value + 'px', height: imgBoxH.value + 'px' }
+  ...(imgNaturalW.value && imgNaturalH.value
+    ? { width: imgNaturalW.value + 'px', height: imgNaturalH.value + 'px' }
     : {})
 }))
 
@@ -475,10 +431,6 @@ const onImgLoad = () => {
   if (imgRef.value) {
     imgNaturalW.value = imgRef.value.naturalWidth || 0
     imgNaturalH.value = imgRef.value.naturalHeight || 0
-    // 量 img 实际渲染盒同步给 layer（切图时已清零，此刻 img 是自然
-    // 布局量到的真实渲染尺寸）；量不到退自然尺寸，不留旧图尺寸。
-    imgBoxW.value = imgRef.value.offsetWidth || imgNaturalW.value
-    imgBoxH.value = imgRef.value.offsetHeight || imgNaturalH.value
   }
   fitToContainer()
   prefetchPageImages()
@@ -570,10 +522,8 @@ const nextPage = () => store.setPageIndex(store.currentPageIndex + 1)
 watch(() => store.currentPageImage, (url) => {
   imgError.value = false
   imgLoaded.value = false // 新图未到达前藏旧图与框，防上一卷图配本卷框
-  // 清旧图渲染盒/自然尺寸：新图 load 时重新量，防 layer 百分比基准与
+  // 清旧图自然尺寸：新图 load 时重新量，防 layer 百分比基准与
   // jumpToBbox 残留上一张图的尺寸把框按比例挪位
-  imgBoxW.value = 0
-  imgBoxH.value = 0
   imgNaturalW.value = 0
   imgNaturalH.value = 0
   // 切到同 URL 图片时 src 不变、load 不重发，清尺寸后须靠 complete
@@ -741,6 +691,8 @@ const switchToPage = (page) => {
 
 .paper-image {
   display: block;
+  width: 100%;
+  height: 100%;
   max-width: none;
   user-select: none;
   -webkit-user-drag: none;
