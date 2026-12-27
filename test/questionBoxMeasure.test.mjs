@@ -2308,3 +2308,16 @@ test('22:07点验续修：数学填空误判单选页/Q9Q10并排过高/Q15页�
   const again=applyPassageBoxPolicy(structuredClone(out),list)
   assert.equal(again.f15.y,out.f15.y,'Q15二次不漂移')
 })
+
+test('22:15点验续修：Q15纯公式题干页脚细条/Q9Q10并排62收高', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const list=Array.from({length:15},(_,i)=>({id:'f'+(i+1),content:i===14?'AB CD ______':(i<9?'如图 AB CD 求 ______ 的值':'计算下列各式')}))
+  const tops=[[158,224,60,960],[226,301,60,960],[305,414,60,960],[414,466,60,960],[466,614,60,960],[620,654,60,960],[660,686,60,500],[660,686,500,960],[712,774,60,500],[712,774,500,960],[780,858,60,960],[875,904,60,960],[904,928,60,960],[864,904,60,960],[930,954,60,960]]
+  const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i][0],height:tops[i][1]-tops[i][0],left:tops[i][2],right:tops[i][3]}]))
+  const out=applyPassageBoxPolicy(structuredClone(boxes),list)
+  assert.ok(out.f9.height<=52&&out.f10.height<=52,`Q9/Q10并排须收高实得${out.f9.height}/${out.f10.height}`)
+  assert.ok(out.f15.y<=876&&out.f15.y+out.f15.height<=912,`Q15须上扩含题干不含页脚实得${out.f15.y}..${out.f15.y+out.f15.height}`)
+  const again=applyPassageBoxPolicy(structuredClone(out),list)
+  assert.equal(again.f15.y,out.f15.y,'Q15二次不漂移')
+  assert.equal(again.f9.height,out.f9.height,'Q9二次不漂移')
+})

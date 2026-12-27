@@ -1284,7 +1284,8 @@ export function applyPassageBoxPolicy (boxes, list) {
       // 数学题干含AB/CD等拉丁记号，latin>=2会把数学误跳过钳制（21:33
       // 点验Q9/Q10/Q15/Day03多轮修不掉）：只跳真英文语篇题。数学填空未编号空多会误判单选页（22:07点验Q15上扩被跳过），只认选项字样/真英文多数。
       const cjkQ = (String(q?.content || '').match(/[\u4e00-\u9fff]/g) || []).length
-      if (b.passageBox || (isChoicePage && (choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2))) || (latinOf(q) >= 2 && cjkQ === 0) || (latinOf(q) >= 4 && latinOf(q) * 2 > cjkQ)) continue // 真单选/纯英文题下沿含选项贴下一题顶，数学钳会切选项；数学AB/CD记号有中文不跳（21:55回归实锤）
+      const footerStrip = b.y >= 925 && b.height <= 36 // 页脚细条签名不被英文/单选门跳过（22:15点验Q15仍930..954：题干纯公式无中文被门挡）
+      if (!footerStrip && (b.passageBox || (isChoicePage && (choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2))) || (latinOf(q) >= 2 && cjkQ === 0) || (latinOf(q) >= 4 && latinOf(q) * 2 > cjkQ))) continue // 真单选/纯英文题下沿含选项贴下一题顶，数学钳会切选项；数学AB/CD记号有中文不跳（21:55回归实锤）
       const prevBottom0 = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y - 10 && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
       if (b.height > 75 && prevBottom0 > b.y + 6 && prevBottom0 - b.y <= 60 && b.y + b.height - prevBottom0 >= 24) { // 只钳过高框，正常数学框重叠不动（细条回退教训）
         b.height = Math.round(b.y + b.height - prevBottom0 - 2); b.y = Math.round(prevBottom0 + 2)
@@ -1300,6 +1301,8 @@ export function applyPassageBoxPolicy (boxes, list) {
       if (bw<600 && b.height>75 && nextTop<1000 && b.y+b.height>=nextTop-12) {
         const newTop=Math.round(b.y+b.height-62); b.height=Math.round(b.y+b.height-newTop); b.y=newTop
       }
+      // 并排填空框高62仍罩手写区（22:15点验Q9/Q10 712..774）：半栏一至两行封顶52
+      if (bw<600 && b.height>52 && nextTop<1000 && b.y+b.height>=nextTop-12) b.height=52
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
         // Q15实数930..960、Q13下沿930贴住：prevBottom门把上扩挡死，

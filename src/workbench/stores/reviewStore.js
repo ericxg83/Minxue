@@ -2414,7 +2414,7 @@ export const useReviewStore = defineStore('review', () => {
       // 画面仍是旧框——同 key 直接返回使开着的页面永远拿不到新框）。
       // 不清框不置loading（无闪烁），3秒节流防切题连点打爆缓存接口；
       // 刷新失败/空框保留旧框，不让老师看无框。
-      if (Date.now() - refineRefreshAt < 3000) return // 15秒节流会让点验/老师切题先看到旧框（22:07 Q8画面与后端展示框不一致）
+      if (Date.now() - refineRefreshAt < 500) return // 节流太长切题先看到旧框（22:15 Q8后端框已对画面仍旧）
       refineRefreshAt = Date.now()
       refineQuestionBoxes(req.reqTaskId, req.pageNumber, req.opts).then(r => {
         if (refinedPageKey.value !== key) return
