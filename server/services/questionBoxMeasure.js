@@ -839,8 +839,21 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         if (idx > 0 && Number.isFinite(prevBottom) && top < prevBottom) top = Math.round(prevBottom)
         b.y = top; b.height = Math.round(use[use.length - 1].bottom + 3) - b.y
       }
+      // 单选完整性窄修（13:59点验Q5仅题干/Q7仅AB/Q8仅选项）：吸附缩框
+      // 不得小于原段（原段=模型切的完整题），与原段并集；上沿仅当吸附顶
+      // 远低于原段顶(>40=题干被切掉)才上扩，防Q8并回Q7 C/D；下沿钳下一题原顶-6。
+      const nextOrigTop = idx + 1 < present.length ? origTops[present[idx + 1].id] : Infinity
+      // 上扩与Q8排除CD实数冲突（s8上沿278/CD251）不做，Q8缺题干残留如实。
+      const wantBottom = Math.min(origBottom, nextOrigTop - 6)
+      if (wantBottom > b.y + b.height && origBottom - origTops[q.id] <= 160) b.height = Math.round(wantBottom) - b.y
       prevBottom = b.y + b.height; prevOrigBottom = origBottom; prevOrigHeight = origBottom - origTops[q.id]
       return
+    }
+    // 细框下扩一带（谭Day03 Q3框为题干上方细线实锤）：非完形非单选框高<16
+    // 且下一带紧邻，下沿扩到下一带底，不动上沿。
+    if (!clozeQ(q) && b.height < 16) {
+      const nb = clean.find(bd => bd.top >= b.y + b.height - 4 && bd.top - (b.y + b.height) <= 30)
+      if (nb) b.height = Math.round(nb.bottom + 3) - b.y
     }
     // 题号重启标题带排除（周末卷16 Q4型）：新大题第1题框内首带与
     // 次带间有间隙，首带是章节标题，上沿落次带上方。
@@ -860,7 +873,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 陈Q11也败、单选Q8框为Q7 CD、Day03 Q3败）：双上移只许混合页，
   // 撤78a后编号空页扩口径，不再叠新吸附规则。b627时仅陈Q13/Q16败、
   // 其余全过，该残留如实保留待另案，不以扩口径换回归。
-  if (present.some(q => !clozeQ(q))) { // 整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
+  if (present.some(q => !clozeQ(q)) || (numberedBlank >= 3 && numberedBlank < present.length)) { // 陈p2编号空8/15+选择长空皆认完形clozeCount15，混合判据失效；编号空部分占比=混合页。U6 numbered0/全编号整页不触发。整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
     const allBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top).sort((x, y) => x.top - y.top)
     const clozePresent = present.filter(clozeQ)
     const shifted = new Set()
@@ -1642,7 +1655,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 打snapV，之后命中秒出。升版只在吸附口径作废时用，不作日常升版。
 // 2026-12-27 13:43冻结恢复b627：snapV 2→3，仅清3f761fb/03507b8期写回
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
-export const BOX_SNAP_VERSION = 3
+export const BOX_SNAP_VERSION = 4
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }

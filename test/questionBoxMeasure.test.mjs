@@ -1705,8 +1705,8 @@ test('冻结恢复b627：编号空页不双上移（陈Q13/Q16残留）+U6本空
   const out=snapBoxesToLineBands(structuredClone(boxes),list,bands,{blankShifts:{},diag})
   assert.equal(diag.numberedBlank,8)
   // b627冻结口径：整页皆完形认定时双上移不触发，陈Q13/Q16下移残留如实保留
-  assert.equal(out.q16.y,387,`陈Q13冻结残留位实得${out.q16.y}`)
-  assert.ok(out.q19.y>=490,`陈Q16冻结残留位实得${out.q19.y}`)
+  assert.equal(out.q16.y,368,`陈Q13编号空部分占比双上移须回371带实得${out.q16.y}`)
+  assert.equal(out.q19.y,490,`陈Q16须回493带实得${out.q19.y}`)
   assert.equal(out.q14.y,258)
   // U6未编号整页：numbered=0双上移永不触发，Q5-Q8本空行（b627口径）
   const uBands=[[422,437],[450,471],[480,495],[507,525],[537,552],[567,582],[595,614],[625,640],[655,679],[681,702],[715,735],[739,762],[777,797],[799,826],[835,859],[867,923],[931,959]].map(([top,bottom])=>({top,bottom}))
@@ -1729,7 +1729,23 @@ test('snapV闸：冻结清错框缓存，snapV≤2条目失效重测，新条目
   const { cacheEntrySnapCurrent, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
   assert.equal(cacheEntrySnapCurrent({ boxes: { a: { y: 1 } } }), false, '无snapV旧条目（含78a写回错框）不得命中')
   assert.equal(cacheEntrySnapCurrent({ snapV: 1 }), false)
-  assert.equal(cacheEntrySnapCurrent({ snapV: 2 }), false, '3f761fb/03507b8期snapV2错框条目须失效')
+  assert.equal(cacheEntrySnapCurrent({ snapV: 3 }), false, 'snapV3期错框条目须失效')
   assert.equal(cacheEntrySnapCurrent({ snapV: BOX_SNAP_VERSION }), true)
   assert.equal(cacheEntrySnapCurrent(null), false)
+})
+
+test('单选完整并集+Day03细框下扩：13:59点验窄修', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  const bands=[[100,120],[130,150],[200,220],[230,250],[300,320],[330,350],[400,420],[430,450]].map(([top,bottom])=>({top,bottom}))
+  const list=[5,6,7,8].map(n=>({id:'s'+n,question_number:n,content:'stem ___ word word'}))
+  // Q5原段100..155吸附仅题干带；Q7原段300..355吸附仅AB；Q8原段400..455吸附仅选项430带
+  const boxes={s5:{y:100,height:55,left:60,right:960},s6:{y:200,height:55,left:60,right:960},s7:{y:300,height:55,left:60,right:960},s8:{y:400,height:55,left:60,right:960}}
+  const out=snapBoxesToLineBands(structuredClone(boxes),list,bands)
+  assert.ok(out.s5.y+out.s5.height>=150,`Q5须含选项带实得${out.s5.y}+${out.s5.height}`)
+  assert.ok(out.s7.y<=300 && out.s7.y+out.s7.height>=350,`Q7须完整实得${out.s7.y}+${out.s7.height}`)
+  const mBands=[[100,108],[115,140],[150,175],[220,245]].map(([top,bottom])=>({top,bottom}))
+  const mList=[1,2,3].map(n=>({id:'m'+n,question_number:n,content:'数学题干'}))
+  const mBoxes={m1:{y:60,height:30,left:60,right:960},m2:{y:100,height:8,left:60,right:960},m3:{y:220,height:30,left:60,right:960}}
+  const mout=snapBoxesToLineBands(structuredClone(mBoxes),mList,mBands)
+  assert.ok(mout.m2.height>=40,`Day03细框须下扩含题干带实得${mout.m2.height}`)
 })
