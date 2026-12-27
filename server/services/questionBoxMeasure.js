@@ -1371,9 +1371,16 @@ export function pickCachedBoxEntry (result, pageNumber) {
   return { entry: null, source: null }
 }
 /** 缓存复核硬检出：中等离群/弱检出/信段锚点类不作废好框，其余残留硬拒。 */
+export function isHeightOutlierIssue (x) {
+  return /框高\d+明显[大小]于同页中位/.test(String(x || ''))
+}
 export function hardPartialIssues (issues, entry = {}) {
+  if (entry.degradedPartial === true) return [] // 降级兜底框：同一残留不许读时清掉再无框循环，硬闸(锚点/框序/并排)端点另查
   return (issues || []).filter(x => {
-    if (x.includes('疑含额外行') || x.includes('几乎无墨迹') || x.includes('粗锚点仅扣分')) return false
+    // 框高离群只扣分择优/逐题提示，绝不作废好框（2026-12-27期末复习3
+    // 第1页：Q15框高87/中位32草图页脚型，离群硬检出凑残留整批拒绝、
+    // 前端重试5次约7分钟整页无框）。吞邻行靠扣分选紧框，不靠整页拒绝。
+    if (isHeightOutlierIssue(x) || x.includes('几乎无墨迹') || x.includes('粗锚点仅扣分')) return false
     if (entry.weakPartial === true && isWeakPartialIssue(x)) return false
     if (entry.stemVerified === true && (x.includes('切掉本题答案行') || x.includes('只罩答案行'))) return false
     return true
@@ -1835,10 +1842,10 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   // 文案重复出现只算一处：并排两题共用同一分界、同题号（周末卷16
   // Q10/Q11均为题1）下沿切答案行文案逐字相同，旧口径计2处残留把
   // 对齐测整批误拒、错位测反而胜出（2026-12-22实锤）。
-  const gatingResidual = [...new Set(residualIssues.filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('疑含额外行')))]
+  const gatingResidual = [...new Set(residualIssues.filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !isHeightOutlierIssue(x)))] // 框高离群只扣分不整批拒绝（期末复习3整页无框实锤）
   const partialFailed = gatingResidual.length >= 2 || gatingResidual.some(x => x.includes('误切半'))
   const ok = !failed && !partialFailed && coverage >= 0.5 && present.length > 0
-  return { boxes, score, parts, ok, residualIssues, gatingResidual, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }
+  return { boxes, score, parts, ok, residualIssues, gatingResidual, gateFailed: !!failed, coverage, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }
 }
 
 /** 中位拼框候选（原端点平铺逻辑下沉）：逐题中位+边界共识平铺，并排对跳过平铺。 */
@@ -1945,6 +1952,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   const okRuns = []
   const anchorGateRuns = [] // 只被锚点闸拒的测（锚点本身可疑时兜底，见下）
   const weakPartialRuns = [] // 只被弱部分框检出拒的测（多测一致+题干强命中时兜底，见下）
+  const partialRuns = [] // 只因部分框残留被拒的测（硬闸全过）：全测如此时降级兜底出框
   let pageBands = [] // 同一页图行带各测相同，任一测带回即可供打分/拼框二次平铺
   let lastError = ''
   // 单测执行+记账（结果按 run 序入账，并行首对也保持确定性）。
@@ -1984,6 +1992,9 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       if (stemStrong && restFull && scored.gatingResidual?.length
         && scored.gatingResidual.every(isWeakPartialIssue)) {
         weakPartialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual })
+      }
+      if (!scored.gateFailed && scored.coverage >= 0.5 && scored.gatingResidual?.length) {
+        partialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual, stemVerified: r.stemVerified === true, stemStrong })
       }
     }
   }
@@ -2105,12 +2116,22 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
         const gates = [validateBoxOrder(pair.boxes, list), validateFinalBoxes(pair.boxes, list), validateSideBySideBoxes(pair.boxes, anchorBoxes)]
         const failed = gates.find(g => !g.ok)
         const residual = [...new Set(partialBoxIssues(pair.boxes, list, anchorBoxes, pageBands)
-          .filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('切掉本题答案行') && !x.includes('只罩答案行')))]
+          .filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('切掉本题答案行') && !x.includes('只罩答案行') && !isHeightOutlierIssue(x)))]
         const ok = !failed && residual.length < 2 && !residual.some(x => x.includes('误切半'))
         attempts.push({ run: 'anchor-suspect', score: pair.score, ok, error: ok ? `锚点坐标系可疑（框外${outside}个同侧${same}个、两测框位一致），丢锚点闸采用run${pair.run}` : (failed?.error || `部分框未修回：${residual.join('；')}`) })
         if (ok) { candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, rank: candidates.length ? Math.max(...candidates.map(c => c.rank)) + 1 : pair.score }); break }
       }
     }
+  }
+  // 降级兜底（2026-12-27铁律：闸门不许造成整页无框干等）：全测只因
+  // 部分框残留被拒、硬闸（框序/锚点/并排/末框）全过时，采用最佳测出框
+  // 并留痕，页面有框可看；错框风险靠扣分择优+逐题残留证据，不靠无框。
+  const degradedTries = partialRuns.filter(r => partialRuns.some(o => o !== r && measureBoxesAgree(r.boxes, o.boxes, 20))
+    && (r.stemStrong === true || r.residual.some(x => !isWeakPartialIssue(x))))
+  if (!candidates.length && degradedTries.length) {
+    const pick = [...degradedTries].sort((a, b) => b.score - a.score)[0]
+    attempts.push({ run: 'degraded-partial', score: pick.score, ok: true, error: `全测部分框残留（${pick.residual.join('；')}），硬闸全过，降级采用run${pick.run}出框不整页无框` })
+    candidates.push({ label: `run${pick.run}-degraded`, boxes: pick.boxes, score: pick.score, rank: pick.score, degradedPartial: true, stemVerified: pick.stemVerified })
   }
   if (!candidates.length) {
     const informative = [...attempts].sort((a, b) => String(b.error || '').length - String(a.error || '').length)[0]
@@ -2135,7 +2156,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   }
   candidates.sort((a, b) => b.rank - a.rank)
   const best = candidates[0]
-  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true, weakPartialAccepted: best.weakPartial === true }
+  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true, weakPartialAccepted: best.weakPartial === true, degradedPartialAccepted: best.degradedPartial === true }
 }
 
 const clamp = (v) => Math.max(0, Math.min(1000, Number.isFinite(v) ? v : 0))

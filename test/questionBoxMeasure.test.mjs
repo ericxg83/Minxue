@@ -1341,5 +1341,27 @@ test('稳定缓存：好框跨版本保留，硬不合格才重测，旧版条�
   assert.equal(pickCachedBoxEntry({ refinedBoxesStable: { 1: good }, refinedBoxesV77: { 1: legacy } }, 1).entry, good)
   const mig = pickCachedBoxEntry({ refinedBoxesV76: { 2: legacy } }, 2)
   assert.equal(mig.entry, legacy); assert.equal(mig.source, 'refinedBoxesV76')
-  assert.deepEqual(hardPartialIssues(['题4框高110明显大于同页中位36疑吞邻行', '题5框高60明显大于同页中位36疑含额外行', '题1框高43明显小于锚点间距140（只罩答案行）'], { weakPartial: true }), ['题4框高110明显大于同页中位36疑吞邻行'])
+  assert.deepEqual(hardPartialIssues(['题4框高110明显大于同页中位36疑吞邻行', '题5框高60明显大于同页中位36疑含额外行', '题1框高43明显小于锚点间距140（只罩答案行）'], { weakPartial: true }), []) // 2026-12-27: 离群只扣分不作废好框
+})
+
+test('框高离群只扣分不整批拒绝；全测部分框残留时降级兜底出框不无框循环', async () => {
+  const { scoreMeasureBoxes, measureBestOf, hardPartialIssues } = await import('../server/services/questionBoxMeasure.js')
+  // 期末复习3第1页型：填空整齐页末题框高87/中位32（草图+页脚），
+  // 旧口径离群硬检出凑残留整批拒绝、前端重试5次约7分钟整页无框。
+  const list = Array.from({ length: 8 }, (_, i) => ({ id: 'f' + i, question_number: i + 1, content: `填空题（ ）${i + 1}` }))
+  const boxes = Object.fromEntries(list.map((q, i) => [q.id, { x: 60, y: 100 + i * 40, width: 900, height: 32, left: 60, right: 960 }]))
+  boxes.f7 = { ...boxes.f7, height: 87 }
+  boxes.f3 = { ...boxes.f3, y: 200, height: 110 } // 吞邻行型离群
+  const scored = scoreMeasureBoxes(structuredClone(boxes), list, null, [])
+  assert.equal(scored.ok, true, `离群只扣分不得整批拒绝：${scored.error}`)
+  assert.ok(scored.score < 100, '离群须扣完整性分择优')
+  assert.deepEqual(hardPartialIssues(['题15框高87明显大于同页中位32疑含额外行', '题4框高110明显大于同页中位36疑吞邻行', '题6框高28明显小于同页中位62疑漏选项行'], {}), [], '离群不得作废已过闸好框')
+  // 全测只因部分框残留（留白未覆盖×2）被拒：降级采用最佳测出框，
+  // 不许整页无框等前端无限重试；降级条目缓存复核不被同一残留清掉。
+  const gapBoxes = Object.fromEntries(list.map((q, i) => [q.id, { x: 60, y: 100 + i * 110, width: 900, height: 32, left: 60, right: 960 }]))
+  const fullAnchors = Object.fromEntries(list.map((q, i) => [q.id, { y: 140 + i * 40, left: 200, right: 700, center: 450, height: 20 }])) // 答案行被下沿切掉型残留×8
+  const r = await measureBestOf({ list, subsetMode: true, maxRuns: 2, measureFn: async () => ({ boxes: structuredClone(gapBoxes) }) })
+  assert.ok(Object.keys(r.boxes).length === 8, `须降级出框：${r.error}`)
+  assert.equal(r.degradedPartialAccepted, true)
+  assert.deepEqual(hardPartialIssues(['题2上沿距上一题下沿留白78未覆盖（疑漏题干）'], { degradedPartial: true }), [])
 })

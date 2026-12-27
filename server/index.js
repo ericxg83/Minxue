@@ -4290,7 +4290,16 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return res.json({ success: true, cached: false, boxes: {}, noQuestionsOnPage: true, ...boxPagesPayload() })
     }
     if (r.error || !Object.keys(r.boxes).length) {
-      // 量框失败绝不回退旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
+      // 历史最佳兜底（2026-12-27铁律：整批被拒不许整页无框干等）：同签名
+      // 缓存框仍在、框序/并排硬闸过、覆盖过半时回退历史框出框（留痕），
+      // 不再前端连环重试；签名变/硬闸不过仍空框+错误（2026-12-19口径）。
+      if (cachedEntry && cachedEntry.sig === cacheSig && Object.keys(cachedEntry.boxes || {}).length >= Math.max(1, Math.ceil(qs.length / 2))
+        && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) {
+        recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `重测失败（${r.error}）回退历史最佳框` })
+        _refineInFlight.delete(inflightKey)
+        return res.json({ success: true, cached: true, degraded: true, boxes: cachedEntry.boxes, paperClass, ...boxPagesPayload(cachedEntry.boxes) })
+      }
+      // 量框失败不回退无签名/硬闸不过的旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
       // 本请求内已多测择优仍全不合格，备忘30s防重试风暴自打限流。
       const left = maxCooldownLeftSec(r.error)
       const retryAfterMs = left ? (left + 2) * 1000 : 30000
@@ -4299,8 +4308,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return res.json({ success: true, cached: false, boxes: {}, error: r.error || '未量到框', retryAfterMs })
     }
     _refineFailMemo.delete(memoKey)
-    const evidence = { gateVersion: 1, score: r.score ?? null, picked: r.picked ?? null, stemVerified: r.stemVerified === true, weakPartial: r.weakPartialAccepted === true, residualIssues: partialBoxIssues(r.boxes, qs, anchorBoxes, r.bands || []), perQuestion: Object.fromEntries(Object.entries(r.boxes).map(([id, b]) => [id, { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }])), verifiedAt: new Date().toISOString() }
-    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, weakPartial: r.weakPartialAccepted === true, evidence, ...(subsetMode ? { subsetV: 7 } : {}) } } }
+    const evidence = { gateVersion: 1, score: r.score ?? null, picked: r.picked ?? null, stemVerified: r.stemVerified === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, residualIssues: partialBoxIssues(r.boxes, qs, anchorBoxes, r.bands || []), perQuestion: Object.fromEntries(Object.entries(r.boxes).map(([id, b]) => [id, { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }])), verifiedAt: new Date().toISOString() }
+    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, ...(subsetMode ? { subsetV: 7 } : {}) } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     _refineInFlight.delete(inflightKey)
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
