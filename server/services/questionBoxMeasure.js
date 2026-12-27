@@ -1346,6 +1346,25 @@ export function applyPassageBoxPolicy (boxes, list) {
       }
     }
   }
+  {
+    // 画面严格口径微内缩（22:57点验：坐标已离邻行、画面仍读作串行/罩手写）：
+    // 高单选框顶与上题下沿留8（Q8 867→870，离CD带859共11）；下排并排
+    // 单行框上下各内缩3（Q9/Q10 724..744→727..741）；单栏小框顶内缩3
+    // （Day03 469→472）。均幂等，二次打开不漂移。
+    for (const q of present) {
+      const b = boxes[q.id]
+      if (b.passageBox) continue
+      const bw = (b.right ?? 960) - (b.left ?? 60)
+      const prevBottom = Math.max(...present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
+      if (bw >= 600 && b.height >= 90 && prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom <= 8) {
+        b.height = Math.round(b.y + b.height - (prevBottom + 8)); b.y = Math.round(prevBottom + 8)
+      } else if (bw < 600 && b.height === 20 && b.y > 700) {
+        b.y += 3; b.height = 14
+      } else if (bw >= 600 && b.height >= 20 && b.height <= 30 && prevBottom > 400 && b.y - prevBottom >= 6 && b.y - prevBottom <= 10 && !present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10)) {
+        b.y += 3; b.height -= 3
+      }
+    }
+  }
   // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越912（932仍含页脚行）
   for (const q of present) { const b=boxes[q.id]; if (!(choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) && !b.passageBox && b.y>=820 && b.y+b.height>925) b.height=Math.max(24,912-b.y) } // 单选末题选项贴页脚不封（Q8下沿920）；数学填空误判单选页不豁免
   return boxes
