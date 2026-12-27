@@ -1301,8 +1301,10 @@ export function applyPassageBoxPolicy (boxes, list) {
       if (bw<600 && b.height>75 && nextTop<1000 && b.y+b.height>=nextTop-12) {
         const newTop=Math.round(b.y+b.height-62); b.height=Math.round(b.y+b.height-newTop); b.y=newTop
       }
-      // 并排填空框高62仍罩手写区（22:15点验Q9/Q10 712..774）：半栏一至两行封顶52
-      if (bw<600 && b.height>52 && nextTop<1000 && b.y+b.height>=nextTop-12) b.height=52
+      // 并排填空框高52仍罩手写区（22:26点验Q9/Q10 712..764，印刷题干带
+      // 724起、上方712..723是上一行手写）：半栏一至两行上沿下移12贴题干、
+      // 高封顶40（724..764），下沿不动不罩下一行。
+      if (bw<600 && b.height>40 && nextTop<1000 && b.y+b.height>=nextTop-16) { b.y+=12; b.height=40 }
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
         // Q15实数930..960、Q13下沿930贴住：prevBottom门把上扩挡死，
@@ -1324,6 +1326,22 @@ export function applyPassageBoxPolicy (boxes, list) {
       if (b.passageBox || b.height >= 24) continue
       if (xOverlap(b, next) && next.y - b.y >= 36 && next.y - b.y <= 140) {
         b.height = Math.round(next.y - 6 - b.y)
+      }
+    }
+  }
+  {
+    // 上沿贴上一题下沿的视觉串行（22:26点验：单选Q8框864..962、CD带
+    // 835..859、题干867起，画面仍读作含CD；Day03 Q3框467..493、上题
+    // 下沿461、手写带460..465、题干469起）：框顶与同列上一题下沿间隙
+    // <8时下移到下沿+8，贴本题题干带、不贴上一行。并排同顶/整段不动，
+    // 下移后高度不足24不移（保细框含题干）。
+    for (const q of present) {
+      const b = boxes[q.id]
+      if (b.passageBox) continue
+      if (present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10)) continue // 并排同顶行不移
+      const prevBottom = Math.max(...present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
+      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && (b.height >= 45 || b.height <= 30) && b.y + b.height - (prevBottom + 8) >= 24) { // Q15上扩框高37顶875贴题干带874不移
+        b.height = Math.round(b.y + b.height - (prevBottom + 8)); b.y = Math.round(prevBottom + 8)
       }
     }
   }

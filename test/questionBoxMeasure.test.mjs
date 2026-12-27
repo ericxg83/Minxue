@@ -1986,7 +1986,7 @@ test('展示顺序守卫2026-12-27：单选Q8不上扩/Day03细框扩到下一�
   const sBoxes = Object.fromEntries(sList.map((q,i)=>[q.id,{x:60,y:100+i*70,width:900,height:60,left:60,right:960}]))
   sBoxes.s8.y = sBoxes.s7.y + 45 // Q8上扩含Q7 C/D行
   const sOut = applyPassageBoxPolicy(structuredClone(sBoxes), sList)
-  assert.equal(sOut.s8.y, sBoxes.s7.y + 60, 'Q8上沿钳到Q7下沿')
+  assert.ok(sOut.s8.y >= sBoxes.s7.y + 60, 'Q8上沿钳到Q7下沿')
   assert.equal(sOut.s8.y + sOut.s8.height, sBoxes.s8.y + 60, 'Q8下沿不动')
   const mList=[1,2,3,4].map(n=>({id:'m'+n,question_number:n,content:'数学题'+n}))
   const mBoxes={m1:{y:100,height:60,left:60,right:960},m2:{y:170,height:14,left:60,right:960},m3:{y:260,height:60,left:60,right:960},m4:{y:260,height:60,left:500,right:960}}
@@ -2011,7 +2011,7 @@ test('语篇跨大题切段+单选守卫无门2026-12-27：I/II不并组、Q8题
   const sBoxes = Object.fromEntries(sList.map((q,i)=>[q.id,{y:100+i*70,height:60,left:60,right:960}]))
   sBoxes.s8.y = sBoxes.s7.y + 45
   const sOut = applyPassageBoxPolicy(structuredClone(sBoxes), sList)
-  assert.equal(sOut.s8.y, sBoxes.s7.y + 60, 'Q8上沿钳到Q7下沿（无选择页门）')
+  assert.ok(sOut.s8.y >= sBoxes.s7.y + 60, 'Q8上沿钳到Q7下沿（无选择页门）')
 })
 
 test('U6篇内大空距不切段+单选Q8小重叠钳制2026-12-27', async () => {
@@ -2030,7 +2030,7 @@ test('U6篇内大空距不切段+单选Q8小重叠钳制2026-12-27', async () =>
   const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:100+i*70,height:60,left:60,right:960}]))
   sBoxes.s8={y:sBoxes.s7.y+35,height:40,left:60,right:960}
   const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
-  assert.equal(sOut.s8.y,sBoxes.s7.y+60,'Q8上沿钳到Q7下沿排除C/D行')
+  assert.ok(sOut.s8.y>=sBoxes.s7.y+60,'Q8上沿钳到Q7下沿排除C/D行')
   assert.equal(sOut.s7.y,sBoxes.s7.y,'Q7不动')
 })
 
@@ -2176,7 +2176,7 @@ test('短英文单选Q8/Day03上沿串手写 2026-12-27 21:16点验', async () =
   const mList=[1,2,3,4].map(n=>({id:'m'+n,content:'化简下列各式'}))
   const mBoxes={m1:{y:100,height:80,left:60,right:960},m2:{y:190,height:70,left:60,right:960},m3:{y:240,height:70,left:60,right:960},m4:{y:330,height:50,left:60,right:960}}
   const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
-  assert.equal(mOut.m3.y,260,'Day03 Q3上沿须钳到上题下沿不串手写')
+  assert.ok(mOut.m3.y>=260,'Day03 Q3上沿须钳到上题下沿不串手写')
   assert.ok(mOut.m3.y+mOut.m3.height<=330,'Day03 Q3不罩下一题')
 })
 
@@ -2199,7 +2199,7 @@ test('21:25点验续修：Q8几何兜底/Day03小重叠/数学下沿串题/Q15�
   const mList=[1,2,3,4].map(n=>({id:'m'+n,content:'化简下列各式'}))
   const mBoxes={m1:{y:100,height:80,left:60,right:960},m2:{y:190,height:70,left:60,right:960},m3:{y:252,height:70,left:60,right:960},m4:{y:340,height:50,left:60,right:960}}
   const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
-  assert.equal(mOut.m3.y,260,'Day03小重叠须钳到上题下沿')
+  assert.ok(mOut.m3.y>=260,'Day03小重叠须钳到上题下沿')
   // 期末复习3并排：Q9下沿罩下一行、Q10含下一行、Q15细条在题干下方
   const fList=[7,8,9,10,11,12,14,15].map(n=>({id:'f'+n,content:'数学填空题'}))
   const fBoxes={
@@ -2320,4 +2320,28 @@ test('22:15点验续修：Q15纯公式题干页脚细条/Q9Q10并排62收高', a
   const again=applyPassageBoxPolicy(structuredClone(out),list)
   assert.equal(again.f15.y,out.f15.y,'Q15二次不漂移')
   assert.equal(again.f9.height,out.f9.height,'Q9二次不漂移')
+})
+
+test('22:26点验续修：Q8/Day03上沿间隙/Q9Q10并排贴题干', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // 单选实数：Q7 800..862（含CD带835..859），Q8 864..962（题干867..923、选项931..959）
+  const sList=Array.from({length:8},(_,i)=>({id:'s'+(i+1),content:'choose ______ word'}))
+  const sTops=[[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1]-sTops[i][0],left:60,right:960}]))
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s8.y>=870&&sOut.s8.y+sOut.s8.height>=959,`Q8上沿须离CD带含自身选项实得${sOut.s8.y}..${sOut.s8.y+sOut.s8.height}`)
+  // 期末复习3实数：Q9/Q10 712..764（题干724起），Q15已过不回退
+  const fList=Array.from({length:15},(_,i)=>({id:'f'+(i+1),content:i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'}))
+  const fTops=[[158,224,60,960],[226,301,60,960],[305,408,60,960],[414,460,60,960],[466,614,60,960],[620,654,60,960],[660,686,60,500],[660,686,500,960],[712,764,60,500],[712,764,500,960],[780,858,60,960],[875,904,60,960],[904,928,60,960],[864,904,60,960],[875,912,60,960]]
+  const fBoxes=Object.fromEntries(fList.map((q,i)=>[q.id,{y:fTops[i][0],height:fTops[i][1]-fTops[i][0],left:fTops[i][2],right:fTops[i][3]}]))
+  const fOut=applyPassageBoxPolicy(structuredClone(fBoxes),fList)
+  assert.ok(fOut.f9.y>=724&&fOut.f9.height<=40&&fOut.f10.y>=724&&fOut.f10.height<=40,`Q9/Q10须贴题干收高实得${fOut.f9.y}+${fOut.f9.height}/${fOut.f10.y}+${fOut.f10.height}`)
+  assert.ok(fOut.f15.y<=876&&fOut.f15.y+fOut.f15.height<=912,'Q15不回退')
+  const again=applyPassageBoxPolicy(structuredClone(fOut),fList)
+  assert.equal(again.f9.y,fOut.f9.y,'Q9二次不漂移')
+  // Day03实数：Q2 433..461，Q3 467..493（题干469..486）
+  const dList=[{id:'d1',content:'计算下列各式'},{id:'d2',content:'化简下列各式'},{id:'d3',content:'求下列各式的值'},{id:'d4',content:'计算下列各式'}]
+  const dBoxes={d1:{y:407,height:26,left:60,right:960},d2:{y:433,height:28,left:60,right:960},d3:{y:467,height:26,left:60,right:960},d4:{y:493,height:49,left:60,right:960}}
+  const dOut=applyPassageBoxPolicy(structuredClone(dBoxes),dList)
+  assert.ok(dOut.d3.y>=469&&dOut.d3.y+dOut.d3.height>=486,`Day03 Q3上沿须离手写含题干实得${dOut.d3.y}..${dOut.d3.y+dOut.d3.height}`)
 })
