@@ -2438,7 +2438,7 @@ export const useReviewStore = defineStore('review', () => {
     if (inflight) {
       refineStatus.value = 'loading'
       refineError.value = null
-      const delay = Math.min(Math.max(retryAfterMs || 15000, 5000), 30000)
+      const delay = Math.min(Math.max(retryAfterMs || 3000, 2000), 5000) // 撞车轮询3秒取缓存，旧30秒干等是首开70-95秒共犯
       refineNextRetryAt.value = Date.now() + delay
       clearRefineRetryTimer()
       refineRetryTimer = setTimeout(() => {

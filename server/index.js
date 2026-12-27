@@ -4257,7 +4257,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (!qs.length) { recordRefineBoxesDiag(pageNumber, 'no-questions', { task: String(taskId).slice(0, 8), questions: 0, error: '该页没有题目' }); return res.json({ success: true, cached: false, boxes: {}, error: '该页没有题目' }) }
     if (_refineInFlight.has(memoKey)) {
       recordRefineBoxesDiag(pageNumber, 'measure-inflight', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: 0, error: '定位框生成中，请稍候' })
-      return res.json({ success: true, cached: false, boxes: {}, error: '定位框生成中，请稍候', retryAfterMs: 30000, inflight: true, ...boxPagesPayload() })
+      return res.json({ success: true, cached: false, boxes: {}, error: '定位框生成中，请稍候', retryAfterMs: 3000, inflight: true, ...boxPagesPayload() })
     }
     inflightKey = memoKey
     _refineInFlight.add(inflightKey)

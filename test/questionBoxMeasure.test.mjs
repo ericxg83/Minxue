@@ -1735,3 +1735,14 @@ test('snapV闸：冻结清错框缓存，snapV≤2条目失效重测，新条目
   assert.equal(cacheEntrySnapCurrent({ snapV: BOX_SNAP_VERSION }), true)
   assert.equal(cacheEntrySnapCurrent(null), false)
 })
+
+test('多测择优：首测强证据单测早停，弱证据仍两测互证', async () => {
+  let calls = 0
+  const strong = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => { calls++; return { boxes: GOOD11, stemHits: 11, stemReported: 11 } } })
+  assert.equal(calls, 1, '过闸+五项满分+题干全命中应单测停')
+  assert.equal(strong.error, null)
+  calls = 0
+  const weak = await measureBestOf({ list: RESTART11, anchorBoxes: ANCH11, measureFn: async () => { calls++; return { boxes: GOOD11, stemHits: 5, stemReported: 11 } } })
+  assert.ok(calls >= 2, '题干未全命中不得单测停')
+  assert.equal(weak.error, null)
+})

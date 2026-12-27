@@ -2276,7 +2276,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
       : null
     attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {}, blankNos: Array.isArray(r.raw?.segments) ? r.raw.segments.map(x => x.blank_no ?? null) : null, ...diag })
-    if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {} })
+    if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, parts: scored.parts, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {} })
     else {
       lastError = scored.error
       if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemStrong: (r.stemReported || 0) >= 3 && (r.stemHits || 0) * 3 >= (r.stemReported || 0) * 2 })
@@ -2333,6 +2333,14 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     // 前端再连环重试整页无框，白烧通道额度。
     if (!okRuns.length && weakPartialRuns.length >= 2 &&
       weakPartialRuns.some(r => weakPartialRuns.some(o => o !== r && measureBoxesAgree(r.boxes, o.boxes, 20)))) return true
+    // 首测强证据单测早停（2026-12-27首开70-95秒实锤：单测9-28秒、串行两测
+    // 20-46秒+撞车重试）。判据须齐：过闸+五项满分（completeness除外，英语
+    // 卷恒0）+题干自报全命中且报≥3。弱证据仍两测互证，闸门不放宽。
+    if (okRuns.length === 1) {
+      const x = okRuns[0], p = x.parts || {}
+      if (p.coverage === 20 && p.anchor === 25 && p.monotonic === 15 && p.heights === 10 && p.sideBySide === 10
+        && x.stemReported >= 3 && x.stemHits === x.stemReported && Object.keys(anchorBoxes || {}).length >= 3) return true // 无锚点页anchor满分是默认分不算证据
+    }
     if (okRuns.length >= 2) {
       const [a, b] = okRuns.slice(-2)
       if (measureBoxesAgree(a.boxes, b.boxes)) return true
