@@ -708,9 +708,18 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   const numberedBlank = present.filter(q => /__\d+__/.test(String(q?.content || ''))).length
   const unnumberedBlank = present.filter(q => /_{2,}/.test(String(q?.content || '')) && !/__\d+__/.test(String(q?.content || ''))).length
   const latin2 = present.filter(q => ((String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length >= 2)).length
-  const isClozePage = blankLike >= Math.ceil(present.length / 2) && englishLike >= Math.ceil(present.length / 2)
-  const isChoice = !isClozePage && (choiceLike >= Math.ceil(present.length / 2)
-    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2) && numberedBlank < Math.ceil(present.length / 2)))
+  // 未编号长空单选/完形几何区分（2026-12-27 18:58 health实数）：陆单选
+  // 8题content皆长空+英文词≥4被整页认完形，原始段本是完整题干+选项
+  // （段高56..103），吸附塌成单行（Q5-Q6只题干、Q7-Q8只选项）；真U6
+  // 完形段高21..28只罩本空行。段高≥45多数=题干+选项两带型单选，
+  // 不许再认完形；编号空完形（陈）段高不受此限。
+  const tallBoxes = present.filter(q => (boxes[q.id]?.height || 0) >= 45).length
+  const isChoicePage = choiceLike >= Math.ceil(present.length / 2)
+    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2)
+      && numberedBlank < Math.ceil(present.length / 2)
+      && (tallBoxes >= Math.ceil(present.length / 2) || englishLike < Math.ceil(present.length / 2)))
+  const isClozePage = !isChoicePage && blankLike >= Math.ceil(present.length / 2) && englishLike >= Math.ceil(present.length / 2)
+  const isChoice = isChoicePage
   const isCloze = isClozePage && !isChoice
   const bandsIn = (b) => clean.filter(bd => bd.bottom > b.y + 4 && bd.top < b.y + b.height - 4)
   // 顺序吸附（2026-12-27 10:16 实锤）：单选 Q6 补选项带后，Q7 框顶
@@ -733,7 +742,10 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     const t = String(q?.content || '')
     const latin = (t.match(/[A-Za-z]{2,}/g) || []).length
     if (/__\d+__/.test(t)) return latin >= 2 || englishLike >= Math.ceil(present.length / 2)
-    return /_{4,}/.test(t) && latin >= 4
+    // 未编号长空：单选页整页不认完形（段高证据见上）；混合页选择题
+    // 段高<45仍可能误认，但编号空完形双上移已按编号占比触发（见下），
+    // 不再靠选择题是否误认完形决定双上移。
+    return !isChoicePage && /_{4,}/.test(t) && latin >= 4 && (boxes[q.id]?.height || 0) < 52
   }
   if (opts.diag) { opts.diag.present = present.length; opts.diag.clozeCount = present.filter(clozeQ).length; opts.diag.isChoice = isChoice; opts.diag.isClozePage = isClozePage; opts.diag.blankLike = blankLike; opts.diag.englishLike = englishLike; opts.diag.numberedBlank = numberedBlank }
   // 逐题锚点证据（2026-12-27 15:03换方法：不再叠形态规则）。
@@ -909,7 +921,11 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 陈Q11也败、单选Q8框为Q7 CD、Day03 Q3败）：双上移只许混合页，
   // 撤78a后编号空页扩口径，不再叠新吸附规则。b627时仅陈Q13/Q16败、
   // 其余全过，该残留如实保留待另案，不以扩口径换回归。
-  if (present.some(q => !clozeQ(q))) { // 整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
+  // 双上移门槛（2026-12-27 18:59残留）：陈混合页选择题亦长空+英文被
+  // 误认完形，present.some(!clozeQ)恒假、双上移永不触发，Q11/Q13/Q16
+  // 下移多轮修不掉。改认编号空部分占比：陈8/15触发；U6编号0或全编号
+  // 整页不触发（平铺高框自然重叠防误伤），单选编号0不触发。
+  if (present.some(q => !clozeQ(q)) || (numberedBlank >= 3 && numberedBlank < present.length)) {
     const allBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top).sort((x, y) => x.top - y.top)
     const clozePresent = present.filter(clozeQ)
     const shifted = new Set()
@@ -942,20 +958,26 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     if (clozeQ(q) || isChoice) continue
     const b = boxes[q.id]
     if (!b) continue
-    // 近页脚框上扩（2026-12-27 18:31点验Q15仍页脚细条）：框顶≥910且
-    // 高<40必是题干下方页脚条，上扩含上方50内最近题干带，封顶高120；
-    // 正确末题框顶≤899不触发，周末卷16/U6不走此路。
-    if (b.y >= 910 && b.height < 40) {
-      const above = [...clean].reverse().find(bd => bd.bottom <= b.y + 4 && b.y - bd.bottom <= 50 && bd.top < 935)
+    // 近页脚框上扩（2026-12-27 18:49点验Q15仍败）：18:45版框顶≥910
+    // 高<40漏触发——框落902..927题干下第一带（顶902）或高40..55页脚
+    // 条都够不着。放宽顶≥895高<55，上扩含上方50内最近带（合并大带
+    // 被clean滤掉时认全带表），封顶高120；正确末题框顶≤874不触发，
+    // 周末卷16末题顶701、U6完形/单选不走此路。
+    const allBandsThin = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top && bd.bottom - bd.top <= 120).sort((x, y) => x.top - y.top)
+    if (b.y >= 895 && b.height < 55) {
+      const above = [...allBandsThin].reverse().find(bd => bd.bottom <= b.y + 4 && b.y - bd.bottom <= 50 && bd.top < 935)
       if (above && b.y + b.height - (above.top - 3) <= 120) {
         const bottom = b.y + b.height; b.y = Math.max(0, Math.round(above.top - 3)); b.height = Math.round(bottom) - b.y; continue
       }
     }
     // 细框下扩阈值16→24（Day03 Q3细线高≥16漏触发）：只数学非选择，
-    // 下沿不越下一题原框顶，防罩邻题；正常框高≥24不触发。
+    // 下沿不越下一题原框顶，防罩邻题；正常框高≥24不触发。目标带认
+    // 全带表：题干带与手写合并成>60大带被clean滤掉时，旧版找不到
+    // 紧邻带、细线不扩（18:49点验Day03仍细线）。
     if (b.height >= 24) continue
-    const next = clean.find(bd => bd.top >= b.y + b.height - 4 && bd.top - (b.y + b.height) <= 40)
-    if (next && next.bottom + 3 - b.y <= 90) b.height = Math.round(next.bottom + 3) - b.y
+    const nextQTop = present[qi + 1] ? boxes[present[qi + 1].id]?.y : null
+    const next = allBandsThin.find(bd => bd.top >= b.y + b.height - 4 && bd.top - (b.y + b.height) <= 40)
+    if (next && next.bottom + 3 - b.y <= 130 && (nextQTop == null || next.bottom + 3 <= nextQTop + 30)) b.height = Math.round(next.bottom + 3) - b.y
   }
   // 并排题纵跨邻行钳制（期末复习3 Q7/Q8 型）：同顶一对的下沿不得
   // 贴到下一对上沿，留 6 间隙，防罩入下一行题干上半。
@@ -1720,7 +1742,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 13 // 2026-12-27 18:45残留窄修：清Q15页脚/Day03细线/陈合并带同框错框首开重测一次
+export const BOX_SNAP_VERSION = 14 // 2026-12-27 18:59残留窄修：清单选误认完形塌单行/Q15/Day03/陈双上移门槛错框首开重测一次
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }

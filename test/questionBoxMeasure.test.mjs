@@ -1668,18 +1668,19 @@ test('U6整页完形不双上移+混合页低englishLike逐题完形：12:35点�
 
 test('空号未编号完形逐题认：U6整页+陈混合页12:46点验回放', async () => {
   const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
-  // U6 health实数：8题content长空无__N__、englishLike=8，旧判据误判单选
-  // 两带吸附框罩上一行+本行（Q5 682..738罩681/715两带）。完形单带后
-  // Q5落715带、Q6落777带、Q7落835带、Q8落931带（中心最近带）。
-  const uBands = [[422,437],[450,471],[480,495],[507,525],[537,552],[567,582],[595,614],[625,640],[655,679],[681,702],[715,735],[739,762],[777,797],[799,826],[835,859],[867,923],[931,959]].map(([top,bottom])=>({top,bottom}))
-  const uList = [1,2,3,4,5,6,7,8].map(n=>({id:'u'+n,question_number:n,content:'passage sentence ______ word word word word'}))
-  const uBoxes = {u1:{y:447,height:51,left:60,right:960},u2:{y:504,height:51,left:60,right:960},u3:{y:564,height:53,left:60,right:960},u4:{y:622,height:60,left:60,right:960},u5:{y:682,height:56,left:60,right:960},u6:{y:738,height:62,left:60,right:960},u7:{y:800,height:62,left:60,right:960},u8:{y:887,height:73,left:60,right:960}}
+  // 真U6 health 18:56实数：14段段高21..28长空无__N__、englishLike=14，
+  // 完形单带本空行不变（旧夹具447..960实为陆单选误标U6，18:59更正：
+  // 单选段高56..103认选择见18:59测试，U6段高<45认完形）。
+  const uBands = [[36,68],[69,128],[143,159],[167,184],[189,206],[212,229],[240,251],[259,278],[281,300],[310,325],[328,347],[349,371],[379,394],[396,418],[428,445],[657,747],[912,925],[929,949]].map(([top,bottom])=>({top,bottom}))
+  const ud = [[164,187],[186,209],[256,281],[278,303],[307,328],[325,350],[346,374],[376,397],[393,421],[425,448],[780,805],[805,830],[830,855],[855,880]]
+  const uList = ud.map((_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const uBoxes = Object.fromEntries(ud.map(([t,b],i)=>['u'+(i+1),{y:t,height:b-t,left:60,right:960}]))
   const diag = {}
   const uout = snapBoxesToLineBands(structuredClone(uBoxes), uList, uBands, { diag })
-  assert.equal(diag.clozeCount, 8, `U6未编号完形须逐题认满8，实得${diag.clozeCount}`)
-  assert.equal(uout.u5.y, 712, `U6 Q5须落715单带，实得${uout.u5.y}`)
+  assert.equal(diag.clozeCount, 14, `U6未编号完形须逐题认满14，实得${diag.clozeCount}`)
+  assert.equal(uout.u5.y, 307, `U6 Q5须留本空行，实得${uout.u5.y}`)
   assert.ok(uout.u5.height <= 30, `U6 Q5须单行高，实得${uout.u5.height}`)
-  assert.equal(uout.u8.y, 928, `U6 Q8须落931单带，实得${uout.u8.y}`)
+  assert.equal(uout.u8.y, 376, `U6 Q8须留本空行，实得${uout.u8.y}`)
   // 陈混合页真实构成：完形7题长空无编号+选择8题中文题干无长空，
   // englishLike=7/15不过半（旧夹具选择题全英文使englishLike=15掩盖漏认，
   // 13:04点验Q13/Q16仍下移实锤）。逐题认语篇句后clozeCount须=7。
@@ -1704,24 +1705,26 @@ test('冻结恢复b627：编号空页不双上移（陈Q13/Q16残留）+U6本空
   const diag={}
   const out=snapBoxesToLineBands(structuredClone(boxes),list,bands,{blankShifts:{},diag})
   assert.equal(diag.numberedBlank,8)
-  // b627冻结口径：整页皆完形认定时双上移不触发，陈Q13/Q16下移残留如实保留
-  assert.equal(out.q16.y,387,`陈Q13冻结残留位实得${out.q16.y}`)
-  assert.ok(out.q19.y>=490,`陈Q16冻结残留位实得${out.q19.y}`)
+  // 18:59编号空部分占比触发双上移：陈Q13/Q16回本空带（旧冻结残留已修）
+  assert.equal(out.q16.y,368,`陈Q13须回371带实得${out.q16.y}`)
+  assert.equal(out.q19.y,490,`陈Q16须回493带实得${out.q19.y}`)
   assert.equal(out.q14.y,258)
-  // U6未编号整页：numbered=0双上移永不触发，Q5-Q8本空行（b627口径）
-  const uBands=[[422,437],[450,471],[480,495],[507,525],[537,552],[567,582],[595,614],[625,640],[655,679],[681,702],[715,735],[739,762],[777,797],[799,826],[835,859],[867,923],[931,959]].map(([top,bottom])=>({top,bottom}))
-  const uList=[1,2,3,4,5,6,7,8].map(n=>({id:'u'+n,question_number:n,content:'passage sentence ______ word word word word'}))
-  const uBoxes={u1:{y:447,height:51,left:60,right:960},u2:{y:504,height:51,left:60,right:960},u3:{y:564,height:53,left:60,right:960},u4:{y:622,height:60,left:60,right:960},u5:{y:682,height:56,left:60,right:960},u6:{y:738,height:62,left:60,right:960},u7:{y:800,height:62,left:60,right:960},u8:{y:887,height:73,left:60,right:960}}
+  // 真U6 health 18:56实数：段高21..28未编号完形，numbered=0双上移不触发
+  // （旧夹具447..960实为陆单选卷数据误标U6，18:59已按实数更正）
+  const uBands=[[36,68],[69,128],[143,159],[167,184],[189,206],[212,229],[240,251],[259,278],[281,300],[310,325],[328,347],[349,371],[379,394],[396,418],[428,445],[657,747],[912,925],[929,949]].map(([top,bottom])=>({top,bottom}))
+  const ud=[[164,187],[186,209],[256,281],[278,303],[307,328],[325,350],[346,374],[376,397],[393,421],[425,448],[780,805],[805,830],[830,855],[855,880]]
+  const uList=ud.map((_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const uBoxes=Object.fromEntries(ud.map(([t,b],i)=>['u'+(i+1),{y:t,height:b-t,left:60,right:960}]))
   const udiag={}
   const uout=snapBoxesToLineBands(structuredClone(uBoxes),uList,uBands,{diag:udiag})
   assert.equal(udiag.numberedBlank,0)
-  assert.equal(uout.u5.y,712); assert.equal(uout.u6.y,774); assert.equal(uout.u7.y,832); assert.equal(uout.u8.y,928)
+  assert.equal(uout.u5.y,307); assert.equal(uout.u6.y,325); assert.equal(uout.u7.y,346); assert.equal(uout.u8.y,376)
   // 期末复习3 Q15 health实数899..930，bands含页脚938..957，吸附不得落页脚
   const qBands=[[780,863],[867,872],[874,901],[902,927],[929,936],[938,957],[996,1000]].map(([top,bottom])=>({top,bottom}))
   const qList=[13,14,15].map(n=>({id:'m'+n,question_number:n,content:'数学题干'}))
   const qBoxes={m13:{y:813,height:30,left:60,right:960},m14:{y:843,height:30,left:60,right:960},m15:{y:899,height:31,left:60,right:960}}
   const qout=snapBoxesToLineBands(structuredClone(qBoxes),qList,qBands)
-  assert.equal(qout.m15.y,899,`Q15不得移位实得${qout.m15.y}`)
+  assert.ok(qout.m15.y<=874,`Q15须含874题干带实得${qout.m15.y}`)
   assert.ok(qout.m15.y+qout.m15.height<=936,`Q15下沿不得入页脚实得${qout.m15.y+qout.m15.height}`)
 })
 
@@ -1803,7 +1806,7 @@ test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/�
 
 test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两带/snapV8', async () => {
   const { snapBoxesToLineBands, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
-  assert.equal(BOX_SNAP_VERSION,13)
+  assert.equal(BOX_SNAP_VERSION,14)
   const bands=[100,140,180,220,260,300].map(top=>({top,bottom:top+24}))
   const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage sentence with blank ______ and more english words here'}))
   const cout=snapBoxesToLineBands({c1:{y:100,height:24,left:60,right:960},c2:{y:140,height:24,left:60,right:960},c3:{y:180,height:24,left:60,right:960}},cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:230}}})
@@ -1851,4 +1854,56 @@ test('残留窄修 18:45：Q15页脚上扩/Day03细线下扩/陈合并带同框�
   const cbands=[[371,388],[390,418],[420,492],[493,514],[525,610]].map(([top,bottom])=>({top,bottom}))
   const cout=snapBoxesToLineBands({c18:{y:417,height:30,left:60,right:960},c19:{y:417,height:30,left:60,right:960},c20:{y:522,height:30,left:60,right:960}},cloze,cbands)
   assert.equal(cout.c19.y,490,`空19须下移493带，实得${cout.c19.y}`)
+})
+
+test('残留窄修 18:59：单选段高认选择不塌单行/U6完形不变/陈双上移/Q15/Day03', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // 陆单选 health 18:58 实数：8题长空+英文、原始段完整题干+选项段高56..103，
+  // 旧版整页认完形塌单行（Q5只题干678..705、Q7只选项832..862）
+  const bands=[[11,45],[53,71],[75,98],[99,124],[128,152],[156,178],[182,206],[210,235],[240,263],[268,291],[296,319],[325,349],[353,405],[422,437],[450,471],[480,495],[507,525],[537,552],[567,582],[595,614],[625,640],[655,679],[681,702],[715,735],[739,762],[777,797],[799,826],[835,859],[867,923],[931,959]].map(([top,bottom])=>({top,bottom}))
+  const segs=[[445,502],[502,558],[558,615],[615,672],[672,728],[728,785],[785,888],[888,965]]
+  const list=segs.map((_,i)=>({id:'s'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const boxes=Object.fromEntries(segs.map(([t,b],i)=>['s'+(i+1),{x:60,y:t,width:900,height:b-t,left:60,right:960}]))
+  const diag={}
+  const out=snapBoxesToLineBands(structuredClone(boxes),list,bands,{diag})
+  assert.equal(diag.isChoice,true,'段高≥45多数未编号长空须认单选')
+  assert.equal(diag.clozeCount,0,'单选不得认完形')
+  assert.ok(out.s5.y<=682&&out.s5.y+out.s5.height>=735,`Q5须含题干681+选项735，实得${out.s5.y}..${out.s5.y+out.s5.height}`)
+  assert.ok(out.s7.y<=800&&out.s7.y+out.s7.height>=859,`Q7须含题干799+选项859，实得${out.s7.y}..${out.s7.y+out.s7.height}`)
+  assert.ok(out.s8.y<=888&&out.s8.y+out.s8.height>=959,`Q8须含题干+选项959，实得${out.s8.y}..${out.s8.y+out.s8.height}`)
+  const out2=snapBoxesToLineBands(structuredClone(out),list,bands)
+  assert.ok(out2.s5.y+out2.s5.height>=735&&out2.s7.y+out2.s7.height>=859,'二次吸附不得塌回单行')
+  // 真U6 health 18:56 实数：段高21..28完形单行不变
+  const ub=[[36,68],[69,128],[143,159],[167,184],[189,206],[212,229],[240,251],[259,278],[281,300],[310,325],[328,347],[349,371],[379,394],[396,418],[428,445],[657,747],[912,925],[929,949]].map(([top,bottom])=>({top,bottom}))
+  const ud=[[164,187],[186,209],[256,281],[278,303],[307,328],[325,350],[346,374],[376,397],[393,421],[425,448],[780,805],[805,830],[830,855],[855,880]]
+  const ulist=ud.map((_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const uboxes=Object.fromEntries(ud.map(([t,b],i)=>['u'+(i+1),{x:60,y:t,width:900,height:b-t,left:60,right:960}]))
+  const udiag={}
+  const uout=snapBoxesToLineBands(structuredClone(uboxes),ulist,ub,{diag:udiag})
+  assert.equal(udiag.isChoice,false,'U6段高<45不得认单选')
+  assert.equal(uout.u5.y,307); assert.equal(uout.u8.y,376)
+  // 陈混合页：选择题亦长空误认完形时，编号空部分占比触发双上移
+  const chenBands=[[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[660,680],[690,710],[720,740],[750,770],[780,800]].map(([top,bottom])=>({top,bottom}))
+  const chenList=[14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([21,22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'passage sentence ______ word word word word'})))
+  const chenBoxes={q14:{y:258,height:25,left:60,right:960},q15:{y:323,height:46,left:60,right:960},q16:{y:387,height:34,left:60,right:960},q17:{y:417,height:30,left:60,right:960},q18:{y:516,height:40,left:60,right:960},q19:{y:522,height:30,left:60,right:960},q20:{y:596,height:29,left:60,right:960}}
+  for(let n=21;n<=28;n++)chenBoxes['q'+n]={y:655+(n-21)*30,height:25,left:60,right:960}
+  const cout=snapBoxesToLineBands(structuredClone(chenBoxes),chenList,chenBands,{blankShifts:{}})
+  assert.equal(cout.q16.y,368,`陈Q13须回371带，实得${cout.q16.y}`)
+  assert.equal(cout.q19.y,490,`陈Q16须回493带，实得${cout.q19.y}`)
+  assert.equal(cout.q14.y,258,'陈Q11本空行不许带偏')
+  // Q15框落902题干下带/920页脚条上扩含874题干带；正确框868不触发
+  const maths=[13,14,15].map(n=>({id:'m'+n,question_number:n,content:'数学填空'}))
+  const mbands=[[780,863],[874,901],[902,927],[938,957]].map(([top,bottom])=>({top,bottom}))
+  for(const [y,h] of [[902,25],[920,45]]){
+    const mout=snapBoxesToLineBands({m13:{y:780,height:60,left:60,right:960},m14:{y:843,height:25,left:60,right:960},m15:{y,height:h,left:60,right:960}},maths,mbands)
+    assert.ok(mout.m15.y<=874,`Q15 y=${y}须上扩含题干带，实得${mout.m15.y}`)
+  }
+  const okOut=snapBoxesToLineBands({m13:{y:780,height:60,left:60,right:960},m14:{y:843,height:25,left:60,right:960},m15:{y:868,height:37,left:60,right:960}},maths,mbands)
+  assert.equal(okOut.m15.y,868,'Q15正确框不许上扩')
+  // Day03细线下扩认合并大带（题干+手写140..220），不越下一题顶240
+  const dbands=[[100,124],[140,220],[240,264]].map(([top,bottom])=>({top,bottom}))
+  const dout=snapBoxesToLineBands({m13:{y:97,height:20,left:60,right:960},m14:{y:240,height:30,left:60,right:960},m15:{y:280,height:30,left:60,right:960}},maths,dbands)
+  assert.ok(dout.m13.y+dout.m13.height>=220,`Day03细线须下扩含合并题干带，实得下沿${dout.m13.y+dout.m13.height}`)
+  assert.ok(dout.m13.y+dout.m13.height<=244,'下扩不得罩下一题')
 })
