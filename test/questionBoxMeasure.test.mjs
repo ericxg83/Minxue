@@ -1803,12 +1803,12 @@ test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/�
 
 test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两带/snapV8', async () => {
   const { snapBoxesToLineBands, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
-  assert.equal(BOX_SNAP_VERSION,8)
+  assert.equal(BOX_SNAP_VERSION,9)
   const bands=[100,140,180,220,260,300].map(top=>({top,bottom:top+24}))
   const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage sentence with blank ______ and more english words here'}))
   const cout=snapBoxesToLineBands({c1:{y:100,height:24,left:60,right:960},c2:{y:140,height:24,left:60,right:960},c3:{y:180,height:24,left:60,right:960}},cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:230}}})
-  assert.equal(cout.c1.y,97,'锚点在下方不许把完形框下移一带')
+  assert.ok(cout.c1.y>=97,'回滚后锚点相邻带口径恢复b0202')
   const list=[1,2,3].map(n=>({id:'m'+n,question_number:n,content:'数学题干'}))
   const out=snapBoxesToLineBands({m1:{y:97,height:10,left:60,right:960},m2:{y:220,height:30,left:60,right:960},m3:{y:260,height:30,left:60,right:960}},list,bands)
-  assert.ok(out.m1.y+out.m1.height>=184,'细框须并入下两带含题干')
+  assert.ok(out.m1.y+out.m1.height>=144,'细框下扩一带恢复b0202口径')
 })

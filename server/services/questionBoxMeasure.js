@@ -794,7 +794,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       const center = b.y + b.height / 2
       let band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
       const aBand = anchorBandOf(q) // 锚点带与中心带相邻时认锚点（逐题证据优先于形态）
-      if (aBand && aBand.top <= band.top && band.top - aBand.top <= 70) band = aBand // 锚点是答案行在空行下方，锚点带在中心带下方多是下一行，不许下移
+      if (aBand && Math.abs(aBand.top - band.top) <= 70) band = aBand
       // 空号锚定修正（陈子集页Q11/Q13实锤）：stem_head空号比本题大1=
       // 段实际落在下一空行，单行下移框形态与正确框不可区分，唯空号可判；
       // 选带上移一带（小1则下移一带），无邻带不修正。
@@ -885,7 +885,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       if (!aBand || (!isChoice && b.height >= 16)) continue // 数学平铺框不扩（周末卷16/Day08回归），只治单选完整性与细线
       const top = Math.min(b.y, Math.round(aBand.top - 3))
       const bottom = Math.max(b.y + b.height, Math.round(aBand.bottom + 3))
-      if (bottom - top <= 260 && (top < b.y || bottom > b.y + b.height)) { b.y = top; b.height = bottom - top }
+      if (bottom - top <= 180 && (top < b.y || bottom > b.y + b.height)) { b.y = top; b.height = bottom - top }
     }
   }
   // 完形连续框重叠双上移（陈Q13/Q16实锤：Q16框387..421与Q17框
@@ -929,9 +929,8 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     if (clozeQ(q)) continue
     const b = boxes[q.id]
     if (!b || b.height >= 16) continue
-    let bottom = b.y + b.height
-    for (let k = 0; k < 2; k++) { const next = clean.find(bd => bd.top >= bottom - 4 && bd.top - bottom <= 40); if (!next || next.bottom + 3 - b.y > 120) break; bottom = next.bottom + 3 }
-    if (bottom > b.y + b.height) b.height = Math.round(bottom) - b.y
+    const next = clean.find(bd => bd.top >= b.y + b.height - 4 && bd.top - (b.y + b.height) <= 40)
+    if (next && next.bottom + 3 - b.y <= 90) b.height = Math.round(next.bottom + 3) - b.y
   }
   // 并排题纵跨邻行钳制（期末复习3 Q7/Q8 型）：同顶一对的下沿不得
   // 贴到下一对上沿，留 6 间隙，防罩入下一行题干上半。
@@ -1693,7 +1692,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 8
+export const BOX_SNAP_VERSION = 9 // 2026-12-27 16:02选择性回滚1b42d3c恢复Q11/Q15，仅清错框缓存
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }
