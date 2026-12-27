@@ -1767,3 +1767,16 @@ test('逐题锚点证据：完形认锚点带/单选并集/Day03细线，整批�
   snapBoxesToLineBands(structuredClone(cboxes),cloze,bands,{anchorBoxes:{c1:{y:60},c2:{y:140},c3:{y:220}},diag})
   assert.equal(diag.anchorTrust,false)
 })
+
+test('细框无锚点下扩+无锚点强证据早停 15:20', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  const bands=[100,140,180].map(top=>({top,bottom:top+24}))
+  const list=[1,2,3].map(n=>({id:'m'+n,question_number:n,content:'数学题干'}))
+  const out=snapBoxesToLineBands({m1:{y:97,height:12,left:60,right:960},m2:{y:137,height:30,left:60,right:960},m3:{y:177,height:30,left:60,right:960}},list,bands)
+  assert.ok(out.m1.y+out.m1.height>=164,'细条须下扩含题干带')
+  assert.equal(out.m3.height,30,'正常框不扩')
+  let calls=0
+  const r=await measureBestOf({list:RESTART11,anchorBoxes:null,measureFn:async()=>{calls++;return{boxes:GOOD11,stemHits:11,stemReported:11}}})
+  assert.equal(calls,1,'无锚点强证据应单测停治U6>120秒')
+  assert.equal(r.error,null)
+})

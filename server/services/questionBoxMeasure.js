@@ -917,6 +917,17 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       }
     }
   }
+  // 细框无锚点下扩（2026-12-27 15:07点验：Q15回退细条/Day03细线，
+  // health锚点实数全0，锚点并集够不着）：非完形框高<16必是塌缩细条，
+  // 向下并入紧邻一带（题干带），封顶90防罩邻题；正常框高≥16不触发，
+  // U6完形/周末卷16平铺框不走此路。
+  for (const q of present) {
+    if (clozeQ(q)) continue
+    const b = boxes[q.id]
+    if (!b || b.height >= 16) continue
+    const next = clean.find(bd => bd.top >= b.y + b.height - 4 && bd.top - (b.y + b.height) <= 40)
+    if (next && next.bottom + 3 - b.y <= 90) b.height = Math.round(next.bottom + 3) - b.y
+  }
   // 并排题纵跨邻行钳制（期末复习3 Q7/Q8 型）：同顶一对的下沿不得
   // 贴到下一对上沿，留 6 间隙，防罩入下一行题干上半。
   const sorted = present.map(q => boxes[q.id]).filter(Boolean).sort((a, b) => a.y - b.y)
@@ -1677,7 +1688,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 6
+export const BOX_SNAP_VERSION = 7
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }
@@ -2372,7 +2383,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     if (okRuns.length === 1) {
       const x = okRuns[0], p = x.parts || {}
       if (p.coverage === 20 && p.anchor === 25 && p.monotonic === 15 && p.heights === 10 && p.sideBySide === 10
-        && x.stemReported >= 3 && x.stemHits === x.stemReported && Object.keys(anchorBoxes || {}).length >= 3) return true // 无锚点页anchor满分是默认分不算证据
+        && x.stemReported >= 5 && x.stemHits === x.stemReported ) return true // health锚点实数全0（前端未传marks），锚点门槛使早停永不触发、U6首生成>120秒重试；题干全命中报≥5+高分即强证据
     }
     if (okRuns.length >= 2) {
       const [a, b] = okRuns.slice(-2)
