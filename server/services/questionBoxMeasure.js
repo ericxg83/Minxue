@@ -1217,6 +1217,13 @@ export function applyPassageBoxPolicy (boxes, list) {
         if (extendBox && clampTop > extendBox.y + extendBox.height) extendBox.height = Math.round(clampTop - extendBox.y)
         b.height = Math.round(b.y + b.height - clampTop)
         b.y = Math.round(clampTop)
+        // 钳上沿后框高明显小于同页中位=下沿原本截在题干（21:03点验Q8
+        // 845..889漏自身选项891..917）：下沿补到中位高、封顶下一题上沿。
+        if (extendBox && medianH > 0 && b.height < medianH * 0.85) {
+          const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
+          const wantBottom = nextTop - (b.y + b.height) <= 40 ? nextTop : Math.min(nextTop, b.y + medianH)
+          if (wantBottom > b.y + b.height) b.height = Math.round(wantBottom - b.y)
+        }
       }
     }
   }
@@ -1232,7 +1239,7 @@ export function applyPassageBoxPolicy (boxes, list) {
     }
   }
   // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越912（932仍含页脚行）
-  for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && b.y>=820 && b.y+b.height>912) b.height=Math.max(24,912-b.y) }
+  for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && b.y>=820 && b.y+b.height>925) b.height=Math.max(24,912-b.y) }
   return boxes
 }
 

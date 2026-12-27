@@ -2127,3 +2127,16 @@ test('数学框不被英语守卫钳成细条 2026-12-27', async () => {
   const out=applyPassageBoxPolicy(structuredClone(boxes),list)
   assert.equal(out.b.y,150,'数学框上沿不得被钳'); assert.equal(out.b.height,60)
 })
+
+test('单选Q8钳上沿后下沿补齐自身选项 2026-12-27', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const sList=Array.from({length:9},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word'}))
+  const sTops=[[35,130],[165,80],[245,158],[425,53],[478,47],[525,35],[560,248],[823,66],[920,23]]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1],left:60,right:960}]))
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`Q8排除CD实得上沿${sOut.s8.y}`)
+  assert.ok(sOut.s8.y+sOut.s8.height>=917,`Q8须含自身选项带891..917，实得下沿${sOut.s8.y+sOut.s8.height}`)
+  assert.ok(sOut.s8.y+sOut.s8.height<=920,'Q8不罩下一题')
+  const again=applyPassageBoxPolicy(structuredClone(sOut),sList)
+  assert.equal(again.s8.y+sOut.s8.height>=917,true,'二次打开仍含选项')
+})
