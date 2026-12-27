@@ -1279,3 +1279,41 @@ test('并排一全宽一右半：左题右界钳到右题左界前，不罩入�
   assert.ok(out.q9.right <= 536, `q9右界${out.q9.right}不得罩入q10`)
   assert.equal(out.q10.left, 540)
 })
+
+test('完形类认英文语篇：选项不在题干里choiceLike=0也识别，数学填空不误判', async () => {
+  const { classifyBoxPaper } = await import('../server/services/questionBoxMeasure.js')
+  // 陈昊煜周末卷六实锤：blankLike29/30、choiceLike0，traits曾为空
+  const cloze = Array.from({ length: 10 }, (_, i) => ({ id: 'c' + i, page_number: 1, content: `The passage continues here and blank ____ ${i + 1} is in this English sentence` }))
+  const r = classifyBoxPaper({ imageCount: 6, allQuestions: cloze, pageQuestions: cloze })
+  assert.ok(r.traits.includes('passage-cloze-options'), JSON.stringify(r))
+  assert.equal(r.features.choiceLike, 0)
+  const math = Array.from({ length: 6 }, (_, i) => ({ id: 'm' + i, page_number: 1, content: `计算下列各式的值并填空（ ）第${i + 1}题` }))
+  const r2 = classifyBoxPaper({ imageCount: 1, allQuestions: math, pageQuestions: math })
+  assert.ok(!r2.traits.includes('passage-cloze-options'), JSON.stringify(r2))
+})
+
+test('完形段落选项区闸：段首是选项行文字整批作废，段首语篇原文放行', async () => {
+  const { validateMeasureSegments, optionsHeadIssue } = await import('../server/services/questionBoxMeasure.js')
+  const list = [5, 6, 7, 8].map(n => ({ id: 'q' + n, question_number: n, content: `Passage sentence with blank ____ ${n} inside it` }))
+  // U6实锤形态：每段一选项行、顺序整齐、段跨邻题闸不触发
+  const optSegs = list.map((q, i) => ({ no: i + 1, y_top: 600 + i * 40, y_bottom: 638 + i * 40, stem_head: 'A. we B. you C. she D. they' }))
+  assert.ok(optionsHeadIssue(optSegs, list))
+  assert.equal(validateMeasureSegments(optSegs, 4, list).ok, false)
+  const okSegs = list.map((q, i) => ({ no: i + 1, y_top: 300 + i * 40, y_bottom: 338 + i * 40, stem_head: 'Passage sentence with blank' }))
+  assert.equal(optionsHeadIssue(okSegs, list), null)
+  assert.equal(validateMeasureSegments(okSegs, 4, list).ok, true)
+})
+
+test('两测不一致不拼中位不早停：周末卷16下移测不得靠上中位胜出', async () => {
+  const { measureBestOf } = await import('../server/services/questionBoxMeasure.js')
+  const list = [1, 2, 3].map(n => ({ id: 'q' + n, question_number: n, content: '题' + n }))
+  const mk = (base) => Object.fromEntries(list.map((q, i) => [q.id, { x: 60, y: base + i * 100, width: 900, height: 90, left: 60, right: 960 }]))
+  let calls = 0
+  const seq = [mk(100), mk(100), mk(136), mk(100)] // run2锚点闸拒由error模拟，run3下移36，run4回正
+  const r = await measureBestOf({
+    list, maxRuns: 4,
+    measureFn: async () => { calls++; if (calls === 2) return { boxes: {}, error: '段题配对与答案行锚点不符：6/11 题框罩不住本题答案行，整批作废' }; return { boxes: structuredClone(seq[calls - 1]), stemHits: 3, stemReported: 3 } },
+  })
+  assert.equal(calls, 4, '两测不一致须测满轮次定共识，不得3测早停')
+  assert.ok(Math.abs(r.boxes.q1.y - 100) <= 20, `q1上沿${r.boxes.q1.y}应回正到100附近，不得取下移测136`)
+})

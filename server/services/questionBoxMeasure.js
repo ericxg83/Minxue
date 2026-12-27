@@ -175,6 +175,25 @@ export function segmentSpanIssue (sorted) {
   return null
 }
 
+/**
+ * 完形段落选项区闸（2026-12-27 U6卷实锤）：段本身只罩选项行时段跨邻题闸
+ * 不触发（每段一选项行、顺序整齐），但 stem_head 会是选项文字
+ * （A. we B. you C. she…）而非空行语篇原文。清单题干空位多数时，
+ * 半数以上段首是 A/B/C 选项行形态 = 整批段落选项区，作废重测，
+ * 宁可无框不展示错框。普通选择题段首是题干句，不触发。
+ */
+export function optionsHeadIssue (segs, list) {
+  const arr = list || []
+  if (!arr.length) return null
+  const blankLike = arr.filter(q => /_{2,}|（\s*）|\(\s*\)/.test(String(q?.content || ''))).length
+  if (blankLike < Math.ceil(arr.length / 2)) return null
+  const reported = (segs || []).filter(sg => String(sg?.stem_head || '').trim())
+  if (reported.length < 3) return null
+  const optHead = reported.filter(sg => /(^|\s)A[.、．)]/.test(sg.stem_head) && /(^|\s)B[.、．)]/.test(sg.stem_head) && /(^|\s)C[.、．)]/.test(sg.stem_head)).length
+  if (optHead * 2 >= reported.length) return `完形段首${optHead}/${reported.length}是选项行文字（段落选项区、本空语篇行在框外），作废重试`
+  return null
+}
+
 export function validateMeasureSegments (segs, expected, list = null) {
   if (!Array.isArray(segs) || segs.length === 0) return { ok: false, error: '返回不可解析' }
   if (segs.length !== expected) {
@@ -230,6 +249,8 @@ export function validateMeasureSegments (segs, expected, list = null) {
   }
   const spanIssue = segmentSpanIssue(sorted)
   if (spanIssue) return { ok: false, error: spanIssue }
+  const optIssue = optionsHeadIssue(sorted, list)
+  if (optIssue) return { ok: false, error: optIssue }
   if (expected >= 3 && new Set(tops.map(t => Math.round(t / 8))).size === 1) {
     return { ok: false, error: '所有题共用同一纵向带（疑似整页占位）' }
   }
@@ -374,6 +395,8 @@ export function validateSubsetMeasureSegments (segs, list) {
   }
   const subsetSpanIssue = segmentSpanIssue(segs)
   if (subsetSpanIssue) return { ok: false, error: '子集' + subsetSpanIssue }
+  const subsetOptIssue = optionsHeadIssue(segs, arr)
+  if (subsetOptIssue) return { ok: false, error: '子集' + subsetOptIssue }
   const listPrinted = arr.map(q => mainNo(q?.question_number))
   // 候选配题：{segs: 参与配题的段, indices: 对应清单下标}
   const candidates = []
@@ -567,9 +590,20 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
   const pageQs = pageQuestions?.length ? pageQuestions : all
   const choiceLike = pageQs.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
   if (pageQs.length >= 3 && choiceLike >= Math.ceil(pageQs.length / 2)) traits.push('tight-options')
-  // 语篇空位形态：题干多数带空位标记且带选项（完形/选词，选项集中排版）
+  // 语篇空位形态：题干多数带空位标记（完形/选词，选项集中排版）。
+  // 2026-12-27 实锤：选项集中在语篇下方时选项文字不在题干 content 里，
+  // choiceLike=0（陈昊煜周末卷六 blankLike29/30、choiceLike0，traits 空，
+  // 完形类没识别、量法没生效，框落选项区/下移吞邻空）。改认英文语篇：
+  // 空位多数 + 英文词占优（数学填空中文题干不触发）。
   const blankLike = pageQs.filter(q => /_{2,}|（\s*）|\(\s*\)/.test(String(q?.content || ''))).length
-  if (pageQs.length >= 3 && blankLike >= Math.ceil(pageQs.length / 2) && choiceLike >= Math.ceil(pageQs.length / 2)) traits.push('passage-cloze-options')
+  const englishLike = pageQs.filter(q => {
+    const s = String(q?.content || '')
+    const latin = (s.match(/[A-Za-z]{2,}/g) || []).length
+    const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length
+    return latin >= 4 && latin * 2 > cjk
+  }).length
+  if (pageQs.length >= 3 && blankLike >= Math.ceil(pageQs.length / 2)
+    && (choiceLike >= Math.ceil(pageQs.length / 2) || englishLike >= Math.ceil(pageQs.length / 2))) traits.push('passage-cloze-options')
   let kind
   if (paperMode) kind = 'retry-paper'
   else if (imageCount >= 2 && all.length >= 4 && maxPage <= 1) kind = 'page-data-all-first'
@@ -583,7 +617,7 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
     label: BOX_PAPER_CLASSES[kind].label,
     logic: BOX_PAPER_CLASSES[kind].logic,
     traits,
-    features: { imageCount, totalQuestions: all.length, pageQuestions: pageQs.length, maxQuestionPage: maxPage, choiceLike, blankLike },
+    features: { imageCount, totalQuestions: all.length, pageQuestions: pageQs.length, maxQuestionPage: maxPage, choiceLike, blankLike, englishLike },
   }
 }
 
@@ -1924,7 +1958,12 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       // >40px）不在此列、仍测第三轮定共识。
       if (a.score >= 92 && b.score >= 92 && measureBoxesAgree(a.boxes, b.boxes, 20)) return true
     }
-    if (attempts.length >= 3 && okRuns.length && Math.max(...okRuns.map(x => x.score)) >= 92) return true
+    // 两测过闸但框位不一致（>20）不许靠高分早停（2026-12-27周末卷16实锤：
+    // run1段界对score93、run3段整体下移约36 score100，3测早停后两测中位
+    // 取上中位=下移测，Q4罩标题/Q5串Q6/Q7切题干）。不一致就测满轮次
+    // 让第三测过闸定共识；一致或已有同意对才早停。
+    if (attempts.length >= 3 && okRuns.length && Math.max(...okRuns.map(x => x.score)) >= 92
+      && okRuns.some((x, i) => okRuns.some((y, j) => j > i && measureBoxesAgree(x.boxes, y.boxes, 20)))) return true
     return false
   }
   // 串行测（2026-12-19 实锤：并行同打一条链→全通道 429 冷却陪绑，
@@ -1935,7 +1974,11 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     record(await runOne(i, lastError))
   }
   const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score, stemVerified: x.stemVerified === true }))
-  if (!subsetMode && okRuns.length >= 2 && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) { // 子集不拼中位：combineMeasureRuns内部平铺会拉长末框罩选项（2026-12-26实锤）
+  // 中位拼框只认同意对或≥3测过闸（两测不一致时上中位恒等于偏下那测，
+  // 周末卷16回归实锤）；两测不一致且无第三测时选单测最高分，不拼。
+  const medianEligible = okRuns.length >= 3
+    || (okRuns.length === 2 && measureBoxesAgree(okRuns[0].boxes, okRuns[1].boxes, 20))
+  if (!subsetMode && medianEligible && !measureRunsDisagree(okRuns.map(x => x.boxes), list)) { // 子集不拼中位：combineMeasureRuns内部平铺会拉长末框罩选项（2026-12-26实锤）
     const medianTrust = okRuns.filter(x => x.stemVerified).length * 2 >= okRuns.length
     const combined = combineMeasureRuns(okRuns.map(x => x.boxes), list, anchorBoxes, pageBands, { trustSegments: medianTrust })
     if (combined) {
