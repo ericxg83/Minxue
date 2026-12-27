@@ -4205,7 +4205,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     }
     const { entry: cachedEntry, source: cachedSource } = pickCachedBoxEntry(result, pageNumber)
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
-      && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok
+      && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && validateFinalBoxes(cachedEntry.boxes, qs).ok // 成品框闸：塌缩/页脚缓存框不许命中出框（Q15页脚实锤），失效重测
       && hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length === 0
       && (!subsetMode || cachedEntry.shiftV === 3) && cacheEntrySnapCurrent(cachedEntry)) { // snapV闸：78a期写回错框持久化，回滚不自愈，旧条目重测一次 // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
       // 旧缓存条目无bands时读时吸附空转（陆单选Q8含Q7 CD、陈Q13/Q16错行

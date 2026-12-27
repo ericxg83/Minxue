@@ -750,9 +750,12 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     if (!anchorTrust) return null
     const ay = anchors[q.id]?.y
     if (!Number.isFinite(ay)) return null
-    return clean.find(bd => ay >= bd.top - 6 && ay <= bd.bottom + 6)
+    // 锚点带落页脚区（≥935）不是答案行（期末复习3 Q15锚点993落996..1000
+    // 页边带）：不认锚点带，防完形选带/并集把框拉到页脚。
+    const band = clean.find(bd => ay >= bd.top - 6 && ay <= bd.bottom + 6)
       || [...clean].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - ay) - Math.abs((y.top + y.bottom) / 2 - ay))
         .find(bd => Math.abs((bd.top + bd.bottom) / 2 - ay) <= 45) || null
+    return band && band.top < 935 ? band : null
   }
   const origTops = Object.fromEntries(present.map(q => [q.id, boxes[q.id].y]))
   const origHeights = present.map(q => boxes[q.id].height).sort((x, y) => x - y)
@@ -1391,7 +1394,10 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 延伸到960后hi不再挡住下限，二次平铺分界901切掉Q15题干874..901
     // 整行、题干落框外）。锚点落在下一段顶下方本身即不可信作下限，
     // 封顶下一段顶+4。
-    if (!trustSegments && prevAnchor != null) lo = Math.max(lo, Math.min(prevAnchor - 55, nextTop + 4))
+    // 封顶 nextTop 不加4（2026-12-27 18:18点验期末复习3 Q15页脚/周末卷16
+    // 回退实锤）：+4时每平铺一次分界下移4（量框→打分→中位→打分多次平铺
+    // 棘轮），Q15上沿872→876→880逐轮推向页脚。封顶段顶后平铺幂等。
+    if (!trustSegments && prevAnchor != null) lo = Math.max(lo, Math.min(prevAnchor - 55, nextTop))
     // 精确下限只救「名义分界在锚点上方、答案行被划进下一框」型
     // （旧谭卷分界249<锚点257）；名义分界已在锚点+12之下时下限
     // （锚点+18）只会把分界再推进下一题题干——2026-12-22实锤：
@@ -1692,7 +1698,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 11 // 2026-12-27 16:31紧急回滚e13756a恢复0a799ef行为，snapV跳过坏版10清错框缓存
+export const BOX_SNAP_VERSION = 12 // 2026-12-27 18:27平铺棘轮修复：清棘轮期写回错框（周末卷16/Q15）首开重测一次
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }

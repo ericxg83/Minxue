@@ -1803,7 +1803,7 @@ test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/�
 
 test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两带/snapV8', async () => {
   const { snapBoxesToLineBands, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
-  assert.equal(BOX_SNAP_VERSION,11)
+  assert.equal(BOX_SNAP_VERSION,12)
   const bands=[100,140,180,220,260,300].map(top=>({top,bottom:top+24}))
   const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage sentence with blank ______ and more english words here'}))
   const cout=snapBoxesToLineBands({c1:{y:100,height:24,left:60,right:960},c2:{y:140,height:24,left:60,right:960},c3:{y:180,height:24,left:60,right:960}},cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:230}}})
@@ -1811,4 +1811,25 @@ test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两
   const list=[1,2,3].map(n=>({id:'m'+n,question_number:n,content:'数学题干'}))
   const out=snapBoxesToLineBands({m1:{y:97,height:10,left:60,right:960},m2:{y:220,height:30,left:60,right:960},m3:{y:260,height:30,left:60,right:960}},list,bands)
   assert.ok(out.m1.y+out.m1.height>=144,'细框下扩一带恢复b0202口径')
+})
+
+test('平铺幂等：多次平铺分界不棘轮下移（2026-12-27 18:18期末复习3 Q15页脚/周末卷16回退）', async () => {
+  const { tileSequentialBoxes, snapBoxesToLineBands, scoreMeasureBoxes } = await import('../server/services/questionBoxMeasure.js')
+  const segs = [[168,225],[225,300],[300,357],[357,418],[418,525],[525,635],[662,692],[662,692],[692,720],[692,720],[720,775],[775,805],[805,835],[835,868],[868,905]]
+  const ay = [185,272,372,451,526,626,747,747,792,792,835,883,920,956,993]
+  const list = segs.map((_, i) => ({ id: 'q' + (i + 1), question_number: i + 1, content: '数学填空 ______' }))
+  let boxes = Object.fromEntries(segs.map(([t, b], i) => ['q' + (i + 1), { x: 60, y: t, width: 900, height: b - t, left: 60, right: 960 }]))
+  const anchors = {}
+  ay.forEach((y, i) => { const side = i === 6 || i === 8 ? [194, 574] : i === 7 || i === 9 ? [574, 974] : [194, 970]; anchors['q' + (i + 1)] = { y, left: side[0], right: side[1], center: (side[0] + side[1]) / 2, height: 35 } })
+  const bands = [[640,719],[724,777],[780,863],[867,872],[874,901],[902,927],[929,936],[938,957],[996,1000]].map(([top, bottom]) => ({ top, bottom }))
+  let prevTop = null
+  for (let pass = 1; pass <= 6; pass++) {
+    boxes = tileSequentialBoxes(boxes, list, anchors, bands)
+    boxes = snapBoxesToLineBands(boxes, list, bands, { anchorBoxes: anchors })
+    boxes = scoreMeasureBoxes(boxes, list, anchors, bands, {}).boxes
+    assert.ok(boxes.q15.y <= 874, `第${pass}轮q15上沿${boxes.q15.y}须在题干带874上方，不逐轮下移`)
+    assert.ok(boxes.q15.y + boxes.q15.height >= 957, `第${pass}轮q15下沿须罩草图957`)
+    if (prevTop != null) assert.equal(boxes.q15.y, prevTop, `第${pass}轮q15上沿须与上轮一致（幂等）`)
+    prevTop = boxes.q15.y
+  }
 })
