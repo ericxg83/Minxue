@@ -1048,6 +1048,24 @@ test('锚点坐标系整体放大：两测一致且只被锚点闸拒 → 丢锚
   assert.equal(calls, 2, `锚点可疑坐实应2测停测，实际${calls}测`)
   assert.equal(Object.keys(r3.boxes).length, 15)
   assert.match(r3.picked, /noanchor/)
+  // 2026-12-27同页复发：正确测被锚点闸拒、一测顺坏锚点整体下移反而
+  // 「合格」99分（Q7框690罩住印刷9/11题）、第三测又回到正确段界。
+  // 旧兜底只在无合格测时触发，下移测被选中入缓存。两测一致+锚点
+  // 系统性同侧+题干强命中坐实锚点可疑后，兜底须压过顺锚点的测。
+  const shifted = [[175,225],[225,303],[303,357],[357,471],[471,582],[582,690],[690,771],[690,771],[759,810],[759,810],[810,850],[850,874],[874,927],[927,960]]
+  const mkShifted = () => {
+    const boxes = {}
+    shifted.forEach((s, i) => { boxes['q' + (i + 1)] = { x: 60, y: s[0], width: 900, height: s[1] - s[0], left: 60, right: 960 } })
+    return boxes
+  }
+  const seq = [mkBoxes(0), mkShifted(), mkBoxes(3)]
+  const r4 = await measureBestOf({
+    list, anchorBoxes: anchors, maxRuns: 4,
+    measureFn: async (variant) => ({ boxes: seq[variant], bands: [], vendor: 'Bailian', model: 'qwen3.8-flash', stemHits: 15, stemReported: 15 }),
+  })
+  assert.match(r4.picked, /noanchor/, `锚点可疑坐实须压过顺锚点下移测，picked=${r4.picked}`)
+  assert.ok(r4.boxes.q7.y < 680, `q7上沿${r4.boxes.q7.y}应在题干行660一带，不得下移690罩9/11题`)
+  assert.equal(Object.keys(r4.boxes).length, 15)
 })
 
 test('段间栏目题与题干墨迹合并成大带：上沿信模型段顶不包栏目题（2026-12-23谭轶轩期末复习3 Q7）', () => {

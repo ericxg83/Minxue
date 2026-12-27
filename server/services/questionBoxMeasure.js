@@ -1695,7 +1695,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true })
     else {
       lastError = scored.error
-      if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score })
+      if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemStrong: (r.stemReported || 0) >= 3 && (r.stemHits || 0) * 3 >= (r.stemReported || 0) * 2 })
       // 弱部分框兜底候选：残留全是弱检出、其余评分项满分（覆盖/锚点/
       // 单调/段高/并排无一扣分）、题干强命中（报≥3且命中≥2/3）。单测
       // 不放行——题干是模型自报，真错位框也可能自报对；须多测一致互证。
@@ -1739,8 +1739,8 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     // 永远过不了锚点闸，白等两轮串行调用（整页可超前端210s超时、首次
     // 请求失败靠重试才出框）；更糟的是照锚点把段拉到页脚的坏测可能过闸
     // 被选中。停测后兜底判据不变，不放宽任何闸门。
-    if (!okRuns.length && anchorGateRuns.length >= 2 &&
-      anchorGateRuns.some(r => hasAgreeingPartner(r) && anchorSuspectSig(r.boxes))) return true
+    if (anchorGateRuns.length >= 2 &&
+      anchorGateRuns.some(r => hasAgreeingPartner(r) && anchorSuspectSig(r.boxes) && (!okRuns.length || r.stemStrong))) return true
     // 弱部分框兜底已坐实（≥2测只被弱检出拒、框位一致）立即停测走兜底：
     // 旧口径测满4轮全被同一弱检出拒（谭Day02四测score86、约78秒），
     // 前端再连环重试整页无框，白烧通道额度。
@@ -1801,10 +1801,13 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   // （±20，独立测互相印证段界）；③框外锚点几乎全在同一侧（系统性缩放
   // 签名，段题配错是两侧乱偏）。齐了才丢锚点重打分，其余闸门照常全过
   // 才采用；attempts 留痕，不静默放行。
-  if (!candidates.length && anchorGateRuns.length >= 2) {
+  // 2026-12-27同页复发：顺坏锚点整体下移的测反而「合格」99分，旧口径
+  // 只在无合格测时兜底，下移测被选中入缓存（Q7框罩印刷9/11题）。两测
+  // 一致+同侧签名+题干强命中坐实锚点可疑时，兜底压过顺锚点的合格测。
+  if (anchorGateRuns.length >= 2) {
     // 逐个试有一一致伙伴的测（分高优先）：旧口径只试第一对，该对残留/
     // 闸门不过就整页失败等前端重试，另一测本可过（2026-12-22晚）。
-    const tries = anchorGateRuns.filter(r => hasAgreeingPartner(r)).sort((a, b) => b.score - a.score)
+    const tries = anchorGateRuns.filter(r => hasAgreeingPartner(r) && (!candidates.length || r.stemStrong)).sort((a, b) => b.score - a.score)
     for (const pair of tries) {
       const sig = anchorSuspectSig(pair.boxes)
       if (sig) {
@@ -1817,7 +1820,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
           .filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('切掉本题答案行') && !x.includes('只罩答案行')))]
         const ok = !failed && residual.length < 2 && !residual.some(x => x.includes('误切半'))
         attempts.push({ run: 'anchor-suspect', score: pair.score, ok, error: ok ? `锚点坐标系可疑（框外${outside}个同侧${same}个、两测框位一致），丢锚点闸采用run${pair.run}` : (failed?.error || `部分框未修回：${residual.join('；')}`) })
-        if (ok) { candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, rank: pair.score }); break }
+        if (ok) { candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, rank: candidates.length ? Math.max(...candidates.map(c => c.rank)) + 1 : pair.score }); break }
       }
     }
   }
