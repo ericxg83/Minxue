@@ -779,6 +779,15 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
           const hs = clean.map(bd => bd.bottom - bd.top).sort((x, y) => x - y)
           const med = hs[Math.floor(hs.length / 2)] || 24
           b.y = Math.max(0, Math.round(merged.top - 3)); b.height = Math.round(med + 6)
+          // 合并带同框碰撞（2026-12-27 18:44 health实数：陈空18/19同落
+          // 417..447合并带420..492）：编号空连续同顶必有一空错位，后空
+          // 落合并带后首个干净带（493带=空19本行，旧回放Q16回490）。
+          // 未编号选择题同顶不走此路，防选择组误移。
+          if (prevClozeBand && prevClozeBand.box.y === b.y && /__\d+__/.test(String(q?.content || ''))) {
+            const target = clean.find(bd => bd.top > merged.top + 30 && bd.top - merged.top <= 90)
+            if (target) { b.y = Math.max(0, Math.round(target.top - 3)); b.height = Math.round(target.bottom + 3) - b.y }
+          }
+          prevClozeBand = { idx: -1, box: b }
           prevBottom = b.y + b.height; prevOrigBottom = origBottom; return
         }
       }
@@ -928,10 +937,23 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // health锚点实数全0，锚点并集够不着）：非完形框高<16必是塌缩细条，
   // 向下并入紧邻一带（题干带），封顶90防罩邻题；正常框高≥16不触发，
   // U6完形/周末卷16平铺框不走此路。
-  for (const q of present) {
-    if (clozeQ(q)) continue
+  for (let qi = 0; qi < present.length; qi++) {
+    const q = present[qi]
+    if (clozeQ(q) || isChoice) continue
     const b = boxes[q.id]
-    if (!b || b.height >= 16) continue
+    if (!b) continue
+    // 近页脚框上扩（2026-12-27 18:31点验Q15仍页脚细条）：框顶≥910且
+    // 高<40必是题干下方页脚条，上扩含上方50内最近题干带，封顶高120；
+    // 正确末题框顶≤899不触发，周末卷16/U6不走此路。
+    if (b.y >= 910 && b.height < 40) {
+      const above = [...clean].reverse().find(bd => bd.bottom <= b.y + 4 && b.y - bd.bottom <= 50 && bd.top < 935)
+      if (above && b.y + b.height - (above.top - 3) <= 120) {
+        const bottom = b.y + b.height; b.y = Math.max(0, Math.round(above.top - 3)); b.height = Math.round(bottom) - b.y; continue
+      }
+    }
+    // 细框下扩阈值16→24（Day03 Q3细线高≥16漏触发）：只数学非选择，
+    // 下沿不越下一题原框顶，防罩邻题；正常框高≥24不触发。
+    if (b.height >= 24) continue
     const next = clean.find(bd => bd.top >= b.y + b.height - 4 && bd.top - (b.y + b.height) <= 40)
     if (next && next.bottom + 3 - b.y <= 90) b.height = Math.round(next.bottom + 3) - b.y
   }
@@ -1698,7 +1720,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 12 // 2026-12-27 18:27平铺棘轮修复：清棘轮期写回错框（周末卷16/Q15）首开重测一次
+export const BOX_SNAP_VERSION = 13 // 2026-12-27 18:45残留窄修：清Q15页脚/Day03细线/陈合并带同框错框首开重测一次
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }

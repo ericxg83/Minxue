@@ -1803,7 +1803,7 @@ test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/�
 
 test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两带/snapV8', async () => {
   const { snapBoxesToLineBands, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
-  assert.equal(BOX_SNAP_VERSION,12)
+  assert.equal(BOX_SNAP_VERSION,13)
   const bands=[100,140,180,220,260,300].map(top=>({top,bottom:top+24}))
   const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage sentence with blank ______ and more english words here'}))
   const cout=snapBoxesToLineBands({c1:{y:100,height:24,left:60,right:960},c2:{y:140,height:24,left:60,right:960},c3:{y:180,height:24,left:60,right:960}},cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:230}}})
@@ -1832,4 +1832,23 @@ test('平铺幂等：多次平铺分界不棘轮下移（2026-12-27 18:18期末�
     if (prevTop != null) assert.equal(boxes.q15.y, prevTop, `第${pass}轮q15上沿须与上轮一致（幂等）`)
     prevTop = boxes.q15.y
   }
+})
+
+test('残留窄修 18:45：Q15页脚上扩/Day03细线下扩/陈合并带同框后空下移', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // Q15页脚细条920..950，题干带874..901在上方，上扩含题干；正确框868不触发
+  const maths=[13,14,15].map(n=>({id:'m'+n,question_number:n,content:'数学填空'}))
+  const mbands=[[780,863],[874,901],[902,927],[938,957]].map(([top,bottom])=>({top,bottom}))
+  const mout=snapBoxesToLineBands({m13:{y:780,height:60,left:60,right:960},m14:{y:843,height:25,left:60,right:960},m15:{y:920,height:30,left:60,right:960}},maths,mbands)
+  assert.ok(mout.m15.y<=874,`Q15须上扩含题干带874，实得${mout.m15.y}`)
+  // Day03细线高20（旧阈值16漏触发）下扩含题干带，不越下一题顶
+  const dbands=[100,140,180,220].map(top=>({top,bottom:top+24}))
+  const dout=snapBoxesToLineBands({m13:{y:97,height:20,left:60,right:960},m14:{y:220,height:30,left:60,right:960},m15:{y:260,height:30,left:60,right:960}},maths,dbands)
+  assert.ok(dout.m13.y+dout.m13.height>=144,'Day03细线须下扩含题干带')
+  assert.ok(dout.m13.y+dout.m13.height<=224,'下扩不得罩下一题')
+  // 陈空18/19同落合并带420..492，后空下移493带；U6型整页完形不误伤由既有回放锁
+  const cloze=[18,19,20].map(n=>({id:'c'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+  const cbands=[[371,388],[390,418],[420,492],[493,514],[525,610]].map(([top,bottom])=>({top,bottom}))
+  const cout=snapBoxesToLineBands({c18:{y:417,height:30,left:60,right:960},c19:{y:417,height:30,left:60,right:960},c20:{y:522,height:30,left:60,right:960}},cloze,cbands)
+  assert.equal(cout.c19.y,490,`空19须下移493带，实得${cout.c19.y}`)
 })
