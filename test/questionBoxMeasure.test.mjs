@@ -1251,3 +1251,31 @@ test('题干核对信段时合并带不外扩：陆晨曦12/23 Q8上沿不侵入
   assert.ok(trusted.q8.y <= 895, 'q8仍含本题题干首行895')
   assert.ok(trusted.q7.y + trusted.q7.height >= 888, 'q7仍含选项行下沿888')
 })
+
+test('语篇空位分类与段跨邻题闸：U6完形Q5罩空5-8作废、紧框放行', async () => {
+  const { classifyBoxPaper, validateMeasureSegments, segmentSpanIssue } = await import('../server/services/questionBoxMeasure.js')
+  const qs = [5, 6, 7, 8].map(n => ({ id: 'q' + n, page_number: 1, content: `Passage ____ ${n}. A. one B. two C. three D. four` }))
+  const r = classifyBoxPaper({ imageCount: 1, allQuestions: qs, pageQuestions: qs })
+  assert.equal(r.kind, 'passage-cloze-options')
+  assert.ok(r.traits.includes('passage-cloze-options'))
+  const spanning = [
+    { no: 1, y_top: 300, y_bottom: 430 }, { no: 2, y_top: 340, y_bottom: 470 },
+    { no: 3, y_top: 380, y_bottom: 510 }, { no: 4, y_top: 420, y_bottom: 540 },
+  ]
+  assert.ok(segmentSpanIssue(spanning))
+  assert.equal(validateMeasureSegments(spanning, 4).ok, false)
+  const tight = spanning.map((sg, i) => ({ no: i + 1, y_top: 300 + i * 40, y_bottom: 338 + i * 40 }))
+  assert.equal(segmentSpanIssue(tight), null)
+  assert.equal(validateMeasureSegments(tight, 4).ok, true)
+  assert.match(MEASURE_PROMPT, /语篇空位\+集中选项行/)
+})
+
+test('并排一全宽一右半：左题右界钳到右题左界前，不罩入同行邻题', () => {
+  const boxes = {
+    q9: { x: 60, y: 600, width: 900, height: 60, left: 60, right: 960 },
+    q10: { x: 540, y: 605, width: 420, height: 55, left: 540, right: 960 },
+  }
+  const out = splitSideBySideBoxes(boxes, { q9: GENERIC(630), q10: GENERIC(632) })
+  assert.ok(out.q9.right <= 536, `q9右界${out.q9.right}不得罩入q10`)
+  assert.equal(out.q10.left, 540)
+})

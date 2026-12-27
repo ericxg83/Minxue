@@ -56,6 +56,14 @@ export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试
 那样会让它的框画到【下一道题】身上，比"框大一点"严重得多。
 单列题（独占一行）的 x_left/x_right 给正文全宽（约 60..960），不要切半。
 
+【语篇空位+集中选项行（完形/选词）：一段只罩本空一行】
+如果题目是语篇里编号的空位（如空5、空6…）、选项集中排在语篇下方，
+每段 y_top = 【本空所在那一行】的上沿，y_bottom = 【下一个空所在行】的上沿
+（本空是语篇最后一空时 y_bottom = 语篇结束、选项区开始处）。
+一段绝不许罩入相邻空位所在行，更不许把段画到下方选项区去罩选项行——
+选项行与空行之间隔着别的空，单框罩两处必然吞掉中间行；宁可只罩本空一行。
+stem_head 抄本空所在行空前空后的语篇原文，不是选项文字。
+
 【最关键的一条：边界必须落在空白带上】
 你给出的每一个 y 值，都是要用来在图上画一条横向分隔线的。
 把这条线画上去时，它【不允许压到任何一个字】—— 必须正好落在两行文字之间的空白缝隙里。
@@ -148,6 +156,25 @@ export function normalizeMeasureObj (content) {
  * @param {number} expected 该页题目数
  * @returns {{ok:true, sorted:Array}|{ok:false, error:string}}
  */
+
+/**
+ * 段跨邻题闸（2026-12-27 陆晨曦U6完形卷实锤）：Q5段罩空5-8四行、
+ * Q6罩空6-9、Q8整段落到选项区。顺序题段下沿越过下下题段顶 =
+ * 一段吞了≥2道邻题，整批作废重测（并排题同带下沿相等、段顶接近，
+ * 不触发：要求下下题段顶比本段顶低>40才算纵向顺序邻题）。
+ */
+export function segmentSpanIssue (sorted) {
+  for (let i = 0; i + 2 < (sorted || []).length; i++) {
+    const top = Number(sorted[i].y_top), bottom = Number(sorted[i].y_bottom)
+    const next2Top = Number(sorted[i + 2].y_top)
+    if (Number.isFinite(top) && Number.isFinite(bottom) && Number.isFinite(next2Top)
+      && next2Top > top + 40 && bottom > next2Top + 8) {
+      return `第 ${i + 1} 段跨邻题（${top}..${bottom} 罩入第 ${i + 3} 段顶 ${next2Top}），作废重试`
+    }
+  }
+  return null
+}
+
 export function validateMeasureSegments (segs, expected, list = null) {
   if (!Array.isArray(segs) || segs.length === 0) return { ok: false, error: '返回不可解析' }
   if (segs.length !== expected) {
@@ -201,6 +228,8 @@ export function validateMeasureSegments (segs, expected, list = null) {
       return { ok: false, error: `纵向区间乱序：第 ${i + 1} 题 y_top=${tops[i]} 高于第 ${i} 题 y_top=${tops[i - 1]}` }
     }
   }
+  const spanIssue = segmentSpanIssue(sorted)
+  if (spanIssue) return { ok: false, error: spanIssue }
   if (expected >= 3 && new Set(tops.map(t => Math.round(t / 8))).size === 1) {
     return { ok: false, error: '所有题共用同一纵向带（疑似整页占位）' }
   }
@@ -343,6 +372,8 @@ export function validateSubsetMeasureSegments (segs, list) {
       return { ok: false, error: `子集纵向区间乱序：印刷题号${segs[i].printed_no} y_top=${tops[i]} 高于上一段 ${tops[i - 1]}` }
     }
   }
+  const subsetSpanIssue = segmentSpanIssue(segs)
+  if (subsetSpanIssue) return { ok: false, error: '子集' + subsetSpanIssue }
   const listPrinted = arr.map(q => mainNo(q?.question_number))
   // 候选配题：{segs: 参与配题的段, indices: 对应清单下标}
   const candidates = []
@@ -491,6 +522,12 @@ export const BOX_PAPER_CLASSES = {
     check: '题干命中闸（段上移一行整批对上上一题即作废）',
     degrade: '段题对不上作废重测，不入缓存错框',
   },
+  'passage-cloze-options': {
+    label: '语篇空位+集中选项行（完形/选词）',
+    logic: '一段只罩本空所在语篇行（下沿=下一空行上沿）；选项集中在语篇下方，单矩形框罩空行+选项行必然吞中间邻空行，故不罩选项区；选项紧贴本空下一行且中间无邻空时才并入段',
+    check: '段跨邻题闸（段下沿越过下下段顶作废）+题干核对（stem_head须是空行语篇原文、非选项文字）',
+    degrade: '跨邻空/整段落选项区整批作废重测；宁可只罩空行或无框，不展示吞邻题错框',
+  },
   'bad-box-items': {
     label: '坏框个别题（只罩答案行/大片空白）',
     logic: '弱检出逐题看：多测一致+题干强命中时其余题照常出框，个别坏框不连累整页',
@@ -530,10 +567,14 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
   const pageQs = pageQuestions?.length ? pageQuestions : all
   const choiceLike = pageQs.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
   if (pageQs.length >= 3 && choiceLike >= Math.ceil(pageQs.length / 2)) traits.push('tight-options')
+  // 语篇空位形态：题干多数带空位标记且带选项（完形/选词，选项集中排版）
+  const blankLike = pageQs.filter(q => /_{2,}|（\s*）|\(\s*\)/.test(String(q?.content || ''))).length
+  if (pageQs.length >= 3 && blankLike >= Math.ceil(pageQs.length / 2) && choiceLike >= Math.ceil(pageQs.length / 2)) traits.push('passage-cloze-options')
   let kind
   if (paperMode) kind = 'retry-paper'
   else if (imageCount >= 2 && all.length >= 4 && maxPage <= 1) kind = 'page-data-all-first'
   else if (imageCount >= 2 && all.length >= 4 && maxPage < imageCount) kind = 'page-data-partial'
+  else if (traits.includes('passage-cloze-options')) kind = 'passage-cloze-options'
   else if (sideBySide) kind = 'side-by-side'
   else if (traits.includes('tight-options')) kind = 'tight-options'
   else kind = 'regular-single-column'
@@ -542,7 +583,7 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
     label: BOX_PAPER_CLASSES[kind].label,
     logic: BOX_PAPER_CLASSES[kind].logic,
     traits,
-    features: { imageCount, totalQuestions: all.length, pageQuestions: pageQs.length, maxQuestionPage: maxPage, choiceLike },
+    features: { imageCount, totalQuestions: all.length, pageQuestions: pageQs.length, maxQuestionPage: maxPage, choiceLike, blankLike },
   }
 }
 
@@ -732,6 +773,8 @@ export function anchorsTrulySideBySide (a, b) {
 export function splitSideBySideBoxes (boxes, anchorBoxes) {
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const ids = Object.keys(boxes || {}).filter(id => boxes[id])
+  const origLeft = Object.fromEntries(ids.map(id => [id, boxLeft(boxes[id])]))
+  const origRight = Object.fromEntries(ids.map(id => [id, boxRight(boxes[id])]))
   const sorted = [...ids].sort((a, b) => boxes[a].y - boxes[b].y)
   const clusters = []
   for (const id of sorted) {
@@ -767,8 +810,12 @@ export function splitSideBySideBoxes (boxes, anchorBoxes) {
     const bounds = []
     for (let i = 0; i < order.length - 1; i++) {
       const L = anchors[order[i]], R = anchors[order[i + 1]]
-      const bound = (Number.isFinite(L.right) && Number.isFinite(R.left) && L.right < R.left)
+      let bound = (Number.isFinite(L.right) && Number.isFinite(R.left) && L.right < R.left)
         ? Math.round((L.right + R.left) / 2) : Math.round((L.center + R.center) / 2)
+      // 锚点沟中点偏右实锤（期末复习3分界579探入右题开头）：模型段x界
+      // 更靠左时信模型界，不让锚点把分界推过右题题号。
+      const modelBound = Math.round((boxRight(boxes[order[i]]) + boxLeft(boxes[order[i + 1]])) / 2)
+      if (modelBound > spanLeft + 100 && modelBound < bound) bound = modelBound
       bounds.push(Math.max(spanLeft + 100, Math.min(spanRight - 100, bound)))
     }
     order.forEach((id, i) => {
@@ -776,6 +823,26 @@ export function splitSideBySideBoxes (boxes, anchorBoxes) {
       const right = i === order.length - 1 ? spanRight : bounds[i]
       boxes[id] = { ...boxes[id], x: left, width: right - left, left, right }
     })
+  }
+  // 同带一全宽一右半（2026-12-27 期末复习3 Q9整框横贯罩入同行Q10）：
+  // 锚点未判真并排时全宽恢复把左题右界放回全宽、罩入右题。右题框左界
+  // 本身就是分界证据：左题右界钳到右题左界-4。两题都切半（周末卷16
+  // Q8/Q9误切型）不触发，仍按非真并排恢复全宽。
+  for (const idL of ids) {
+    for (const idR of ids) {
+      if (idL === idR) continue
+      const L = boxes[idL], R = boxes[idR]
+      const overlap = Math.min(L.y + L.height, R.y + R.height) - Math.max(L.y, R.y)
+      if (overlap < Math.min(L.height, R.height) * 0.5) continue
+      if (origRight[idL] >= 850 && origLeft[idR] >= boxLeft(L) + 250 && boxRight(L) > origLeft[idR] + 40 && boxRight(R) > origLeft[idR] + 200) {
+        const right = origLeft[idR] - 4
+        boxes[idL] = { ...L, x: boxLeft(L), width: right - boxLeft(L), left: boxLeft(L), right }
+        if (boxLeft(boxes[idR]) < origLeft[idR]) {
+          const rr = boxRight(boxes[idR])
+          boxes[idR] = { ...boxes[idR], x: origLeft[idR], width: rr - origLeft[idR], left: origLeft[idR], right: rr }
+        }
+      }
+    }
   }
   return withLeftRight(boxes)
 }
