@@ -298,7 +298,12 @@ export function validateMeasureSegments (segs, expected, list = null) {
     }
     stemReported = reported; stemHits = hits
   }
-  return { ok: true, sorted, droppedIndices, stemReported, stemHits }
+  const blankShifts = sorted.map((sg, i) => {
+    const own = Number(String(list?.[i]?.content || '').match(/__(\d+)__/)?.[1])
+    const head = Number(String(sg.stem_head || '').match(/__(\d+)__/)?.[1])
+    return Number.isFinite(own) && Number.isFinite(head) ? head - own : 0
+  })
+  return { ok: true, sorted, droppedIndices, stemReported, stemHits, blankShifts }
 }
 
 /**
@@ -460,7 +465,19 @@ export function validateSubsetMeasureSegments (segs, list) {
     return c.stemHits >= need
   }).sort((a, b) => (b.stemHits - a.stemHits) || (b.stemScore - a.stemScore))
   if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits || eligible[0].stemScore > eligible[1].stemScore)) {
-    return { ok: true, sorted: eligible[0].segs, indices: eligible[0].indices, droppedIndices: [], stemHits: eligible[0].stemHits, stemReported: eligible[0].segs.filter(sg => sg.stem_head).length }
+    // 子集完形空号核对（普通模式已有、子集此前缺）：整批空号不符≥半数
+    // =段整体移行作废重测；个别不符记 blankShifts 供行带吸附锚定修正。
+    const blankShifts = eligible[0].segs.map((sg, i) => {
+      const own = Number(String(arr[eligible[0].indices[i]]?.content || '').match(/__(\d+)__/)?.[1])
+      const head = Number(String(sg.stem_head || '').match(/__(\d+)__/)?.[1])
+      return Number.isFinite(own) && Number.isFinite(head) ? head - own : 0
+    })
+    const blankReported = blankShifts.filter((v, i) => /__\d+__/.test(String(eligible[0].segs[i].stem_head || ''))).length
+    const blankMismatch = blankShifts.filter(v => v !== 0).length
+    if (blankReported >= 3 && blankMismatch * 2 >= blankReported) {
+      return { ok: false, error: `子集完形空号核对：${blankMismatch}/${blankReported}段stem_head空号与本题不符（疑段整体移行），作废重试` }
+    }
+    return { ok: true, sorted: eligible[0].segs, indices: eligible[0].indices, droppedIndices: [], stemHits: eligible[0].stemHits, stemReported: eligible[0].segs.filter(sg => sg.stem_head).length, blankShifts }
   }
   if (eligible.length > 1) {
     return { ok: false, error: `子集段配题多解歧义（候选清单下标 ${eligible.map(g => g.indices.join('/')).join(' | ')}），作废重试` }
@@ -646,7 +663,8 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
  * 题号重启处首带与次带间有间隙=章节标题带，排除。
  * 无行带/形态不符原样返回，不整页无框。
  */
-export function snapBoxesToLineBands (boxes, list, bands = []) {
+export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
+  const blankShifts = opts.blankShifts || {} // id->stem_head空号-本题空号（+1=段落下一空行，框须上移一带）
   const clean = (bands || []).filter(b => Number.isFinite(b?.top) && Number.isFinite(b?.bottom) && b.bottom > b.top && b.bottom - b.top <= 60)
     .sort((a, b) => a.top - b.top)
   if (!clean.length || !boxes) return boxes
@@ -678,7 +696,20 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
     // 完形不带 prevBottom 过滤：一题错位会级联把下一题的本空带滤掉
     // （陈 Q13 型）；中心选带本身防串行。单选/标题类保留顺序约束。
     const inside = isCloze ? bandsIn(b) : bandsIn(b).filter(bd => bd.top >= prevBottom - 4)
-    if (!inside.length) { if (isCloze || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); return }
+    if (!inside.length) {
+      // 完形框落在合并大带内（陈Q16型：525..610两空行+手写并一带被
+      // ≤60过滤，框525..568罩两空行）：收成合并带顶起的典型行高单行。
+      if (isCloze) {
+        const merged = (bands || []).find(bd => bd.bottom - bd.top > 60 && bd.top <= b.y + 8 && bd.bottom >= b.y + b.height - 8)
+        if (merged) {
+          const hs = clean.map(bd => bd.bottom - bd.top).sort((x, y) => x - y)
+          const med = hs[Math.floor(hs.length / 2)] || 24
+          b.y = Math.max(0, Math.round(merged.top - 3)); b.height = Math.round(med + 6)
+          prevBottom = b.y + b.height; return
+        }
+      }
+      if (isCloze || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); return
+    }
     if (isCloze) {
       // 顺序选带（2026-12-27 陈子集完形实锤）：按框中心选带时框整体
       // 下移一行就选到下一空行（Q11/Q16），子集页首题无上一题下沿
@@ -690,7 +721,16 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
       // 陈 Q4/Q8 由过变错，严格劣于中心法。顺序约束只保留
       // prevBottom 过滤（不选上一题已占带），选带认框中心。
       const center = b.y + b.height / 2
-      const band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
+      let band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
+      // 空号锚定修正（陈子集页Q11/Q13实锤）：stem_head空号比本题大1=
+      // 段实际落在下一空行，单行下移框形态与正确框不可区分，唯空号可判；
+      // 选带上移一带（小1则下移一带），无邻带不修正。
+      const shift = Number(blankShifts[q.id]) || 0
+      if (shift !== 0) {
+        const bi = clean.indexOf(band)
+        const target = clean[bi - Math.sign(shift)]
+        if (target && Math.abs(target.top - band.top) <= 70) band = target
+      }
       // 合并行带（手写连笔把两行墨迹并成一带，Q13跨两行型）：
       // 带高远超典型行高时下沿收回典型行高，不吞下一行。
       const heights = clean.map(bd => bd.bottom - bd.top).sort((x, y) => x - y)
@@ -712,7 +752,7 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
         // 只并第三带=AB 行，CD 行被 Q8 含入）。逐带续并：完整落框内
         // 且与上一带间隙紧才并，上限四带。
         let n = 2
-        while (n < Math.min(use.length, 4) && use[n].bottom <= b.y + b.height + 4 && use[n].top - use[n - 1].bottom <= 16) n++
+        while (n < Math.min(use.length, 4) && use[n].bottom <= b.y + b.height + 4 && use[n].top - use[n - 1].bottom <= 28) n++
         use = use.slice(0, n)
       }
       if (use.length === 1) {
@@ -1850,7 +1890,9 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${sorted.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${sorted.length - bad} 条正常出框`)
     const stemVerified = !subsetMode && stemTrustSegments({ stemReported: gate.stemReported, stemHits: gate.stemHits, boxes, list, anchorBoxes })
-    return { boxes: snapBoxesToLineBands(subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), list, bands), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0 }
+    const blankShiftsById = {}
+    ;(gate.blankShifts || []).forEach((v, i) => { if (v) blankShiftsById[list[segListIdx[i]].id] = v })
+    return { boxes: snapBoxesToLineBands(subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), list, bands, { blankShifts: blankShiftsById }), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0, blankShifts: blankShiftsById }
   }
 
   // 两次尝试都失败
@@ -1912,7 +1954,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   // 子集段本身已过连续/题干/偏移闸，信模型段界，只做并排分框。
   if (!opts.skipTile) tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments })
   else splitSideBySideBoxes(boxes, anchorBoxes)
-  snapBoxesToLineBands(boxes, list, bands) // 行带吸附收口：完形单带/单选两带/标题带排除
+  snapBoxesToLineBands(boxes, list, bands, { blankShifts: opts.blankShifts || {} }) // 行带吸附收口：完形单带/单选两带/标题带排除
   const residualIssues = partialBoxIssues(boxes, list, anchorBoxes, bands).filter(x => !trustSegments || !anchorIssue(x)) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
@@ -2102,14 +2144,14 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       return
     }
     if (Array.isArray(r.bands) && r.bands.length) pageBands = r.bands
-    const scored = scoreMeasureBoxes(r.boxes, scoreListOf(r.boxes), anchorBoxes, pageBands, { skipTile: subsetMode, trustSegments: r.stemVerified === true })
+    const scored = scoreMeasureBoxes(r.boxes, scoreListOf(r.boxes), anchorBoxes, pageBands, { skipTile: subsetMode, trustSegments: r.stemVerified === true, blankShifts: r.blankShifts || {} })
     // 诊断（2026-12-21）：模型原始段界进 attempts，health 可见段本身下移还是
     // 平铺分界推过下一题题干（陈昊煜Day07第2/3、7/8分界一线之差无据可查）。
     const rawSegs = Array.isArray(r.raw?.segments)
       ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
       : null
     attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, ...diag })
-    if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true })
+    if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {} })
     else {
       lastError = scored.error
       if (/罩不住本题答案行/.test(scored.error || '')) anchorGateRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemStrong: (r.stemReported || 0) >= 3 && (r.stemHits || 0) * 3 >= (r.stemReported || 0) * 2 })
@@ -2190,7 +2232,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     if (i > 0 && now() - started > deadlineMs) break
     record(await runOne(i, lastError))
   }
-  const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score, stemVerified: x.stemVerified === true }))
+  const candidates = okRuns.map(x => ({ label: `run${x.run}`, boxes: x.boxes, score: x.score, rank: x.score, stemVerified: x.stemVerified === true, blankShifts: x.blankShifts || {} }))
   // 中位拼框只认同意对或≥3测过闸（两测不一致时上中位恒等于偏下那测，
   // 周末卷16回归实锤）；两测不一致且无第三测时选单测最高分，不拼。
   const medianEligible = okRuns.length >= 3
@@ -2286,7 +2328,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   }
   candidates.sort((a, b) => b.rank - a.rank)
   const best = candidates[0]
-  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true, anchorSuspect: best.anchorSuspect === true, weakPartialAccepted: best.weakPartial === true, degradedPartialAccepted: best.degradedPartial === true }
+  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, blankShifts: best.blankShifts || {}, stemVerified: best.stemVerified === true, anchorSuspect: best.anchorSuspect === true, weakPartialAccepted: best.weakPartial === true, degradedPartialAccepted: best.degradedPartial === true }
 }
 
 const clamp = (v) => Math.max(0, Math.min(1000, Number.isFinite(v) ? v : 0))

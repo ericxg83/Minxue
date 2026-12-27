@@ -1500,3 +1500,37 @@ test('行带吸附回退：完形平铺高框中心选带不整体上移、单�
   assert.ok(sout.s7.y + sout.s7.height >= 299, `s7须含CD行275..299，下沿${sout.s7.y + sout.s7.height}`)
   assert.ok(sout.s8.y >= 307, `s8上沿${sout.s8.y}不得含CD行275`)
 })
+
+test('空号锚定修正+合并带收行+单选续并间隙：陈子集页与陆单选实数回放', async () => {
+  const { snapBoxesToLineBands, validateSubsetMeasureSegments } = await import('../server/services/questionBoxMeasure.js')
+  // 陈周末卷六第2页 health 实数（2026-12-27 10:49 measured）：bands 与框
+  const bands = [[0,56],[60,103],[105,143],[154,163],[167,191],[193,235],[240,259],[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[662,683],[685,809],[811,859],[872,910],[916,929]].map(([top,bottom]) => ({ top, bottom }))
+  const cloze = [11,12,13,16].map(n => ({ id: 'c' + n, question_number: n, content: `Passage blank __${n + 3}__ in this English sentence here` }))
+  const boxes = {
+    c11: { x: 60, y: 280, width: 900, height: 23, left: 60, right: 960 }, // 落空15行283..300，本空14行261..280
+    c12: { x: 60, y: 323, width: 900, height: 46, left: 60, right: 960 },
+    c13: { x: 60, y: 387, width: 900, height: 34, left: 60, right: 960 }, // 落空17行390..418，本空16行371..388
+    c16: { x: 60, y: 525, width: 900, height: 43, left: 60, right: 960 }, // 合并带525..610内罩两空行
+  }
+  const out = snapBoxesToLineBands(structuredClone(boxes), cloze, bands, { blankShifts: { c11: 1, c13: 1 } })
+  assert.equal(out.c11.y, 258, 'c11空号+1须上移一带落261带')
+  assert.equal(out.c13.y, 368, 'c13空号+1须上移一带落371带')
+  assert.ok(out.c16.y === 522 && out.c16.height <= 36, `c16合并带须收成带顶单行，实得${out.c16.y}+${out.c16.height}`)
+  // 子集空号闸：整批不符作废、个别不符记shift
+  const list = [11,12,13,14].map(n => ({ id: 'q' + n, question_number: n, content: `Passage blank __${n + 3}__ continues here` }))
+  const mk = (headOff) => list.map((q, i) => ({ no: i + 1, printed_no: q.question_number + 3, y_top: 100 + i * 40, y_bottom: 130 + i * 40, stem_head: `Passage blank __${q.question_number + 3 + headOff(i)}__ continues` }))
+  assert.equal(validateSubsetMeasureSegments(mk(() => 1), list).ok, false, '子集整批空号差一须作废')
+  const one = validateSubsetMeasureSegments(mk(i => i === 0 ? 1 : 0), list)
+  assert.equal(one.ok, true); assert.deepEqual(one.blankShifts, [1, 0, 0, 0])
+  // 单选CD行与AB行间隙22（>旧16）：完整落框内须续并，Q8不含CD
+  const choice = [6, 7, 8].map(n => ({ id: 's' + n, question_number: n, content: `He ___ to school ${n}` }))
+  const sb = [{top:100,bottom:124},{top:135,bottom:159},{top:170,bottom:194},{top:205,bottom:229},{top:251,bottom:275},{top:310,bottom:334},{top:345,bottom:369}]
+  const sboxes = {
+    s6: { x: 60, y: 97, width: 900, height: 70, left: 60, right: 960 },
+    s7: { x: 60, y: 167, width: 900, height: 115, left: 60, right: 960 },
+    s8: { x: 60, y: 248, width: 900, height: 125, left: 60, right: 960 },
+  }
+  const sout = snapBoxesToLineBands(structuredClone(sboxes), choice, sb)
+  assert.ok(sout.s7.y + sout.s7.height >= 275, `s7须含CD行251..275，下沿${sout.s7.y + sout.s7.height}`)
+  assert.ok(sout.s8.y >= 307, `s8上沿${sout.s8.y}不得含CD行251`)
+})
