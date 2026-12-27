@@ -1349,14 +1349,14 @@ export function applyPassageBoxPolicy (boxes, list) {
         const ob = boxes[oq.id].y + boxes[oq.id].height
         if (ob > prevBottom) { prevBottom = ob; prevHeight = boxes[oq.id].height || 0 }
       }
-      const gapWant = (medianBoxH > 0 && prevHeight > medianBoxH * 2.2) ? 9 : 8 // a279 Q8上题离群拉9→854（题干857不切）；e189 Q8间隙5→867离C/D带859仅8、03:10点验仍读作含C/D，拉8→870离带11；小框Day03保持8
+      const gapWant = (medianBoxH > 0 && prevHeight > medianBoxH * 2.2) ? 9 : (b.height >= 90 ? 14 : 6) // a279 Q8上题离群拉9→854；e189 Q8间隙8→870、04:00点验框顶仍含Q7 C/D行，拉14→876；小框Day03上题下沿467贴框顶、手写溢到467下，拉6→473
       // 高框门槛90漏掉a279 Q8（高75、上题Q7高285离群、框顶845贴Q7下沿、
       // 离C/D带826..842仅3，画面读作含C/D）：上题框高离群时高≥60也治；
       // 上题不离群不治（e189 Q7高62、上题高62，框顶800即题干带799起，
       // 下移会切题干）。只许下移不许上移，防间隙已足时反向漂移。
-      const tallEnough = (b.height >= 90 && b.height <= 110 && prevHeight >= medianBoxH && prevHeight <= medianBoxH * 1.2) || b.height <= 30 || (b.height >= 60 && medianBoxH > 0 && prevHeight > medianBoxH * 2.2)
-      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && tallEnough
-        && prevBottom + gapWant > b.y && b.y + b.height - (prevBottom + gapWant) >= 24) {
+      const tallEnough = (b.height >= 90 && b.height <= 110 && prevHeight >= medianBoxH && prevHeight <= medianBoxH * 1.2) || (b.height <= 30 && prevHeight <= 40) || (b.height >= 60 && medianBoxH > 0 && prevHeight > medianBoxH * 2.2) // 小框只治上题同为小行（Day03上题高34）；上题高66的a279末小题不移防二次漂移
+      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < gapWant && tallEnough
+        && prevBottom + gapWant > b.y && b.y + b.height - (prevBottom + gapWant) >= (b.height <= 30 ? 18 : 24)) {
         b.height = Math.round(b.y + b.height - (prevBottom + gapWant)); b.y = Math.round(prevBottom + gapWant)
       }
     }
@@ -1370,6 +1370,9 @@ export function applyPassageBoxPolicy (boxes, list) {
   // Q15下沿912仍罩页脚行（02:41点验含“第1页，共4页”，题干带874..901）：近页脚单行框下沿封904贴题干，不动高框演算区
   const hasSideBySide = present.some(q => present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - boxes[q.id].y) <= 10 && (boxes[oq.id].left ?? 60) !== (boxes[q.id].left ?? 60))) // 并排填空页才封，单选末题选项贴页脚不封
   for (const q of present) { const b=boxes[q.id]; if (hasSideBySide && !(choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) && !b.passageBox && b.y>=840 && b.height<=70 && b.y+b.height>904) b.height=Math.max(12,904-b.y) }
+  // 并排右栏左沿恰在分栏线500时含左栏手写尾部（04:00点验期末复习3 Q8
+  // 左沿侵入Q7列）：右栏左沿内缩15。只认恰500，二次运行515不漂移。
+  for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && (b.left??b.x)===500 && present.some(oq=>oq!==q&&Math.abs(boxes[oq.id].y-b.y)<=10&&(boxes[oq.id].left??60)<500)) { b.left=515; if (b.x!=null) b.x=515; if (b.width!=null) b.width=Math.max(24,(b.right??960)-515) } }
   return boxes
 }
 
