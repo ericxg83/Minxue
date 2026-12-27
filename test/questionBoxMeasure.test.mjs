@@ -2074,8 +2074,8 @@ test('U6集中选项尾纳入整段+单选CD带回填Q7锚点不拉回Q8 2026-12
   const list=tops.map((_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
   const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i],height:25,left:60,right:960}]))
   const out=applyPassageBoxPolicy(structuredClone(boxes),list)
-  assert.ok(out.u5.y+out.u5.height>=680,`整段须含集中选项尾，实得下沿${out.u5.y+out.u5.height}`)
-  assert.ok(out.u5.y+out.u5.height<730,'整段不得罩II篇首')
+  assert.ok(out.u5.y+out.u5.height>=675,`整段须含集中选项尾，实得下沿${out.u5.y+out.u5.height}`)
+  assert.ok(out.u5.y+out.u5.height<=685,'整段不得含II标题行（首空798上方120）')
   assert.equal(out.u6.y,out.u5.y); assert.equal(out.u6.height,out.u5.height)
   // 单选health实数+锚点：Q7框560..808、CD带826..842、Q8框823..920，
   // Q8锚点落CD带。丢带回填Q7下沿845，锚点并集拉回后顺序钳制收口。
@@ -2089,4 +2089,17 @@ test('U6集中选项尾纳入整段+单选CD带回填Q7锚点不拉回Q8 2026-12
   assert.ok(sOut.s7.y+sOut.s7.height>=845,`Q7须含C/D带，实得下沿${sOut.s7.y+sOut.s7.height}`)
   assert.ok(sOut.s8.y>=845,`Q8须排除C/D带，实得上沿${sOut.s8.y}`)
   assert.ok(sOut.s8.y<=857,'Q8须含自身题干带857')
+})
+
+test('U6整段不含II标题+单选缓存路径Q8排除CD 2026-12-27', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // 缓存框（无行带吸附）：Q7框560..808、Q8框823..889，CD带826..842在Q8框顶
+  const sList=Array.from({length:9},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word'}))
+  const sTops=[[35,130],[165,80],[245,158],[425,53],[478,47],[525,35],[560,248],[823,66],[889,54]]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1],left:60,right:960}]))
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s7.y+sOut.s7.height>=845,`Q7须回填含C/D带，实得下沿${sOut.s7.y+sOut.s7.height}`)
+  assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`Q8须排除C/D且含自身题干，实得上沿${sOut.s8.y}`)
+  const again=applyPassageBoxPolicy(structuredClone(sOut),sList)
+  assert.equal(again.s8.y,sOut.s8.y,'二次打开幂等不漂移')
 })

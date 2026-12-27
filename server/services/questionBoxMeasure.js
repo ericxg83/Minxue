@@ -1131,9 +1131,10 @@ export function applyPassageBoxPolicy (boxes, list) {
       if (prevQ) top = Math.max(top, boxes[prevQ.id].y + boxes[prevQ.id].height + 2)
       // 集中选项区纳入整段（2026-12-27 20:22点验U6漏(7)-(10)选项尾：
       // 末空顶498→II首空顶798空距300，中间是本大题集中选项区+II标题/
-      // 篇首；空距>180才扩，下沿停在下一大题首空顶上方90含选项尾、
-      // 不罩II。陈IV→V空距约117（无集中选项区）不扩，整段不回退。
-      if (nextQ && boxes[nextQ.id].y - lastTop > 180) bottom = Math.max(bottom, boxes[nextQ.id].y - 90)
+      // 篇首；空距>180才扩，下沿停在下一大题首空顶上方120含选项尾、
+      // 不罩II（上方90实测含II标题+中文说明行，2026-12-27 20:33点验）。
+      // 陈IV→V空距约117（无集中选项区）不扩，整段不回退。
+      if (nextQ && boxes[nextQ.id].y - lastTop > 180) bottom = Math.max(bottom, boxes[nextQ.id].y - 120)
       if (nextQ && boxes[nextQ.id].y > lastTop) bottom = Math.min(bottom, boxes[nextQ.id].y - 2)
       top = Math.round(Math.max(0, Math.min(top, firstTop)))
       bottom = Math.round(Math.max(bottom, top + spacing))
@@ -1185,18 +1186,28 @@ export function applyPassageBoxPolicy (boxes, list) {
     // 同列、上方、底边伸进本框的邻框取最深底边钳制；下沿只须越过
     // 邻框底边（旧+20门槛在Q8框高小、重叠约一行时够不着，20:04点验
     // 单选Q8仍含Q7 C/D）。并排同顶不触发（邻框顶须严格在上方）。
+    const heights = present.map(q => boxes[q.id].height || 0).sort((a, b) => a - b)
+    const medianH = heights[Math.floor(heights.length / 2)] || 0
     for (const q of present) {
       const b = boxes[q.id]
       if (b.passageBox) continue
-      let clampTop = null
+      let clampTop = null, extendBox = null
       for (const oq of present) {
         if (oq === q) continue
         const o = boxes[oq.id]
         if (o.passageBox || o.y >= b.y || !xOverlap(o, b)) continue
         const oBottom = o.y + o.height
         if (oBottom - b.y >= 12 && oBottom < b.y + b.height - 8) clampTop = Math.max(clampTop ?? 0, oBottom)
+        // 缓存路径无行带吸附（2026-12-27 20:33点验Q8仍含Q7 C/D）：
+        // 上题框高离群且下沿紧贴本题上沿上方时，C/D续行带落在间隙+
+        // 本题框顶（Q7下沿808、CD带826..842、Q8顶823），回填上题
+        // 下沿到续行带底、本题上沿钳到该处，CD只归上题。
+        else if (medianH > 0 && o.height > medianH * 1.8 && b.y - oBottom >= 0 && b.y - oBottom <= 24
+          && oBottom + 37 > b.y && oBottom + 37 - b.y <= 34 && oBottom + 37 < b.y + b.height - 8
+          && (clampTop == null || oBottom + 37 > clampTop)) { clampTop = oBottom + 37; extendBox = o }
       }
       if (clampTop != null) {
+        if (extendBox && clampTop > extendBox.y + extendBox.height) extendBox.height = Math.round(clampTop - extendBox.y)
         b.height = Math.round(b.y + b.height - clampTop)
         b.y = Math.round(clampTop)
       }
