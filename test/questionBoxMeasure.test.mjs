@@ -2527,3 +2527,30 @@ test('05:18点验续修：贴页底高框Q8间隙18顶880，过项不回退', as
   out=applyPassageBoxPolicy(structuredClone(b),l)
   assert.equal(out.q5.y,477,'Day03 Q3不回退')
 })
+
+test('部分缺失卷：无题页走子集量法，有题页按页量不回退', async () => {
+  const { shouldSubsetMeasure } = await import('../server/services/questionBoxMeasure.js')
+  // 全挂第1页恒子集
+  assert.equal(shouldSubsetMeasure({ kind: 'page-data-all-first', pageNumber: 1, pageQuestionCount: 30, maxQuestionPage: 1 }), true)
+  // 部分缺失：4页图题只挂到第2页，第3/4页无题挂 -> 子集（不再报无题）
+  assert.equal(shouldSubsetMeasure({ kind: 'page-data-partial', pageNumber: 3, pageQuestionCount: 0, maxQuestionPage: 2 }), true)
+  assert.equal(shouldSubsetMeasure({ kind: 'page-data-partial', pageNumber: 4, pageQuestionCount: 0, maxQuestionPage: 2 }), true)
+  // 部分缺失有题挂的页按页量，保已验口径
+  assert.equal(shouldSubsetMeasure({ kind: 'page-data-partial', pageNumber: 2, pageQuestionCount: 4, maxQuestionPage: 2 }), false)
+  assert.equal(shouldSubsetMeasure({ kind: 'page-data-partial', pageNumber: 1, pageQuestionCount: 2, maxQuestionPage: 2 }), false)
+  // 规整/重练/语篇类不走子集，哪怕本页无题（真无题终局）
+  assert.equal(shouldSubsetMeasure({ kind: 'regular-single-column', pageNumber: 3, pageQuestionCount: 0, maxQuestionPage: 3 }), false)
+  assert.equal(shouldSubsetMeasure({ kind: 'retry-paper', pageNumber: 2, pageQuestionCount: 0, maxQuestionPage: 1 }), false)
+  assert.equal(shouldSubsetMeasure({ kind: 'passage-cloze-options', pageNumber: 2, pageQuestionCount: 0, maxQuestionPage: 1 }), false)
+})
+
+test('分类诊断计数：审计清扫含主类/形态/子集覆盖/部分空页且只给计数', async () => {
+  const src = await (await import('node:fs/promises')).readFile(new URL('../server/services/pageNumberAuditSweep.js', import.meta.url), 'utf8')
+  for (const k of ['classCounts', 'subsetBoxCoverage', 'partialEmptyPages', 'tightOptions', 'passageCloze', 'fullyBoxed', 'partlyBoxed', 'unboxed']) {
+    assert.ok(src.includes(k), k)
+  }
+  // health 免登录：诊断不得带学生/卷名/任务id
+  assert.ok(!/student|task_name|task_id AS|t\.id AS/.test(src.replace(/q\.task_id|sb\.id|tp\.id/g, '')), '只给计数')
+  const idx = await (await import('node:fs/promises')).readFile(new URL('../server/index.js', import.meta.url), 'utf8')
+  assert.ok(idx.includes('shouldSubsetMeasure'), '量框入口须用子集判定（含部分缺失无题页）')
+})

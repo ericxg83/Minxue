@@ -575,9 +575,9 @@ export const BOX_PAPER_CLASSES = {
   },
   'page-data-partial': {
     label: '页码部分缺失',
-    logic: '按页取题量框，但本页题量异常（远超单页常态）时提示核对页码数据',
-    check: '同规整单栏四闸',
-    degrade: '同规整单栏；页码回填方案未定前不擅自改数据',
+    logic: '有题挂的页按页取题量框；无题挂的页/超出题目最大页码的页走子集量法（清单=整卷题，只切本页真有的连续一段），不再报该页没有题目',
+    check: '有题页同规整单栏四闸；无题页同子集类连续子集/印刷偏移/题干命中闸',
+    degrade: '整卷已在别页出框=终局无框不重试；页码回填方案未定前不擅自改数据',
   },
   'side-by-side': {
     label: '并排题左右分界',
@@ -671,6 +671,18 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
   }
 }
 
+
+/**
+ * 是否走子集量法（2026-12-28 部分缺失2卷处理）：全挂第1页恒走子集；
+ * 部分缺失卷有题挂的页按页量（保20项已验口径），无题挂的页或页号
+ * 超出题目最大页码的页——本页真题被挂在别页，按页取题只会报无题/
+ * 漏框——改走子集（整卷清单只切本页连续一段，配题闸同全挂类）。
+ */
+export function shouldSubsetMeasure ({ kind, pageNumber = 1, pageQuestionCount = 0, maxQuestionPage = 1 } = {}) {
+  if (kind === 'page-data-all-first') return true
+  if (kind !== 'page-data-partial') return false
+  return pageQuestionCount <= 0 || Number(pageNumber) > Number(maxQuestionPage || 1)
+}
 
 /**
  * 行带吸附（2026-12-27 四卷点验实锤后定版）：模型段界与真实文字行带

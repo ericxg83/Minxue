@@ -4133,12 +4133,13 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // （段号+印刷题号双核，见 validateSubsetMeasureSegments）。
       // 先分类再走对应逻辑（2026-12-27 用户定）：分类口径唯一在
       // classifyBoxPaper，子集量法只认 page-data-all-first 类。
-      const { classifyBoxPaper } = await import('./services/questionBoxMeasure.js')
+      const { classifyBoxPaper, shouldSubsetMeasure } = await import('./services/questionBoxMeasure.js')
       paperClass = classifyBoxPaper({ imageCount: imgs.length, allQuestions: allRows })
-      subsetMode = paperClass.kind === 'page-data-all-first'
+      const pageRows = allRows.filter(q => Number(q.page_number || 1) === pageNumber)
+      subsetMode = shouldSubsetMeasure({ kind: paperClass.kind, pageNumber, pageQuestionCount: pageRows.length, maxQuestionPage: paperClass.features.maxQuestionPage })
       qs = subsetMode
         ? orderQuestionsForMeasure(allRows)
-        : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
+        : orderQuestionsForMeasure(pageRows)
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
     const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, applyPassageBoxPolicy, computePageLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect, cacheEntrySnapCurrent, BOX_SNAP_VERSION, validateFinalBoxes } = await import('./services/questionBoxMeasure.js')

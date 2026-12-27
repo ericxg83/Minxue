@@ -1,11 +1,19 @@
 /**
- * 题目页码缺失量化（2026-12-26 陈昊煜英语卷实锤后补）。
+ * 题目页码缺失量化 + 试卷分类诊断计数（2026-12-26 陈昊煜英语卷实锤后补，
+ * 2026-12-28 扩分类计数）。
  *
  * 老卷题目 page_number 全缺失/全为 1、多页图却全挂第 1 页，复核页量框
  * 清单混入别页题、整页无框。此前只有个案、没有受影响卷数。只读清扫：
  * 启动后跑一次、之后每 6 小时，计数进 health（只给计数，不带学生/卷名，
  * health 是免登录接口）。不改任何数据；子集量框已按此形态兜底出框，
  * 量化数字决定要不要再做页码回填。
+ *
+ * 分类计数口径与 classifyBoxPaper 对齐（主类按页码数据形态；形态
+ * traits 在 SQL 里按题干正则近似：选择题密排=带 A/B 选项题过半，
+ * 语篇完形=带空位题过半且（选项过半或英文题过半））。另计：
+ * 子集卷（全挂第1页）已出框覆盖（subsetV=7 缓存框题数 vs 整卷题数：
+ * 全覆盖/部分覆盖/未出框），部分缺失卷无题挂的空页数——剩余旧卷
+ * 逐卷点验与部分缺失处理都以此为据，不靠个案记忆。
  */
 import { query, TABLES } from '../config/neon.js'
 
@@ -19,7 +27,7 @@ export const sweepPageNumberAudit = async () => {
   try {
     const { rows } = await query(`
       WITH task_pages AS (
-        SELECT t.id,
+        SELECT t.id, t.result,
                CASE WHEN jsonb_typeof(t.images) = 'array'
                     THEN jsonb_array_length(t.images) ELSE 0 END AS image_count
         FROM ${TABLES.TASKS} t
@@ -28,22 +36,58 @@ export const sweepPageNumberAudit = async () => {
         SELECT q.task_id,
                COUNT(*)::int AS q_count,
                MAX(COALESCE(q.page_number, 1))::int AS max_page,
-               COUNT(DISTINCT COALESCE(q.page_number, 1))::int AS distinct_pages
+               COUNT(DISTINCT COALESCE(q.page_number, 1))::int AS distinct_pages,
+               COUNT(*) FILTER (WHERE q.content ~ '(^|\\s)A[.、．)]' AND q.content ~ '(^|\\s)B[.、．)]')::int AS choice_like,
+               COUNT(*) FILTER (WHERE q.content ~ '_{2,}|（\\s*）|\\(\\s*\\)')::int AS blank_like,
+               COUNT(*) FILTER (WHERE q.content ~ '([A-Za-z]{2,}[^A-Za-z]+){3}[A-Za-z]{2,}'
+                                  AND length(regexp_replace(q.content, '[^A-Za-z]', '', 'g'))
+                                      > length(regexp_replace(q.content, '[^\\u4e00-\\u9fff]', '', 'g')))::int AS english_like
         FROM ${TABLES.QUESTIONS} q
         WHERE q.deleted_at IS NULL AND q.task_id IS NOT NULL
         GROUP BY q.task_id
+      ),
+      subset_boxed AS (
+        SELECT tp.id,
+               COUNT(DISTINCT k.key)::int AS boxed_questions
+        FROM task_pages tp
+        LEFT JOIN LATERAL (
+          SELECT e.value AS entry
+          FROM jsonb_each(CASE WHEN jsonb_typeof(tp.result -> 'refinedBoxesStable') = 'object'
+                               THEN tp.result -> 'refinedBoxesStable' ELSE '{}'::jsonb END) e
+          WHERE (e.value ->> 'subsetV') = '7'
+        ) ent ON true
+        LEFT JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(ent.entry -> 'boxes') = 'object'
+                                          THEN ent.entry -> 'boxes' ELSE '{}'::jsonb END) k ON true
+        GROUP BY tp.id
+      ),
+      classified AS (
+        SELECT tp.image_count, tq.q_count, tq.max_page, tq.distinct_pages,
+               COALESCE(sb.boxed_questions, 0) AS boxed_questions,
+               (tp.image_count >= 2 AND tq.q_count >= 4 AND tq.max_page <= 1) AS is_all_first,
+               (tp.image_count >= 2 AND tq.q_count >= 4 AND tq.distinct_pages < tp.image_count
+                AND tq.max_page > 1) AS is_partial,
+               (tq.q_count >= 3 AND tq.choice_like >= CEIL(tq.q_count / 2.0)) AS tight_options,
+               (tq.q_count >= 3 AND tq.blank_like >= CEIL(tq.q_count / 2.0)
+                AND (tq.choice_like >= CEIL(tq.q_count / 2.0)
+                     OR tq.english_like >= CEIL(tq.q_count / 2.0))) AS passage_cloze
+        FROM task_pages tp
+        JOIN task_qs tq ON tq.task_id = tp.id
+        LEFT JOIN subset_boxed sb ON sb.id = tp.id
       )
       SELECT
-        COUNT(*) FILTER (WHERE tp.image_count >= 2)::int AS multi_image_tasks,
-        COUNT(*) FILTER (WHERE tp.image_count >= 2 AND tq.q_count >= 4
-                           AND tq.max_page <= 1)::int AS all_on_page1_tasks,
-        COALESCE(SUM(tq.q_count) FILTER (WHERE tp.image_count >= 2 AND tq.q_count >= 4
-                           AND tq.max_page <= 1), 0)::int AS all_on_page1_questions,
-        COUNT(*) FILTER (WHERE tp.image_count >= 2 AND tq.q_count >= 4
-                           AND tq.distinct_pages < tp.image_count
-                           AND tq.max_page > 1)::int AS partial_page_tasks
-      FROM task_pages tp
-      JOIN task_qs tq ON tq.task_id = tp.id
+        COUNT(*) FILTER (WHERE image_count >= 2)::int AS multi_image_tasks,
+        COUNT(*) FILTER (WHERE is_all_first)::int AS all_on_page1_tasks,
+        COALESCE(SUM(q_count) FILTER (WHERE is_all_first), 0)::int AS all_on_page1_questions,
+        COUNT(*) FILTER (WHERE is_partial)::int AS partial_page_tasks,
+        COUNT(*) FILTER (WHERE image_count >= 2 AND q_count >= 4
+                           AND NOT is_all_first AND NOT is_partial)::int AS regular_tasks,
+        COUNT(*) FILTER (WHERE image_count >= 2 AND tight_options)::int AS tight_options_tasks,
+        COUNT(*) FILTER (WHERE image_count >= 2 AND passage_cloze)::int AS passage_cloze_tasks,
+        COUNT(*) FILTER (WHERE is_all_first AND boxed_questions >= q_count)::int AS subset_fully_boxed_tasks,
+        COUNT(*) FILTER (WHERE is_all_first AND boxed_questions > 0 AND boxed_questions < q_count)::int AS subset_partly_boxed_tasks,
+        COUNT(*) FILTER (WHERE is_all_first AND boxed_questions = 0)::int AS subset_unboxed_tasks,
+        COALESCE(SUM(GREATEST(image_count - distinct_pages, 0)) FILTER (WHERE is_partial), 0)::int AS partial_empty_pages
+      FROM classified
     `)
     const r = rows[0] || {}
     _diag = {
@@ -52,6 +96,23 @@ export const sweepPageNumberAudit = async () => {
       allOnPage1Tasks: r.all_on_page1_tasks ?? null,
       allOnPage1Questions: r.all_on_page1_questions ?? null,
       partialPageTasks: r.partial_page_tasks ?? null,
+      // 分类诊断计数（2026-12-28）：主类 regular/all-first/partial +
+      // 形态 tight-options/passage-cloze（题干正则近似）+ 子集卷框
+      // 覆盖三档 + 部分缺失卷空页数。并排/坏框靠量框时锚点与成品框
+      // 判定，仍看 refineBoxesHistory 的 paperClass.traits，不在此近似。
+      classCounts: {
+        regular: r.regular_tasks ?? null,
+        pageDataAllFirst: r.all_on_page1_tasks ?? null,
+        pageDataPartial: r.partial_page_tasks ?? null,
+        tightOptions: r.tight_options_tasks ?? null,
+        passageCloze: r.passage_cloze_tasks ?? null,
+      },
+      subsetBoxCoverage: {
+        fullyBoxed: r.subset_fully_boxed_tasks ?? null,
+        partlyBoxed: r.subset_partly_boxed_tasks ?? null,
+        unboxed: r.subset_unboxed_tasks ?? null,
+      },
+      partialEmptyPages: r.partial_empty_pages ?? null,
     }
   } catch (e) {
     _diag = { at: new Date().toISOString(), error: String(e?.message || e).slice(0, 200) }
