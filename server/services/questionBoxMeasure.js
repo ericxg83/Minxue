@@ -1304,7 +1304,7 @@ export function applyPassageBoxPolicy (boxes, list) {
       // 并排填空框高52仍罩手写区（22:26点验Q9/Q10 712..764，印刷题干带
       // 724起、上方712..723是上一行手写）：半栏一至两行上沿下移12贴题干、
       // 高封顶40（724..764），下沿不动不罩下一行。
-      if (bw<600 && b.height>28 && nextTop<1000 && b.y+b.height>=nextTop-16) { const oneLine=present.some(oq=>oq!==q&&((boxes[oq.id].right??960)-(boxes[oq.id].left??60))<600&&boxes[oq.id].y<b.y&&boxes[oq.id].height>=20&&boxes[oq.id].height<=32); if(oneLine){ if(b.height>40)b.y+=12; b.height=28 } else if(b.height>40){ b.y+=12; b.height=40 } } // 22:37点验Q9/Q10高40仍罩手写，同页并排单行高26，封顶28贴题干
+      if (bw<600 && b.height>20 && nextTop<1000 && b.y+b.height>=nextTop-32) { const oneLine=present.some(oq=>oq!==q&&((boxes[oq.id].right??960)-(boxes[oq.id].left??60))<600&&boxes[oq.id].y<=b.y&&boxes[oq.id].height>=20&&boxes[oq.id].height<=32); if(oneLine){ if(b.height>40)b.y+=12; b.height=20 } else if(b.height>40){ b.y+=12; b.height=40 } } // 22:37点验Q9/Q10高40仍罩手写，同页并排单行高26，封顶28贴题干
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
         // Q15实数930..960、Q13下沿930贴住：prevBottom门把上扩挡死，
@@ -1323,7 +1323,7 @@ export function applyPassageBoxPolicy (boxes, list) {
     // 含题干+演算区；下一题同顶（并排）/距离过远不扩，防罩邻题。
     for (let i = 0; i < present.length - 1; i++) {
       const b = boxes[present[i].id], next = boxes[present[i + 1].id]
-      if (b.passageBox || b.height >= 24) continue
+      if (b.passageBox || b.height >= 24 || ((b.right??960)-(b.left??60))<600) continue // 并排半栏收高后不被细框扩高撑回（22:47 Q10）
       if (xOverlap(b, next) && next.y - b.y >= 36 && next.y - b.y <= 140) {
         b.height = Math.round(next.y - 6 - b.y)
       }
@@ -1340,8 +1340,8 @@ export function applyPassageBoxPolicy (boxes, list) {
       if (b.passageBox) continue
       if (present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10)) continue // 并排同顶行不移
       const prevBottom = Math.max(...present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
-      const gapWant = b.height >= 60 ? 12 : 8 // 高框(Q8高98)间隙拉12离CD带，小框Day03高26保持8不切题干；正确框854距845间隙9高66会误移，故高框须框顶贴上题下沿<8才移
-      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && (b.height >= 45 || b.height <= 30) && b.y + b.height - (prevBottom + gapWant) >= 24) {
+      const gapWant = b.height >= 90 ? 5 : 8 // 22:47点验间隙守卫误切Q5/Q7/Q8题干首行：只治高框Q8且只拉5贴题干867，小框Day03保持8
+      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && (b.height >= 90 || b.height <= 30) && b.y + b.height - (prevBottom + gapWant) >= 24) {
         b.height = Math.round(b.y + b.height - (prevBottom + gapWant)); b.y = Math.round(prevBottom + gapWant)
       }
     }
