@@ -1625,3 +1625,23 @@ test('缓存无bands读时现算行带+完形同带碰撞：陆单选Q8与陈Q13
   assert.equal(out.c13.y, 368, `c13同带碰撞须回371带，实得${out.c13.y}`)
   assert.equal(out.c14.y, 387, 'c14本空390带不许被带偏')
 })
+
+test('混合页完形重叠双上移+单选上题框高离群丢首带：health实数回放', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // 陈第2页 health 2026-12-27T04:23:09 实数：完形14-20+选择21-28混合页，
+  // blankShifts只有1题，Q16框387..421/Q17框417..447重叠、Q18/Q19同落525合并带
+  const chenBands = [[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657]].map(([top,bottom])=>({top,bottom}))
+  const chenList = [14,15,16,17,18,19,20,21,22].map(n=>({id:'q'+n,question_number:n,content:n<=20?`passage __${n}__ word word word word`:'choice question word word word word'}))
+  const chenBoxes = {q14:{y:258,height:25,left:60,right:960},q15:{y:323,height:46,left:60,right:960},q16:{y:387,height:34,left:60,right:960},q17:{y:417,height:30,left:60,right:960},q18:{y:516,height:40,left:60,right:960},q19:{y:522,height:30,left:60,right:960},q20:{y:596,height:29,left:60,right:960},q21:{y:659,height:27,left:60,right:960},q22:{y:682,height:30,left:60,right:960}}
+  const cout = snapBoxesToLineBands(structuredClone(chenBoxes), chenList, chenBands, { blankShifts: {} })
+  assert.equal(cout.q16.y, 368, `Q13(空16)须回371带，实得${cout.q16.y}`)
+  assert.equal(cout.q19.y, 490, `Q16(空19)须回493带，实得${cout.q19.y}`)
+  assert.equal(cout.q14.y, 258, 'Q11本空行不许被带偏')
+  // 陆单选 health 实数：Q7框560..819高259离群，Q8框823..889首带826=C/D行
+  const sBands = [[644,672],[675,812],[826,842],[857,886],[891,917],[927,940]].map(([top,bottom])=>({top,bottom}))
+  const sList = [5,6,7,8,9].map(n=>({id:'s'+n,question_number:n,content:'stem ___ word word'}))
+  const sBoxes = {s5:{y:452,height:83,left:60,right:960},s6:{y:535,height:25,left:60,right:960},s7:{y:560,height:259,left:60,right:960},s8:{y:823,height:66,left:60,right:960},s9:{y:889,height:54,left:60,right:960}}
+  const sout = snapBoxesToLineBands(structuredClone(sBoxes), sList, sBands)
+  assert.ok(sout.s8.y >= 845, `Q8须排除826 C/D带，实得${sout.s8.y}`)
+  assert.ok(sout.s8.y + sout.s8.height >= 917, 'Q8须含857题干+891选项带')
+})

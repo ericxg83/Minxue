@@ -712,19 +712,27 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 仍含 Q6 选项带、Q8 只落选项行——逐题独立吸附选错带。按卷面序
   // 维护上一题吸附后下沿，本题只在下沿之后选带，级联错位一次收口；
   // 完形同理只选上一空带之后的带，防下移吞邻空/错行。
+  // 混合页逐题分类（2026-12-27陈第2页实锤：完形7题+选择8题同页，
+  // 整页多数判据isCloze=false，完形吸附/碰撞兜底整页没触发，Q13/Q16
+  // 下移多轮修不掉）：编号空+英文语篇的题逐题走完形吸附。
+  const clozeQ = (q) => /__\d+__/.test(String(q?.content || '')) && englishLike >= Math.ceil(present.length / 2)
+  const origTops = Object.fromEntries(present.map(q => [q.id, boxes[q.id].y]))
+  const origHeights = present.map(q => boxes[q.id].height).sort((x, y) => x - y)
+  const medianBoxH = origHeights[Math.floor(origHeights.length / 2)] || 0
   let prevBottom = -Infinity
   let prevOrigBottom = -Infinity
+  let prevOrigHeight = 0
   let prevClozeBand = null // {idx, box} 完形同带碰撞兜底
   present.forEach((q, idx) => {
     const origBottom = boxes[q.id].y + boxes[q.id].height
     const b = boxes[q.id]
     // 完形不带 prevBottom 过滤：一题错位会级联把下一题的本空带滤掉
     // （陈 Q13 型）；中心选带本身防串行。单选/标题类保留顺序约束。
-    const inside = isCloze ? bandsIn(b) : bandsIn(b).filter(bd => bd.bottom > prevBottom + 4) // 合并带(CD+下题题干)top在prevBottom上但bottom在其下，须保留靠钳制排除CD，过滤掉则钳制够不着
+    const inside = clozeQ(q) ? bandsIn(b) : bandsIn(b).filter(bd => bd.bottom > prevBottom + 4) // 合并带(CD+下题题干)top在prevBottom上但bottom在其下，须保留靠钳制排除CD，过滤掉则钳制够不着
     if (!inside.length) {
       // 完形框落在合并大带内（陈Q16型：525..610两空行+手写并一带被
       // ≤60过滤，框525..568罩两空行）：收成合并带顶起的典型行高单行。
-      if (isCloze) {
+      if (clozeQ(q)) {
         const merged = (bands || []).find(bd => bd.bottom - bd.top > 60 && bd.top <= b.y + 8 && bd.bottom >= b.y + b.height - 8)
         if (merged) {
           const hs = clean.map(bd => bd.bottom - bd.top).sort((x, y) => x - y)
@@ -733,9 +741,9 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
           prevBottom = b.y + b.height; prevOrigBottom = origBottom; return
         }
       }
-      if (isCloze || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); return
+      if (clozeQ(q) || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); prevOrigBottom = origBottom; prevOrigHeight = b.height; return
     }
-    if (isCloze) {
+    if (clozeQ(q)) {
       // 顺序选带（2026-12-27 陈子集完形实锤）：按框中心选带时框整体
       // 下移一行就选到下一空行（Q11/Q16），子集页首题无上一题下沿
       // 约束更甚。改选上一题下沿之后、贴近本框上沿的最早一带：
@@ -776,10 +784,10 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         prevClozeBand.box.height = Math.round(t.bottom + 3) - prevClozeBand.box.y
       }
       prevClozeBand = { idx: bandIdx, box: b }
-      prevBottom = b.y + b.height; prevOrigBottom = origBottom
+      prevBottom = b.y + b.height; prevOrigBottom = origBottom; prevOrigHeight = origBottom - origTops[q.id]
       return
     }
-    if (isChoice) {
+    if (isChoice && !clozeQ(q)) {
       let use = inside
       // 首带已在上一题原框下沿内=上题选项续行（单选Q8含Q7 C/D实锤：
       // prevBottom 约束在吸附序异常时失效时兜底），三带以上才丢首带。
@@ -800,6 +808,14 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
         if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
       }
+      // 上题框高离群（陆单选Q7框高259 vs 中位70，平铺罩满）且本题首带
+      // 紧贴上题下沿：首带是上题选项续行溢入（Q8含Q7 C/D实锤，行带
+      // 合并钳制够不着），丢首带后按一带补下一带收口。
+      if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 2.2 && use[0].top - prevOrigBottom <= 12) use = use.slice(1)
+      if (use.length === 1) {
+        const next = clean.find(bd => bd.top >= use[0].bottom)
+        if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
+      }
       if (use.length >= 2) {
         let top = Math.max(0, Math.round(use[0].top - 3))
         // 首带与上题选项续行合并成一带（单选Q8含Q7 C/D实锤）：带丢不掉，
@@ -807,7 +823,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         if (idx > 0 && Number.isFinite(prevBottom) && top < prevBottom) top = Math.round(prevBottom)
         b.y = top; b.height = Math.round(use[use.length - 1].bottom + 3) - b.y
       }
-      prevBottom = b.y + b.height; prevOrigBottom = origBottom
+      prevBottom = b.y + b.height; prevOrigBottom = origBottom; prevOrigHeight = origBottom - origTops[q.id]
       return
     }
     // 题号重启标题带排除（周末卷16 Q4型）：新大题第1题框内首带与
@@ -819,6 +835,35 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       b.y = Math.round(inside[1].top - 3); b.height = Math.max(12, Math.round(inside[inside.length - 1].bottom + 3) - b.y)
     }
   })
+  // 完形连续框重叠双上移（陈Q13/Q16实锤：Q16框387..421与Q17框
+  // 417..447重叠、Q18/Q19框同落525合并带，整批自Q16起下移一行；
+  // 同带碰撞只移前空、下一空行带合并时inside为空，兜底够不着）。
+  // 连续编号空框重叠且原框顶不同（同行双空正确框顶相同不触发）=
+  // 两框都下移一带，各上移一带（含合并带序列）。
+  {
+    const allBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top).sort((x, y) => x.top - y.top)
+    const clozePresent = present.filter(clozeQ)
+    const shifted = new Set()
+    const upOne = (q) => {
+      if (shifted.has(q.id)) return
+      const b = boxes[q.id], center = b.y + b.height / 2
+      const band = allBands.filter(bd => bd.top >= b.y - 8 && bd.top <= b.y + b.height)
+        .sort((x, y) => Math.abs(x.top - b.y) - Math.abs(y.top - b.y))[0]
+        || [...allBands].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
+      const target = band && allBands[allBands.indexOf(band) - 1]
+      if (target && band.top - target.top <= 70) {
+        b.y = Math.max(0, Math.round(target.top - 3))
+        b.height = Math.round(target.bottom + 3) - b.y
+        shifted.add(q.id)
+      }
+    }
+    for (let i = 1; i < clozePresent.length; i++) {
+      const prev = boxes[clozePresent[i - 1].id], cur = boxes[clozePresent[i].id]
+      if (cur.y < prev.y + prev.height - 2 && origTops[clozePresent[i].id] !== origTops[clozePresent[i - 1].id]) {
+        upOne(clozePresent[i - 1]); upOne(clozePresent[i])
+      }
+    }
+  }
   // 并排题纵跨邻行钳制（期末复习3 Q7/Q8 型）：同顶一对的下沿不得
   // 贴到下一对上沿，留 6 间隙，防罩入下一行题干上半。
   const sorted = present.map(q => boxes[q.id]).filter(Boolean).sort((a, b) => a.y - b.y)

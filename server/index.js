@@ -4071,6 +4071,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 稳定缓存（2026-12-27用户定）：已过核对闸的框按题保留，修闸不再升版整页作废重测（量测方差让好框变差）；读时按当前闸复核、硬不合格才重测，force照常重测。旧版本键条目过闸迁移进稳定键。
     const cacheKey = 'refinedBoxesStable'
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
+    // 缓存写回按页 jsonb 合并（2026-12-27陈卷二次打开42-52秒实锤：整包
+    // result 快照写回，并行页请求互相覆盖别页条目，条目丢失下次打开重测）。
+    const writeBoxCacheEntry = (entry) => query(
+      `UPDATE ${TABLES.TASKS} SET result = jsonb_set(coalesce(result, '{}'::jsonb), ARRAY['refinedBoxesStable', $3], $2::jsonb, true) WHERE id = $1`,
+      [taskId, JSON.stringify(entry), String(pageNumber)])
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
     const imgs = Array.isArray(task.images) && task.images.length
@@ -4216,12 +4221,10 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {} }) // 旧缓存错框读时行带吸附收口，不重测
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null }] })
       if (cacheBands.length && !(cachedEntry.bands || []).length) {
-        const wb = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, boxes: cachedBoxes, bands: cacheBands } } }
-        await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(wb)]).catch(() => {})
+        await writeBoxCacheEntry({ ...cachedEntry, boxes: cachedBoxes, bands: cacheBands }).catch(() => {})
       }
       if (cachedSource !== cacheKey) { // 旧版好框过当前闸：迁移进稳定键带证据，之后不再因升版重测
-        const migrated = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } } } }
-        await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(migrated)]).catch(() => {})
+        await writeBoxCacheEntry({ ...cachedEntry, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } }).catch(() => {})
       }
       return res.json({ success: true, cached: true, boxes: cachedBoxes, paperClass, ...boxPagesPayload(cachedBoxes) })
     }
@@ -4315,8 +4318,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {} })
-        const fbResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, ...(subsetMode ? { subsetV: 7 } : {}) } } }
-        await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(fbResult)]).catch(() => {})
+        await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
         _refineInFlight.delete(inflightKey)
         return res.json({ success: true, cached: true, degraded: true, boxes: fbBoxes, paperClass, ...boxPagesPayload(fbBoxes) })
       }
@@ -4330,8 +4332,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     }
     _refineFailMemo.delete(memoKey)
     const evidence = { gateVersion: 1, score: r.score ?? null, picked: r.picked ?? null, stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, residualIssues: partialBoxIssues(r.boxes, qs, anchorBoxes, r.bands || []), perQuestion: Object.fromEntries(Object.entries(r.boxes).map(([id, b]) => [id, { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }])), verifiedAt: new Date().toISOString() }
-    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 3, ...(subsetMode ? { subsetV: 7 } : {}) } } }
-    await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
+    await writeBoxCacheEntry({ sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 3, ...(subsetMode ? { subsetV: 7 } : {}) })
     _refineInFlight.delete(inflightKey)
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
   } catch (error) {
