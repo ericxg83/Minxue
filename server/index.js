@@ -4202,7 +4202,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok
       && hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length === 0
-      && (!subsetMode || cachedEntry.shiftV === 1)) { // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
+      && (!subsetMode || cachedEntry.shiftV === 2)) { // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
       const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cachedEntry.bands || [], { blankShifts: cachedEntry.blankShifts || {} }) // 旧缓存错框读时行带吸附收口，不重测
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass })
       if (cachedSource !== cacheKey) { // 旧版好框过当前闸：迁移进稳定键带证据，之后不再因升版重测
@@ -4280,8 +4280,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         imageBuffer: buf, questions: qs, anchorBoxes, maxAttempts: 1, subsetMode,
         vendorChain: rotateMeasureChain(MEASURE_CHAIN, variant, lastError),
         extraInstruction: (MEASURE_VARIANT_HINTS[variant] || '')
-          + (subsetMode ? '\n子集模式重申：只切本页真有的题，每段 no=清单序号、printed_no=印刷题号、stem_head=该题题干句在卷面上的原文前30字（不含题号，完形空位保留空号标记如 __14__）（不是段首行/选项行），不在本页的题不要输出段。' : '')
-          + ((paperClass?.traits || []).includes('passage-cloze-options') ? '\n本卷是语篇空位+集中选项行（完形/选词）：每段只罩本空所在语篇行，y_top=本空行上沿、y_bottom=下一空行上沿；绝不许把段画到语篇下方选项区罩选项行，stem_head 抄本空行空前空后的语篇原文并保留空号标记（如 __14__）（不是 A/B/C/D 选项文字）。' : ''),
+          + (subsetMode ? '\n子集模式重申：只切本页真有的题，每段 no=清单序号、printed_no=印刷题号、stem_head=本段y_top所在行卷面原文前30字（照卷面抄不许抄清单，完形保留空号标记如 __14__ 并填blank_no=该行印的空号数字）（不是选项行），不在本页的题不要输出段。' : '')
+          + ((paperClass?.traits || []).includes('passage-cloze-options') ? '\n本卷是语篇空位+集中选项行（完形/选词）：每段只罩本空所在语篇行，y_top=本空行上沿、y_bottom=下一空行上沿；绝不许把段画到语篇下方选项区罩选项行，stem_head 抄本段y_top所在行空前空后的语篇原文并保留空号标记（如 __14__）、填blank_no=该行印的空号数字（不是 A/B/C/D 选项文字）。' : ''),
       }),
     })
     recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, paperClass, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
@@ -4301,7 +4301,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {} })
-        const fbResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 1, ...(subsetMode ? { subsetV: 7 } : {}) } } }
+        const fbResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 2, ...(subsetMode ? { subsetV: 7 } : {}) } } }
         await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(fbResult)]).catch(() => {})
         _refineInFlight.delete(inflightKey)
         return res.json({ success: true, cached: true, degraded: true, boxes: fbBoxes, paperClass, ...boxPagesPayload(fbBoxes) })
@@ -4316,7 +4316,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     }
     _refineFailMemo.delete(memoKey)
     const evidence = { gateVersion: 1, score: r.score ?? null, picked: r.picked ?? null, stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, residualIssues: partialBoxIssues(r.boxes, qs, anchorBoxes, r.bands || []), perQuestion: Object.fromEntries(Object.entries(r.boxes).map(([id, b]) => [id, { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }])), verifiedAt: new Date().toISOString() }
-    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 1, ...(subsetMode ? { subsetV: 7 } : {}) } } }
+    const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 2, ...(subsetMode ? { subsetV: 7 } : {}) } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     _refineInFlight.delete(inflightKey)
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })

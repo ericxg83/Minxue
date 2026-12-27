@@ -1572,3 +1572,28 @@ test('子集完形降级采用：题干强命中+残留全留白，无同意对�
   assert.equal(r.degradedPartialAccepted, true)
   assert.deepEqual(r.blankShifts, { d11: 1 }, '降级测blankShifts须带出入缓存锚定修正')
 })
+
+test('blank_no段首行空号推导shift+单选合并带上沿钳制+子集降级早停', async () => {
+  const { snapBoxesToLineBands, validateSubsetMeasureSegments, measureBestOf } = await import('../server/services/questionBoxMeasure.js')
+  const list = [11,12,13,14].map(n => ({ id: 'q' + n, question_number: n, content: `Passage blank __${n + 3}__ continues here` }))
+  const segs = list.map((q, i) => ({ no: i + 1, printed_no: q.question_number + 3, y_top: 100 + i * 40, y_bottom: 130 + i * 40, blank_no: q.question_number + 3 + (i === 0 ? 1 : 0), stem_head: q.content }))
+  const gate = validateSubsetMeasureSegments(segs, list)
+  assert.equal(gate.ok, true); assert.deepEqual(gate.blankShifts, [1, 0, 0, 0], 'blank_no比本题空号大1须shift+1')
+  // 单选Q8首带=Q7 CD行与Q8题干合并带：上沿钳到Q7吸附下沿之下
+  const choice = [7, 8, 9].map(n => ({ id: 's' + n, question_number: n, content: `He ___ to school ${n}` }))
+  const sb = [{top:100,bottom:124},{top:135,bottom:159},{top:170,bottom:194},{top:205,bottom:255},{top:265,bottom:289},{top:330,bottom:354},{top:365,bottom:389}]
+  const sboxes = {
+    s7: { x:60,y:97,width:900,height:100,left:60,right:960 },
+    s8: { x:60,y:202,width:900,height:90,left:60,right:960 },
+    s9: { x:60,y:327,width:900,height:65,left:60,right:960 },
+  }
+  const sout = snapBoxesToLineBands(structuredClone(sboxes), choice, sb)
+  assert.ok(sout.s8.y >= 197, `s8上沿${sout.s8.y}须钳到s7下沿之下排除CD行`)
+  // 子集降级坐实2测早停，不测满4轮
+  const dlist = [11,12,13,14].map(n => ({ id: 'd' + n, question_number: n, content: `English passage sentence blank __${n + 3}__ here` }))
+  let calls = 0
+  const mk = (off) => ({ boxes: Object.fromEntries(dlist.map((q, i) => [q.id, { x:60,y:100+i*100+off,width:900,height:24,left:60,right:960 }])),
+    bands: dlist.map((q, i) => ({ top:100+i*100+off, bottom:124+i*100+off })), stemHits: 4, stemReported: 4, blankShifts: { d11: 1 } })
+  const r = await measureBestOf({ list: dlist, subsetMode: true, measureFn: async () => mk((calls++) * 30) })
+  assert.ok(!r.error); assert.equal(calls, 2, `子集降级坐实须2测早停，实测${calls}测`)
+})

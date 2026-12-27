@@ -62,7 +62,7 @@ export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试
 （本空是语篇最后一空时 y_bottom = 语篇结束、选项区开始处）。
 一段绝不许罩入相邻空位所在行，更不许把段画到下方选项区去罩选项行——
 选项行与空行之间隔着别的空，单框罩两处必然吞掉中间行；宁可只罩本空一行。
-stem_head 抄本空所在行空前空后的语篇原文并保留空号标记（如 __5__），不是选项文字。
+stem_head 抄本段 y_top 所在行空前空后的语篇原文并保留空号标记（如 __5__），不是选项文字；另填 blank_no=本段 y_top 所在行里印的空号数字（照卷面读，不是清单空号；段落在下一空行就填下一空号）。
 
 【最关键的一条：边界必须落在空白带上】
 你给出的每一个 y 值，都是要用来在图上画一条横向分隔线的。
@@ -298,7 +298,7 @@ export function validateMeasureSegments (segs, expected, list = null) {
     }
     stemReported = reported; stemHits = hits
   }
-  const blankShifts = sorted.map((sg, i) => deriveBlankShift(sg.stem_head, list?.[i]?.content, list?.[i - 1]?.content, list?.[i + 1]?.content))
+  const blankShifts = sorted.map((sg, i) => deriveBlankShift(sg.stem_head, list?.[i]?.content, list?.[i - 1]?.content, list?.[i + 1]?.content, sg.blank_no))
   return { ok: true, sorted, droppedIndices, stemReported, stemHits, blankShifts }
 }
 
@@ -370,7 +370,10 @@ const stemHeadMatches = (head, content) => stemHeadMatchScore(head, content) > 0
 // （子集/完形提示此前没要求保留，陈Q11/Q13 shift恒0修正未生效实锤），
 // 退回文本判据：stem_head 与下一题题干对得比本题长=段落下一空行(+1)，
 // 与上一题对得更长=段落上一空行(-1)。
-const deriveBlankShift = (head, own, prev, next) => {
+const deriveBlankShift = (head, own, prev, next, blankNo) => {
+  const segBlank = Number(blankNo)
+  const ownB = Number(String(own || '').match(/__(\d+)__/)?.[1])
+  if (Number.isFinite(segBlank) && segBlank > 0 && Number.isFinite(ownB)) return segBlank - ownB
   const ownBlank = Number(String(own || '').match(/__(\d+)__/)?.[1])
   const headBlank = Number(String(head || '').match(/__(\d+)__/)?.[1])
   if (Number.isFinite(ownBlank) && Number.isFinite(headBlank)) return headBlank - ownBlank
@@ -480,7 +483,7 @@ export function validateSubsetMeasureSegments (segs, list) {
   if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits || eligible[0].stemScore > eligible[1].stemScore)) {
     // 子集完形空号核对（普通模式已有、子集此前缺）：整批空号不符≥半数
     // =段整体移行作废重测；个别不符记 blankShifts 供行带吸附锚定修正。
-    const blankShifts = eligible[0].segs.map((sg, i) => deriveBlankShift(sg.stem_head, arr[eligible[0].indices[i]]?.content, arr[eligible[0].indices[i] - 1]?.content, arr[eligible[0].indices[i] + 1]?.content))
+    const blankShifts = eligible[0].segs.map((sg, i) => deriveBlankShift(sg.stem_head, arr[eligible[0].indices[i]]?.content, arr[eligible[0].indices[i] - 1]?.content, arr[eligible[0].indices[i] + 1]?.content, sg.blank_no))
     const blankReported = eligible[0].segs.filter(sg => String(sg.stem_head || '').trim()).length
     const blankMismatch = blankShifts.filter(v => v !== 0).length
     if (blankReported >= 3 && blankMismatch * 2 >= blankReported) {
@@ -775,7 +778,13 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
         if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
       }
-      if (use.length >= 2) { b.y = Math.max(0, Math.round(use[0].top - 3)); b.height = Math.round(use[use.length - 1].bottom + 3) - b.y }
+      if (use.length >= 2) {
+        let top = Math.max(0, Math.round(use[0].top - 3))
+        // 首带与上题选项续行合并成一带（单选Q8含Q7 C/D实锤）：带丢不掉，
+        // 上沿钳到上一题吸附下沿之下，视觉上排除上题选项行。
+        if (idx > 0 && Number.isFinite(prevBottom) && top < prevBottom && use[0].bottom > prevBottom) top = Math.round(prevBottom)
+        b.y = top; b.height = Math.round(use[use.length - 1].bottom + 3) - b.y
+      }
       prevBottom = b.y + b.height; prevOrigBottom = origBottom
       return
     }
@@ -1764,7 +1773,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
   // 连续一段。只切本页真能找到题干的题，段号=清单序号并逐段报印刷题号
   // 核对；不在本页的题绝不编段（编段尾部塌缩落页脚、整页作废）。
   const subsetHead = subsetMode
-    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=清单中该题题干句在卷面上的原文前30字（不含题号）（不是段首行、不是选项行；配题核对用，印刷题号与清单题号可能整体错位，以题干为准）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
+    ? `清单共 ${list.length} 道题（整卷题目，页码记录缺失），自上而下依次是：\n${hint}\n\n⛔ 本页只包含清单中的一部分题（连续一段），其余题在别的页上。请只给本页真能找到印刷题干的题切段，按自上而下顺序输出：segments 每段必须填 no=清单序号（卷面第几题，按题干片段认题）、printed_no=该段题号行上印的印刷题号数字、stem_head=本段 y_top 所在行在卷面上的原文前30字（照卷面抄、不许照抄清单题干；完形保留空号标记如 __14__ 并填 blank_no=该行印的空号数字；不是选项行；配题核对用，印刷题号与清单题号可能整体错位）；不在本页的题不要输出段，绝不许为了凑数给不存在的题编段、更不许把段压到页脚。段数应少于 ${list.length}（除非全卷题都在本页）。`
     : `本题共 ${list.length} 道题，自上而下依次是：\n${hint}\n\n请按这个顺序输出 ${list.length} 个纵向区段，segments 的 no 填卷面序号 1..${list.length}（不是印刷题号——栏目重启时印刷题号会重复，填重复题号会被判作废）；每段必须填 stem_head=该段 y_top 所在行起、卷面上该题题干句的原文前30字（不含题号）（照卷面抄，不是选项行；段首若是上一题的选项行，说明段整体上移一行，必须把 y_top 下移到本题题号行再抄）。`
   const userText = `${subsetHead}每段先核对题干片段与该行印刷文字对得上再定边界；最后几题也必须框住各自题干+作答，绝不许把末尾题压到页脚「第X页 共Y页」那一行。⛔ 每段必须对准清单里对应的题号行：输出前逐段核对，段的 y_top 必须落在该题号所在行上沿，不得整体下移一题（2026-12-16 实测第9、11题框偏到下一题）。栏目名（如「二、填空题」）不是题目，不要给它分段；栏目名同一行或题号行上方的手写演算属于紧随其后的那道题，并入该题段，绝不单独成段——单独成段会让后面每题框整体上移一题（2026-12-17 实测谭轶轩Day03第1-3题框连环上移）。⛔ 每段必须包含该题印刷题干：题干下方的手写解题过程属于本题，下一段只能从下一题印刷题号行开始；只含手写过程、不含印刷题干的段是错的（2026-12-16 实测填空题手写过程被切成下一题的薄条段、第5题段漏题干只剩作答区）。解答题尤其注意：印刷题干在手写过程上方，段上沿必须在印刷题干第一行之上，不许从手写过程第一行起切。⛔ 左右并排小题（如解答题1的两个计算小题并排）y_top/y_bottom 相同，但 x_left/x_right 必须左右分开，左题只框左半、右题只框右半，绝不许两题全宽共用。⛔ 多行题干（如填空题题干占两行）段的 y_top 必须落在该题第一行上沿，不许从第二行起切——漏掉第一行会让后面每题整体下移一题（2026-12-16 实测第10题漏首行、第11/12题连环偏位）。⛔ 选择题的选项行属于本题、必须在段内：段只罩题干一行、选项落在下一段里是错的（2026-12-26 实测英语单选每段只切一行、框整体上移一行）；下一段只能从下一题题号行开始。${extraInstruction ? '\n' + extraInstruction : ''}`
 
@@ -2166,7 +2175,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     const rawSegs = Array.isArray(r.raw?.segments)
       ? r.raw.segments.map(s => [Math.round(Number(s.y_top)), Math.round(Number(s.y_bottom))])
       : null
-    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, ...diag })
+    attempts.push({ run: i + 1, score: scored.score, ok: scored.ok, error: scored.error, parts: scored.parts, rawSegs, stemHits: r.stemHits ?? null, stemReported: r.stemReported ?? null, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {}, ...diag })
     if (scored.ok) okRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, stemVerified: r.stemVerified === true, blankShifts: r.blankShifts || {} })
     else {
       lastError = scored.error
@@ -2237,6 +2246,10 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     // run1段界对score93、run3段整体下移约36 score100，3测早停后两测中位
     // 取上中位=下移测，Q4罩标题/Q5串Q6/Q7切题干）。不一致就测满轮次
     // 让第三测过闸定共识；一致或已有同意对才早停。
+    // 子集降级已坐实早停（陈卷首开61-180秒实锤）：2测partial且题干强命中+
+    // 残留全留白/框高离群，降级判据已齐，再测只是串行白等。
+    if (subsetMode && !okRuns.length && partialRuns.length >= 2
+      && partialRuns.filter(r => r.stemStrong === true && r.residual.every(x => x.includes('留白') || isHeightOutlierIssue(x))).length >= 2) return true
     if (attempts.length >= 3 && okRuns.length && Math.max(...okRuns.map(x => x.score)) >= 92
       && okRuns.some((x, i) => okRuns.some((y, j) => j > i && measureBoxesAgree(x.boxes, y.boxes, 20)))) return true
     return false
