@@ -1780,3 +1780,23 @@ test('细框无锚点下扩+无锚点强证据早停 15:20', async () => {
   assert.equal(calls,1,'无锚点强证据应单测停治U6>120秒')
   assert.equal(r.error,null)
 })
+
+test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/两测早停/子集单测停', async () => {
+  const { validateSubsetMeasureSegments, measureBestOf } = await import('../server/services/questionBoxMeasure.js')
+  // 印刷1-8精确对清单，stem_head语篇行仅2段命中题干（旧门槛3无解）
+  const list=[1,2,3,4,5,6,7,8].map(n=>({id:'u'+n,question_number:n,content:`unique${n} passage sentence blank ______ here`}))
+  const segs=list.map((q,i)=>({no:i+1,printed_no:i+1,y_top:100+i*40,y_bottom:130+i*40,stem_head:i<2?q.content:'other passage line without match'}))
+  const gate=validateSubsetMeasureSegments(segs,list)
+  assert.equal(gate.ok,true,`精确印刷+命中2/8须配题成功：${gate.error}`)
+  // 子集两测同类失败早停，不测满4轮
+  let calls=0
+  const fail=await measureBestOf({list,subsetMode:true,measureFn:async()=>{calls++;return{boxes:{},error:`子集段配题无解：段号 ${calls}`}}})
+  assert.equal(calls,2,`子集两测失败须早停，实测${calls}`)
+  assert.ok(fail.error)
+  // 子集首测合格强命中单测停
+  calls=0
+  const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{x:60,y:100+i*60,width:900,height:30,left:60,right:960}]))
+  const ok=await measureBestOf({list,subsetMode:true,measureFn:async()=>{calls++;return{boxes:structuredClone(boxes),stemHits:6,stemReported:8}}})
+  assert.equal(calls,1,`子集强命中须单测停，实测${calls}`)
+  assert.equal(ok.error,null)
+})

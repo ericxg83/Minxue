@@ -477,7 +477,11 @@ export function validateSubsetMeasureSegments (segs, list) {
   }
   const eligible = scored.filter(c => {
     if (!c.offsetOk) return false
-    const need = c.segs.length <= 4 ? c.segs.length : Math.max(3, Math.ceil(c.segs.length / 3))
+    // 印刷题号与清单连续精确对上（偏移0）本身是强配题证据：完形stem_head
+    // 是语篇行、题干命中天然低（U6二次打开配题无解实锤），门槛降到1/4；
+    // 偏移候选仍须1/3，错位配题不放宽。
+    const exactPrinted = c.offsetOk && c.segs.every((sg, i) => mainNo(sg.printed_no) === listPrinted[c.indices[i]])
+    const need = c.segs.length <= 4 ? c.segs.length : (exactPrinted ? Math.max(2, Math.ceil(c.segs.length / 4)) : Math.max(3, Math.ceil(c.segs.length / 3)))
     return c.stemHits >= need
   }).sort((a, b) => (b.stemHits - a.stemHits) || (b.stemScore - a.stemScore))
   if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits || eligible[0].stemScore > eligible[1].stemScore)) {
@@ -2364,6 +2368,20 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
       // 本页无清单题两测同证即停（印刷序列可略有出入，前缀同即同结论）
       if (String(a.error || '').startsWith('子集本页无清单题')
         && String(b.error || '').startsWith('子集本页无清单题')) return true
+    }
+    // 子集两测同类闸门失败即停（U6首开1.5-2分钟实锤：配题无解错误文案
+    // 每测段号不同、同错判据永不触发，测满4轮串行白等；两测都子集闸拒
+    // 且无合格测，继续测只烧通道，停测走历史框兜底/前端稍后重试）。
+    if (subsetMode && attempts.length >= 2 && !okRuns.length
+      && attempts.slice(-2).every(a => String(a.error || '').startsWith('子集'))) return true
+    // 已有合格/降级候选且耗时超60秒即停（首开速度铁律：不再为共识
+    // 串行测满4轮到90-120秒；候选已过硬闸，择优口径不变）。
+    if (now() - started > 60000 && (okRuns.length || partialRuns.length)) return true
+    // 子集首测合格+题干强命中单测停（完形completeness恒0、五项难满分，
+    // 强证据早停够不着；过闸+分≥86+命中≥2/3即停）。
+    if (subsetMode && okRuns.length === 1) {
+      const x = okRuns[0]
+      if (x.score >= 86 && x.stemReported >= 5 && x.stemHits * 3 >= x.stemReported * 2) return true
     }
     // 锚点可疑已坐实（≥2测只被锚点闸拒、框位一致、缩放签名齐）立即停测
     // 走下方兜底（2026-12-22晚）：旧口径测满4轮——锚点整体放大时正常测
