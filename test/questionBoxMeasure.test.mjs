@@ -1680,14 +1680,17 @@ test('空号未编号完形逐题认：U6整页+陈混合页12:46点验回放', 
   assert.equal(uout.u5.y, 712, `U6 Q5须落715单带，实得${uout.u5.y}`)
   assert.ok(uout.u5.height <= 30, `U6 Q5须单行高，实得${uout.u5.height}`)
   assert.equal(uout.u8.y, 928, `U6 Q8须落931单带，实得${uout.u8.y}`)
-  // 陈混合页型：完形长空无编号+阅读选择无长空，englishLike过半
+  // 陈混合页真实构成：完形7题长空无编号+选择8题中文题干无长空，
+  // englishLike=7/15不过半（旧夹具选择题全英文使englishLike=15掩盖漏认，
+  // 13:04点验Q13/Q16仍下移实锤）。逐题认语篇句后clozeCount须=7。
   const chenBands = [[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[660,680],[690,710],[720,740],[750,770],[780,800]].map(([top,bottom])=>({top,bottom}))
   const chenList = [14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:'passage sentence ______ word word word word'}))
-    .concat([21,22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'reading choice question word word word word'})))
+    .concat([21,22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'根据短文内容选择最恰当的答案'})))
   const chenBoxes = {q14:{y:258,height:25,left:60,right:960},q15:{y:323,height:46,left:60,right:960},q16:{y:387,height:34,left:60,right:960},q17:{y:417,height:30,left:60,right:960},q18:{y:516,height:40,left:60,right:960},q19:{y:522,height:30,left:60,right:960},q20:{y:596,height:29,left:60,right:960}}
   for (let n=21;n<=28;n++) chenBoxes['q'+n]={y:655+(n-21)*30,height:25,left:60,right:960}
   const cdiag = {}
   const cout = snapBoxesToLineBands(structuredClone(chenBoxes), chenList, chenBands, { blankShifts: {}, diag: cdiag })
+  assert.equal(cdiag.englishLike, 7, `陈混合页englishLike须为7/15不过半，实得${cdiag.englishLike}`)
   assert.equal(cdiag.clozeCount, 7, `陈混合页完形须认7题，实得${cdiag.clozeCount}`)
   assert.equal(cout.q16.y, 368, `陈Q13(空16)须回371带，实得${cout.q16.y}`)
   assert.equal(cout.q19.y, 490, `陈Q16(空19)须回493带，实得${cout.q19.y}`)

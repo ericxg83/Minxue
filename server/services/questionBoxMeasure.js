@@ -718,14 +718,18 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 下移多轮修不掉）：编号空+英文语篇的题逐题走完形吸附。
   // 空号未编号型（2026-12-27 U6/陈实锤）：content空位是长下划线无__N__，
   // 旧clozeQ全灭→U6整页完形被误判单选两带吸附（框罩上一行+本行）、
-  // 陈混合页完形吸附/双上移从未触发。长空+英文语篇页（englishLike过半）
-  // 逐题认完形；陆单选englishLike=1/9不误判，阅读选择题干无长空不误判。
+  // 陈混合页完形吸附/双上移从未触发。逐题认完形须认本题语篇句本身：
+  // 长空+英文词≥4（语篇句）。不得再要求整页englishLike过半——陈第2页
+  // 完形7题+选择8题混合页，englishLike至多7/15<过半，整页门槛使
+  // clozeCount恒0、Q13/Q16下移多轮够不着（13:04点验实锤，health
+  // 陈页1 clozeCount=10/10编号空、U6 clozeCount=8/8整页完形均已认满，
+  // 唯混合页未编号型漏认）。陆单选题干短英文词<4不误判，
+  // 阅读选择题干无长空不误判，数学填空中文题干英文词<4不误判。
   const clozeQ = (q) => {
     const t = String(q?.content || '')
     const latin = (t.match(/[A-Za-z]{2,}/g) || []).length
-    if (latin < 2 && englishLike < Math.ceil(present.length / 2)) return false
-    if (/__\d+__/.test(t)) return true
-    return /_{4,}/.test(t) && latin >= 2 && englishLike >= Math.ceil(present.length / 2)
+    if (/__\d+__/.test(t)) return latin >= 2 || englishLike >= Math.ceil(present.length / 2)
+    return /_{4,}/.test(t) && latin >= 4
   }
   if (opts.diag) { opts.diag.present = present.length; opts.diag.clozeCount = present.filter(clozeQ).length; opts.diag.isChoice = isChoice; opts.diag.isClozePage = isClozePage; opts.diag.blankLike = blankLike; opts.diag.englishLike = englishLike; opts.diag.numberedBlank = numberedBlank }
   const origTops = Object.fromEntries(present.map(q => [q.id, boxes[q.id].y]))
