@@ -4136,7 +4136,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect } = await import('./services/questionBoxMeasure.js')
     // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
     // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
     // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
@@ -4202,12 +4202,13 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok
       && hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length === 0) {
-      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes), paperClass })
+      const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cachedEntry.bands || []) // 旧缓存错框读时行带吸附收口，不重测
+      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass })
       if (cachedSource !== cacheKey) { // 旧版好框过当前闸：迁移进稳定键带证据，之后不再因升版重测
         const migrated = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } } } }
         await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(migrated)]).catch(() => {})
       }
-      return res.json({ success: true, cached: true, boxes: cachedEntry.boxes, paperClass, ...boxPagesPayload(cachedEntry.boxes) })
+      return res.json({ success: true, cached: true, boxes: cachedBoxes, paperClass, ...boxPagesPayload(cachedBoxes) })
     }
     // 缓存条目在却没命中时留诊断（2026-12-27陈昊煜卷第2页：04:00量过、
     // 06:00又整页重测约3分钟，原因无据）：下次同类可直接看哪道闸拒的。

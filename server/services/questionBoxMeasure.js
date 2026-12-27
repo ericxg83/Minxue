@@ -62,7 +62,7 @@ export const MEASURE_PROMPT = `你是版面切段器。图中是一页作业/试
 （本空是语篇最后一空时 y_bottom = 语篇结束、选项区开始处）。
 一段绝不许罩入相邻空位所在行，更不许把段画到下方选项区去罩选项行——
 选项行与空行之间隔着别的空，单框罩两处必然吞掉中间行；宁可只罩本空一行。
-stem_head 抄本空所在行空前空后的语篇原文，不是选项文字。
+stem_head 抄本空所在行空前空后的语篇原文并保留空号标记（如 __5__），不是选项文字。
 
 【最关键的一条：边界必须落在空白带上】
 你给出的每一个 y 值，都是要用来在图上画一条横向分隔线的。
@@ -273,6 +273,19 @@ export function validateMeasureSegments (segs, expected, list = null) {
       if (own > 0 && own >= prev) hits++
       else if (prev > own) prevHits++
     })
+    // 完形空号核对（2026-12-27 U6整体上移一行实锤）：题干带 __N__ 空号、
+    // stem_head 抄本空行原文应带同一空号；整批空号差一=段整体上移/下移
+    // 一行，题干文字核对因语篇共用文本查不出，空号是确定性判据。
+    let blankReported = 0, blankMismatch = 0
+    sorted.forEach((sg, i) => {
+      if (dropped.has(i)) return
+      const ownBlank = String(list[i]?.content || '').match(/__(\d+)__/)?.[1]
+      const headBlank = String(sg.stem_head || '').match(/__(\d+)__/)?.[1]
+      if (ownBlank && headBlank) { blankReported++; if (ownBlank !== headBlank) blankMismatch++ }
+    })
+    if (blankReported >= 3 && blankMismatch * 2 >= blankReported) {
+      return { ok: false, error: `完形空号核对：${blankMismatch}/${blankReported}段stem_head空号与本题不符（疑段整体移行），作废重试` }
+    }
     if (reported > 0 && prevHits >= 3 && prevHits > hits) {
       return { ok: false, error: `题干核对：${prevHits}段段首对上上一题题干（疑段整体上移一行），作废重试` }
     }
@@ -619,6 +632,65 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
     traits,
     features: { imageCount, totalQuestions: all.length, pageQuestions: pageQs.length, maxQuestionPage: maxPage, choiceLike, blankLike, englishLike },
   }
+}
+
+
+/**
+ * 行带吸附（2026-12-27 四卷点验实锤后定版）：模型段界与真实文字行带
+ * 差一行/多一行是残留失败的共同形态（U6完形整体上移一行、陈完形框
+ * 跨3-4行、单选含上题选项行/漏选项行、周末卷16 Q4罩标题行）。
+ * 不再靠调闸阈值碰运气：成品框按类别吸附到墨迹行带——
+ * 完形类一段只罩本空单行带（框内多带时取与框中心最近的带，
+ * 平铺填满的相邻行带一律切掉）；选择类一段=题干带+选项带两带
+ * （三带去首带=上题选项行，一带补下一带=漏选项行）；
+ * 题号重启处首带与次带间有间隙=章节标题带，排除。
+ * 无行带/形态不符原样返回，不整页无框。
+ */
+export function snapBoxesToLineBands (boxes, list, bands = []) {
+  const clean = (bands || []).filter(b => Number.isFinite(b?.top) && Number.isFinite(b?.bottom) && b.bottom > b.top && b.bottom - b.top <= 60)
+    .sort((a, b) => a.top - b.top)
+  if (!clean.length || !boxes) return boxes
+  const present = (list || []).filter(q => boxes[q.id])
+  if (present.length < 3) return boxes
+  const blankLike = present.filter(q => /__\d+__|_{4,}/.test(String(q?.content || ''))).length // 编号空/长空=语篇空位，单选短空不算
+  const englishLike = present.filter(q => { const t = String(q?.content || ''); const latin = (t.match(/[A-Za-z]{2,}/g) || []).length; const cjk = (t.match(/[\u4e00-\u9fff]/g) || []).length; return latin >= 4 && latin * 2 > cjk }).length
+  const choiceLike = present.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
+  // 单选填空题干也带空位+英文：选项在题干里=选择形态优先（U6/陈完形
+  // 选项集中排版不在题干、choiceLike=0，不受影响）
+  const isChoice = choiceLike >= Math.ceil(present.length / 2)
+  const isCloze = !isChoice && blankLike >= Math.ceil(present.length / 2) && englishLike >= Math.ceil(present.length / 2)
+  const bandsIn = (b) => clean.filter(bd => bd.bottom > b.y + 4 && bd.top < b.y + b.height - 4)
+  present.forEach((q, idx) => {
+    const b = boxes[q.id]
+    const inside = bandsIn(b)
+    if (!inside.length) return
+    if (isCloze) {
+      const center = b.y + b.height / 2
+      const band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
+      b.y = Math.max(0, Math.round(band.top - 3)); b.height = Math.round(band.bottom + 3) - b.y
+      return
+    }
+    if (isChoice) {
+      let use = inside
+      if (use.length >= 3) use = use.slice(use.length - 2) // 首带=上题选项行
+      if (use.length === 1) {
+        const next = clean.find(bd => bd.top >= use[0].bottom)
+        const nextBox = present[idx + 1] ? boxes[present[idx + 1].id] : null
+        if (next && next.top - use[0].bottom <= 30 && (!nextBox || next.bottom <= nextBox.y + b.height)) use = [use[0], next]
+      }
+      if (use.length >= 2) { b.y = Math.max(0, Math.round(use[0].top - 3)); b.height = Math.round(use[use.length - 1].bottom + 3) - b.y }
+      return
+    }
+    // 题号重启标题带排除（周末卷16 Q4型）：新大题第1题框内首带与
+    // 次带间有间隙，首带是章节标题，上沿落次带上方。
+    const prevNo = Number(present[idx - 1]?.question_number), curNo = Number(q.question_number)
+    if (idx > 0 && curNo === 1 && prevNo > 1 && inside.length >= 2
+      && inside[0].bottom - inside[0].top >= 10 && inside[1].bottom - inside[1].top >= 10
+      && inside[1].top - inside[0].bottom >= 2 && inside[0].top <= b.y + 16) {
+      b.y = Math.round(inside[1].top - 3); b.height = Math.max(12, Math.round(inside[inside.length - 1].bottom + 3) - b.y)
+    }
+  })
+  return boxes
 }
 
 /**
@@ -1728,7 +1800,7 @@ export async function measurePageQuestionBoxes ({ imageBuffer, questions, anchor
     }
     if (bad > 0) console.warn(`[questionBoxMeasure] ${sorted.length} 题剔除 ${bad} 条退化段（${badDetail}），其余 ${sorted.length - bad} 条正常出框`)
     const stemVerified = !subsetMode && stemTrustSegments({ stemReported: gate.stemReported, stemHits: gate.stemHits, boxes, list, anchorBoxes })
-    return { boxes: subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0 }
+    return { boxes: snapBoxesToLineBands(subsetMode ? withLeftRight(splitSideBySideBoxes(boxes, anchorBoxes)) : tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: stemVerified }), list, bands), raw: obj, bands, vendor, model, subsetIndices: subsetMode ? segListIdx : null, stemVerified, stemHits: gate.stemHits || 0, stemReported: gate.stemReported || 0 }
   }
 
   // 两次尝试都失败
@@ -1790,6 +1862,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   // 子集段本身已过连续/题干/偏移闸，信模型段界，只做并排分框。
   if (!opts.skipTile) tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments })
   else splitSideBySideBoxes(boxes, anchorBoxes)
+  snapBoxesToLineBands(boxes, list, bands) // 行带吸附收口：完形单带/单选两带/标题带排除
   const residualIssues = partialBoxIssues(boxes, list, anchorBoxes, bands).filter(x => !trustSegments || !anchorIssue(x)) // 修复后仍残留 → 闸门拒绝
   const anchors = normalizeAnchorBoxes(anchorBoxes)
   const anchorYs = Object.fromEntries(Object.entries(anchors).map(([id, b]) => [id, b.y]))
@@ -1914,7 +1987,7 @@ export function combineMeasureRuns (runsBoxes, list, anchorBoxes = null, bands =
     const topAdj = i === 0 || (i > 0 && sideBySidePair(i - 1)) ? top : top - 4
     ordered[i].y = Math.max(0, topAdj); ordered[i].height = Math.max(12, bottom + 4 - topAdj)
   }
-  return tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: opts.trustSegments === true })
+  return snapBoxesToLineBands(tileSequentialBoxes(splitSideBySideBoxes(boxes, anchorBoxes), list, anchorBoxes, bands, { trustSegments: opts.trustSegments === true }), list, bands)
 }
 
 /**

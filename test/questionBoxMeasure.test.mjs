@@ -1377,3 +1377,39 @@ test('锚点可疑采用的框入缓存后读时不被锚点闸拒（期末复�
   assert.deepEqual(hardPartialIssues(anchorIssues, { evidence: { picked: 'run1-noanchor' } }), [], '锚点已坐实可疑，锚点派生残留不得作废缓存好框')
   assert.ok(hardPartialIssues(anchorIssues, {}).length > 0, '普通条目锚点残留仍硬拒')
 })
+
+test('行带吸附：完形框收成单行带、单选框收成题干+选项两带、标题带排除', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // 陈周末卷六型：完形框跨3行带（上一空行/本空行/下一行），收成本空单带
+  const cloze = [11, 13, 16].map(n => ({ id: 'c' + n, question_number: n, content: `The passage blank ____ ${n} in this English sentence here` }))
+  const cbands = [100, 140, 180, 220, 260, 300, 340, 380, 420].map(t => ({ top: t, bottom: t + 24 }))
+  const cboxes = {
+    c11: { x: 60, y: 96, width: 900, height: 112, left: 60, right: 960 }, // 罩100/140/180三带
+    c13: { x: 60, y: 216, width: 900, height: 112, left: 60, right: 960 },
+    c16: { x: 60, y: 336, width: 900, height: 112, left: 60, right: 960 },
+  }
+  const cout = snapBoxesToLineBands(structuredClone(cboxes), cloze, cbands)
+  for (const q of cloze) assert.ok(cout[q.id].height <= 32, `${q.id}完形框须收成单行带高，实得${cout[q.id].height}`)
+  // 陆单选型：Q5含上题选项行（三带）→去首带；Q6只罩题干（一带）→补选项带；Q7含上题选项→去首带
+  const choice = [5, 6, 7, 8].map(n => ({ id: 's' + n, question_number: n, content: `Stem number ${n} here A. go B. goes C. went D. gone` }))
+  const sbands = [100, 140, 180, 220, 260, 300, 340, 380].map(t => ({ top: t, bottom: t + 24 }))
+  const sboxes = {
+    s5: { x: 60, y: 96, width: 900, height: 112, left: 60, right: 960 }, // 上题选项100+题干140+选项180
+    s6: { x: 60, y: 216, width: 900, height: 32, left: 60, right: 960 }, // 只罩题干220，选项260在框外
+    s7: { x: 60, y: 256, width: 900, height: 112, left: 60, right: 960 }, // 上题选项260+题干300+选项340
+    s8: { x: 60, y: 376, width: 900, height: 32, left: 60, right: 960 },
+  }
+  const sout = snapBoxesToLineBands(structuredClone(sboxes), choice, sbands)
+  assert.ok(sout.s5.y >= 132, `s5上沿${sout.s5.y}不得含上题选项带100`)
+  assert.ok(sout.s6.y + sout.s6.height >= 284, `s6下沿${sout.s6.y + sout.s6.height}须含选项带260..284`)
+  assert.ok(sout.s7.y >= 292, `s7上沿${sout.s7.y}不得含上题选项带260`)
+})
+
+test('完形空号核对闸：stem_head空号与本题不符整批上移作废，相符放行', async () => {
+  const { validateMeasureSegments } = await import('../server/services/questionBoxMeasure.js')
+  const list = [5, 6, 7, 8].map(n => ({ id: 'q' + n, question_number: n, content: `Passage sentence blank __${n}__ continues here today` }))
+  const shifted = list.map((q, i) => ({ no: i + 1, y_top: 300 + i * 40, y_bottom: 338 + i * 40, stem_head: `Passage sentence blank __${q.question_number - 1}__ continues` }))
+  assert.equal(validateMeasureSegments(shifted, 4, list).ok, false, '空号整体差一须作废')
+  const ok = list.map((q, i) => ({ no: i + 1, y_top: 300 + i * 40, y_bottom: 338 + i * 40, stem_head: `Passage sentence blank __${q.question_number}__ continues` }))
+  assert.equal(validateMeasureSegments(ok, 4, list).ok, true)
+})
