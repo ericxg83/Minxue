@@ -1455,8 +1455,8 @@ test('行带吸附续修：完形顺序选带防下移、合并带收高、单�
   }
   const cout = snapBoxesToLineBands(structuredClone(cboxes), cloze, cbands)
   assert.ok(Math.abs(cout.c11.y - 132) <= 3, `c11须落135带，实得${cout.c11.y}`)
-  // c12单行下移框与正确单行框形态不可区分，中心选带落205带（陈Q11/Q16残留，靠空号闸/重测，不靠选带猜）
-  assert.ok(Math.abs(cout.c12.y - 202) <= 3, `c12中心选带落205带，实得${cout.c12.y}`)
+  // c12下移与c13同选205带碰撞：前空上移一带回本空170带（陈Q13/Q16兜底）
+  assert.ok(Math.abs(cout.c12.y - 167) <= 3, `c12同带碰撞须上移回170带，实得${cout.c12.y}`)
   assert.ok(Math.abs(cout.c13.y - 202) <= 3, `c13须落205带，实得${cout.c13.y}`)
   // 合并行带：205..253两行并一带，框高须收回典型行高不跨两行
   const mbands = [{ top: 100, bottom: 124 }, { top: 135, bottom: 159 }, { top: 170, bottom: 194 }, { top: 205, bottom: 253 }, { top: 275, bottom: 299 }]
@@ -1611,4 +1611,17 @@ test('提示词示例含blank_no字段+blank_no字符串解析+单选合并带�
   const sboxes={s7:{x:60,y:97,width:900,height:135,left:60,right:960},s8:{x:60,y:202,width:900,height:90,left:60,right:960},s9:{x:60,y:327,width:900,height:65,left:60,right:960}}
   const out=snapBoxesToLineBands(structuredClone(sboxes),choice,sb)
   assert.ok(out.s8.y>=out.s7.y+out.s7.height-1, `s8上沿${out.s8.y}须在s7下沿${out.s7.y+out.s7.height}之下`)
+})
+
+test('缓存无bands读时现算行带+完形同带碰撞：陆单选Q8与陈Q13回放', async () => {
+  const { snapBoxesToLineBands, computePageLineBands } = await import('../server/services/questionBoxMeasure.js')
+  assert.equal(typeof computePageLineBands, 'function', '缓存读时须能现算行带否则吸附空转')
+  assert.deepEqual((await computePageLineBands(Buffer.alloc(0))).bands, [], '坏图算不出带须空数组不抛错整页无框')
+  // 陈Q13型：c13框落空17行390带与c14同带，shift证据缺失时碰撞兜底上移371带
+  const bands = [[326,366],[371,388],[390,418],[420,450]].map(([top,bottom])=>({top,bottom}))
+  const cloze = [12,13,14].map(n=>({id:'c'+n,question_number:n,content:`Passage blank __${n+3}__ in English sentence`}))
+  const boxes = { c12:{x:60,y:323,width:900,height:46,left:60,right:960}, c13:{x:60,y:387,width:900,height:34,left:60,right:960}, c14:{x:60,y:387,width:900,height:34,left:60,right:960} }
+  const out = snapBoxesToLineBands(structuredClone(boxes), cloze, bands, { blankShifts: {} })
+  assert.equal(out.c13.y, 368, `c13同带碰撞须回371带，实得${out.c13.y}`)
+  assert.equal(out.c14.y, 387, 'c14本空390带不许被带偏')
 })

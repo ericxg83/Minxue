@@ -675,6 +675,16 @@ export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuest
  * 题号重启处首带与次带间有间隙=章节标题带，排除。
  * 无行带/形态不符原样返回，不整页无框。
  */
+export async function computePageLineBands (imageBuffer) {
+  try {
+    const layout = await analyzePageLayout(imageBuffer, { workWidth: 400 })
+    const rawB = layout.rawBands?.length ? layout.rawBands : (layout.bands || [])
+    const lineH = Math.max(8, layout.lineHeight || 12)
+    const maxBandH = Math.max(Math.round(lineH * 6), 120)
+    return { bands: rawB.filter(b => (b.bottom - b.top) <= maxBandH), maxSnap: Math.round(lineH * 3) }
+  } catch { return { bands: [], maxSnap: 40 } }
+}
+
 export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   const blankShifts = opts.blankShifts || {} // id->stem_head空号-本题空号（+1=段落下一空行，框须上移一带）
   const clean = (bands || []).filter(b => Number.isFinite(b?.top) && Number.isFinite(b?.bottom) && b.bottom > b.top && b.bottom - b.top <= 60)
@@ -704,6 +714,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 完形同理只选上一空带之后的带，防下移吞邻空/错行。
   let prevBottom = -Infinity
   let prevOrigBottom = -Infinity
+  let prevClozeBand = null // {idx, box} 完形同带碰撞兜底
   present.forEach((q, idx) => {
     const origBottom = boxes[q.id].y + boxes[q.id].height
     const b = boxes[q.id]
@@ -754,6 +765,17 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       const bandBottom = (band.bottom - band.top > medianH * 1.7 && medianH >= 12)
         ? band.top + medianH + 4 : band.bottom
       b.y = Math.max(0, Math.round(band.top - 3)); b.height = Math.round(bandBottom + 3) - b.y
+      // 同带碰撞兜底（陈Q13/Q16实锤：空号证据缺失shift=0、框下移一行与
+      // 下一空同选一带）：连续两空同选一带时前空必是下移型（本空行在
+      // 上一带），前框上移一带。shift已修正/合并带收行不走此路。
+      const bandIdx = clean.indexOf(band)
+      if (prevClozeBand && prevClozeBand.idx === bandIdx && bandIdx > 0
+        && clean[bandIdx].top - clean[bandIdx - 1].top <= 45) {
+        const t = clean[bandIdx - 1]
+        prevClozeBand.box.y = Math.max(0, Math.round(t.top - 3))
+        prevClozeBand.box.height = Math.round(t.bottom + 3) - prevClozeBand.box.y
+      }
+      prevClozeBand = { idx: bandIdx, box: b }
       prevBottom = b.y + b.height; prevOrigBottom = origBottom
       return
     }

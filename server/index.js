@@ -4136,7 +4136,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, computePageLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect } = await import('./services/questionBoxMeasure.js')
     // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
     // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
     // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
@@ -4203,8 +4203,22 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok
       && hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length === 0
       && (!subsetMode || cachedEntry.shiftV === 3)) { // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
-      const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cachedEntry.bands || [], { blankShifts: cachedEntry.blankShifts || {} }) // 旧缓存错框读时行带吸附收口，不重测
-      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass })
+      // 旧缓存条目无bands时读时吸附空转（陆单选Q8含Q7 CD、陈Q13/Q16错行
+      // 多轮钳制/锚定未生效实锤：框高极不一致=从未吸附）：现算行带（本地
+      // 版面分析不烧视觉通道）吸附并写回，之后缓存命中带bands秒出。
+      let cacheBands = cachedEntry.bands || []
+      if (!cacheBands.length) {
+        try {
+          const imgResp = await fetch(pageImg.image_url)
+          if (imgResp.ok) cacheBands = (await computePageLineBands(Buffer.from(await imgResp.arrayBuffer()))).bands
+        } catch { /* 算不出带就原样出框，不整页无框 */ }
+      }
+      const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {} }) // 旧缓存错框读时行带吸附收口，不重测
+      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null }] })
+      if (cacheBands.length && !(cachedEntry.bands || []).length) {
+        const wb = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, boxes: cachedBoxes, bands: cacheBands } } }
+        await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(wb)]).catch(() => {})
+      }
       if (cachedSource !== cacheKey) { // 旧版好框过当前闸：迁移进稳定键带证据，之后不再因升版重测
         const migrated = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { ...cachedEntry, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } } } }
         await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(migrated)]).catch(() => {})
