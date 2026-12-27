@@ -93,12 +93,20 @@ export function normalizeMeasureObj (content) {
   }
   if (typeof content !== 'string') return null
   const asSegments = (v) => (Array.isArray(v) ? { segments: v } : null)
+  // stem_head 里模型常写 LaTeX（\sqrt、\frac），\s \f… 在 JSON 里是非法/误义转义，
+  // 整串 parse 失败 ⇒「返回不可解析」白烧一测（2026-12-27 谭期末复习3两页实锤）。
+  // 先原样 parse，失败再把非法转义的反斜杠翻倍重试；合法转义（\" \\ \n \uXXXX）不动。
+  const parseLoose = (s) => {
+    try { return JSON.parse(s) } catch { /* 修非法转义再试 */ }
+    const repaired = s.replace(/\\(u(?![0-9a-fA-F]{4})|[^"\\/bfnrtu])/g, '\\\\$1')
+    return JSON.parse(repaired)
+  }
 
   // ① 剥掉 ```json 围栏后按**整串**解析：裸数组与标准对象都能吃，最不容易误伤
   const fenced = content.match(/```(?:json)?\s*([\s\S]*?)```/i)
   const whole = (fenced ? fenced[1] : content).trim()
   try {
-    const v = JSON.parse(whole)
+    const v = parseLoose(whole)
     const segs = asSegments(v)
     if (segs) return segs
     if (v && Array.isArray(v.segments)) return v
@@ -108,7 +116,7 @@ export function normalizeMeasureObj (content) {
   const mo = content.match(/\{[\s\S]*\}/)
   if (mo) {
     try {
-      const v = JSON.parse(mo[0])
+      const v = parseLoose(mo[0])
       if (v && Array.isArray(v.segments)) return v
     } catch { /* 继续 */ }
   }
@@ -116,7 +124,7 @@ export function normalizeMeasureObj (content) {
   const ma = content.match(/\[[\s\S]*\]/)
   if (ma) {
     try {
-      const segs = asSegments(JSON.parse(ma[0]))
+      const segs = asSegments(parseLoose(ma[0]))
       if (segs) return segs
     } catch { /* 继续 */ }
   }

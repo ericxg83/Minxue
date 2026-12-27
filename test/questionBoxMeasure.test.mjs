@@ -167,6 +167,19 @@ test('标准对象包裹 / 围栏 → 解析不变', () => {
   assert.equal(normalizeMeasureObj([{ no: 1 }, { no: 2 }]).segments.length, 2)
 })
 
+test('stem_head 带 LaTeX 反斜杠（\\sqrt 非法 JSON 转义）→ 修复后解析（2026-12-27 谭期末复习3实锤）', () => {
+  // 模型原文：stem_head 里写 \sqrt，JSON 里 \s 是非法转义，整串 parse 失败
+  // ⇒「返回不可解析」白烧一测、老师页面还看到 ```json 原文报错。
+  const raw = '```json {"segments":[{"no":1,"y_top":165,"y_bottom":215,"x_left":60,"x_right":960,"stem_head":"在二次根式 \\sqrt{11xy}、\\sqrt{x}"},{"no":2,"y_top":215,"y_bottom":300,"stem_head":"化简 \\frac{1}{2}"}]} ```'
+  const obj = normalizeMeasureObj(raw)
+  assert.ok(obj && Array.isArray(obj.segments), 'LaTeX 反斜杠不得整批作废')
+  assert.equal(obj.segments.length, 2)
+  assert.match(obj.segments[0].stem_head, /sqrt/)
+  // 合法转义不得被修复逻辑改坏
+  const ok = normalizeMeasureObj('{"segments":[{"no":1,"y_top":1,"y_bottom":9,"stem_head":"a\\nb \\u6839"}]}')
+  assert.equal(ok.segments[0].stem_head, 'a\nb 根')
+})
+
 test('认不出的输出 → null（不许瞎猜）', () => {
   assert.equal(normalizeMeasureObj('抱歉，我无法识别这张图'), null)
   assert.equal(normalizeMeasureObj(''), null)
