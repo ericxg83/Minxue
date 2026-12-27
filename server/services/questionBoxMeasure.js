@@ -715,7 +715,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 混合页逐题分类（2026-12-27陈第2页实锤：完形7题+选择8题同页，
   // 整页多数判据isCloze=false，完形吸附/碰撞兜底整页没触发，Q13/Q16
   // 下移多轮修不掉）：编号空+英文语篇的题逐题走完形吸附。
-  const clozeQ = (q) => /__\d+__/.test(String(q?.content || '')) && englishLike >= Math.ceil(present.length / 2)
+  const clozeQ = (q) => /__\d+__/.test(String(q?.content || '')) && ((String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length >= 2 || englishLike >= Math.ceil(present.length / 2)) // 逐题认英文语篇：混合页整页englishLike<半数时旧判据全灭（陈第2页实锤）
   const origTops = Object.fromEntries(present.map(q => [q.id, boxes[q.id].y]))
   const origHeights = present.map(q => boxes[q.id].height).sort((x, y) => x - y)
   const medianBoxH = origHeights[Math.floor(origHeights.length / 2)] || 0
@@ -811,7 +811,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       // 上题框高离群（陆单选Q7框高259 vs 中位70，平铺罩满）且本题首带
       // 紧贴上题下沿：首带是上题选项续行溢入（Q8含Q7 C/D实锤，行带
       // 合并钳制够不着），丢首带后按一带补下一带收口。
-      if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 2.2 && use[0].top - prevOrigBottom <= 12) use = use.slice(1)
+      if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 1.8 && use[0].top - prevOrigBottom <= 16) use = use.slice(1)
       if (use.length === 1) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
         if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
@@ -840,7 +840,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 同带碰撞只移前空、下一空行带合并时inside为空，兜底够不着）。
   // 连续编号空框重叠且原框顶不同（同行双空正确框顶相同不触发）=
   // 两框都下移一带，各上移一带（含合并带序列）。
-  {
+  if (present.some(q => !clozeQ(q))) { // 整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
     const allBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top).sort((x, y) => x.top - y.top)
     const clozePresent = present.filter(clozeQ)
     const shifted = new Set()

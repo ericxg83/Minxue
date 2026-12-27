@@ -1645,3 +1645,23 @@ test('混合页完形重叠双上移+单选上题框高离群丢首带：health�
   assert.ok(sout.s8.y >= 845, `Q8须排除826 C/D带，实得${sout.s8.y}`)
   assert.ok(sout.s8.y + sout.s8.height >= 917, 'Q8须含857题干+891选项带')
 })
+
+test('U6整页完形不双上移+混合页低englishLike逐题完形：12:35点验回退修复', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // U6型：整页完形，带高40>行距25吸附后自然重叠，双上移曾误伤Q5-Q8
+  const uBands = [100,125,150,175,200,225].map(top=>({top,bottom:top+40}))
+  const uList = [1,2,3,4,5,6].map(n=>({id:'u'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+  const uBoxes = Object.fromEntries(uList.map((q,i)=>[q.id,{y:97+i*25,height:46,left:60,right:960}]))
+  const uout = snapBoxesToLineBands(structuredClone(uBoxes), uList, uBands)
+  assert.equal(uout.u5.y, 197, `U6 Q5须留本空带，实得${uout.u5.y}`)
+  assert.equal(uout.u6.y, 222, `U6 Q6须留本空带，实得${uout.u6.y}`)
+  // 陈混合页型：15题中选择8题题干无英文，整页englishLike=7<8，逐题仍须认完形
+  const chenBands = [[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[660,680],[690,710],[720,740],[750,770],[780,800]].map(([top,bottom])=>({top,bottom}))
+  const chenList = [14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([21,22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'选择题题干'})))
+  const chenBoxes = {q14:{y:258,height:25,left:60,right:960},q15:{y:323,height:46,left:60,right:960},q16:{y:387,height:34,left:60,right:960},q17:{y:417,height:30,left:60,right:960},q18:{y:516,height:40,left:60,right:960},q19:{y:522,height:30,left:60,right:960},q20:{y:596,height:29,left:60,right:960}}
+  for (let n=21;n<=28;n++) chenBoxes['q'+n]={y:655+(n-21)*30,height:25,left:60,right:960}
+  const cout = snapBoxesToLineBands(structuredClone(chenBoxes), chenList, chenBands, { blankShifts: {} })
+  assert.equal(cout.q16.y, 368, `混合页Q13(空16)须回371带，实得${cout.q16.y}`)
+  assert.equal(cout.q19.y, 490, `混合页Q16(空19)须回493带，实得${cout.q19.y}`)
+})
