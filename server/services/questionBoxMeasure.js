@@ -1304,7 +1304,7 @@ export function applyPassageBoxPolicy (boxes, list) {
       // 并排填空框高52仍罩手写区（22:26点验Q9/Q10 712..764，印刷题干带
       // 724起、上方712..723是上一行手写）：半栏一至两行上沿下移12贴题干、
       // 高封顶40（724..764），下沿不动不罩下一行。
-      if (bw<600 && b.height>40 && nextTop<1000 && b.y+b.height>=nextTop-16) { b.y+=12; b.height=40 }
+      if (bw<600 && b.height>28 && nextTop<1000 && b.y+b.height>=nextTop-16) { const oneLine=present.some(oq=>oq!==q&&((boxes[oq.id].right??960)-(boxes[oq.id].left??60))<600&&boxes[oq.id].y<b.y&&boxes[oq.id].height>=20&&boxes[oq.id].height<=32); if(oneLine){ if(b.height>40)b.y+=12; b.height=28 } else if(b.height>40){ b.y+=12; b.height=40 } } // 22:37点验Q9/Q10高40仍罩手写，同页并排单行高26，封顶28贴题干
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
         // Q15实数930..960、Q13下沿930贴住：prevBottom门把上扩挡死，
@@ -1340,8 +1340,9 @@ export function applyPassageBoxPolicy (boxes, list) {
       if (b.passageBox) continue
       if (present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10)) continue // 并排同顶行不移
       const prevBottom = Math.max(...present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
-      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && (b.height >= 45 || b.height <= 30) && b.y + b.height - (prevBottom + 8) >= 24) { // Q15上扩框高37顶875贴题干带874不移
-        b.height = Math.round(b.y + b.height - (prevBottom + 8)); b.y = Math.round(prevBottom + 8)
+      const gapWant = b.height >= 60 ? 12 : 8 // 高框(Q8高98)间隙拉12离CD带，小框Day03高26保持8不切题干；正确框854距845间隙9高66会误移，故高框须框顶贴上题下沿<8才移
+      if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < 8 && (b.height >= 45 || b.height <= 30) && b.y + b.height - (prevBottom + gapWant) >= 24) {
+        b.height = Math.round(b.y + b.height - (prevBottom + gapWant)); b.y = Math.round(prevBottom + gapWant)
       }
     }
   }
