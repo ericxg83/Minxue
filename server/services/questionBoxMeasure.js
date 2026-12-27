@@ -1070,7 +1070,27 @@ export function applyPassageBoxPolicy (boxes, list) {
   let group = []
   let groupStart = -1
   const flush = (endIdx) => {
+    // 相邻两大题语篇空在清单里连续会被并成一组（2026-12-27 19:55
+    // 点验 U6 I+II、陈 IV+V 整段罩下一大题）：篇内空距约一行距，
+    // 跨大题隔着选项区/词框/标题，空距明显更大——按大空距切段，
+    // 每段各自整段框。切错段内大空距也只是分段框，仍是大概位置。
     if (group.length >= 3) {
+      const allTops = group.map(q => boxes[q.id].y)
+      const allDiffs = allTops.slice(1).map((y, i) => y - allTops[i]).filter(d => d >= 12 && d <= 80).sort((a, b) => a - b)
+      const medSpacing = allDiffs.length ? allDiffs[Math.floor(allDiffs.length / 2)] : 28
+      const gapLimit = Math.max(60, medSpacing * 2)
+      const segments = []
+      let seg = [group[0]], segStart = groupStart
+      for (let i = 1; i < group.length; i++) {
+        if (allTops[i] - allTops[i - 1] > gapLimit) { segments.push([seg, segStart, groupStart + i]); seg = []; segStart = groupStart + i }
+        seg.push(group[i])
+      }
+      segments.push([seg, segStart, endIdx])
+      for (const [segGroup, segStartIdx, segEndIdx] of segments) {
+      if (segGroup.length < 3) continue
+      const group = segGroup
+      const groupStart = segStartIdx
+      const endIdx = segEndIdx
       const tops = group.map(q => boxes[q.id].y)
       const diffs = tops.slice(1).map((y, i) => y - tops[i]).filter(d => d >= 12 && d <= 80).sort((a, b) => a - b)
       const spacing = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 28
@@ -1099,6 +1119,7 @@ export function applyPassageBoxPolicy (boxes, list) {
         if (Number.isFinite(b.width)) b.width = Math.round(right - left)
         b.passageBox = true
       }
+      }
     }
     group = []; groupStart = -1
   }
@@ -1115,7 +1136,10 @@ export function applyPassageBoxPolicy (boxes, list) {
     const bl = b.left ?? b.x ?? 60, br = b.right ?? ((b.x ?? 60) + (b.width ?? 900))
     return Math.min(ar, br) - Math.max(al, bl) > Math.min(ar - al, br - bl) * 0.5
   }
-  if (isChoicePage) {
+  {
+    // 不以 isChoicePage 为门：单选题干可能不带空/选项字样、判定为假时
+    // Q8 上扩守卫够不着（2026-12-27 19:55 点验）。同列重叠钳制对
+    // 数学平铺框不触发（上沿=上一题下沿），并排题横向不重叠不误钳。
     let prev = null
     for (const q of present) {
       const b = boxes[q.id]
@@ -1127,7 +1151,8 @@ export function applyPassageBoxPolicy (boxes, list) {
       }
       if (!prev || b.y + b.height > prev.y + prev.height) prev = b
     }
-  } else {
+  }
+  {
     // 数学细框错位（Day03 Q3 细条在题干上方）：下沿扩到下一题上沿前，
     // 含题干+演算区；下一题同顶（并排）/距离过远不扩，防罩邻题。
     for (let i = 0; i < present.length - 1; i++) {

@@ -1995,3 +1995,21 @@ test('展示顺序守卫2026-12-27：单选Q8不上扩/Day03细框扩到下一�
   assert.equal(mOut.m2.y+mOut.m2.height,254,'Day03细框下沿扩到下一题前含题干')
   assert.equal(mOut.m4.y,260,'并排题不误钳')
 })
+
+test('语篇跨大题切段+单选守卫无门2026-12-27：I/II不并组、Q8题干无空选项也钳', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // U6型：I篇8空(164起行距25)后隔选项区，II篇8空(520起)连续清单
+  const list = Array.from({length:16},(_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const boxes = {}
+  list.forEach((q,i)=>{ boxes[q.id]={y:i<8?164+i*25:520+(i-8)*25,height:23,left:60,right:960} })
+  const out = applyPassageBoxPolicy(structuredClone(boxes), list)
+  assert.ok(out.u5.y+out.u5.height < 520, `I篇整段不得罩II篇，实得下沿${out.u5.y+out.u5.height}`)
+  assert.ok(out.u13.y >= 520-45 && out.u13.y < 520, 'II篇整段含篇首')
+  assert.notEqual(out.u5.y, out.u13.y, '两大题不得同框')
+  // 单选型：题干无空无A/B字样（isChoicePage为假），Q8上扩仍钳
+  const sList = Array.from({length:8},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose the best answer word word'}))
+  const sBoxes = Object.fromEntries(sList.map((q,i)=>[q.id,{y:100+i*70,height:60,left:60,right:960}]))
+  sBoxes.s8.y = sBoxes.s7.y + 45
+  const sOut = applyPassageBoxPolicy(structuredClone(sBoxes), sList)
+  assert.equal(sOut.s8.y, sBoxes.s7.y + 60, 'Q8上沿钳到Q7下沿（无选择页门）')
+})
