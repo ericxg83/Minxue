@@ -4073,8 +4073,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
     // 缓存写回按页 jsonb 合并（2026-12-27陈卷二次打开42-52秒实锤：整包
     // result 快照写回，并行页请求互相覆盖别页条目，条目丢失下次打开重测）。
+    // 父键 refinedBoxesStable 不存在时 jsonb_set 两级路径静默不写（Postgres
+    // create_missing 只建末级）：旧卷量到框写不回、每开 cache-miss 重测
+    // 1-3分钟且框位波动（2026-12-28 7736bd9b 实锤）。先补父对象再写页条目。
     const writeBoxCacheEntry = (entry) => query(
-      `UPDATE ${TABLES.TASKS} SET result = jsonb_set(coalesce(result, '{}'::jsonb), ARRAY['refinedBoxesStable', $3], $2::jsonb, true) WHERE id = $1`,
+      `UPDATE ${TABLES.TASKS} SET result = jsonb_set(jsonb_set(coalesce(result, '{}'::jsonb), ARRAY['refinedBoxesStable'], CASE WHEN jsonb_typeof(result -> 'refinedBoxesStable') = 'object' THEN result -> 'refinedBoxesStable' ELSE '{}'::jsonb END, true), ARRAY['refinedBoxesStable', $3], $2::jsonb, true) WHERE id = $1`,
       [taskId, JSON.stringify(entry), String(pageNumber)])
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url

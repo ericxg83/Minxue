@@ -114,3 +114,9 @@ test('旧卷后页多测非弱残留无同意对也降级出框不无框循环',
   const src = readFileSync(new URL('../server/services/questionBoxMeasure.js', import.meta.url), 'utf8')
   assert.match(src, /partialRuns\.length >= 2 && r\.residual\.some\(x => !isWeakPartialIssue\(x\)\)/)
 })
+
+test('旧卷缓存写回: refinedBoxesStable父键不存在时先补父对象再写页条目', () => {
+  const idx = readFileSync(new URL('../server/index.js', import.meta.url), 'utf8')
+  assert.match(idx, /jsonb_set\(jsonb_set\(coalesce\(result/)
+  assert.match(idx, /jsonb_typeof\(result -> 'refinedBoxesStable'\) = 'object'/)
+})
