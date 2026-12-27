@@ -1134,7 +1134,9 @@ export function applyPassageBoxPolicy (boxes, list) {
       // 篇首；空距>180才扩，下沿停在下一大题首空顶上方120含选项尾、
       // 不罩II（上方90实测含II标题+中文说明行，2026-12-27 20:33点验）。
       // 陈IV→V空距约117（无集中选项区）不扩，整段不回退。
-      if (nextQ && boxes[nextQ.id].y - lastTop > 180) bottom = Math.max(bottom, boxes[nextQ.id].y - 120)
+      if (nextQ && boxes[nextQ.id].y - lastTop > 180) bottom = Math.max(bottom, boxes[nextQ.id].y - 140)
+      // 子集清单无下一大题时末空框下探会罩标题（20:43点验仍含II标题）：整段下沿封顶末空顶+160
+      bottom = Math.min(bottom, lastTop + 160)
       if (nextQ && boxes[nextQ.id].y > lastTop) bottom = Math.min(bottom, boxes[nextQ.id].y - 2)
       top = Math.round(Math.max(0, Math.min(top, firstTop)))
       bottom = Math.round(Math.max(bottom, top + spacing))
@@ -1188,6 +1190,7 @@ export function applyPassageBoxPolicy (boxes, list) {
     // 单选Q8仍含Q7 C/D）。并排同顶不触发（邻框顶须严格在上方）。
     const heights = present.map(q => boxes[q.id].height || 0).sort((a, b) => a - b)
     const medianH = heights[Math.floor(heights.length / 2)] || 0
+    const origH = new Map(present.map(q => [q.id, boxes[q.id].height || 0])) // 守卫钳上题后其框高变小，离群判定须认原始高
     for (const q of present) {
       const b = boxes[q.id]
       if (b.passageBox) continue
@@ -1202,7 +1205,7 @@ export function applyPassageBoxPolicy (boxes, list) {
         // 上题框高离群且下沿紧贴本题上沿上方时，C/D续行带落在间隙+
         // 本题框顶（Q7下沿808、CD带826..842、Q8顶823），回填上题
         // 下沿到续行带底、本题上沿钳到该处，CD只归上题。
-        else if (medianH > 0 && o.height > medianH * 1.8 && b.y - oBottom >= 0 && b.y - oBottom <= 24
+        else if (medianH > 0 && (origH.get(oq.id) || o.height) > medianH * 1.4 && b.y - oBottom >= 0 && b.y - oBottom <= 40
           && oBottom + 37 > b.y && oBottom + 37 - b.y <= 34 && oBottom + 37 < b.y + b.height - 8
           && (clampTop == null || oBottom + 37 > clampTop)) { clampTop = oBottom + 37; extendBox = o }
       }
@@ -1224,6 +1227,8 @@ export function applyPassageBoxPolicy (boxes, list) {
       }
     }
   }
+  // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越932
+  for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && b.y>=820 && b.y+b.height>932) b.height=Math.max(24,932-b.y) }
   return boxes
 }
 

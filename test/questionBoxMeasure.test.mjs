@@ -2074,8 +2074,8 @@ test('U6集中选项尾纳入整段+单选CD带回填Q7锚点不拉回Q8 2026-12
   const list=tops.map((_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
   const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i],height:25,left:60,right:960}]))
   const out=applyPassageBoxPolicy(structuredClone(boxes),list)
-  assert.ok(out.u5.y+out.u5.height>=675,`整段须含集中选项尾，实得下沿${out.u5.y+out.u5.height}`)
-  assert.ok(out.u5.y+out.u5.height<=685,'整段不得含II标题行（首空798上方120）')
+  assert.ok(out.u5.y+out.u5.height>=650,`整段须含集中选项尾，实得下沿${out.u5.y+out.u5.height}`)
+  assert.ok(out.u5.y+out.u5.height<=660,'整段不得含II标题行（20:43点验678仍含标题，下沿封顶658）')
   assert.equal(out.u6.y,out.u5.y); assert.equal(out.u6.height,out.u5.height)
   // 单选health实数+锚点：Q7框560..808、CD带826..842、Q8框823..920，
   // Q8锚点落CD带。丢带回填Q7下沿845，锚点并集拉回后顺序钳制收口。
@@ -2102,4 +2102,20 @@ test('U6整段不含II标题+单选缓存路径Q8排除CD 2026-12-27', async () 
   assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`Q8须排除C/D且含自身题干，实得上沿${sOut.s8.y}`)
   const again=applyPassageBoxPolicy(structuredClone(sOut),sList)
   assert.equal(again.s8.y,sOut.s8.y,'二次打开幂等不漂移')
+})
+test('U6下沿封顶+Q8子集守卫+Q15页脚封顶 2026-12-27', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const tops=[164,209,237,256,278,307,346,376,468,498,828,856,886,912]
+  const list=tops.map((_,i)=>({id:'u'+i,content:'the __'+(i+1)+'__ word ____ english text here'}))
+  const boxes={}; tops.forEach((y,i)=>boxes['u'+i]={y,height:26,left:60,right:960})
+  const out=applyPassageBoxPolicy(structuredClone(boxes),list)
+  assert.ok(out.u5.y+out.u5.height<=658,`整段下沿封顶658实得${out.u5.y+out.u5.height}`)
+  const sList=[5,6,7,8].map(n=>({id:'s'+n,content:'stem '+n}))
+  const sBoxes={s5:{y:300,height:150,left:60,right:960},s6:{y:460,height:150,left:60,right:960},s7:{y:560,height:248,left:60,right:960},s8:{y:823,height:97,left:60,right:960}}
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`Q8排除CD实得${sOut.s8.y}`)
+  const mList=[{id:'m15',content:'math'},{id:'m1',content:'a'},{id:'m2',content:'b'}]
+  const mBoxes={m15:{y:872,height:88,left:60,right:960},m1:{y:100,height:30,left:60,right:960},m2:{y:200,height:30,left:60,right:960}}
+  const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
+  assert.ok(mOut.m15.y+mOut.m15.height<=932,'Q15不含页脚')
 })
