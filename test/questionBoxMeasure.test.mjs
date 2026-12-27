@@ -1921,14 +1921,14 @@ test('语篇口径2026-12-27：完形展示整段语篇，单选/数学精确框
   const uList = Array.from({length:8},(_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
   const uBoxes = Object.fromEntries(uList.map((q,i)=>[q.id,{x:60,y:164+i*25,width:900,height:23,left:60,right:960}]))
   const uOut = applyPassageBoxPolicy(structuredClone(uBoxes), uList)
-  for (const q of uList) { assert.equal(uOut[q.id].y,164); assert.equal(uOut[q.id].y+uOut[q.id].height,164+7*25+23); assert.equal(uOut[q.id].passageBox,true) }
+  for (const q of uList) { assert.ok(uOut[q.id].y<164&&uOut[q.id].y>=164-38,'整段上沿须上扩含篇首'); assert.equal(uOut[q.id].y+uOut[q.id].height,164+7*25+23); assert.equal(uOut[q.id].passageBox,true) }
   // 陈混合页：编号完形7空并整段，后面选择8题精确框不动
   const chenList = [14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
     .concat([21,22,23,24].map(n=>({id:'q'+n,question_number:n,content:'choose ______ word word'})))
   const chenBoxes = {}
   chenList.forEach((q,i)=>{ chenBoxes[q.id]={x:60,y:258+i*30,width:900,height:i<7?25:56,left:60,right:960} })
   const cOut = applyPassageBoxPolicy(structuredClone(chenBoxes), chenList)
-  assert.equal(cOut.q14.y,258); assert.equal(cOut.q20.y,258); assert.equal(cOut.q20.y+cOut.q20.height,258+6*30+25)
+  assert.ok(cOut.q14.y<258&&cOut.q14.y>=258-46,'陈整段上沿须含篇首'); assert.equal(cOut.q20.y,cOut.q14.y); assert.equal(cOut.q20.y+cOut.q20.height,258+6*30+25)
   assert.equal(cOut.q21.y,258+7*30,'混合页选择题精确框不许并入语篇'); assert.equal(cOut.q21.passageBox,undefined)
   // 陆单选段高≥45两带型：整页不认完形，精确框不动
   const sList = Array.from({length:8},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word word word'}))
@@ -1959,4 +1959,23 @@ test('语篇口径闸门2026-12-27：陈第2页完形逆序/细行不整页无�
   const mList=[1,2].map(n=>({id:'m'+n,question_number:n,content:'数学题'}))
   assert.equal(validateBoxOrder({m1:{y:490,height:30},m2:{y:387,height:30}},mList).ok,false,'数学逆序仍拦')
   assert.equal(validateFinalBoxes({m1:{y:308,height:16}},mList).ok,false,'数学细框仍拦')
+})
+
+test('语篇整段边界收窄2026-12-27：不罩下一大题/选择不并入/含篇首', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // 陈型：完形7空末空框下探到700、其后选择题带A/B选项在500、组前题下沿180
+  const list=[{id:'p0',question_number:13,content:'上一大题'}]
+    .concat([14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`})))
+    .concat([{id:'q21',question_number:21,content:'choose ______ word word A. one B. two C. three D. four'}])
+  const boxes={p0:{y:120,height:60,left:60,right:960},q21:{y:500,height:56,left:60,right:960}}
+  list.slice(1,8).forEach((q,i)=>{boxes[q.id]={y:258+i*30,height:i===6?262:25,left:60,right:960}})
+  const out=applyPassageBoxPolicy(structuredClone(boxes),list)
+  assert.ok(out.q14.y<258&&out.q14.y>=213,'上沿含篇首不截断')
+  assert.ok(out.q14.y+out.q14.height<=498,`下沿不得罩下一大题选择题，实得${out.q14.y+out.q14.height}`)
+  assert.equal(out.q21.y,500,'选择题精确框不并入'); assert.equal(out.q21.passageBox,undefined)
+  // U6型：末空框下探、下一大题不在清单，行距估界兜底不罩太远
+  const uList=Array.from({length:8},(_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const uBoxes=Object.fromEntries(uList.map((q,i)=>[q.id,{y:164+i*25,height:i===7?300:23,left:60,right:960}]))
+  const uOut=applyPassageBoxPolicy(structuredClone(uBoxes),uList)
+  assert.ok(uOut.u1.y+uOut.u1.height<=164+7*25+56,'无邻题时下沿行距估界不罩下一大题')
 })

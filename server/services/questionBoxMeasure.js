@@ -916,6 +916,20 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       if (bottom - top <= 180 && (top < b.y || bottom > b.y + b.height)) { b.y = top; b.height = bottom - top }
     }
   }
+  // 单选顺序钳制（2026-12-27 19:40 点验单选Q8上扩含Q7 C/D）：锚点
+  // 并集在逐题吸附之后可把上沿重新拉进上一题，吸附内钳制够不着。
+  // 选择页按卷面序上沿不得越上一题下沿，越界只收上沿不动车下沿。
+  if (isChoice) {
+    let prevChoiceBottom = -Infinity
+    for (const q of present) {
+      if (clozeQ(q)) continue
+      const b = boxes[q.id]
+      if (b.y < prevChoiceBottom && b.y + b.height > prevChoiceBottom + 20) {
+        b.height = Math.round(b.y + b.height - prevChoiceBottom); b.y = Math.round(prevChoiceBottom)
+      }
+      prevChoiceBottom = Math.max(prevChoiceBottom, b.y + b.height)
+    }
+  }
   // 完形同顶重复框修复（2026-12-27 19:10 health实数：U6 Q3/Q4同落278、
   // Q6/Q7同落376，原始段本逐行递增，吸附/降级成品同框）：连续完形框
   // 同顶必有一空下移，前框上移一干净带（后框本行不动，不级联下移整批）；
@@ -1039,15 +1053,38 @@ export function applyPassageBoxPolicy (boxes, list) {
       && numberedBlank < Math.ceil(present.length / 2)
       && (tallBoxes >= Math.ceil(present.length / 2) || englishLike < Math.ceil(present.length / 2)))
   const isPassageQ = (q) => {
+    if (boxes[q.id]?.passageBox) return false // 已是整段框不二次估界（幂等）
     const t = String(q?.content || '')
+    // 题干带 A/B 选项=选择题精确框，绝不并入语篇组（2026-12-27 19:40
+    // 点验陈混合页选择题被整段框并入：选择长空+英文误认完形）。
+    if (/(^|\s)A[.、．)]/.test(t) && /(^|\s)B[.、．)]/.test(t)) return false
     if (/__\d+__/.test(t)) return latinOf(q) >= 2 || englishLike >= Math.ceil(present.length / 2)
     return !isChoicePage && /_{4,}/.test(t) && latinOf(q) >= 4 && (boxes[q.id]?.height || 0) < 52
   }
+  // 整段边界收窄（2026-12-27 19:40 点验：陈整段截篇首+多含下一大题、
+  // U6 整段多含下一大题）：不再取内部框并集——末空框下探选项区/下一
+  // 大题时并集下沿跟着罩进去，首空框在篇首下方时上沿截断篇首。
+  // 改按组首/尾空框顶+组内行距估界：上沿=首空顶上扩约1.5行距含篇首，
+  // 下沿=尾空顶下扩约2.2行距；再以组前后邻题框钳制（不越上一题下沿、
+  // 不罩下一题上沿），邻题不在清单时行距估界兜底。
   let group = []
-  const flush = () => {
+  let groupStart = -1
+  const flush = (endIdx) => {
     if (group.length >= 3) {
-      const top = Math.min(...group.map(q => boxes[q.id].y))
-      const bottom = Math.max(...group.map(q => boxes[q.id].y + boxes[q.id].height))
+      const tops = group.map(q => boxes[q.id].y)
+      const diffs = tops.slice(1).map((y, i) => y - tops[i]).filter(d => d >= 12 && d <= 80).sort((a, b) => a - b)
+      const spacing = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 28
+      const firstTop = tops[0], lastTop = tops[tops.length - 1]
+      const lastBottom = lastTop + (boxes[group[group.length - 1].id].height || spacing)
+      let top = firstTop - Math.min(70, Math.max(24, spacing * 1.5))
+      let bottom = Math.min(lastBottom, lastTop + Math.max(50, spacing * 2.2))
+      bottom = Math.max(bottom, Math.min(lastBottom, lastTop + spacing))
+      const prevQ = list.slice(0, groupStart).reverse().find(q => boxes[q.id])
+      const nextQ = list.slice(endIdx).find(q => boxes[q.id])
+      if (prevQ) top = Math.max(top, boxes[prevQ.id].y + boxes[prevQ.id].height + 2)
+      if (nextQ && boxes[nextQ.id].y > lastTop) bottom = Math.min(bottom, boxes[nextQ.id].y - 2)
+      top = Math.round(Math.max(0, Math.min(top, firstTop)))
+      bottom = Math.round(Math.max(bottom, top + spacing))
       const left = Math.min(...group.map(q => boxes[q.id].left ?? boxes[q.id].x ?? 60))
       const right = Math.max(...group.map(q => boxes[q.id].right ?? ((boxes[q.id].x ?? 60) + (boxes[q.id].width ?? 900))))
       for (const q of group) {
@@ -1059,13 +1096,13 @@ export function applyPassageBoxPolicy (boxes, list) {
         b.passageBox = true
       }
     }
-    group = []
+    group = []; groupStart = -1
   }
-  for (const q of list) {
-    if (boxes[q.id] && isPassageQ(q)) group.push(q)
-    else flush()
-  }
-  flush()
+  list.forEach((q, i) => {
+    if (boxes[q.id] && isPassageQ(q)) { if (!group.length) groupStart = i; group.push(q) }
+    else flush(i)
+  })
+  flush(list.length)
   return boxes
 }
 
