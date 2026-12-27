@@ -2445,3 +2445,22 @@ test('03:10点验续修：e189 Q8上沿间隙8离C/D带11', async () => {
   const again=applyPassageBoxPolicy(structuredClone(out),list)
   assert.deepEqual(list.map(q=>[again[q.id].y,again[q.id].height]),list.map(q=>[out[q.id].y,out[q.id].height]),'二次不漂移')
 })
+
+test('03:33点验续修：定位框按img渲染盒像素定位+尺寸持续同步', async () => {
+  const fs = await import('node:fs')
+  const panel = fs.readFileSync(new URL('../src/workbench/components/review/PaperViewerPanel.vue', import.meta.url), 'utf8')
+  assert.ok(panel.includes("left: (bx / 1000 * imgBoxW.value) + 'px'"), '框左须按img渲染宽像素定位')
+  assert.ok(panel.includes("top: (bbox.y / 1000 * imgBoxH.value) + 'px'"), '框顶须按img渲染高像素定位，Q8顶870不串C/D带859')
+  assert.ok(panel.includes('new ResizeObserver(syncImgBox)'), 'img渲染盒须持续同步，防基准停在旧尺寸致串行/窄条')
+  assert.ok(panel.includes('watch(imgRef,'), '选卷后才渲染的img也须被观察')
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const mk=(tops,contents)=>{const list=tops.map((t,i)=>({id:'q'+i,content:contents[i]}));const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i][0],height:tops[i][1]-tops[i][0],left:tops[i][2]??60,right:tops[i][3]??960}]));return [list,boxes]}
+  let [l,b]=mk([[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]],Array.from({length:8},()=>'choose ______ word'))
+  let out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.deepEqual([out.q4.y,out.q5.y,out.q6.y,out.q7.y],[682,738,800,870],'单选Q5-Q8上沿不回退')
+  ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
+  out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.deepEqual([out.q6.y,out.q6.height,out.q6.left,out.q6.right],[660,20,60,500],'期末Q7左半框不回退')
+  assert.deepEqual([out.q7.y,out.q7.height,out.q7.left,out.q7.right],[660,20,500,960],'期末Q8右半框不回退')
+  assert.ok(out.q8.y===692&&out.q9.y===692&&out.q14.y+out.q14.height<=904,'Q9/Q10/Q15不回退')
+})

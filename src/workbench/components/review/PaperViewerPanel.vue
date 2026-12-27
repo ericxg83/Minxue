@@ -180,7 +180,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useReviewStore } from '../../stores/reviewStore'
 import { Picture, WarningFilled, View, ArrowRight } from '@element-plus/icons-vue'
 // bbox 判据统一走共享实现（2026-09-18）：
@@ -300,6 +300,31 @@ const imgStyle = computed(() => ({
     ? { width: imgBoxW.value + 'px', height: imgBoxH.value + 'px' }
     : {})
 }))
+// img渲染盒持续同步：load时量到的尺寸可能被后续布局/缩放约束改掉，
+// 只量一次会让定位框基准停在旧尺寸（03:33串行/窄条）。ResizeObserver
+// 盯img实际盒，变了就同步；同值不写，防imgStyle回写触发循环。
+const syncImgBox = () => {
+  const el = imgRef.value
+  if (!el || !el.offsetWidth || !el.offsetHeight) return
+  if (imgBoxW.value !== el.offsetWidth) imgBoxW.value = el.offsetWidth
+  if (imgBoxH.value !== el.offsetHeight) imgBoxH.value = el.offsetHeight
+}
+let imgResizeObserver = null
+onMounted(() => { window.addEventListener('resize', syncImgBox) })
+// img在选卷后才渲染，onMounted时可能还不存在，盯imgRef出现再观察
+watch(imgRef, (el) => {
+  imgResizeObserver?.disconnect()
+  imgResizeObserver = null
+  if (el && typeof ResizeObserver !== 'undefined') {
+    imgResizeObserver = new ResizeObserver(syncImgBox)
+    imgResizeObserver.observe(el)
+  }
+  syncImgBox()
+})
+onUnmounted(() => {
+  imgResizeObserver?.disconnect()
+  window.removeEventListener('resize', syncImgBox)
+})
 
 // ─── 工具函数 ─────────────────────────────────────────────
 // parseBbox / unionBbox 已改为 import 共享实现（见文件顶部注释），此处不再各留一份。
@@ -350,6 +375,17 @@ const getOverlayStyle = (q) => {
   if (!bbox) return { display: 'none' }
   const bx = bbox.left ?? bbox.x
   const bw = (bbox.right ?? bbox.x + bbox.width) - bx
+  // 03:33点验：后端坐标Q8 870..962离C/D带859、期末Q7/Q8 660..680
+  // 左右分开，画面却串行/窄条——百分比基准与img渲染盒脱钩时框按比例
+  // 挪位。改按img实际渲染盒像素定位，基准就是图片本身，不经layer百分比。
+  if (imgBoxW.value && imgBoxH.value) {
+    return {
+      left: (bx / 1000 * imgBoxW.value) + 'px',
+      top: (bbox.y / 1000 * imgBoxH.value) + 'px',
+      width: (bw / 1000 * imgBoxW.value) + 'px',
+      height: (bbox.height / 1000 * imgBoxH.value) + 'px'
+    }
+  }
   return {
     left: (bx / 10) + '%',
     top: (bbox.y / 10) + '%',
