@@ -1349,7 +1349,7 @@ export function applyPassageBoxPolicy (boxes, list) {
         const ob = boxes[oq.id].y + boxes[oq.id].height
         if (ob > prevBottom) { prevBottom = ob; prevHeight = boxes[oq.id].height || 0 }
       }
-      const gapWant = b.height >= 60 ? 5 : 8 // 高框只拉5贴题干（e189 Q8→867、a279 Q8→850），小框Day03保持8（→469）
+      const gapWant = (medianBoxH > 0 && prevHeight > medianBoxH * 2.2) ? 9 : b.height >= 60 ? 5 : 8 // a279 Q8上题离群：850离C/D带842仅8、02:41点验仍读作含C/D，拉9→854（题干857不切）；e189保持5→867，小框Day03保持8
       // 高框门槛90漏掉a279 Q8（高75、上题Q7高285离群、框顶845贴Q7下沿、
       // 离C/D带826..842仅3，画面读作含C/D）：上题框高离群时高≥60也治；
       // 上题不离群不治（e189 Q7高62、上题高62，框顶800即题干带799起，
@@ -1367,6 +1367,9 @@ export function applyPassageBoxPolicy (boxes, list) {
   // 坐标一致靠前端box-sizing:border-box+内阴影，不靠坐标内缩凑。
   // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越912（932仍含页脚行）
   for (const q of present) { const b=boxes[q.id]; if (!(choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) && !b.passageBox && b.y>=820 && b.y+b.height>925) b.height=Math.max(24,912-b.y) } // 单选末题选项贴页脚不封（Q8下沿920）；数学填空误判单选页不豁免
+  // Q15下沿912仍罩页脚行（02:41点验含“第1页，共4页”，题干带874..901）：近页脚单行框下沿封904贴题干，不动高框演算区
+  const hasSideBySide = present.some(q => present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - boxes[q.id].y) <= 10 && (boxes[oq.id].left ?? 60) !== (boxes[q.id].left ?? 60))) // 并排填空页才封，单选末题选项贴页脚不封
+  for (const q of present) { const b=boxes[q.id]; if (hasSideBySide && !(choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) && !b.passageBox && b.y>=840 && b.height<=70 && b.y+b.height>904) b.height=Math.max(12,904-b.y) }
   return boxes
 }
 

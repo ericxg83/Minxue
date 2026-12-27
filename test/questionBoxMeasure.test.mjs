@@ -2415,3 +2415,20 @@ test('定位框百分比基准恒等于img渲染盒：layer显式同步宽高+�
   assert.ok(panel.includes("top: (bbox.y / 10) + '%'"), '叠加框须百分比定位')
   assert.ok(panel.includes('const bboxTop = (bbox.y / 1000) * nH'), 'jumpToBbox 须保持自然像素换算')
 })
+
+test('02:41点验续修：a279 Q8间隙9/Q15页脚封904', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const mk=(tops,contents)=>{const list=tops.map((t,i)=>({id:'q'+i,content:contents[i]}));const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i][0],height:tops[i][1]-tops[i][0],left:tops[i][2]??60,right:tops[i][3]??960}]));return [list,boxes]}
+  let [l,b]=mk([[35,165],[165,245],[245,403],[425,478],[478,525],[525,560],[560,845],[845,920],[920,943]],Array.from({length:9},(_,i)=>i===0?'听力选择':'选词填空 ______ 中文说明'))
+  let out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.ok(out.q7.y>=854&&out.q7.y<=857&&out.q7.y+out.q7.height>=917,`a279 Q8上沿须离C/D带842至少12且不切题干857实得${out.q7.y}..${out.q7.y+out.q7.height}`)
+  ;[l,b]=mk([[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]],Array.from({length:8},()=>'choose ______ word'))
+  out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.equal(out.q7.y,867,'e189 Q8不回退')
+  ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
+  out=applyPassageBoxPolicy(structuredClone(b),l)
+  assert.ok(out.q14.y<=876&&out.q14.y+out.q14.height<=904&&out.q14.y+out.q14.height>=901,`Q15须含题干901不含页脚实得${out.q14.y}..${out.q14.y+out.q14.height}`)
+  assert.ok(out.q8.y===692&&out.q9.y===692,'Q9/Q10不回退')
+  const again=applyPassageBoxPolicy(structuredClone(out),l)
+  assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'二次不漂移')
+})
