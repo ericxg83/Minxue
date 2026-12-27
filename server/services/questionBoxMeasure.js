@@ -912,6 +912,23 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       if (bottom - top <= 180 && (top < b.y || bottom > b.y + b.height)) { b.y = top; b.height = bottom - top }
     }
   }
+  // 完形同顶重复框修复（2026-12-27 19:10 health实数：U6 Q3/Q4同落278、
+  // Q6/Q7同落376，原始段本逐行递增，吸附/降级成品同框）：连续完形框
+  // 同顶必有一空下移，前框上移一干净带（后框本行不动，不级联下移整批）；
+  // 同行双空原框顶相同且带序相同亦只移前框一带，风险限于该对。
+  {
+    const clozeSeq = present.filter(clozeQ)
+    for (let i = 1; i < clozeSeq.length; i++) {
+      const prev = boxes[clozeSeq[i - 1].id], cur = boxes[clozeSeq[i].id]
+      if (!prev || !cur || Math.abs(prev.y - cur.y) > 2) continue
+      const bi = clean.findIndex(bd => Math.abs(bd.top - 3 - prev.y) <= 4)
+      const target = bi > 0 ? clean[bi - 1] : null
+      if (target && clean[bi].top - target.top <= 45) {
+        prev.y = Math.max(0, Math.round(target.top - 3))
+        prev.height = Math.round(target.bottom + 3) - prev.y
+      }
+    }
+  }
   // 完形连续框重叠双上移（陈Q13/Q16实锤：Q16框387..421与Q17框
   // 417..447重叠、Q18/Q19框同落525合并带，整批自Q16起下移一行；
   // 同带碰撞只移前空、下一空行带合并时inside为空，兜底够不着）。
@@ -1742,7 +1759,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 14 // 2026-12-27 18:59残留窄修：清单选误认完形塌单行/Q15/Day03/陈双上移门槛错框首开重测一次
+export const BOX_SNAP_VERSION = 15 // 2026-12-27 19:15 U6同顶重复框前空上移清错框首开重测一次
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }

@@ -1806,7 +1806,7 @@ test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/�
 
 test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两带/snapV8', async () => {
   const { snapBoxesToLineBands, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
-  assert.equal(BOX_SNAP_VERSION,14)
+  assert.equal(BOX_SNAP_VERSION,15)
   const bands=[100,140,180,220,260,300].map(top=>({top,bottom:top+24}))
   const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage sentence with blank ______ and more english words here'}))
   const cout=snapBoxesToLineBands({c1:{y:100,height:24,left:60,right:960},c2:{y:140,height:24,left:60,right:960},c3:{y:180,height:24,left:60,right:960}},cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:230}}})
@@ -1882,6 +1882,13 @@ test('残留窄修 18:59：单选段高认选择不塌单行/U6完形不变/陈�
   const uout=snapBoxesToLineBands(structuredClone(uboxes),ulist,ub,{diag:udiag})
   assert.equal(udiag.isChoice,false,'U6段高<45不得认单选')
   assert.equal(uout.u5.y,307); assert.equal(uout.u8.y,376)
+  // U6 19:10 health同顶重复框实数：Q3/Q4同278、Q6/Q7同376，前框上移一带
+  const dup=[[164,187],[209,232],[278,303],[278,303],[307,328],[376,397],[376,397],[393,421],[468,498],[498,524],[798,826],[826,856],[856,886],[886,912]]
+  const dupBoxes=Object.fromEntries(dup.map(([t,b],i)=>['u'+(i+1),{x:60,y:t,width:900,height:b-t,left:60,right:960}]))
+  const dupOut=snapBoxesToLineBands(structuredClone(dupBoxes),ulist,ub)
+  assert.ok(dupOut.u3.y<dupOut.u4.y,`U6 Q3/Q4不得同框，实得${dupOut.u3.y}/${dupOut.u4.y}`)
+  assert.ok(dupOut.u6.y<dupOut.u7.y,`U6 Q6/Q7不得同框，实得${dupOut.u6.y}/${dupOut.u7.y}`)
+  assert.equal(dupOut.u5.y,307,'U6 Q5本空行不许带偏')
   // 陈混合页：选择题亦长空误认完形时，编号空部分占比触发双上移
   const chenBands=[[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[660,680],[690,710],[720,740],[750,770],[780,800]].map(([top,bottom])=>({top,bottom}))
   const chenList=[14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
