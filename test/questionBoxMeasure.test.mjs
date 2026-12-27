@@ -2013,3 +2013,23 @@ test('语篇跨大题切段+单选守卫无门2026-12-27：I/II不并组、Q8题
   const sOut = applyPassageBoxPolicy(structuredClone(sBoxes), sList)
   assert.equal(sOut.s8.y, sBoxes.s7.y + 60, 'Q8上沿钳到Q7下沿（无选择页门）')
 })
+
+test('U6篇内大空距不切段+单选Q8小重叠钳制2026-12-27', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // health实数U6顶：空8=376→空9=468空距92(篇内)，空10=498→II空11=798空距300(跨大题)
+  const tops=[164,209,237,256,278,307,346,376,468,498,798,826,856,886]
+  const list=tops.map((_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i],height:25,left:60,right:960}]))
+  const out=applyPassageBoxPolicy(structuredClone(boxes),list)
+  assert.equal(out.u9.y,out.u5.y,'空9须与I篇同整段框不截断')
+  assert.ok(out.u5.y+out.u5.height>=498,'整段下沿须含空9-10末段')
+  assert.ok(out.u5.y+out.u5.height<798,'整段不得罩II篇')
+  assert.notEqual(out.u11.y,out.u5.y,'II篇独立整段框')
+  // 单选Q8：框高小、与Q7重叠一行，下沿只越Q7底边15（旧+20门槛漏钳）
+  const sList=Array.from({length:8},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose the best answer word word'}))
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:100+i*70,height:60,left:60,right:960}]))
+  sBoxes.s8={y:sBoxes.s7.y+35,height:40,left:60,right:960}
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.equal(sOut.s8.y,sBoxes.s7.y+60,'Q8上沿钳到Q7下沿排除C/D行')
+  assert.equal(sOut.s7.y,sBoxes.s7.y,'Q7不动')
+})

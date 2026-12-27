@@ -1078,7 +1078,11 @@ export function applyPassageBoxPolicy (boxes, list) {
       const allTops = group.map(q => boxes[q.id].y)
       const allDiffs = allTops.slice(1).map((y, i) => y - allTops[i]).filter(d => d >= 12 && d <= 80).sort((a, b) => a - b)
       const medSpacing = allDiffs.length ? allDiffs[Math.floor(allDiffs.length / 2)] : 28
-      const gapLimit = Math.max(60, medSpacing * 2)
+      // 阈值60误切篇内大空距（2026-12-27 20:04点验U6：空8顶376→空9顶468
+      // 空距92，I篇被切成1-8段整段截断、9-10段<3空丢弃；跨大题空10顶498
+      // →II空11顶798空距300）。篇内段落/框偏空距可达~90，跨大题隔选项区
+      // +标题通常>150，阈值抬到120/4倍行距。
+      const gapLimit = Math.max(120, medSpacing * 4)
       const segments = []
       let seg = [group[0]], segStart = groupStart
       for (let i = 1; i < group.length; i++) {
@@ -1140,16 +1144,25 @@ export function applyPassageBoxPolicy (boxes, list) {
     // 不以 isChoicePage 为门：单选题干可能不带空/选项字样、判定为假时
     // Q8 上扩守卫够不着（2026-12-27 19:55 点验）。同列重叠钳制对
     // 数学平铺框不触发（上沿=上一题下沿），并排题横向不重叠不误钳。
-    let prev = null
+    // 不按清单序追prev（题号重启/子集序下prev未必是上一题），逐框找
+    // 同列、上方、底边伸进本框的邻框取最深底边钳制；下沿只须越过
+    // 邻框底边（旧+20门槛在Q8框高小、重叠约一行时够不着，20:04点验
+    // 单选Q8仍含Q7 C/D）。并排同顶不触发（邻框顶须严格在上方）。
     for (const q of present) {
       const b = boxes[q.id]
       if (b.passageBox) continue
-      if (prev && xOverlap(prev, b) && b.y < prev.y + prev.height
-        && b.y + b.height > prev.y + prev.height + 20) {
-        b.height = Math.round(b.y + b.height - (prev.y + prev.height))
-        b.y = Math.round(prev.y + prev.height)
+      let clampTop = null
+      for (const oq of present) {
+        if (oq === q) continue
+        const o = boxes[oq.id]
+        if (o.passageBox || o.y >= b.y || !xOverlap(o, b)) continue
+        const oBottom = o.y + o.height
+        if (oBottom - b.y >= 12 && oBottom < b.y + b.height - 8) clampTop = Math.max(clampTop ?? 0, oBottom)
       }
-      if (!prev || b.y + b.height > prev.y + prev.height) prev = b
+      if (clampTop != null) {
+        b.height = Math.round(b.y + b.height - clampTop)
+        b.y = Math.round(clampTop)
+      }
     }
   }
   {
