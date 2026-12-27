@@ -1696,7 +1696,7 @@ test('空号未编号完形逐题认：U6整页+陈混合页12:46点验回放', 
   assert.equal(cout.q19.y, 490, `陈Q16(空19)须回493带，实得${cout.q19.y}`)
 })
 
-test('78a回滚窄口径：编号空页双上移+U6未编号不移+Q15不变 13:21回放', async () => {
+test('冻结恢复b627：编号空页不双上移（陈Q13/Q16残留）+U6本空行+Q15不变 13:43回放', async () => {
   const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
   const bands=[[0,56],[60,103],[105,143],[154,163],[167,191],[193,235],[240,259],[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[662,683],[685,809],[811,859],[872,910],[916,929]].map(([top,bottom])=>({top,bottom}))
   const list=[14,15,16,17,18,19,20,21,22,23,24,25,26,27,28].map((n,i)=>({id:'q'+n,question_number:n,content:i<8?`passage __${n}__ word word word word`:'passage sentence ______ word word word word'}))
@@ -1704,8 +1704,9 @@ test('78a回滚窄口径：编号空页双上移+U6未编号不移+Q15不变 13:
   const diag={}
   const out=snapBoxesToLineBands(structuredClone(boxes),list,bands,{blankShifts:{},diag})
   assert.equal(diag.numberedBlank,8)
-  assert.equal(out.q16.y,368,`陈Q13须回371带实得${out.q16.y}`)
-  assert.equal(out.q19.y,490,`陈Q16须回493带实得${out.q19.y}`)
+  // b627冻结口径：整页皆完形认定时双上移不触发，陈Q13/Q16下移残留如实保留
+  assert.equal(out.q16.y,387,`陈Q13冻结残留位实得${out.q16.y}`)
+  assert.ok(out.q19.y>=490,`陈Q16冻结残留位实得${out.q19.y}`)
   assert.equal(out.q14.y,258)
   // U6未编号整页：numbered=0双上移永不触发，Q5-Q8本空行（b627口径）
   const uBands=[[422,437],[450,471],[480,495],[507,525],[537,552],[567,582],[595,614],[625,640],[655,679],[681,702],[715,735],[739,762],[777,797],[799,826],[835,859],[867,923],[931,959]].map(([top,bottom])=>({top,bottom}))
@@ -1724,10 +1725,11 @@ test('78a回滚窄口径：编号空页双上移+U6未编号不移+Q15不变 13:
   assert.ok(qout.m15.y+qout.m15.height<=936,`Q15下沿不得入页脚实得${qout.m15.y+qout.m15.height}`)
 })
 
-test('snapV闸：78a期写回错框条目失效重测，新条目命中 13:29', async () => {
+test('snapV闸：冻结清错框缓存，snapV≤2条目失效重测，新条目命中 13:43', async () => {
   const { cacheEntrySnapCurrent, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
   assert.equal(cacheEntrySnapCurrent({ boxes: { a: { y: 1 } } }), false, '无snapV旧条目（含78a写回错框）不得命中')
   assert.equal(cacheEntrySnapCurrent({ snapV: 1 }), false)
+  assert.equal(cacheEntrySnapCurrent({ snapV: 2 }), false, '3f761fb/03507b8期snapV2错框条目须失效')
   assert.equal(cacheEntrySnapCurrent({ snapV: BOX_SNAP_VERSION }), true)
   assert.equal(cacheEntrySnapCurrent(null), false)
 })

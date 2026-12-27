@@ -856,11 +856,11 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 同带碰撞只移前空、下一空行带合并时inside为空，兜底够不着）。
   // 连续编号空框重叠且原框顶不同（同行双空正确框顶相同不触发）=
   // 两框都下移一带，各上移一带（含合并带序列）。
-  // 78a0328回滚后窄口径（2026-12-27 13:21点验10/22）：双上移只许混合页
-  // 或编号空页（陈p2 numberedBlank=8/15）；U6未编号整页完形numbered=0
-  // 永不触发，恢复b627 U6/Q15/单选全过口径。78a的单选补带/Day03丢带
-  // 改动一并回滚不恢复（稀疏bands下破坏完整框）。
-  if (present.some(q => !clozeQ(q)) || (numberedBlank >= 3 && numberedBlank < present.length)) {
+  // 冻结恢复b627834行为（2026-12-27 13:32-13:42点验更差：U6全偏上、
+  // 陈Q11也败、单选Q8框为Q7 CD、Day03 Q3败）：双上移只许混合页，
+  // 撤78a后编号空页扩口径，不再叠新吸附规则。b627时仅陈Q13/Q16败、
+  // 其余全过，该残留如实保留待另案，不以扩口径换回归。
+  if (present.some(q => !clozeQ(q))) { // 整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
     const allBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top).sort((x, y) => x.top - y.top)
     const clozePresent = present.filter(clozeQ)
     const shifted = new Set()
@@ -1640,7 +1640,9 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 对已错单带框幂等、detail与前端同错不自愈）。条目无当前snapV=吸附口径
 // 不可信，失效重测一次（重测失败仍走历史框回退不整页无框）；新写回一律
 // 打snapV，之后命中秒出。升版只在吸附口径作废时用，不作日常升版。
-export const BOX_SNAP_VERSION = 2
+// 2026-12-27 13:43冻结恢复b627：snapV 2→3，仅清3f761fb/03507b8期写回
+// 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
+export const BOX_SNAP_VERSION = 3
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }
