@@ -33,10 +33,10 @@ test('refine-boxes: 诊断保留旧字段并带 outcome/cached', () => {
   }
 })
 
-test('refine-boxes: health 保留最近8条多页明细（第1页证据不被第2页覆盖）', () => {
+test('refine-boxes: health 保留最近40条多页明细（第1页证据不被第2页覆盖）', () => {
   assert.ok(src.includes('refineBoxesHistory: getRefineBoxesHistory()'), 'health 未暴露 refineBoxesHistory')
   assert.ok(src.includes('_refineBoxesHistory.push(_lastRefineBoxes)'), '诊断未进历史环')
-  assert.ok(src.includes('_refineBoxesHistory.length > 8'), '历史环未封顶8条')
+  assert.ok(src.includes('_refineBoxesHistory.length > 40'), '历史环未封顶40条')
   assert.ok(src.includes('task: String(taskId).slice(0, 8)'), '诊断未带任务短号，多页明细分不清哪份卷')
 })
 

@@ -57,7 +57,7 @@ test('量框撞车：后端生成中(inflight)不算失败、不涨失败计数'
   const api = readFileSync(resolve(ROOT, 'src/services/apiService.js'), 'utf8')
   assert.ok(api.includes('inflight'), 'apiService 须透传 inflight')
   const anchor = store.indexOf('const ensureRefinedBoxes')
-  const seg = store.slice(anchor, anchor + 3200)
+  const seg = store.slice(anchor, anchor + 4600) // 21:55同页静默刷新加长函数，窗口随之扩
   assert.ok(seg.includes('inflight'), 'ensureRefinedBoxes 须识别 inflight')
   const inflightAt = seg.indexOf('if (inflight)')
   const failAt = seg.indexOf('refineFailedCount.value += 1')

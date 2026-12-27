@@ -2305,6 +2305,7 @@ export const useReviewStore = defineStore('review', () => {
   const refineStartedAt = ref(null)   // 本次量框开始 epoch ms（卷面显示已等秒数）
   let refineRetryTimer = null
   let refineForceNext = false // 手动「重新量框」置位：下一次请求带 force 跳过后端缓存真重测
+  let refineRefreshAt = 0 // 同页框静默刷新节流（见 ensureRefinedBoxes 同 key 分支）
   const prefetchedRefineKeys = new Set() // 已预取过的下一页 key，只预取一页、不重试
 
   /** 组装某一页的量框请求参数；组不出来返回 null（clearBoxes=当前页应清框） */
@@ -2408,6 +2409,20 @@ export const useReviewStore = defineStore('review', () => {
     if (!req) return
     if (req.clearBoxes) { refinedBoxes.value = {}; return }
     const { key } = req
+    if (refinedPageKey.value === key && refineStatus.value === 'done') {
+      // 同页已出框也静默刷新（2026-12-27 21:55点验：后端展示框已修对、
+      // 画面仍是旧框——同 key 直接返回使开着的页面永远拿不到新框）。
+      // 不清框不置loading（无闪烁），15秒节流防切题连点打爆缓存接口；
+      // 刷新失败/空框保留旧框，不让老师看无框。
+      if (Date.now() - refineRefreshAt < 15000) return
+      refineRefreshAt = Date.now()
+      refineQuestionBoxes(req.reqTaskId, req.pageNumber, req.opts).then(r => {
+        if (refinedPageKey.value !== key) return
+        mergeRefinedBoxPages(req.reqTaskId, r?.boxPages)
+        if (r?.boxes && Object.keys(r.boxes).length) refinedBoxes.value = r.boxes
+      }).catch(() => {})
+      return
+    }
     if (refinedPageKey.value === key && refineStatus.value !== 'error') return
     // 同页已失败：切题/切页回来不立刻重测，等重试定时器到点（或已到顶只许
     // 手动「重新量框」）；否则每次切题都绕过间隔触发整轮约1分钟量框。

@@ -2275,3 +2275,22 @@ test('21:42点验续修：health实数展示框回放+展示框诊断入health',
   assert.ok(idx.includes('displayDetail: diagDetail(measuredDisplayBoxes)'),'实测路须记展示框诊断')
   assert.ok(idx.includes('boxes: cachedDisplayBoxes')&&idx.includes('boxes: measuredDisplayBoxes'),'回前端须与诊断同一展示框')
 })
+
+test('21:55点验续修：同页静默刷新/诊断历史40/Day03小重叠/数学下沿贴下一行', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const fs = await import('node:fs')
+  // Day03：上题下沿压本题顶8（手写串入），钳后留足高度
+  const dList=[{id:'d1',content:'计算下列各式'},{id:'d2',content:'化简下列各式'},{id:'d3',content:'求下列各式的值'}]
+  const dBoxes={d1:{y:100,height:60,left:60,right:960},d2:{y:152,height:64,left:60,right:960},d3:{y:240,height:60,left:60,right:960}}
+  const dOut=applyPassageBoxPolicy(structuredClone(dBoxes),dList)
+  assert.ok(dOut.d2.y>=160,`Day03上沿须钳到上题下沿实得${dOut.d2.y}`)
+  // 数学下沿贴下一行顶（774 vs 780差6）也钳到下一行上方
+  const mList=Array.from({length:4},(_,i)=>({id:'m'+(i+1),content:'如图 AB CD 求值'}))
+  const mBoxes={m1:{y:600,height:40,left:60,right:500},m2:{y:600,height:40,left:500,right:960},m3:{y:692,height:82,left:60,right:500},m4:{y:780,height:60,left:60,right:960}}
+  const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
+  assert.ok(mOut.m3.y+mOut.m3.height<=774,`数学下沿不得贴下一行顶实得${mOut.m3.y+mOut.m3.height}`)
+  const store=fs.readFileSync(new URL('../src/workbench/stores/reviewStore.js',import.meta.url),'utf8')
+  assert.ok(store.includes('同页已出框也静默刷新'),'同页旧框不刷新锁')
+  const srv=fs.readFileSync(new URL('../server/index.js',import.meta.url),'utf8')
+  assert.ok(srv.includes('_refineBoxesHistory.length > 40'),'诊断历史40条锁')
+})

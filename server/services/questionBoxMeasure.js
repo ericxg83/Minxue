@@ -1212,7 +1212,7 @@ export function applyPassageBoxPolicy (boxes, list) {
           // 全宽框横向重叠是假象不钳，钳后成细条也不钳（保数学精确框）。
           const oBottom0=o.y+o.height, remain=b.y+b.height-oBottom0
           const sideBySidePage=present.some((x,i)=>present.some((y,j)=>j>i&&Math.abs(boxes[x.id].y-boxes[y.id].y)<=10&&Math.abs((boxes[x.id].left??boxes[x.id].x??60)-(boxes[y.id].left??boxes[y.id].x??60))>100))
-          if(!sideBySidePage&&oBottom0-b.y>=6&&oBottom0-b.y<=60&&remain>=b.height*0.45&&(remain>=36||oBottom0-b.y<=12)) clampTop=Math.max(clampTop??0,oBottom0)
+          if(!sideBySidePage&&oBottom0-b.y>=6&&oBottom0-b.y<=75&&remain>=b.height*0.45&&(remain>=36||oBottom0-b.y<=12)) clampTop=Math.max(clampTop??0,oBottom0) // Day03手写串入多轮未钳（21:55点验）：重叠6..75
           continue
         }
         const oBottom = o.y + o.height
@@ -1283,13 +1283,13 @@ export function applyPassageBoxPolicy (boxes, list) {
       // 数学题干含AB/CD等拉丁记号，latin>=2会把数学误跳过钳制（21:33
       // 点验Q9/Q10/Q15/Day03多轮修不掉）：只跳真英文语篇题。
       const cjkQ = (String(q?.content || '').match(/[\u4e00-\u9fff]/g) || []).length
-      if (b.passageBox || (latinOf(q) >= 4 && latinOf(q) * 2 > cjkQ)) continue
+      if (b.passageBox || (isChoicePage && (choiceLike >= Math.ceil(present.length / 2) || unnumberedBlank >= Math.ceil(present.length / 2))) || (latinOf(q) >= 2 && cjkQ === 0) || (latinOf(q) >= 4 && latinOf(q) * 2 > cjkQ)) continue // 真单选/纯英文题下沿含选项贴下一题顶，数学钳会切选项；数学AB/CD记号有中文不跳（21:55回归实锤）
       const prevBottom0 = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y - 10 && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
       if (b.height > 75 && prevBottom0 > b.y + 6 && prevBottom0 - b.y <= 60 && b.y + b.height - prevBottom0 >= 24) { // 只钳过高框，正常数学框重叠不动（细条回退教训）
         b.height = Math.round(b.y + b.height - prevBottom0 - 2); b.y = Math.round(prevBottom0 + 2)
       }
       const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y + 10 && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
-      if (nextTop < 1000 && b.y + b.height > nextTop + 12 && nextTop - 6 - b.y >= 24) {
+      if (nextTop < 1000 && b.y + b.height > nextTop - 2 && nextTop - 6 - b.y >= 24) { // 下沿贴下一行顶也钳（Q9/Q10罩下一行多轮）：本题框底不得越下一行顶上方
         b.height = Math.round(nextTop - 6 - b.y)
       }
       if (b.y >= 895 && b.height < 36) {

@@ -4029,7 +4029,7 @@ app.post('/api/wrong-questions/figure-relocate', async (req, res) => {
 let _lastRefineBoxes = null
 // 多页明细保留（2026-12-23）：此前只留最后一页，复核页先量第1页再量第2页后，
 // 第1页横向串题（期末复习3 Q9串Q10）的锚点/框界证据被覆盖、无法据实修。
-// 保留最近8条诊断（health.refineBoxesHistory），refineBoxes 仍为最新一条兼容旧读法。
+// 保留最近40条诊断（health.refineBoxesHistory），refineBoxes 仍为最新一条兼容旧读法。
 const _refineBoxesHistory = []
 export const getRefineBoxesDiagnostics = () => _lastRefineBoxes
 export const getRefineBoxesHistory = () => _refineBoxesHistory
@@ -4043,7 +4043,7 @@ const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, b
   if (prev && prev.task === task && prev.page === page && prev.outcome === outcome
     && JSON.stringify(prev.detail) === JSON.stringify(detail) && JSON.stringify(prev.displayDetail) === JSON.stringify(displayDetail)) _refineBoxesHistory.pop()
   _refineBoxesHistory.push(_lastRefineBoxes)
-  while (_refineBoxesHistory.length > 8) _refineBoxesHistory.shift()
+  while (_refineBoxesHistory.length > 40) _refineBoxesHistory.shift() // 8条会被预取/切页挤掉失败卷证据（2026-12-27 21:55点验定性无据），扩到40
 }
 // 量框失败备忘（2026-12-19晚自打限流实锤）：PC+移动端+前端定时重试同页连环
 // 请求，每次都真打一轮全链，通道冷却刚到期就被下一发打回冷却，整晚量不出框。
@@ -4317,10 +4317,10 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 不再前端连环重试；签名变/硬闸不过仍空框+错误（2026-12-19口径）。
       if (cachedEntry && cachedEntry.sig === cacheSig && Object.keys(cachedEntry.boxes || {}).length >= (subsetMode ? Math.min(3, qs.length) : Math.max(1, Math.ceil(qs.length / 2))) // 子集qs=整卷题数、页框只本页子集，半数门槛永不过（陈卷整卷无框11分钟实锤）
         && validateFinalBoxes(cachedEntry.boxes, qs).ok) { // 二次打开铁律：同签名历史框在，重测失败绝不整页无框报错（U6子集配题无解实锤）；只拦塌缩/页脚成品框，框序/并排残留降级出框留痕
-        recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes), displayDetail: diagDetail(applyPassageBoxPolicy(structuredClone(cachedEntry.boxes), qs)), error: `重测失败（${r.error}）回退历史最佳框` })
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {}, anchorBoxes })
+        recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(fbBoxes).length, mode: diagMode, detail: diagDetail(fbBoxes), displayDetail: diagDetail(applyPassageBoxPolicy(structuredClone(fbBoxes), qs)), error: `重测失败（${r.error}）回退历史最佳框` }) // 诊断记吸附后框，与响应同源（此前记吸附前，定性对不上画面）
         await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
         _refineInFlight.delete(inflightKey)
         return res.json({ success: true, cached: true, degraded: true, boxes: applyPassageBoxPolicy(structuredClone(fbBoxes), qs), paperClass, ...boxPagesPayload(fbBoxes) })
