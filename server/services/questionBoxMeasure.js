@@ -1064,6 +1064,9 @@ export function applyPassageBoxPolicy (boxes, list) {
     || (unnumberedBlank >= Math.ceil(present.length / 2) && latin1 >= Math.ceil(present.length / 2)
       && numberedBlank < Math.ceil(present.length / 2)
       && (tallBoxes >= Math.ceil(present.length / 2) || englishLike < Math.ceil(present.length / 2)))
+    // 题干无空无选项字样但整页英文+高框=单选两带型（21:25 Q8守卫够不着）；
+    // 完形框短（<45）不触发，整段口径不回退。
+    || (latin2 >= Math.ceil(present.length / 2) && tallBoxes >= Math.ceil(present.length / 2) && numberedBlank < Math.ceil(present.length / 2))
   const isPassageQ = (q) => {
     if (boxes[q.id]?.passageBox) return false // 已是整段框不二次估界（幂等）
     const t = String(q?.content || '')
@@ -1209,7 +1212,7 @@ export function applyPassageBoxPolicy (boxes, list) {
           // 全宽框横向重叠是假象不钳，钳后成细条也不钳（保数学精确框）。
           const oBottom0=o.y+o.height, remain=b.y+b.height-oBottom0
           const sideBySidePage=present.some((x,i)=>present.some((y,j)=>j>i&&Math.abs(boxes[x.id].y-boxes[y.id].y)<=10&&Math.abs((boxes[x.id].left??boxes[x.id].x??60)-(boxes[y.id].left??boxes[y.id].x??60))>100))
-          if(!sideBySidePage&&oBottom0-b.y>=12&&oBottom0-b.y<=45&&remain>=36&&remain>=b.height*0.55) clampTop=Math.max(clampTop??0,oBottom0)
+          if(!sideBySidePage&&oBottom0-b.y>=6&&oBottom0-b.y<=60&&remain>=b.height*0.45&&(remain>=36||oBottom0-b.y<=12)) clampTop=Math.max(clampTop??0,oBottom0)
           continue
         }
         const oBottom = o.y + o.height
@@ -1238,6 +1241,47 @@ export function applyPassageBoxPolicy (boxes, list) {
           const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
           const wantBottom = nextTop - (b.y + b.height) <= 55 ? nextTop : b.y + b.height
           if (wantBottom > b.y + b.height) b.height = Math.round(wantBottom - b.y)
+        }
+      } else if (isChoicePage && medianH > 0 && b.height <= medianH * 1.25) {
+        // 单选几何兜底（21:25点验Q8仍含Q7 C/D漏自身选项）：题干形态
+        // 证据不足/上题高未达1.4倍离群时守卫不触发。错位框的几何签名
+        // 是下沿与下一题顶之间留着一整行选项空隙（889→920），正确框
+        // 下沿贴下一题顶（920→920）不触发。据此整体下移一行：上沿落
+        // 上题下沿+37（C/D带后），下沿补到下一题顶（含自身选项）。
+        const prev = present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b))
+          .sort((a, c) => (boxes[c.id].y + boxes[c.id].height) - (boxes[a.id].y + boxes[a.id].height))[0]
+        const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
+        if (prev) {
+          const o = boxes[prev.id], oBottom = o.y + o.height
+          const shift = oBottom + 37 - b.y, bottomGap = nextTop - (b.y + b.height)
+          if ((origH.get(prev.id) || o.height) > medianH * 1.15 && b.y - oBottom >= -20 && b.y - oBottom <= 40
+            && shift >= 12 && shift <= 45 && bottomGap >= 20 && bottomGap <= 55) {
+            if (oBottom + 37 > oBottom) o.height = Math.round(oBottom + 37 - o.y)
+            b.y = Math.round(b.y + shift)
+            b.height = Math.round(nextTop - b.y)
+          }
+        }
+      }
+    }
+  }
+  {
+    // 数学框下沿串邻题（21:25点验期末复习3 Q9罩Q11/Q12、Q10含Q11行、
+    // Q15细条在题干下方）：并排/单栏数学框下沿越过下一行题顶一截即
+    // 钳到下一行顶上方；末题细条与上一题之间留着题干空隙则上扩含题干。
+    // 英语选择不走（Q7下沿含C/D本就越过Q8错位顶，钳了丢选项）。
+    for (const q of present) {
+      const b = boxes[q.id]
+      if (b.passageBox || latinOf(q) >= 2) continue
+      const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y + 10 && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
+      if (nextTop < 1000 && b.y + b.height > nextTop + 12 && nextTop - 6 - b.y >= 24) {
+        b.height = Math.round(nextTop - 6 - b.y)
+      }
+      if (b.y >= 895 && b.height < 36) {
+        const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
+        if (prevBottom > 0 && b.y - prevBottom >= 18) {
+          const bottom = Math.min(b.y + b.height, 912)
+          b.y = Math.round(Math.max(prevBottom + 2, b.y - 55))
+          b.height = Math.round(bottom - b.y)
         }
       }
     }

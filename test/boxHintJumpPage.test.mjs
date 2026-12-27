@@ -71,3 +71,10 @@ test('二次打开首帧：切卷先清旧定位框，旧页框不画到重置�
   assert.ok(seg.includes('refinedBoxPages.value = {}'), '框页码表须一并清防串卷')
   assert.ok(seg.includes('refinedPageKey.value = null'), '页 key 须清，防同 key 跳过取框')
 })
+
+test('二次打开首帧：退出批改resetReviewMode一并清旧定位框', () => {
+  const anchor = store.indexOf('const resetReviewMode')
+  const seg = store.slice(anchor, anchor + 900)
+  assert.ok(seg.includes('refinedBoxes.value = {}'), 'resetReviewMode须清旧框')
+  assert.ok(seg.includes('refinedPageKey.value = null'), 'resetReviewMode须清页key')
+})

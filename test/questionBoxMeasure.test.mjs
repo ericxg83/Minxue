@@ -2179,3 +2179,38 @@ test('短英文单选Q8/Day03上沿串手写 2026-12-27 21:16点验', async () =
   assert.equal(mOut.m3.y,260,'Day03 Q3上沿须钳到上题下沿不串手写')
   assert.ok(mOut.m3.y+mOut.m3.height<=330,'Day03 Q3不罩下一题')
 })
+
+test('21:25点验续修：Q8几何兜底/Day03小重叠/数学下沿串题/Q15细条', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // Q8：上题高未达1.4倍中位、题干无空，旧守卫不触发；下沿889与下一题顶920
+  // 留31选项空隙=错位签名，整体下移含自身选项。正确框下沿贴下一题顶不移。
+  const sList=Array.from({length:9},(_,i)=>({id:'s'+(i+1),content:'choose best answer'}))
+  const sTops=[[35,90],[135,90],[235,90],[335,90],[435,90],[525,35],[560,248],[823,66],[920,23]]
+  // 中位90，Q7高248>1.4倍会走旧路；把Q7改短到110（<1.4倍）验几何兜底
+  sTops[6]=[698,110]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1],left:60,right:960}]))
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`Q8几何兜底排除CD实得${sOut.s8.y}`)
+  assert.ok(sOut.s8.y+sOut.s8.height>=917,'Q8含自身选项')
+  const okBoxes=structuredClone(sBoxes); okBoxes.s8={y:854,height:66,left:60,right:960}
+  const okOut=applyPassageBoxPolicy(structuredClone(okBoxes),sList)
+  assert.equal(okOut.s8.y,854,'正确框不许几何误移')
+  // Day03小重叠8：旧门槛12漏钳
+  const mList=[1,2,3,4].map(n=>({id:'m'+n,content:'化简下列各式'}))
+  const mBoxes={m1:{y:100,height:80,left:60,right:960},m2:{y:190,height:70,left:60,right:960},m3:{y:252,height:70,left:60,right:960},m4:{y:340,height:50,left:60,right:960}}
+  const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
+  assert.equal(mOut.m3.y,260,'Day03小重叠须钳到上题下沿')
+  // 期末复习3并排：Q9下沿罩下一行、Q10含下一行、Q15细条在题干下方
+  const fList=[7,8,9,10,11,12,14,15].map(n=>({id:'f'+n,content:'数学填空题'}))
+  const fBoxes={
+    f7:{y:300,height:30,left:60,right:500},f8:{y:300,height:30,left:500,right:960},
+    f9:{y:350,height:150,left:60,right:500},f10:{y:350,height:80,left:500,right:960},
+    f11:{y:410,height:30,left:60,right:500},f12:{y:410,height:30,left:500,right:960},
+    f14:{y:800,height:68,left:60,right:960},f15:{y:905,height:25,left:60,right:960}}
+  const fOut=applyPassageBoxPolicy(structuredClone(fBoxes),fList)
+  assert.ok(fOut.f9.y+fOut.f9.height<=404,`Q9下沿不得罩下一行实得${fOut.f9.y+fOut.f9.height}`)
+  assert.ok(fOut.f10.y+fOut.f10.height<=404,'Q10下沿不得含下一行')
+  assert.ok(fOut.f15.y<=874,`Q15细条须上扩含题干实得${fOut.f15.y}`)
+  assert.ok(fOut.f15.y+fOut.f15.height<=912,'Q15不含页脚')
+  assert.equal(fOut.f7.y,300); assert.equal(fOut.f8.y,300,'并排正确框不动')
+})

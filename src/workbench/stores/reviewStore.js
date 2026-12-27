@@ -1530,6 +1530,15 @@ export const useReviewStore = defineStore('review', () => {
   const resetReviewMode = () => {
     taskType.value = TASK_TYPE.HOMEWORK
     currentPageIndex.value = 0
+    // 退出批改只重置页码不清框，二次打开首帧旧第2页框画在第1页图上
+    // （21:25点验陈卷落地Q16错段，selectTask清框够不着此路径）。
+    refinedBoxes.value = {}
+    refinedBoxPages.value = {}
+    refinedBoxPagesTaskId.value = null
+    refinedPageKey.value = null
+    refineStatus.value = 'idle'
+    refineError.value = null
+    refineNextRetryAt.value = null
     // store 是单例：不重置会把「全局队列已搜尽」带进下一次进入，
     // 顶栏「下一份」开局就是灰的（老师没有任何操作却点不了）。
     globalQueueExhausted.value = false
