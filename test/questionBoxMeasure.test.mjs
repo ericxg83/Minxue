@@ -671,7 +671,7 @@ test('零墨迹只扣分不拒整测：浅色印刷漏检行带时正常框仍�
 test('切卷藏旧图：PaperViewerPanel 新图到达前不显示旧图与框', async () => {
   const { readFileSync } = await import('node:fs')
   const src = readFileSync(new URL('../src/workbench/components/review/PaperViewerPanel.vue', import.meta.url), 'utf8')
-  assert.ok(src.includes("visibility: imgLoaded ? 'visible' : 'hidden'"))
+  assert.ok(src.includes("visibility: imgLoaded.value ? 'visible' : 'hidden'")) // imgStyle 计算属性内（与 layer 同盒）
   assert.ok(src.includes('v-if="imgLoaded && showBbox'))
   assert.ok(src.includes('试卷图加载中'))
   assert.ok(/watch\(\(\) => store\.currentPageImage[\s\S]{0,200}imgLoaded\.value = false/.test(src))
@@ -2395,4 +2395,23 @@ test('00:00点验续修：三处残留health实数回放+前端百分比/切题�
   // 切题全路径静默刷新（上一题/下一题/判定前进此前绕过刷新拿旧框）
   const store=fs.readFileSync(new URL('../src/workbench/stores/reviewStore.js',import.meta.url),'utf8')
   assert.ok((store.match(/切题静默刷新定位框/g)||[]).length>=3,'next/prev/advance须触发静默刷新')
+})
+
+test('定位框百分比基准恒等于img渲染盒：layer显式同步宽高+切图清旧尺寸', async () => {
+  const fs = await import('node:fs')
+  const panel = fs.readFileSync(new URL('../src/workbench/components/review/PaperViewerPanel.vue', import.meta.url), 'utf8')
+  // layer 显式宽高 = img 渲染盒，不靠 absolute 收缩包裹（受包含块封顶、
+  // 与 img 脱钩时百分比基准偏小、框按比例上移越靠页底越明显）
+  assert.ok(panel.includes('width: imgBoxW.value + \'px\', height: imgBoxH.value + \'px\''), 'imageLayerStyle 须显式同步 img 渲染盒宽高')
+  assert.ok(panel.includes('imgBoxW.value = imgRef.value.offsetWidth'), 'onImgLoad 须量 img 实际渲染宽')
+  assert.ok(panel.includes('imgBoxH.value = imgRef.value.offsetHeight'), 'onImgLoad 须量 img 实际渲染高')
+  assert.ok(panel.includes(':style="imgStyle"'), 'img 须绑定 imgStyle 与 layer 同盒')
+  // 切图清旧尺寸，防上一张图尺寸残留作百分比基准/jumpToBbox 依据
+  const watchAt = panel.indexOf('watch(() => store.currentPageImage')
+  const watchBody = panel.slice(watchAt, watchAt + 700)
+  assert.ok(watchBody.includes('imgBoxW.value = 0') && watchBody.includes('imgBoxH.value = 0'), '切图须清旧渲染盒')
+  assert.ok(watchBody.includes('imgNaturalW.value = 0') && watchBody.includes('imgNaturalH.value = 0'), '切图须清旧自然尺寸')
+  // 叠加框仍百分比、jumpToBbox 仍自然像素+zoom（滚动定位不改坏）
+  assert.ok(panel.includes("top: (bbox.y / 10) + '%'"), '叠加框须百分比定位')
+  assert.ok(panel.includes('const bboxTop = (bbox.y / 1000) * nH'), 'jumpToBbox 须保持自然像素换算')
 })

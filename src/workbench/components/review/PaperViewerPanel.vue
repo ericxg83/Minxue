@@ -27,7 +27,7 @@
             alt="试卷原图"
             draggable="false"
             class="paper-image"
-            :style="{ visibility: imgLoaded ? 'visible' : 'hidden' }"
+            :style="imgStyle"
           />
 
           <!-- 仅当前选中题目显示定位框（坐标系与当前页图一致时才画，优雅降级） -->
@@ -285,6 +285,21 @@ const prefetchPageImages = () => {
 }
 const imgNaturalW = ref(0)
 const imgNaturalH = ref(0)
+// img 实际渲染盒（onImgLoad 时量 offsetWidth/Height）：image-layer 显式
+// 同步成这个尺寸，定位框百分比基准恒等于 img 渲染盒。旧口径 layer
+// position:absolute 无显式宽高、靠收缩包裹 img——收缩包裹按规范受
+// 包含块可用宽封顶、且 img 一旦被任何约束改了渲染尺寸 layer 就与
+// img 脱钩，百分比基准偏小则框按比例上移、越靠页底越明显
+// （2026-12-28 点验：单选 Q7 框底缺 C/D、Q8 框顶罩 Q7 C/D，
+// 后端坐标 800..862/867..962 本身正确）。
+const imgBoxW = ref(0)
+const imgBoxH = ref(0)
+const imgStyle = computed(() => ({
+  visibility: imgLoaded.value ? 'visible' : 'hidden',
+  ...(imgBoxW.value && imgBoxH.value
+    ? { width: imgBoxW.value + 'px', height: imgBoxH.value + 'px' }
+    : {})
+}))
 
 // ─── 工具函数 ─────────────────────────────────────────────
 // parseBbox / unionBbox 已改为 import 共享实现（见文件顶部注释），此处不再各留一份。
@@ -327,10 +342,9 @@ const getDisplayBox = (q) => {
 }
 
 /** 定位框样式：bbox 为归一化 0-1000 坐标，按百分比定位。
- *  百分比基准=image-layer 盒（收缩包裹 img 渲染盒），与图片实际
- *  渲染尺寸恒一致；旧口径按 naturalWidth/Height 换算像素，渲染盒
- *  与自然尺寸不一致（CSS 约束/EXIF 方向/旧图自然尺寸残留）时框与
- *  图错位（2026-12-28 00:00 点验后端坐标与画面不一致定性项）。 */
+ *  百分比基准=image-layer 盒，layer 宽高由 onImgLoad 显式同步为
+ *  img 实际渲染盒（imgBoxW/H），基准与图片恒一致，不靠收缩包裹、
+ *  不靠自然尺寸换算（2026-12-28 点验 Q7/Q8 画面按比例上移项）。 */
 const getOverlayStyle = (q) => {
   const bbox = getDisplayBox(q)
   if (!bbox) return { display: 'none' }
@@ -404,11 +418,15 @@ const jumpToBbox = (q) => {
   return true
 }
 
-/** 图片图层样式：scale 前先 translate，保持拖拽在屏幕坐标空间 */
+/** 图片图层样式：scale 前先 translate，保持拖拽在屏幕坐标空间；
+ *  宽高显式等于 img 渲染盒，定位框百分比基准恒等于图片本身 */
 const imageLayerStyle = computed(() => ({
   transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoom.value})`,
   transformOrigin: '0 0',
-  cursor: isDragging.value ? 'grabbing' : 'grab'
+  cursor: isDragging.value ? 'grabbing' : 'grab',
+  ...(imgBoxW.value && imgBoxH.value
+    ? { width: imgBoxW.value + 'px', height: imgBoxH.value + 'px' }
+    : {})
 }))
 
 // ─── 图片事件 ─────────────────────────────────────────────
@@ -421,6 +439,10 @@ const onImgLoad = () => {
   if (imgRef.value) {
     imgNaturalW.value = imgRef.value.naturalWidth || 0
     imgNaturalH.value = imgRef.value.naturalHeight || 0
+    // 量 img 实际渲染盒同步给 layer（切图时已清零，此刻 img 是自然
+    // 布局量到的真实渲染尺寸）；量不到退自然尺寸，不留旧图尺寸。
+    imgBoxW.value = imgRef.value.offsetWidth || imgNaturalW.value
+    imgBoxH.value = imgRef.value.offsetHeight || imgNaturalH.value
   }
   fitToContainer()
   prefetchPageImages()
@@ -512,6 +534,17 @@ const nextPage = () => store.setPageIndex(store.currentPageIndex + 1)
 watch(() => store.currentPageImage, (url) => {
   imgError.value = false
   imgLoaded.value = false // 新图未到达前藏旧图与框，防上一卷图配本卷框
+  // 清旧图渲染盒/自然尺寸：新图 load 时重新量，防 layer 百分比基准与
+  // jumpToBbox 残留上一张图的尺寸把框按比例挪位
+  imgBoxW.value = 0
+  imgBoxH.value = 0
+  imgNaturalW.value = 0
+  imgNaturalH.value = 0
+  // 切到同 URL 图片时 src 不变、load 不重发，清尺寸后须靠 complete
+  // 兜底重测，否则图与框被 imgLoaded=false 藏死
+  if (url) nextTick(() => {
+    if (store.currentPageImage === url && imgRef.value?.complete && imgRef.value.naturalWidth) onImgLoad()
+  })
   clearImgTimers()
   imgRetryCount.value = 0
   imgLoadStartedAt.value = Date.now()
