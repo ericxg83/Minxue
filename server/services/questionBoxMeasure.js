@@ -1077,7 +1077,11 @@ export function applyPassageBoxPolicy (boxes, list) {
       const firstTop = tops[0], lastTop = tops[tops.length - 1]
       const lastBottom = lastTop + (boxes[group[group.length - 1].id].height || spacing)
       let top = firstTop - Math.min(70, Math.max(24, spacing * 1.5))
-      let bottom = Math.min(lastBottom, lastTop + Math.max(50, spacing * 2.2))
+      // 下界再收（2026-12-27 19:47 点验整段仍罩下一大题）：2.2 倍行距
+      // 估界在行距 25–30 时下探 55–66，下一大题标题就在这段里。下沿
+      // 只认末空行本身+小空隙（语篇尾句漏一截可接受，大概位置口径），
+      // 末空框下探时以 1.25 倍行距封顶，绝不罩下一大题。
+      let bottom = Math.min(lastBottom + 6, lastTop + Math.max(34, spacing * 1.25))
       bottom = Math.max(bottom, Math.min(lastBottom, lastTop + spacing))
       const prevQ = list.slice(0, groupStart).reverse().find(q => boxes[q.id])
       const nextQ = list.slice(endIdx).find(q => boxes[q.id])
@@ -1103,6 +1107,37 @@ export function applyPassageBoxPolicy (boxes, list) {
     else flush(i)
   })
   flush(list.length)
+  // 展示层顺序守卫（2026-12-27 19:47 点验：单选Q8上扩、Day03错位在
+  // 缓存/无行带路径够不着吸附内钳制）：本函数三路展示全过，在此收口。
+  // 同列才守卫（左右并排题横向不重叠不误钳）；幂等，二次打开不变。
+  const xOverlap = (a, b) => {
+    const al = a.left ?? a.x ?? 60, ar = a.right ?? ((a.x ?? 60) + (a.width ?? 900))
+    const bl = b.left ?? b.x ?? 60, br = b.right ?? ((b.x ?? 60) + (b.width ?? 900))
+    return Math.min(ar, br) - Math.max(al, bl) > Math.min(ar - al, br - bl) * 0.5
+  }
+  if (isChoicePage) {
+    let prev = null
+    for (const q of present) {
+      const b = boxes[q.id]
+      if (b.passageBox) continue
+      if (prev && xOverlap(prev, b) && b.y < prev.y + prev.height
+        && b.y + b.height > prev.y + prev.height + 20) {
+        b.height = Math.round(b.y + b.height - (prev.y + prev.height))
+        b.y = Math.round(prev.y + prev.height)
+      }
+      if (!prev || b.y + b.height > prev.y + prev.height) prev = b
+    }
+  } else {
+    // 数学细框错位（Day03 Q3 细条在题干上方）：下沿扩到下一题上沿前，
+    // 含题干+演算区；下一题同顶（并排）/距离过远不扩，防罩邻题。
+    for (let i = 0; i < present.length - 1; i++) {
+      const b = boxes[present[i].id], next = boxes[present[i + 1].id]
+      if (b.passageBox || b.height >= 24) continue
+      if (xOverlap(b, next) && next.y - b.y >= 36 && next.y - b.y <= 140) {
+        b.height = Math.round(next.y - 6 - b.y)
+      }
+    }
+  }
   return boxes
 }
 

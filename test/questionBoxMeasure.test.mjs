@@ -1921,14 +1921,14 @@ test('语篇口径2026-12-27：完形展示整段语篇，单选/数学精确框
   const uList = Array.from({length:8},(_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
   const uBoxes = Object.fromEntries(uList.map((q,i)=>[q.id,{x:60,y:164+i*25,width:900,height:23,left:60,right:960}]))
   const uOut = applyPassageBoxPolicy(structuredClone(uBoxes), uList)
-  for (const q of uList) { assert.ok(uOut[q.id].y<164&&uOut[q.id].y>=164-38,'整段上沿须上扩含篇首'); assert.equal(uOut[q.id].y+uOut[q.id].height,164+7*25+23); assert.equal(uOut[q.id].passageBox,true) }
+  for (const q of uList) { assert.ok(uOut[q.id].y<164&&uOut[q.id].y>=164-38,'整段上沿须上扩含篇首'); assert.ok(uOut[q.id].y+uOut[q.id].height>=164+7*25+23&&uOut[q.id].y+uOut[q.id].height<=164+7*25+34,'下沿只末空行+小空隙'); assert.equal(uOut[q.id].passageBox,true) }
   // 陈混合页：编号完形7空并整段，后面选择8题精确框不动
   const chenList = [14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
     .concat([21,22,23,24].map(n=>({id:'q'+n,question_number:n,content:'choose ______ word word'})))
   const chenBoxes = {}
   chenList.forEach((q,i)=>{ chenBoxes[q.id]={x:60,y:258+i*30,width:900,height:i<7?25:56,left:60,right:960} })
   const cOut = applyPassageBoxPolicy(structuredClone(chenBoxes), chenList)
-  assert.ok(cOut.q14.y<258&&cOut.q14.y>=258-46,'陈整段上沿须含篇首'); assert.equal(cOut.q20.y,cOut.q14.y); assert.equal(cOut.q20.y+cOut.q20.height,258+6*30+25)
+  assert.ok(cOut.q14.y<258&&cOut.q14.y>=258-46,'陈整段上沿须含篇首'); assert.equal(cOut.q20.y,cOut.q14.y); assert.ok(cOut.q20.y+cOut.q20.height>=258+6*30+25&&cOut.q20.y+cOut.q20.height<=258+6*30+38,'下沿不罩下一大题')
   assert.equal(cOut.q21.y,258+7*30,'混合页选择题精确框不许并入语篇'); assert.equal(cOut.q21.passageBox,undefined)
   // 陆单选段高≥45两带型：整页不认完形，精确框不动
   const sList = Array.from({length:8},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word word word'}))
@@ -1977,5 +1977,21 @@ test('语篇整段边界收窄2026-12-27：不罩下一大题/选择不并入/�
   const uList=Array.from({length:8},(_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
   const uBoxes=Object.fromEntries(uList.map((q,i)=>[q.id,{y:164+i*25,height:i===7?300:23,left:60,right:960}]))
   const uOut=applyPassageBoxPolicy(structuredClone(uBoxes),uList)
-  assert.ok(uOut.u1.y+uOut.u1.height<=164+7*25+56,'无邻题时下沿行距估界不罩下一大题')
+  assert.ok(uOut.u1.y+uOut.u1.height<=164+7*25+34,'无邻题时下沿只末空行+小空隙不罩下一大题')
+})
+
+test('展示顺序守卫2026-12-27：单选Q8不上扩/Day03细框扩到下一题前/并排不误钳', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const sList = Array.from({length:8},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word word word'}))
+  const sBoxes = Object.fromEntries(sList.map((q,i)=>[q.id,{x:60,y:100+i*70,width:900,height:60,left:60,right:960}]))
+  sBoxes.s8.y = sBoxes.s7.y + 45 // Q8上扩含Q7 C/D行
+  const sOut = applyPassageBoxPolicy(structuredClone(sBoxes), sList)
+  assert.equal(sOut.s8.y, sBoxes.s7.y + 60, 'Q8上沿钳到Q7下沿')
+  assert.equal(sOut.s8.y + sOut.s8.height, sBoxes.s8.y + 60, 'Q8下沿不动')
+  const mList=[1,2,3,4].map(n=>({id:'m'+n,question_number:n,content:'数学题'+n}))
+  const mBoxes={m1:{y:100,height:60,left:60,right:960},m2:{y:170,height:14,left:60,right:960},m3:{y:260,height:60,left:60,right:960},m4:{y:260,height:60,left:500,right:960}}
+  mBoxes.m3.right=500
+  const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
+  assert.equal(mOut.m2.y+mOut.m2.height,254,'Day03细框下沿扩到下一题前含题干')
+  assert.equal(mOut.m4.y,260,'并排题不误钳')
 })
