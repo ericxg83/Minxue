@@ -1060,6 +1060,7 @@ export function applyPassageBoxPolicy (boxes, list) {
   const tallBoxes = present.filter(q => (boxes[q.id]?.height || 0) >= 45).length
   const choiceLike = present.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
   const englishLike = present.filter(q => { const t = String(q?.content || ''); const latin = latinOf(q); const cjk = (t.match(/[\u4e00-\u9fff]/g) || []).length; return latin >= 4 && latin * 2 > cjk }).length
+  const englishPageLike = present.filter(q => { const t = String(q?.content || ''); const latin = latinOf(q); const cjk = (t.match(/[\u4e00-\u9fff]/g) || []).length; return latin >= 1 && cjk === 0 }).length // 短英文单选也认，数学AB/CD+中文不认
   const isChoicePage = choiceLike >= Math.ceil(present.length / 2)
     || (unnumberedBlank >= Math.ceil(present.length / 2) && latin1 >= Math.ceil(present.length / 2)
       && numberedBlank < Math.ceil(present.length / 2)
@@ -1281,9 +1282,9 @@ export function applyPassageBoxPolicy (boxes, list) {
     for (const q of present) {
       const b = boxes[q.id]
       // 数学题干含AB/CD等拉丁记号，latin>=2会把数学误跳过钳制（21:33
-      // 点验Q9/Q10/Q15/Day03多轮修不掉）：只跳真英文语篇题。
+      // 点验Q9/Q10/Q15/Day03多轮修不掉）：只跳真英文语篇题。数学填空未编号空多会误判单选页（22:07点验Q15上扩被跳过），只认选项字样/真英文多数。
       const cjkQ = (String(q?.content || '').match(/[\u4e00-\u9fff]/g) || []).length
-      if (b.passageBox || (isChoicePage && (choiceLike >= Math.ceil(present.length / 2) || unnumberedBlank >= Math.ceil(present.length / 2))) || (latinOf(q) >= 2 && cjkQ === 0) || (latinOf(q) >= 4 && latinOf(q) * 2 > cjkQ)) continue // 真单选/纯英文题下沿含选项贴下一题顶，数学钳会切选项；数学AB/CD记号有中文不跳（21:55回归实锤）
+      if (b.passageBox || (isChoicePage && (choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2))) || (latinOf(q) >= 2 && cjkQ === 0) || (latinOf(q) >= 4 && latinOf(q) * 2 > cjkQ)) continue // 真单选/纯英文题下沿含选项贴下一题顶，数学钳会切选项；数学AB/CD记号有中文不跳（21:55回归实锤）
       const prevBottom0 = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y - 10 && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
       if (b.height > 75 && prevBottom0 > b.y + 6 && prevBottom0 - b.y <= 60 && b.y + b.height - prevBottom0 >= 24) { // 只钳过高框，正常数学框重叠不动（细条回退教训）
         b.height = Math.round(b.y + b.height - prevBottom0 - 2); b.y = Math.round(prevBottom0 + 2)
@@ -1291,6 +1292,13 @@ export function applyPassageBoxPolicy (boxes, list) {
       const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y + 10 && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
       if (nextTop < 1000 && b.y + b.height > nextTop - 2 && nextTop - 6 - b.y >= 24) { // 下沿贴下一行顶也钳（Q9/Q10罩下一行多轮）：本题框底不得越下一行顶上方
         b.height = Math.round(nextTop - 6 - b.y)
+      }
+      // 并排填空过高框收顶（22:07点验Q9/Q10 692..774罩邻行）：左右半栏题
+      // 正常一至两行，框高>75且下沿已贴下一行时上沿收到下沿上方62，
+      // 不动全宽大题/选择题（上方已跳真英文）。
+      const bw=(b.right??960)-(b.left??60)
+      if (bw<600 && b.height>75 && nextTop<1000 && b.y+b.height>=nextTop-12) {
+        const newTop=Math.round(b.y+b.height-62); b.height=Math.round(b.y+b.height-newTop); b.y=newTop
       }
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
@@ -1317,7 +1325,7 @@ export function applyPassageBoxPolicy (boxes, list) {
     }
   }
   // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越912（932仍含页脚行）
-  for (const q of present) { const b=boxes[q.id]; if (!isChoicePage && !b.passageBox && b.y>=820 && b.y+b.height>925) b.height=Math.max(24,912-b.y) } // 单选末题选项贴页脚不封（Q8下沿920）
+  for (const q of present) { const b=boxes[q.id]; if (!(choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) && !b.passageBox && b.y>=820 && b.y+b.height>925) b.height=Math.max(24,912-b.y) } // 单选末题选项贴页脚不封（Q8下沿920）；数学填空误判单选页不豁免
   return boxes
 }
 

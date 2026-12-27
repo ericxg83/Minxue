@@ -2412,9 +2412,9 @@ export const useReviewStore = defineStore('review', () => {
     if (refinedPageKey.value === key && refineStatus.value === 'done') {
       // 同页已出框也静默刷新（2026-12-27 21:55点验：后端展示框已修对、
       // 画面仍是旧框——同 key 直接返回使开着的页面永远拿不到新框）。
-      // 不清框不置loading（无闪烁），15秒节流防切题连点打爆缓存接口；
+      // 不清框不置loading（无闪烁），3秒节流防切题连点打爆缓存接口；
       // 刷新失败/空框保留旧框，不让老师看无框。
-      if (Date.now() - refineRefreshAt < 15000) return
+      if (Date.now() - refineRefreshAt < 3000) return // 15秒节流会让点验/老师切题先看到旧框（22:07 Q8画面与后端展示框不一致）
       refineRefreshAt = Date.now()
       refineQuestionBoxes(req.reqTaskId, req.pageNumber, req.opts).then(r => {
         if (refinedPageKey.value !== key) return

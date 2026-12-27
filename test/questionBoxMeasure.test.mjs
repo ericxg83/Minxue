@@ -2294,3 +2294,17 @@ test('21:55点验续修：同页静默刷新/诊断历史40/Day03小重叠/数�
   const srv=fs.readFileSync(new URL('../server/index.js',import.meta.url),'utf8')
   assert.ok(srv.includes('_refineBoxesHistory.length > 40'),'诊断历史40条锁')
 })
+
+test('22:07点验续修：数学填空误判单选页/Q9Q10并排过高/Q15页脚', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // 真实形态：15题中9题带未编号空+AB/CD记号，旧门误判单选页跳过数学钳制
+  const list=Array.from({length:15},(_,i)=>({id:'f'+(i+1),content:i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'}))
+  const tops=[[158,224,60,960],[226,301,60,960],[305,414,60,960],[414,466,60,960],[466,583,60,960],[583,639,60,960],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875,60,960],[875,904,60,960],[904,930,60,960],[864,904,60,960],[930,960,60,960]]
+  const boxes=Object.fromEntries(list.map((q,i)=>[q.id,{y:tops[i][0],height:tops[i][1]-tops[i][0],left:tops[i][2],right:tops[i][3]}]))
+  const out=applyPassageBoxPolicy(structuredClone(boxes),list)
+  assert.ok(out.f9.y>=712&&out.f9.y+out.f9.height<=774,`Q9并排过高须收顶实得${out.f9.y}..${out.f9.y+out.f9.height}`)
+  assert.ok(out.f10.y>=712&&out.f10.y+out.f10.height<=774,'Q10并排过高须收顶')
+  assert.ok(out.f15.y<=876&&out.f15.y+out.f15.height<=912,`Q15须上扩含题干不含页脚实得${out.f15.y}..${out.f15.y+out.f15.height}`)
+  const again=applyPassageBoxPolicy(structuredClone(out),list)
+  assert.equal(again.f15.y,out.f15.y,'Q15二次不漂移')
+})
