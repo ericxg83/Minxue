@@ -93,3 +93,12 @@ test('失败长提示不挤压分页：页码条可换行、页码不折行、�
   assert.match(panelSrc, /\.page-indicator \{[^}]*white-space: nowrap/)
   assert.match(panelSrc, /\.bbox-hint \{[^}]*overflow-wrap: anywhere/)
 })
+
+test('旧卷后页: 量到框带硬残留也写degradedPartial,下次缓存命中不重测90秒', () => {
+  const idx = readFileSync(new URL('../server/index.js', import.meta.url), 'utf8')
+  assert.match(idx, /degradedPartial: r\.degradedPartialAccepted === true \|\| hardPartialIssues\(partialBoxIssues/)
+})
+test('旧卷后页: inflight轮询续等不重置已等秒数', () => {
+  assert.match(storeSrc, /refineResumeStartedAt = refineStartedAt\.value/)
+  assert.match(storeSrc, /refineStartedAt\.value = refineResumeStartedAt \|\| Date\.now\(\)/)
+})

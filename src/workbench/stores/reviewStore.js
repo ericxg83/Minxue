@@ -2309,6 +2309,7 @@ export const useReviewStore = defineStore('review', () => {
   let refineRetryTimer = null
   let refineForceNext = false // 手动「重新量框」置位：下一次请求带 force 跳过后端缓存真重测
   let refineRefreshAt = 0 // 同页框静默刷新节流（见 ensureRefinedBoxes 同 key 分支）
+  let refineResumeStartedAt = null // inflight轮询续等不重置已等秒数（旧卷后页计时反复归零实锤）
   const prefetchedRefineKeys = new Set() // 已预取过的下一页 key，只预取一页、不重试
 
   /** 组装某一页的量框请求参数；组不出来返回 null（clearBoxes=当前页应清框） */
@@ -2442,7 +2443,8 @@ export const useReviewStore = defineStore('review', () => {
     refinedPageKey.value = key
     refinedBoxes.value = {}
     refineStatus.value = 'loading'
-    refineStartedAt.value = Date.now()
+    refineStartedAt.value = refineResumeStartedAt || Date.now()
+    refineResumeStartedAt = null
     // 手动重测才带 force（跳后端缓存）；自动重试/预取不带，不自打通道
     const force = refineForceNext
     refineForceNext = false
@@ -2480,7 +2482,7 @@ export const useReviewStore = defineStore('review', () => {
       clearRefineRetryTimer()
       refineRetryTimer = setTimeout(() => {
         refineRetryTimer = null
-        if (refinedPageKey.value === key) { refinedPageKey.value = null; ensureRefinedBoxes() }
+        if (refinedPageKey.value === key) { refineResumeStartedAt = refineStartedAt.value; refinedPageKey.value = null; ensureRefinedBoxes() }
       }, delay)
       return
     }

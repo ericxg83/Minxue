@@ -694,6 +694,7 @@ const switchToPage = (page) => {
   width: 100%;
   height: 100%;
   max-width: none;
+  object-fit: fill; /* 填满layer盒，框%与图片%同基准不留letterbox偏移 */
   user-select: none;
   -webkit-user-drag: none;
   pointer-events: none;
