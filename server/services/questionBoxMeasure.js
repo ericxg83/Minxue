@@ -1100,12 +1100,23 @@ export function orderQuestionsForMeasure (list) {
   })
 }
 
-/** 框序闸门：按卷面题序，框上沿必须自上而下（并排题容差40）。逆序=段题配错，整批作废不入缓存。 */
+/** 语篇空识别（与 applyPassageBoxPolicy 同源）：编号空+英文，或未编号长空+英文且段高<52。 */
+export function isPassageBlankQ (q, box) {
+  const t = String(q?.content || '')
+  const latin = (t.match(/[A-Za-z]{2,}/g) || []).length
+  if (/__\d+__/.test(t)) return latin >= 2
+  return /_{4,}/.test(t) && latin >= 4 && (box?.height || 0) < 52
+}
+
+/** 框序闸门：按卷面题序，框上沿必须自上而下（并排题容差40）。逆序=段题配错，整批作废不入缓存。
+ * 语篇口径（2026-12-27 19:36 陈第2页整页无框实锤）：完形内部逐空偏一行
+ * 展示整段已不算失败，内部框逆序/下移不得连累整页——语篇空不参与
+ * 框序判定、不更新 prev（其后选择题只与选择题比序）；单选/数学闸不变。 */
 export function validateBoxOrder (boxes, list, tolerance = 40) {
   let prev = -Infinity
   for (const q of list || []) {
     const b = boxes?.[q.id]
-    if (!b) continue
+    if (!b || isPassageBlankQ(q, b)) continue
     if (b.y < prev - tolerance) return { ok: false, error: `框序逆序：题${q.question_number}框上沿${b.y}高于上一题${prev}，段题配对错位` }
     prev = Math.max(prev, b.y)
   }
@@ -1127,6 +1138,11 @@ export function validateFinalBoxes (boxes, list) {
   for (const q of list || []) {
     const b = boxes?.[q.id]
     if (!b) continue
+    // 语篇空细行框（陈Q15 h=16）展示并整段，不因单空细行整批作废；落页脚仍拦。
+    if (isPassageBlankQ(q, b)) {
+      if (b.y >= 935) return { ok: false, error: `成品框塌缩/落页脚：题${q.question_number} y=${b.y} h=${b.height}` }
+      continue
+    }
     if (!(b.height >= 20) || b.y >= 935) {
       return { ok: false, error: `成品框塌缩/落页脚：题${q.question_number} y=${b.y} h=${b.height}` }
     }

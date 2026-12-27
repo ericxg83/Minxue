@@ -1948,3 +1948,15 @@ test('语篇口径2026-12-27：完形展示整段语篇，单选/数学精确框
   const again = applyPassageBoxPolicy(structuredClone(uOut), uList)
   assert.deepEqual(again.u5, uOut.u5)
 })
+
+test('语篇口径闸门2026-12-27：陈第2页完形逆序/细行不整页无框，数学逆序仍拦', async () => {
+  const { validateBoxOrder, validateFinalBoxes } = await import('../server/services/questionBoxMeasure.js')
+  const list = [14,15,16,17,18,19].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word`}))
+    .concat([{id:'q20',question_number:20,content:'choose word word'}])
+  const boxes = {q14:{y:258,height:25},q15:{y:308,height:16},q16:{y:340,height:25},q17:{y:387,height:25},q18:{y:450,height:25},q19:{y:490,height:25},q20:{y:387,height:56}}
+  assert.equal(validateBoxOrder(boxes,list).ok,true,'完形下移490后选择387不许整批逆序拒绝')
+  assert.equal(validateFinalBoxes(boxes,list).ok,true,'完形细行h16不许整批塌缩拒绝')
+  const mList=[1,2].map(n=>({id:'m'+n,question_number:n,content:'数学题'}))
+  assert.equal(validateBoxOrder({m1:{y:490,height:30},m2:{y:387,height:30}},mList).ok,false,'数学逆序仍拦')
+  assert.equal(validateFinalBoxes({m1:{y:308,height:16}},mList).ok,false,'数学细框仍拦')
+})
