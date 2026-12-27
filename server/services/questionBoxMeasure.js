@@ -712,6 +712,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   const numberedBlank = present.filter(q => /__\d+__/.test(String(q?.content || ''))).length
   const unnumberedBlank = present.filter(q => /_{2,}/.test(String(q?.content || '')) && !/__\d+__/.test(String(q?.content || ''))).length
   const latin2 = present.filter(q => ((String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length >= 2)).length
+  const latin1 = present.filter(q => ((String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length >= 1)).length
   // 未编号长空单选/完形几何区分（2026-12-27 18:58 health实数）：陆单选
   // 8题content皆长空+英文词≥4被整页认完形，原始段本是完整题干+选项
   // （段高56..103），吸附塌成单行（Q5-Q6只题干、Q7-Q8只选项）；真U6
@@ -719,7 +720,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 不许再认完形；编号空完形（陈）段高不受此限。
   const tallBoxes = present.filter(q => (boxes[q.id]?.height || 0) >= 45).length
   const isChoicePage = choiceLike >= Math.ceil(present.length / 2)
-    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2)
+    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin1 >= Math.ceil(present.length / 2)
       && numberedBlank < Math.ceil(present.length / 2)
       && (tallBoxes >= Math.ceil(present.length / 2) || englishLike < Math.ceil(present.length / 2)))
   const isClozePage = !isChoicePage && blankLike >= Math.ceil(present.length / 2) && englishLike >= Math.ceil(present.length / 2)
@@ -1055,11 +1056,12 @@ export function applyPassageBoxPolicy (boxes, list) {
   const numberedBlank = present.filter(q => /__\d+__/.test(String(q?.content || ''))).length
   const unnumberedBlank = present.filter(q => /_{2,}/.test(String(q?.content || '')) && !/__\d+__/.test(String(q?.content || ''))).length
   const latin2 = present.filter(q => latinOf(q) >= 2).length
+  const latin1 = present.filter(q => latinOf(q) >= 1).length
   const tallBoxes = present.filter(q => (boxes[q.id]?.height || 0) >= 45).length
   const choiceLike = present.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
   const englishLike = present.filter(q => { const t = String(q?.content || ''); const latin = latinOf(q); const cjk = (t.match(/[\u4e00-\u9fff]/g) || []).length; return latin >= 4 && latin * 2 > cjk }).length
   const isChoicePage = choiceLike >= Math.ceil(present.length / 2)
-    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2)
+    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin1 >= Math.ceil(present.length / 2)
       && numberedBlank < Math.ceil(present.length / 2)
       && (tallBoxes >= Math.ceil(present.length / 2) || englishLike < Math.ceil(present.length / 2)))
   const isPassageQ = (q) => {
@@ -1201,8 +1203,15 @@ export function applyPassageBoxPolicy (boxes, list) {
         if (o.passageBox || o.y >= b.y || !xOverlap(o, b)) continue
         // 守卫只治英语单选C/D串行（20:51点验数学Q7-Q9/周末卷16Q5被钳成细条）：
         // 数学题干中文无英文证据不钳，保数学精确框。
-        const engPair=(latinOf(oq)>=2&&latinOf(q)>=2)||latin2>=Math.ceil(present.length/2)||/(^|\s)[AB][.、．)]/.test(String(oq.content||''))||/(^|\s)[AB][.、．)]/.test(String(q.content||''))
-        if(!engPair) continue
+        const engPair=(latinOf(oq)>=1&&latinOf(q)>=1&&/_{2,}/.test(String(oq.content||''))&&/_{2,}/.test(String(q.content||'')))||latin2>=Math.ceil(present.length/2)||/(^|\s)[AB][.、．)]/.test(String(oq.content||''))||/(^|\s)[AB][.、．)]/.test(String(q.content||''))
+        if(!engPair){
+          // Day03数学上沿串上题手写：单栏页小重叠钳到上题下沿；并排页
+          // 全宽框横向重叠是假象不钳，钳后成细条也不钳（保数学精确框）。
+          const oBottom0=o.y+o.height, remain=b.y+b.height-oBottom0
+          const sideBySidePage=present.some((x,i)=>present.some((y,j)=>j>i&&Math.abs(boxes[x.id].y-boxes[y.id].y)<=10&&Math.abs((boxes[x.id].left??boxes[x.id].x??60)-(boxes[y.id].left??boxes[y.id].x??60))>100))
+          if(!sideBySidePage&&oBottom0-b.y>=12&&oBottom0-b.y<=45&&remain>=36&&remain>=b.height*0.55) clampTop=Math.max(clampTop??0,oBottom0)
+          continue
+        }
         const oBottom = o.y + o.height
         if (oBottom - b.y >= 12 && oBottom < b.y + b.height - 8) clampTop = Math.max(clampTop ?? 0, oBottom)
         // 缓存路径无行带吸附（2026-12-27 20:33点验Q8仍含Q7 C/D）：

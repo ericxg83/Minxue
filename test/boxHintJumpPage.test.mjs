@@ -63,3 +63,11 @@ test('量框撞车：后端生成中(inflight)不算失败、不涨失败计数'
   const failAt = seg.indexOf('refineFailedCount.value += 1')
   assert.ok(inflightAt >= 0 && failAt > inflightAt, 'inflight 分支须在失败计数之前返回/续等')
 })
+
+test('二次打开首帧：切卷先清旧定位框，旧页框不画到重置后的第1页', () => {
+  const anchor = store.indexOf('const selectTask = async')
+  const seg = store.slice(anchor, anchor + 1400)
+  assert.ok(seg.includes('refinedBoxes.value = {}'), 'selectTask 须同步清旧框')
+  assert.ok(seg.includes('refinedBoxPages.value = {}'), '框页码表须一并清防串卷')
+  assert.ok(seg.includes('refinedPageKey.value = null'), '页 key 须清，防同 key 跳过取框')
+})

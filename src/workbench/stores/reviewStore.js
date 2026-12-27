@@ -1380,6 +1380,16 @@ export const useReviewStore = defineStore('review', () => {
     currentTask.value = task
     currentReviewIndex.value = 0
     currentPageIndex.value = 0
+    // 二次打开首帧错段（2026-12-27陈卷Q16实锤）：切卷/重开先清旧框，
+    // 否则页码重置第1页、旧第2页框还画在第1页图上。框页码表一并清，
+    // 本页量框响应会回传新表再自动翻页。
+    refinedBoxes.value = {}
+    refinedBoxPages.value = {}
+    refinedBoxPagesTaskId.value = null
+    refinedPageKey.value = null
+    refineStatus.value = 'idle'
+    refineError.value = null
+    refineNextRetryAt.value = null
     reviewStatus.value = 'reviewing'
     reviewAllDone.value = false
     // 手动选卷 = 队列状态未知（老师可能刚刷新过列表）→ 重置「全局已搜尽」，

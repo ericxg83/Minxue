@@ -2155,3 +2155,27 @@ test('单选Q8钳上沿后下沿补齐自身选项 2026-12-27', async () => {
   assert.ok(upOut.s8.y>=845&&upOut.s8.y<=857,`上移形态Q8排除CD实得${upOut.s8.y}`)
   assert.ok(upOut.s8.y+upOut.s8.height>=917,'上移形态Q8须含自身选项')
 })
+
+test('短英文单选Q8/Day03上沿串手写 2026-12-27 21:16点验', async () => {
+  const { applyPassageBoxPolicy, snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // 题干只有1个英文词+空位：旧latin2门使吸附isChoice=false、展示守卫
+  // engPair=false，Q8框823..889含Q7 C/D漏自身选项多轮修不掉。
+  const sList=Array.from({length:9},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'______ word'}))
+  const sTops=[[35,130],[165,80],[245,158],[425,53],[478,47],[525,35],[560,248],[823,66],[920,23]]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1],left:60,right:960}]))
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`短英文Q8须排除CD，实得${sOut.s8.y}`)
+  assert.ok(sOut.s8.y+sOut.s8.height>=917,'短英文Q8须含自身选项')
+  const bands=[[428,450],[454,475],[644,672],[675,812],[826,842],[857,886],[891,917],[927,940]].map(([top,bottom])=>({top,bottom}))
+  const diag={}
+  const snapped=snapBoxesToLineBands(structuredClone(sBoxes),sList,bands,{diag})
+  assert.equal(diag.isChoice,true,'短英文未编号空+高框须认单选')
+  assert.ok(snapped.s8.y>842&&snapped.s8.y<=857,'吸附Q8排除CD含题干')
+  // Day03单栏数学：Q3上沿侵入Q2手写区（重叠20），钳到Q2下沿；
+  // 并排页/钳后细条不钳由既有数学细条测试锁。
+  const mList=[1,2,3,4].map(n=>({id:'m'+n,content:'化简下列各式'}))
+  const mBoxes={m1:{y:100,height:80,left:60,right:960},m2:{y:190,height:70,left:60,right:960},m3:{y:240,height:70,left:60,right:960},m4:{y:330,height:50,left:60,right:960}}
+  const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
+  assert.equal(mOut.m3.y,260,'Day03 Q3上沿须钳到上题下沿不串手写')
+  assert.ok(mOut.m3.y+mOut.m3.height<=330,'Day03 Q3不罩下一题')
+})
