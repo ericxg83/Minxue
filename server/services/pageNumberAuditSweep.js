@@ -37,7 +37,7 @@ export const sweepPageNumberAudit = async () => {
                COUNT(*)::int AS q_count,
                MAX(COALESCE(q.page_number, 1))::int AS max_page,
                COUNT(DISTINCT COALESCE(q.page_number, 1))::int AS distinct_pages,
-               COUNT(*) FILTER (WHERE q.content ~ '(^|\\s)A[.、．)]' AND q.content ~ '(^|\\s)B[.、．)]')::int AS choice_like,
+               COUNT(*) FILTER (WHERE q.question_type = 'choice' OR (jsonb_typeof(q.options) = 'array' AND jsonb_array_length(q.options) >= 2) OR (q.content ~ '(^|\\s)A[.、．)]' AND q.content ~ '(^|\\s)B[.、．)]'))::int AS choice_like,
                COUNT(*) FILTER (WHERE q.content ~ '_{2,}|（\\s*）|\\(\\s*\\)')::int AS blank_like,
                COUNT(*) FILTER (WHERE q.content ~ '([A-Za-z]{2,}[^A-Za-z]+){3}[A-Za-z]{2,}'
                                   AND length(regexp_replace(q.content, '[^A-Za-z]', '', 'g'))
