@@ -2214,3 +2214,36 @@ test('21:25点验续修：Q8几何兜底/Day03小重叠/数学下沿串题/Q15�
   assert.ok(fOut.f15.y+fOut.f15.height<=912,'Q15不含页脚')
   assert.equal(fOut.f7.y,300); assert.equal(fOut.f8.y,300,'并排正确框不动')
 })
+
+test('21:33点验续修：Q8末题无下一题顶/数学拉丁记号误跳钳制', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // Q8是本页末题（清单只有8题）：旧夹具多塞s9下一题，下沿补齐/几何兜底
+  // 都认下一题顶，线上永不触发。末题按中位高估下沿含自身选项。
+  const sList=Array.from({length:8},(_,i)=>({id:'s'+(i+1),content:'choose ______ word word'}))
+  const sTops=[[35,130],[165,80],[245,158],[425,53],[478,47],[525,35],[560,248],[823,66]]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1],left:60,right:960}]))
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`末题Q8排除CD实得${sOut.s8.y}`)
+  assert.ok(sOut.s8.y+sOut.s8.height>=917,`末题Q8须含自身选项实得下沿${sOut.s8.y+sOut.s8.height}`)
+  const again=applyPassageBoxPolicy(structuredClone(sOut),sList)
+  assert.equal(again.s8.y,sOut.s8.y,'末题二次打开不漂移')
+  assert.ok(again.s8.y+again.s8.height>=917,'末题二次仍含选项')
+  // 上题下沿已含C/D=845、Q8仍823..889末题形态
+  const ov=structuredClone(sBoxes); ov.s7.height=285
+  const ovOut=applyPassageBoxPolicy(structuredClone(ov),sList)
+  assert.ok(ovOut.s8.y>=845&&ovOut.s8.y<=857,`已含CD形态Q8排除CD实得${ovOut.s8.y}`)
+  assert.ok(ovOut.s8.y+ovOut.s8.height>=917,'已含CD形态Q8含自身选项')
+  // 数学题干含AB/CD拉丁记号：旧latin>=2门跳过下沿钳/Q15上扩
+  const fList=[7,8,9,10,11,12,14,15].map(n=>({id:'f'+n,content:'如图 AB CD 为线段 求下列各式的值'}))
+  const fBoxes={
+    f7:{y:300,height:30,left:60,right:500},f8:{y:300,height:30,left:500,right:960},
+    f9:{y:320,height:180,left:60,right:500},f10:{y:325,height:105,left:500,right:960},
+    f11:{y:410,height:30,left:60,right:500},f12:{y:410,height:30,left:500,right:960},
+    f14:{y:800,height:88,left:60,right:960},f15:{y:905,height:25,left:60,right:960}}
+  const fOut=applyPassageBoxPolicy(structuredClone(fBoxes),fList)
+  assert.ok(fOut.f9.y>=330,`Q9上沿不得含上一行实得${fOut.f9.y}`)
+  assert.ok(fOut.f9.y+fOut.f9.height<=404,'Q9下沿不得罩下一行')
+  assert.ok(fOut.f10.y+fOut.f10.height<=404,'Q10下沿不得含下一行')
+  assert.ok(fOut.f15.y<=895,`Q15细条须上扩含题干实得${fOut.f15.y}`)
+  assert.ok(fOut.f15.y+fOut.f15.height<=912,'Q15不含页脚')
+})
