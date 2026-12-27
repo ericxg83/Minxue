@@ -2138,5 +2138,20 @@ test('单选Q8钳上沿后下沿补齐自身选项 2026-12-27', async () => {
   assert.ok(sOut.s8.y+sOut.s8.height>=917,`Q8须含自身选项带891..917，实得下沿${sOut.s8.y+sOut.s8.height}`)
   assert.ok(sOut.s8.y+sOut.s8.height<=920,'Q8不罩下一题')
   const again=applyPassageBoxPolicy(structuredClone(sOut),sList)
-  assert.equal(again.s8.y+sOut.s8.height>=917,true,'二次打开仍含选项')
+  assert.equal(again.s8.y,sOut.s8.y,'二次打开上沿不漂移')
+  assert.ok(again.s8.y+again.s8.height>=917,'二次打开仍含选项')
+  // 吸附已正确形态：Q7下沿已含CD=845、Q8=854..920，守卫不得把自身题干误钳
+  const okBoxes=structuredClone(sBoxes); okBoxes.s7.height=285; okBoxes.s8={y:854,height:66,left:60,right:960}
+  const okOut=applyPassageBoxPolicy(structuredClone(okBoxes),sList)
+  assert.equal(okOut.s8.y,854,'吸附正确框上沿不得误钳'); assert.equal(okOut.s8.y+okOut.s8.height,920)
+  // 吸附已回填Q7但Q8仍823..889：重叠钳制后下沿同样补齐自身选项
+  const ovBoxes=structuredClone(sBoxes); ovBoxes.s7.height=285
+  const ovOut=applyPassageBoxPolicy(structuredClone(ovBoxes),sList)
+  assert.ok(ovOut.s8.y>=845&&ovOut.s8.y<=857,`重叠形态Q8排除CD实得${ovOut.s8.y}`)
+  assert.ok(ovOut.s8.y+ovOut.s8.height>=917,'重叠形态Q8须含自身选项')
+  // Q8顶与Q7下沿重叠形态：806..872含CD+题干漏选项，钳到845并补下沿
+  const upBoxes=structuredClone(sBoxes); upBoxes.s8={y:806,height:66,left:60,right:960}
+  const upOut=applyPassageBoxPolicy(structuredClone(upBoxes),sList)
+  assert.ok(upOut.s8.y>=845&&upOut.s8.y<=857,`上移形态Q8排除CD实得${upOut.s8.y}`)
+  assert.ok(upOut.s8.y+upOut.s8.height>=917,'上移形态Q8须含自身选项')
 })

@@ -1201,7 +1201,7 @@ export function applyPassageBoxPolicy (boxes, list) {
         if (o.passageBox || o.y >= b.y || !xOverlap(o, b)) continue
         // 守卫只治英语单选C/D串行（20:51点验数学Q7-Q9/周末卷16Q5被钳成细条）：
         // 数学题干中文无英文证据不钳，保数学精确框。
-        const engPair=(latinOf(oq)>=2&&latinOf(q)>=2)||/(^|\s)[AB][.、．)]/.test(String(oq.content||''))||/(^|\s)[AB][.、．)]/.test(String(q.content||''))
+        const engPair=(latinOf(oq)>=2&&latinOf(q)>=2)||latin2>=Math.ceil(present.length/2)||/(^|\s)[AB][.、．)]/.test(String(oq.content||''))||/(^|\s)[AB][.、．)]/.test(String(q.content||''))
         if(!engPair) continue
         const oBottom = o.y + o.height
         if (oBottom - b.y >= 12 && oBottom < b.y + b.height - 8) clampTop = Math.max(clampTop ?? 0, oBottom)
@@ -1209,8 +1209,12 @@ export function applyPassageBoxPolicy (boxes, list) {
         // 上题框高离群且下沿紧贴本题上沿上方时，C/D续行带落在间隙+
         // 本题框顶（Q7下沿808、CD带826..842、Q8顶823），回填上题
         // 下沿到续行带底、本题上沿钳到该处，CD只归上题。
-        else if (medianH > 0 && (origH.get(oq.id) || o.height) > medianH * 1.4 && b.y - oBottom >= 0 && b.y - oBottom <= 40
-          && oBottom + 37 > b.y && oBottom + 37 - b.y <= 34 && oBottom + 37 < b.y + b.height - 8
+        // 吸附已正确时 Q7下沿845、Q8顶854，oBottom+37=882会把Q8自身题干
+        // 误当续行钳掉（离线回放实锤）：本题顶已在上题下沿下方时，续行带
+        // 须贴本题框顶（钳移≤24，实数823→845）；本题顶与上题重叠时续行
+        // 带在上题下沿下方，钳移可达45。两形态分开判，正确框不误钳。
+        else if (medianH > 0 && (origH.get(oq.id) || o.height) > medianH * 1.4 && b.y - oBottom >= -20 && b.y - oBottom <= 40
+          && oBottom + 37 > b.y && oBottom + 37 - b.y <= (b.y < oBottom ? 45 : 24) && oBottom + 37 < b.y + b.height - 8
           && (clampTop == null || oBottom + 37 > clampTop)) { clampTop = oBottom + 37; extendBox = o }
       }
       if (clampTop != null) {
@@ -1219,9 +1223,11 @@ export function applyPassageBoxPolicy (boxes, list) {
         b.y = Math.round(clampTop)
         // 钳上沿后框高明显小于同页中位=下沿原本截在题干（21:03点验Q8
         // 845..889漏自身选项891..917）：下沿补到中位高、封顶下一题上沿。
-        if (extendBox && medianH > 0 && b.height < medianH * 0.85) {
+        // 吸附已回填上题下沿时走重叠钳制分支（extendBox为空）同样须补，
+        // 否则Q8只排除C/D仍漏自身选项（21:07点验仍上移一行）。
+        if (medianH > 0 && b.height < medianH * 0.85) {
           const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y), 1000)
-          const wantBottom = nextTop - (b.y + b.height) <= 40 ? nextTop : Math.min(nextTop, b.y + medianH)
+          const wantBottom = nextTop - (b.y + b.height) <= 55 ? nextTop : b.y + b.height
           if (wantBottom > b.y + b.height) b.height = Math.round(wantBottom - b.y)
         }
       }
