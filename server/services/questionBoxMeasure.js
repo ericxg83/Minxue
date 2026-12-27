@@ -189,7 +189,7 @@ export function optionsHeadIssue (segs, list) {
   if (blankLike < Math.ceil(arr.length / 2)) return null
   const reported = (segs || []).filter(sg => String(sg?.stem_head || '').trim())
   if (reported.length < 3) return null
-  const optHead = reported.filter(sg => /(^|\s)A[.、．)]/.test(sg.stem_head) && /(^|\s)B[.、．)]/.test(sg.stem_head) && /(^|\s)C[.、．)]/.test(sg.stem_head)).length
+  const optHead = reported.filter(sg => /(^|\s)A[.、．)]/.test(sg.stem_head) && /(^|\s)B[.、．)]/.test(sg.stem_head)).length // 单选选项两行排版首行只有A/B，旧口径须A+B+C全中漏检错位段（16:05点验单选错位实锤）
   if (optHead * 2 >= reported.length) return `完形段首${optHead}/${reported.length}是选项行文字（段落选项区、本空语篇行在框外），作废重试`
   return null
 }
@@ -439,7 +439,11 @@ export function validateSubsetMeasureSegments (segs, list) {
     candidates.push({ segs, indices: nos.map(n => n - 1) })
   }
   for (let start = 0; start + segs.length <= arr.length; start++) {
-    if (printedSeq2.every((n, i) => listPrinted[start + i] === n)) {
+    // 恒定偏移窗口（U6默认页配题无解实锤：栏目重启印刷号与清单号恒定
+    // 错位、精确窗口不存在，段号又报丢时无候选）：偏移恒定且幅度≤10
+    // 的连续窗口都作候选，仍须题干命中门槛+唯一最佳才放行。
+    const offs = printedSeq2.map((n, i) => Number.isFinite(listPrinted[start + i]) ? n - listPrinted[start + i] : null)
+    if (offs.every(v => v !== null && v === offs[0] && Math.abs(v) <= 10)) {
       candidates.push({ segs, indices: segs.map((_, i) => start + i) })
     }
   }
@@ -897,7 +901,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 陈Q11也败、单选Q8框为Q7 CD、Day03 Q3败）：双上移只许混合页，
   // 撤78a后编号空页扩口径，不再叠新吸附规则。b627时仅陈Q13/Q16败、
   // 其余全过，该残留如实保留待另案，不以扩口径换回归。
-  if (present.some(q => !clozeQ(q))) { // 整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
+  if (present.some(q => !clozeQ(q)) || (numberedBlank >= 3 && numberedBlank < present.length)) { // 陈p2选择题亦认完形present全cloze、编号空8/15部分占比是混合页证据（16:05点验Q11/Q13/Q16下移）；U6编号0/全编号整页不触发 // 整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
     const allBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top).sort((x, y) => x.top - y.top)
     const clozePresent = present.filter(clozeQ)
     const shifted = new Set()
@@ -930,7 +934,16 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     const b = boxes[q.id]
     if (!b || b.height >= 16) continue
     const next = clean.find(bd => bd.top >= b.y + b.height - 4 && bd.top - (b.y + b.height) <= 40)
-    if (next && next.bottom + 3 - b.y <= 90) b.height = Math.round(next.bottom + 3) - b.y
+    if (next) {
+      // Day03细线在题干上方：只并一带仍漏题干第二行，扩到下一题框顶前
+      // （封顶120），Q15末题无下一框只并一带不落页脚。
+      const idx = present.indexOf(q)
+      const nextTop = idx >= 0 && idx < present.length - 1 ? boxes[present[idx + 1].id]?.y : null
+      const limit = Math.min(b.y + 120, Number.isFinite(nextTop) ? nextTop - 6 : b.y + 90)
+      const bandsBelow = clean.filter(bd => bd.top >= b.y + b.height - 4 && bd.bottom + 3 <= limit)
+      const bottom = bandsBelow.length ? Math.max(...bandsBelow.map(bd => bd.bottom + 3)) : next.bottom + 3
+      if (bottom - b.y <= 120 && bottom > b.y + b.height) b.height = Math.round(bottom) - b.y
+    }
   }
   // 并排题纵跨邻行钳制（期末复习3 Q7/Q8 型）：同顶一对的下沿不得
   // 贴到下一对上沿，留 6 间隙，防罩入下一行题干上半。
@@ -1692,7 +1705,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 9 // 2026-12-27 16:02选择性回滚1b42d3c恢复Q11/Q15，仅清错框缓存
+export const BOX_SNAP_VERSION = 10 // 2026-12-27 16:17残留窄修：编号空部分双上移/细框扩至下一题前/选项首行闸，清错框缓存
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }

@@ -1704,9 +1704,9 @@ test('冻结恢复b627：编号空页不双上移（陈Q13/Q16残留）+U6本空
   const diag={}
   const out=snapBoxesToLineBands(structuredClone(boxes),list,bands,{blankShifts:{},diag})
   assert.equal(diag.numberedBlank,8)
-  // b627冻结口径：整页皆完形认定时双上移不触发，陈Q13/Q16下移残留如实保留
-  assert.equal(out.q16.y,387,`陈Q13冻结残留位实得${out.q16.y}`)
-  assert.ok(out.q19.y>=490,`陈Q16冻结残留位实得${out.q19.y}`)
+  // 编号空8/15部分占比=混合页证据，双上移触发治陈Q13/Q16下移（16:17窄修）
+  assert.equal(out.q16.y,368,`陈Q13须回371带实得${out.q16.y}`)
+  assert.equal(out.q19.y,490,`陈Q16须回493带实得${out.q19.y}`)
   assert.equal(out.q14.y,258)
   // U6未编号整页：numbered=0双上移永不触发，Q5-Q8本空行（b627口径）
   const uBands=[[422,437],[450,471],[480,495],[507,525],[537,552],[567,582],[595,614],[625,640],[655,679],[681,702],[715,735],[739,762],[777,797],[799,826],[835,859],[867,923],[931,959]].map(([top,bottom])=>({top,bottom}))
@@ -1803,7 +1803,7 @@ test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/�
 
 test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两带/snapV8', async () => {
   const { snapBoxesToLineBands, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
-  assert.equal(BOX_SNAP_VERSION,9)
+  assert.equal(BOX_SNAP_VERSION,10)
   const bands=[100,140,180,220,260,300].map(top=>({top,bottom:top+24}))
   const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage sentence with blank ______ and more english words here'}))
   const cout=snapBoxesToLineBands({c1:{y:100,height:24,left:60,right:960},c2:{y:140,height:24,left:60,right:960},c3:{y:180,height:24,left:60,right:960}},cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:230}}})
@@ -1811,4 +1811,23 @@ test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两
   const list=[1,2,3].map(n=>({id:'m'+n,question_number:n,content:'数学题干'}))
   const out=snapBoxesToLineBands({m1:{y:97,height:10,left:60,right:960},m2:{y:220,height:30,left:60,right:960},m3:{y:260,height:30,left:60,right:960}},list,bands)
   assert.ok(out.m1.y+out.m1.height>=144,'细框下扩一带恢复b0202口径')
+})
+
+test('残留+默认页 16:17：选项首行A/B闸/子集恒定偏移窗口/细框扩至下一题前', async () => {
+  const { validateMeasureSegments, validateSubsetMeasureSegments, snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  const choice=[1,2,3,4].map(n=>({id:'s'+n,question_number:n,content:`stem${n} ______ word word`}))
+  const segs=choice.map((q,i)=>({no:i+1,y_top:100+i*60,y_bottom:150+i*60,stem_head:'A. one B. two'}))
+  assert.equal(validateMeasureSegments(segs,4,choice).ok,false,'段首A/B选项行整批须作废重测')
+  // U6默认页型：印刷1-4与清单9-12恒定偏移-8，段号报丢，题干命中须配上
+  const list=[1,2,3,4,5,6,7,8,9,10,11,12].map(n=>({id:'u'+n,question_number:n,content:`unique${n} passage sentence blank ______ here`}))
+  const ssegs=[9,10,11,12].map((n,i)=>({no:99,printed_no:i+1,y_top:100+i*60,y_bottom:140+i*60,stem_head:list[n-1].content}))
+  const gate=validateSubsetMeasureSegments(ssegs,list)
+  assert.equal(gate.ok,true,`恒定偏移窗口须配题：${gate.error}`)
+  assert.deepEqual(gate.indices,[8,9,10,11])
+  // Day03细线扩含题干两带、止于下一题前
+  const bands=[100,140,180,220].map(top=>({top,bottom:top+24}))
+  const mlist=[1,2,3].map(n=>({id:'m'+n,question_number:n,content:'数学题干'}))
+  const out=snapBoxesToLineBands({m1:{y:97,height:10,left:60,right:960},m2:{y:220,height:30,left:60,right:960},m3:{y:260,height:30,left:60,right:960}},mlist,bands)
+  assert.ok(out.m1.y+out.m1.height>=184,'细框须扩含140+180两带题干')
+  assert.ok(out.m1.y+out.m1.height<=214,'细框不得罩下一题')
 })
