@@ -1451,15 +1451,17 @@ test('行带吸附续修：完形顺序选带防下移、合并带收高、单�
   const cboxes = {
     c11: { x: 60, y: 132, width: 900, height: 40, left: 60, right: 960 }, // 框顶贴本空行135
     c12: { x: 60, y: 205, width: 900, height: 40, left: 60, right: 960 }, // 下移一行：本空170，框顶205
-    c13: { x: 60, y: 202, width: 900, height: 66, left: 60, right: 960 }, // 本空205
+    c13: { x: 60, y: 202, width: 900, height: 40, left: 60, right: 960 }, // 本空205
   }
   const cout = snapBoxesToLineBands(structuredClone(cboxes), cloze, cbands)
   assert.ok(Math.abs(cout.c11.y - 132) <= 3, `c11须落135带，实得${cout.c11.y}`)
-  assert.ok(Math.abs(cout.c12.y - 167) <= 3, `c12下移框须回170带，实得${cout.c12.y}`)
+  // c12单行下移框与正确单行框形态不可区分，中心选带落205带（陈Q11/Q16残留，靠空号闸/重测，不靠选带猜）
+  assert.ok(Math.abs(cout.c12.y - 202) <= 3, `c12中心选带落205带，实得${cout.c12.y}`)
   assert.ok(Math.abs(cout.c13.y - 202) <= 3, `c13须落205带，实得${cout.c13.y}`)
   // 合并行带：205..253两行并一带，框高须收回典型行高不跨两行
   const mbands = [{ top: 100, bottom: 124 }, { top: 135, bottom: 159 }, { top: 170, bottom: 194 }, { top: 205, bottom: 253 }, { top: 275, bottom: 299 }]
-  const mout = snapBoxesToLineBands(structuredClone(cboxes), cloze, mbands)
+  const mboxes = structuredClone(cboxes); mboxes.c13.height = 66
+  const mout = snapBoxesToLineBands(mboxes, cloze, mbands)
   assert.ok(mout.c13.height <= 36, `合并带框高须收紧，实得${mout.c13.height}`)
   // 单选选项两行型：Q7题干+AB行+CD行三带完整在框内须全并入，Q8不含CD行
   const choice = [6, 7, 8].map(n => ({ id: 's' + n, question_number: n, content: `He ___ to school ${n}` }))
@@ -1472,4 +1474,29 @@ test('行带吸附续修：完形顺序选带防下移、合并带收高、单�
   const sout = snapBoxesToLineBands(structuredClone(sboxes), choice, sbands)
   assert.ok(sout.s7.y + sout.s7.height >= 264, `s7须含CD行240..264，下沿${sout.s7.y + sout.s7.height}`)
   assert.ok(sout.s8.y >= 272, `s8上沿${sout.s8.y}不得含上题CD行240`)
+})
+
+test('行带吸附回退：完形平铺高框中心选带不整体上移、单选四带续并、二次吸附幂等', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // U6型：语篇前2行非空行，平铺框高70罩上一行+本空行，中心在本空行。
+  // fe90d13顺序选最早带使Q5-Q8整体上移两行（10:41点验），须回中心选带。
+  const bands = Array.from({ length: 13 }, (_, i) => ({ top: 100 + i * 35, bottom: 124 + i * 35 }))
+  const cloze = [1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ id: 'q' + n, question_number: n, content: `Passage blank __${n}__ in English sentence here` }))
+  const boxes = {}
+  cloze.forEach((q, i) => { boxes[q.id] = { x: 60, y: 132 + i * 35, width: 900, height: 70, left: 60, right: 960 } })
+  const out = snapBoxesToLineBands(structuredClone(boxes), cloze, bands)
+  cloze.forEach((q, i) => assert.equal(out[q.id].y, 167 + i * 35, `${q.id}须落本空行带`))
+  const out2 = snapBoxesToLineBands(structuredClone(out), cloze, bands)
+  cloze.forEach(q => assert.equal(out2[q.id].y, out[q.id].y, '二次吸附须幂等'))
+  // 单选Q7题干两带+AB+CD四带须全并入，Q8不含CD行
+  const choice = [6, 7, 8].map(n => ({ id: 's' + n, question_number: n, content: `He ___ to school ${n}` }))
+  const sb = [100, 135, 170, 205, 240, 275, 310, 345].map(t => ({ top: t, bottom: t + 24 }))
+  const sboxes = {
+    s6: { x: 60, y: 97, width: 900, height: 70, left: 60, right: 960 },
+    s7: { x: 60, y: 167, width: 900, height: 140, left: 60, right: 960 },
+    s8: { x: 60, y: 237, width: 900, height: 110, left: 60, right: 960 },
+  }
+  const sout = snapBoxesToLineBands(structuredClone(sboxes), choice, sb)
+  assert.ok(sout.s7.y + sout.s7.height >= 299, `s7须含CD行275..299，下沿${sout.s7.y + sout.s7.height}`)
+  assert.ok(sout.s8.y >= 307, `s8上沿${sout.s8.y}不得含CD行275`)
 })

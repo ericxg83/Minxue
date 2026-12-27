@@ -675,7 +675,9 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
   let prevBottom = -Infinity
   present.forEach((q, idx) => {
     const b = boxes[q.id]
-    const inside = bandsIn(b).filter(bd => bd.top >= prevBottom - 4)
+    // 完形不带 prevBottom 过滤：一题错位会级联把下一题的本空带滤掉
+    // （陈 Q13 型）；中心选带本身防串行。单选/标题类保留顺序约束。
+    const inside = isCloze ? bandsIn(b) : bandsIn(b).filter(bd => bd.top >= prevBottom - 4)
     if (!inside.length) { if (isCloze || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); return }
     if (isCloze) {
       // 顺序选带（2026-12-27 陈子集完形实锤）：按框中心选带时框整体
@@ -683,10 +685,12 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
       // 约束更甚。改选上一题下沿之后、贴近本框上沿的最早一带：
       // 本空行要么在框顶、要么在框顶上方一行内（框下移型），
       // 页眉等远带以 bottom>b.y-45 排除；找不到才退回中心最近带。
-      const seq = clean.find(bd => bd.top >= prevBottom - 4 && bd.top <= b.y + 12 && bd.bottom > b.y - 45
-        && (Number.isFinite(prevBottom) || bd.top >= b.y - 12)) // 首题无上一题下沿时只认框顶附近带，防选到上一行
+      // 选带回退中心最近（2026-12-27 10:41 点验实锤）：fe90d13 顺序
+      // 选最早带在平铺高框下选到上一行，U6 Q5-Q8 整体上移两行、
+      // 陈 Q4/Q8 由过变错，严格劣于中心法。顺序约束只保留
+      // prevBottom 过滤（不选上一题已占带），选带认框中心。
       const center = b.y + b.height / 2
-      const band = seq || [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
+      const band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
       // 合并行带（手写连笔把两行墨迹并成一带，Q13跨两行型）：
       // 带高远超典型行高时下沿收回典型行高，不吞下一行。
       const heights = clean.map(bd => bd.bottom - bd.top).sort((x, y) => x - y)
@@ -704,9 +708,12 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
         // 否则 C/D 行被下一题当首带（陆单选 Q8 顶部含 Q7 C/D 实锤）。
         // 判据：第三带完整落在原框内且与第二带间隙紧（下题题干带
         // 只会被平铺边界部分切入、不会完整落在框内）。
-        const third = use[2]
-        use = (third.bottom <= b.y + b.height + 4 && third.top - use[1].bottom <= 16)
-          ? use.slice(0, 3) : use.slice(0, 2)
+        // 题干折两带时选项续行是第四带（陆单选 Q7 漏 C/D 实锤：
+        // 只并第三带=AB 行，CD 行被 Q8 含入）。逐带续并：完整落框内
+        // 且与上一带间隙紧才并，上限四带。
+        let n = 2
+        while (n < Math.min(use.length, 4) && use[n].bottom <= b.y + b.height + 4 && use[n].top - use[n - 1].bottom <= 16) n++
+        use = use.slice(0, n)
       }
       if (use.length === 1) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
