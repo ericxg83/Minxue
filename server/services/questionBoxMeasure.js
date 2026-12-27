@@ -449,6 +449,104 @@ export function subsetBoxPages (entries, currentPage = null, currentBoxes = null
 }
 
 /**
+ * 试卷分类 → 每类一套量框逻辑（2026-12-27 用户定：先分类、按类别各给
+ * 一套逻辑，不要一套逻辑硬套所有卷）。此前分类判断散落在端点与各闸门里
+ * （子集量法/并排分框/题干核对/答案行标记/弱检出兜底），出问题分不清
+ * 这张卷走的哪套。此表是唯一分类口径：量框前用数据/页面形态可判的
+ * 特征分类（页码数据是否齐全、图页数、锚点横向形态、题干形态），
+ * 分类结果随诊断与响应回传（paperClass），日志里能看见是哪一类、
+ * 走了哪套逻辑。形态类（并排/选项紧贴/坏框个别题）量框前数不出存量
+ * 卷数，靠 paperClass 诊断今后计数；数据类存量已量化（2026-12-26
+ * 实测：多页图 326 卷、全挂第1页 11 卷/192 题、页码部分缺失 2 卷，
+ * 其余 313 卷页码齐全）。
+ */
+export const BOX_PAPER_CLASSES = {
+  'regular-single-column': {
+    label: '规整单栏（页码齐全）',
+    logic: '按页取题清单量框，段题题干核对+锚点闸+顺序平铺',
+    check: '题干命中/框序/锚点/部分框四闸',
+    degrade: '一测被拒换通道重测；弱检出多测一致+题干强命中兜底出框，不整页干等',
+  },
+  'page-data-all-first': {
+    label: '页码缺失全挂第1页',
+    logic: '子集量法：清单=整卷题，只切本页真有的连续一段，印刷题号+题干双核配题',
+    check: '连续子集/印刷偏移≤10/题干命中闸',
+    degrade: '本页无清单题或整卷已在别页出框=终局无框不重试；宁可无框不画错框',
+  },
+  'page-data-partial': {
+    label: '页码部分缺失',
+    logic: '按页取题量框，但本页题量异常（远超单页常态）时提示核对页码数据',
+    check: '同规整单栏四闸',
+    degrade: '同规整单栏；页码回填方案未定前不擅自改数据',
+  },
+  'side-by-side': {
+    label: '并排题左右分界',
+    logic: '同纵向带+锚点x真分开才左右分框，分界取锚点间空沟中点；非真并排恢复全宽',
+    check: '并排闸：左右分开且罩住各自锚点x',
+    degrade: '分不开整批作废重测，不全宽共用一框',
+  },
+  'tight-options': {
+    label: '选项行紧贴下一题（选择题密排）',
+    logic: '题干核对信段：段须含本题题干+完整选项行，分界不被答案行标记上拉、合并带不外扩侵入邻题',
+    check: '题干命中闸（段上移一行整批对上上一题即作废）',
+    degrade: '段题对不上作废重测，不入缓存错框',
+  },
+  'bad-box-items': {
+    label: '坏框个别题（只罩答案行/大片空白）',
+    logic: '弱检出逐题看：多测一致+题干强命中时其余题照常出框，个别坏框不连累整页',
+    check: '部分框检出（只罩答案行/大片空白/切答案行）',
+    degrade: '坏框题宁可无框或弱检出兜底，绝不整页无框连环重试',
+  },
+  'retry-paper': {
+    label: '错题重练卷（调用方传卷面题序）',
+    logic: '按调用方卷面编号与顺序量框，覆盖原题号防段题错位',
+    check: '同规整单栏四闸',
+    degrade: '同规整单栏',
+  },
+}
+
+/**
+ * 量框前分类。输入均为量框前可判特征：图页数、整卷题目页码分布、
+ * 本页题量、答案行锚点横向形态、题干是否选择题形态、是否重练卷。
+ * 主类按数据形态优先（页码数据决定取题方式），形态特征记 traits
+ * （一张卷可同时并排+选择题密排，traits 决定叠加哪套分框/核对逻辑）。
+ */
+export function classifyBoxPaper ({ imageCount = 1, allQuestions = [], pageQuestions = [], anchorBoxes = null, paperMode = false } = {}) {
+  const all = allQuestions || []
+  const pages = all.map(q => Number(q?.page_number || 1)).filter(Number.isFinite)
+  const maxPage = pages.length ? Math.max(...pages) : 1
+  const anchors = normalizeAnchorBoxes(anchorBoxes)
+  const anchorList = Object.values(anchors)
+  const traits = []
+  // 并排形态：存在锚点x真分开且纵向接近的一对
+  let sideBySide = false
+  for (let i = 0; i < anchorList.length && !sideBySide; i++) {
+    for (let j = i + 1; j < anchorList.length; j++) {
+      if (Math.abs(anchorList[i].y - anchorList[j].y) <= 60 && anchorsTrulySideBySide(anchorList[i], anchorList[j])) { sideBySide = true; break }
+    }
+  }
+  if (sideBySide) traits.push('side-by-side')
+  // 选择题密排形态：本页题干多数带 A/B/C/D 选项形态
+  const pageQs = pageQuestions?.length ? pageQuestions : all
+  const choiceLike = pageQs.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
+  if (pageQs.length >= 3 && choiceLike >= Math.ceil(pageQs.length / 2)) traits.push('tight-options')
+  let kind
+  if (paperMode) kind = 'retry-paper'
+  else if (imageCount >= 2 && all.length >= 4 && maxPage <= 1) kind = 'page-data-all-first'
+  else if (imageCount >= 2 && all.length >= 4 && maxPage < imageCount) kind = 'page-data-partial'
+  else if (sideBySide) kind = 'side-by-side'
+  else if (traits.includes('tight-options')) kind = 'tight-options'
+  else kind = 'regular-single-column'
+  return {
+    kind,
+    label: BOX_PAPER_CLASSES[kind].label,
+    logic: BOX_PAPER_CLASSES[kind].logic,
+    traits,
+    features: { imageCount, totalQuestions: all.length, pageQuestions: pageQs.length, maxQuestionPage: maxPage, choiceLike },
+  }
+}
+
+/**
  * 量框前题目排序（2026-12-19 周末卷16第8/9/10题串题修复）。
  * 题号在栏目间重启（如选择1-5、填空1-4、计算1-2）时，按题号数值排序会把
  * 卷面顺序打乱，模型按卷面切的段再按下标配题 → 框整体串题（第10题框到
@@ -936,6 +1034,10 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     // 锚点重叠型（谭卷Q2/Q3）外扩减半为6：±12时下沿287串Q3整行
     // 题干、上沿263切Q2手写下缘（2026-12-22实锤）；分界回模型271
     // 后±6下沿277只露题干上截、上沿265贴手写下缘。
+    // 题干核对已证明段题配对（tight-options 类，2026-12-27 陆晨曦12/23
+    // Q7/Q8实锤：段本身已含本题题干+完整选项行，±12外扩只会让Q8上沿
+    // 876侵入Q7选项行下半、两框重叠24）时不再外扩，信段分界。
+    if (trustSegments) return
     const amt = boundaryExpand[i] ?? 12
     bottoms[i] = Math.max(bottoms[i], Math.min(band.bottom + 3, bd + amt))
     tops[i + 1] = Math.min(tops[i + 1], Math.max(band.top - 3, bd - amt))

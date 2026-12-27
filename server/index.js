@@ -4036,8 +4036,8 @@ export const getRefineBoxesHistory = () => _refineBoxesHistory
 // 诊断须覆盖每条出口（2026-12-16）：此前只有真量框写诊断，命中缓存/无图/无题/
 // 下载失败/异常都不写，health.refineBoxes=null 分不清「没请求」还是「请求了没量成」，
 // 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
-const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null } = {}) => {
-  _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score, bands }
+const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null, paperClass = null } = {}) => {
+  _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score, bands, paperClass }
   // 同页同结果重复量框（前端重试/PC+移动端同开）只刷新末条，不刷满8条挤掉别页证据
   const prev = _refineBoxesHistory[_refineBoxesHistory.length - 1]
   if (prev && prev.task === task && prev.page === page && prev.outcome === outcome
@@ -4068,7 +4068,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (typeof result === 'string') { try { result = JSON.parse(result) } catch { result = {} } }
     if (!result || typeof result !== 'object') result = {}
     // 缓存 v2（2026-12-16）：v1 缓存框实测错位（第3题框落在第7题），作废重测
-    const cacheKey = pageNumber === 1 ? 'refinedBoxesV74' : 'refinedBoxesV66' // V74/V66(2026-12-27): 锚点可疑两测一致+题干强命中兜底压过顺坏锚点下移的合格测(谭期末复习3 Q7框690罩印刷9/11题入缓存实锤)+stem_head带LaTeX反斜杠不再整批不可解析,作废旧框重测 // V73/V65(2026-12-26): 信段判据改题干过闸+锚点整批在段顶上方(命中2/3门槛太高、正确段仍被锚点上拉实锤),作废旧框重测 // V72/V64(2026-12-26): 题干核对通过的段平铺/评分/缓存不再被上移锚点上拉或拒绝(run3原始段对、成品被锚点整行上拉实锤),作废旧框重测 // V71/V63(2026-12-26): 普通量框加stem_head题干核对闸(段上移一行整批对上上一题作废,陆晨曦12/23英语卷Q1漏选项/Q2Q3上移一行入缓存实锤)+选择题选项须进段,作废旧框重测 // V70/V62(2026-12-23): 模型段本身吞栏目题型(Q9段625..718成品701罩标题)下沿排除判据改落在成品框与合并带关系,作废旧框重测 // V69/V61(2026-12-23): 上条下沿封顶带底-22时678仍切三、解答题标题字上部,改-30,作废旧框重测 // V68/V60(2026-12-23): 段间栏目题与上一题图墨迹合并大带时下沿信模型段底(周末卷16 Q9下沿701罩三、解答题整行,段底675/带612..700/下一段顶705),作废旧框重测 // V67/V59(2026-12-23): 粗锚点下限封顶下一段顶+4,放大锚点不顶分界切末题题干(期末复习3 Q15题干874..901落框外),作废旧框重测 // V66/V58(2026-12-23): 末题下沿补齐紧贴框下连续墨迹带(谭轶轩期末复习3 Q15草图带902..957在框外,模型段只罩题干单行),作废旧框重测 // V65/V57(2026-12-23): 段间栏目题与题干墨迹合并大带时上沿信模型段顶(谭轶轩期末复习3 Q7上沿638包二、填空题,段顶662/墨迹带640..719),作废旧框重测 // V64/V56(2026-12-22): 分界压合并带且段间留条带时吸附带底空白缝(周末卷16 Q9/Q10成品681横切三、解答题,模型段底664/675真缝700..702距名义21~28),作废旧框重测 // V63/V55(2026-12-22): 段间栏目题不划给下一题(周末卷16 Q4框包二、填空题,分界378/栏目题带383..403/段顶402,上沿落栏目题下方;中位拼框上下界分开保留条带证据),作废旧框重测 // V62/V54(2026-12-22): 首题合并带上沿距带底>24不补带,栏目题不包进首题框(周末卷16带133..178段顶150补到131包一、选择题),作废旧框重测 // V61/V53(2026-12-22): 首题框不吞卷头合并带(补带只认高<=60且不越上一带下沿+中位拼框首题不-4+上补不进所在行带,周末卷16 Q1上沿43包卷头),作废旧框重测 // V60/V52(2026-12-22): 分界不横切栏目题(段间条带边缘2宽空白缝作候选+贴段边吸附,周末卷16 Q9/Q10切标题)+锚点重叠合并带外扩减半且下限只救名义分界在锚点上方型(谭Day03 Q2串Q3整行),作废旧框重测 // V59/V51(2026-12-22): 段上移一题错位测靠粗锚点下沿远离检出扣分+并排同文案残留去重,周末卷16 Q4/Q5题干落框外,作废旧框重测 // V58/V50(2026-12-22): 首题上补目标锚点-50(Day08 Q1顶130仍切手写顶部),作废旧框重测 // V57/V49(2026-12-22): 首题上沿距答案锚点<36小幅上补保首行手写完整(Day08 Q1顶146切手写),作废旧框重测 // V56/V48(2026-12-22): 合并带分界上下各外扩12保本题行完整不串整行(Day08 Q4/Q5、谭Day03 Q2/Q3切手写),作废旧框重测 // V55/V47(2026-12-22): 合并带只外扩下沿保上题末行、下题上沿信分界防双向串行(Day08 Q4/Q5),作废旧框重测 // V54/V46(2026-12-21): 外扩只认高28..42合并带,高>42两整行合并信分界不外扩(谭轶轩Day03 Q2串Q3整行题干),作废旧框重测 // V53/V45(2026-12-21): 分界切多行合并带时上下框各外扩到带边防切行(Day08 Q4末行),作废旧框重测 // V52/V44(2026-12-21): 间隙择优名义距离加权1.25防平局选内部行距(周末卷16 Q3漏选项/Q4装标题/Q5串题),作废旧框重测 // V51/V43(2026-12-21): 合并带内真分界吸附封顶12(陆晨曦Day08分界430吸413再拖382),作废旧框重测 // V50/V42(2026-12-21): 离群满分测共识偏离罚分(陆晨曦Day08 run2段下移score100连环串题),作废旧框重测 // V49/V41(2026-12-21): V48上线后陆晨曦Day08分界仍382且与改前逐数相同,升版强制重测取attempts诊断 // V48/V40(2026-12-21): 窄行距间隙不得远拖分界(陆晨曦Day08 Q4/Q5分界382串作答),作废旧框重测 // V47/V39(2026-12-21): 分界间隙宽度奖励防同分取早切作答+二次平铺上爬,作废旧框重测 // V46/V38(2026-12-21): 切答案检出与精确下限同口径(锚点落在下一题题干行不整批拒绝致整页无框)+分界预期钳制+首题上沿补行带,作废旧框重测 // V45/V37(2026-12-21): 锚点落在下一题题干行且无行带证明时精确下限作废(陈昊煜Day07分界253/336切题干),作废旧框重测 // V44/V36(2026-12-21): 量框诊断带模型原始段界+墨迹行带,作废旧框重测取分界证据 // V43/V35(2026-12-21): 小题号5(3)剥成53致第2页题序互换每测逆序被拒+零墨迹只扣分不拒整测，作废V42错框重测 // V42/V34(2026-12-21): 零墨迹细条框检出(陈昊煜Day07第7题高<160空白细条躲过大片空白检出)，作废V41错框重测 // V41/V33(2026-12-21): 大片空白框检出扣分(陈昊煜Day07第7题巨框罩空白)，作废V40错框重测 // V40/V32(2026-12-21): 百炼重置后提前首选同页实测，作废V39框重测 // V39/V31(2026-12-21): 墨迹间隙越精确下限+行带贯穿打分二次平铺(陈昊煜Day07分界253切Q3题干)，作废V38错框重测 // V38/V30(2026-12-21): 精确下限顶锚点上沿+18(+8分界265仍切Q2答案行)，作废V37错框重测 // V37/V29(2026-12-21): 精确下限顶锚点上沿+8(顶-6分界253仍切Q2答案行score100虚高)，作废V36错框重测 // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
+    const cacheKey = pageNumber === 1 ? 'refinedBoxesV75' : 'refinedBoxesV67' // V75/V67(2026-12-27): 试卷先分类每类一套逻辑(classifyBoxPaper)+题干核对信段时合并带不再±12外扩侵入邻题选项行(陆晨曦12/23 Q8上沿876侵入Q7选项行下半实锤),作废旧框重测 // V74/V66(2026-12-27): 锚点可疑两测一致+题干强命中兜底压过顺坏锚点下移的合格测(谭期末复习3 Q7框690罩印刷9/11题入缓存实锤)+stem_head带LaTeX反斜杠不再整批不可解析,作废旧框重测 // V73/V65(2026-12-26): 信段判据改题干过闸+锚点整批在段顶上方(命中2/3门槛太高、正确段仍被锚点上拉实锤),作废旧框重测 // V72/V64(2026-12-26): 题干核对通过的段平铺/评分/缓存不再被上移锚点上拉或拒绝(run3原始段对、成品被锚点整行上拉实锤),作废旧框重测 // V71/V63(2026-12-26): 普通量框加stem_head题干核对闸(段上移一行整批对上上一题作废,陆晨曦12/23英语卷Q1漏选项/Q2Q3上移一行入缓存实锤)+选择题选项须进段,作废旧框重测 // V70/V62(2026-12-23): 模型段本身吞栏目题型(Q9段625..718成品701罩标题)下沿排除判据改落在成品框与合并带关系,作废旧框重测 // V69/V61(2026-12-23): 上条下沿封顶带底-22时678仍切三、解答题标题字上部,改-30,作废旧框重测 // V68/V60(2026-12-23): 段间栏目题与上一题图墨迹合并大带时下沿信模型段底(周末卷16 Q9下沿701罩三、解答题整行,段底675/带612..700/下一段顶705),作废旧框重测 // V67/V59(2026-12-23): 粗锚点下限封顶下一段顶+4,放大锚点不顶分界切末题题干(期末复习3 Q15题干874..901落框外),作废旧框重测 // V66/V58(2026-12-23): 末题下沿补齐紧贴框下连续墨迹带(谭轶轩期末复习3 Q15草图带902..957在框外,模型段只罩题干单行),作废旧框重测 // V65/V57(2026-12-23): 段间栏目题与题干墨迹合并大带时上沿信模型段顶(谭轶轩期末复习3 Q7上沿638包二、填空题,段顶662/墨迹带640..719),作废旧框重测 // V64/V56(2026-12-22): 分界压合并带且段间留条带时吸附带底空白缝(周末卷16 Q9/Q10成品681横切三、解答题,模型段底664/675真缝700..702距名义21~28),作废旧框重测 // V63/V55(2026-12-22): 段间栏目题不划给下一题(周末卷16 Q4框包二、填空题,分界378/栏目题带383..403/段顶402,上沿落栏目题下方;中位拼框上下界分开保留条带证据),作废旧框重测 // V62/V54(2026-12-22): 首题合并带上沿距带底>24不补带,栏目题不包进首题框(周末卷16带133..178段顶150补到131包一、选择题),作废旧框重测 // V61/V53(2026-12-22): 首题框不吞卷头合并带(补带只认高<=60且不越上一带下沿+中位拼框首题不-4+上补不进所在行带,周末卷16 Q1上沿43包卷头),作废旧框重测 // V60/V52(2026-12-22): 分界不横切栏目题(段间条带边缘2宽空白缝作候选+贴段边吸附,周末卷16 Q9/Q10切标题)+锚点重叠合并带外扩减半且下限只救名义分界在锚点上方型(谭Day03 Q2串Q3整行),作废旧框重测 // V59/V51(2026-12-22): 段上移一题错位测靠粗锚点下沿远离检出扣分+并排同文案残留去重,周末卷16 Q4/Q5题干落框外,作废旧框重测 // V58/V50(2026-12-22): 首题上补目标锚点-50(Day08 Q1顶130仍切手写顶部),作废旧框重测 // V57/V49(2026-12-22): 首题上沿距答案锚点<36小幅上补保首行手写完整(Day08 Q1顶146切手写),作废旧框重测 // V56/V48(2026-12-22): 合并带分界上下各外扩12保本题行完整不串整行(Day08 Q4/Q5、谭Day03 Q2/Q3切手写),作废旧框重测 // V55/V47(2026-12-22): 合并带只外扩下沿保上题末行、下题上沿信分界防双向串行(Day08 Q4/Q5),作废旧框重测 // V54/V46(2026-12-21): 外扩只认高28..42合并带,高>42两整行合并信分界不外扩(谭轶轩Day03 Q2串Q3整行题干),作废旧框重测 // V53/V45(2026-12-21): 分界切多行合并带时上下框各外扩到带边防切行(Day08 Q4末行),作废旧框重测 // V52/V44(2026-12-21): 间隙择优名义距离加权1.25防平局选内部行距(周末卷16 Q3漏选项/Q4装标题/Q5串题),作废旧框重测 // V51/V43(2026-12-21): 合并带内真分界吸附封顶12(陆晨曦Day08分界430吸413再拖382),作废旧框重测 // V50/V42(2026-12-21): 离群满分测共识偏离罚分(陆晨曦Day08 run2段下移score100连环串题),作废旧框重测 // V49/V41(2026-12-21): V48上线后陆晨曦Day08分界仍382且与改前逐数相同,升版强制重测取attempts诊断 // V48/V40(2026-12-21): 窄行距间隙不得远拖分界(陆晨曦Day08 Q4/Q5分界382串作答),作废旧框重测 // V47/V39(2026-12-21): 分界间隙宽度奖励防同分取早切作答+二次平铺上爬,作废旧框重测 // V46/V38(2026-12-21): 切答案检出与精确下限同口径(锚点落在下一题题干行不整批拒绝致整页无框)+分界预期钳制+首题上沿补行带,作废旧框重测 // V45/V37(2026-12-21): 锚点落在下一题题干行且无行带证明时精确下限作废(陈昊煜Day07分界253/336切题干),作废旧框重测 // V44/V36(2026-12-21): 量框诊断带模型原始段界+墨迹行带,作废旧框重测取分界证据 // V43/V35(2026-12-21): 小题号5(3)剥成53致第2页题序互换每测逆序被拒+零墨迹只扣分不拒整测，作废V42错框重测 // V42/V34(2026-12-21): 零墨迹细条框检出(陈昊煜Day07第7题高<160空白细条躲过大片空白检出)，作废V41错框重测 // V41/V33(2026-12-21): 大片空白框检出扣分(陈昊煜Day07第7题巨框罩空白)，作废V40错框重测 // V40/V32(2026-12-21): 百炼重置后提前首选同页实测，作废V39框重测 // V39/V31(2026-12-21): 墨迹间隙越精确下限+行带贯穿打分二次平铺(陈昊煜Day07分界253切Q3题干)，作废V38错框重测 // V38/V30(2026-12-21): 精确下限顶锚点上沿+18(+8分界265仍切Q2答案行)，作废V37错框重测 // V37/V29(2026-12-21): 精确下限顶锚点上沿+8(顶-6分界253仍切Q2答案行score100虚高)，作废V36错框重测 // V36/V28(2026-12-21): 锚点重叠时精确下限仍生效且放开下一锚点上限(Q2/Q3交界)，作废V35错框重测 // V35/V27(2026-12-21): 精确下限改顶锚点上沿(锚点是整块答案区,顶块下沿串下一题)，作废V34错框重测 // V34/V26(2026-12-21): 精确锚点带行高、分界不切答案行(谭轶轩Day03 Q2/Q5下沿切答案行)，作废旧缓存重测 // V33/V25(2026-12-21): 锚点y微差≤12翻转题序致相邻题框互换(谭轶轩Day03 Q2/Q3锚点差1px)，作废旧缓存重测 // V31/V23(2026-12-19晚): 粗锚点顶住平铺分界致题干首行串上一框(524/564/624=锚点+4实锤)，作废重测+锚点只作粗定位/墨迹间隙只上移分界
     const cachedAll = result[cacheKey] && typeof result[cacheKey] === 'object' ? result[cacheKey] : {}
 
     // 页图：优先 task.images 里 page_number 匹配的那张，退化到 image_url
@@ -4088,6 +4088,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const paperLabels = Array.isArray(req.body?.questionLabels) ? req.body.questionLabels : []
     let qs = []
     let subsetMode = false
+    let paperClass = null
     if (paperIds.length) {
       const { rows } = await query(
         `SELECT id, question_number, sub_no, page_number, content, block_coordinates
@@ -4124,8 +4125,11 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 塌缩落页脚、整页确定性无框。形态坐实（图≥2页、题≥4、题目最大
       // 页码≤1）时走子集量框：清单=整卷题，只切本页真有的连续一段
       // （段号+印刷题号双核，见 validateSubsetMeasureSegments）。
-      subsetMode = imgs.length >= 2 && allRows.length >= 4
-        && allRows.every(q => Number(q.page_number || 1) <= 1)
+      // 先分类再走对应逻辑（2026-12-27 用户定）：分类口径唯一在
+      // classifyBoxPaper，子集量法只认 page-data-all-first 类。
+      const { classifyBoxPaper } = await import('./services/questionBoxMeasure.js')
+      paperClass = classifyBoxPaper({ imageCount: imgs.length, allQuestions: allRows })
+      subsetMode = paperClass.kind === 'page-data-all-first'
       qs = subsetMode
         ? orderQuestionsForMeasure(allRows)
         : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
@@ -4155,6 +4159,15 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       if (Object.keys(norm).length > Object.keys(anchorBoxes).length) anchorBoxes = norm
     }
     const anchorYs = Object.fromEntries(Object.entries(anchorBoxes).map(([id, b]) => [id, b.y]))
+    // 分类补全形态特征（并排/选择题密排靠锚点与题干形态，量框前可判）；
+    // 主类已定取题方式，此处只补 traits 供诊断与响应回传。
+    {
+      const { classifyBoxPaper } = await import('./services/questionBoxMeasure.js')
+      const full = classifyBoxPaper({ imageCount: imgs.length, allQuestions: paperIds.length ? qs : (paperClass ? undefined : qs), pageQuestions: qs, anchorBoxes, paperMode: paperIds.length > 0 })
+      paperClass = paperClass
+        ? { ...paperClass, traits: full.traits, features: { ...full.features, totalQuestions: paperClass.features.totalQuestions, maxQuestionPage: paperClass.features.maxQuestionPage } }
+        : full
+    }
     // 清单序可能≠卷面序，段按下标配题+框序闸按清单序查=同源自证；
     // 锚点覆盖足够时以锚点序（答案行实测序）为卷面序再量框。
     // 子集模式保入库/题号序（连续子集判据靠它），不按锚点重排
@@ -4178,7 +4191,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const boxPagesPayload = (curBoxes = null) => {
       if (!subsetMode) return {}
       const entries = []
-      for (const k of ['refinedBoxesV74', 'refinedBoxesV66']) {
+      for (const k of ['refinedBoxesV75', 'refinedBoxesV67', 'refinedBoxesV74', 'refinedBoxesV66']) {
         const all = result[k] && typeof result[k] === 'object' ? result[k] : {}
         for (const [pg, e] of Object.entries(all)) entries.push({ page: Number(pg), boxes: e?.boxes, subsetV: e?.subsetV })
       }
@@ -4187,8 +4200,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const cachedEntry = cachedAll[pageNumber]
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && (cachedEntry.stemVerified === true || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).filter(x => !(cachedEntry.stemVerified === true && (x.includes('切掉本题答案行') || x.includes('粗锚点仅扣分') || x.includes('只罩答案行'))) && !(cachedEntry.weakPartial === true && (x.includes('只罩答案行') || x.includes('大片空白')))).length === 0) { // weakPartial(2026-12-27): 多测一致+题干强命中兜底采用的框,弱检出不许在缓存读时把框再拒掉重测
-      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes) })
-      return res.json({ success: true, cached: true, boxes: cachedEntry.boxes, ...boxPagesPayload(cachedEntry.boxes) })
+      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes), paperClass })
+      return res.json({ success: true, cached: true, boxes: cachedEntry.boxes, paperClass, ...boxPagesPayload(cachedEntry.boxes) })
     }
     // 缓存条目在却没命中时留诊断（2026-12-27陈昊煜卷第2页：04:00量过、
     // 06:00又整页重测约3分钟，原因无据）：下次同类可直接看哪道闸拒的。
@@ -4200,7 +4213,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     // 终局无框（不带error，前端不重试）；老师手动重新量框(force)可绕过。
     if (subsetMode && !force) {
       const entries = []
-      for (const k of ['refinedBoxesV74', 'refinedBoxesV66']) {
+      for (const k of ['refinedBoxesV75', 'refinedBoxesV67', 'refinedBoxesV74', 'refinedBoxesV66']) {
         const all = result[k] && typeof result[k] === 'object' ? result[k] : {}
         for (const [pg, e] of Object.entries(all)) entries.push({ page: Number(pg), boxes: e?.boxes, subsetV: e?.subsetV })
       }
@@ -4262,7 +4275,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
           + (subsetMode ? '\n子集模式重申：只切本页真有的题，每段 no=清单序号、printed_no=印刷题号、stem_head=该题题干句在卷面上的原文前30字（不含题号）（不是段首行/选项行），不在本页的题不要输出段。' : ''),
       }),
     })
-    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
+    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, paperClass, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
     // 本页无清单题终局（2026-12-27第5页实锤）：卷面题未提取进系统，
     // 不是量框失败——不带error回前端（不连环重试）、不写失败备忘。
     if (subsetMode && String(r.error || '').startsWith('子集本页无清单题')) {
@@ -4282,7 +4295,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const nextResult = { ...result, [cacheKey]: { ...cachedAll, [pageNumber]: { sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, weakPartial: r.weakPartialAccepted === true, ...(subsetMode ? { subsetV: 7 } : {}) } } }
     await query(`UPDATE ${TABLES.TASKS} SET result = $2 WHERE id = $1`, [taskId, JSON.stringify(nextResult)])
     _refineInFlight.delete(inflightKey)
-    res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, ...boxPagesPayload(r.boxes) })
+    res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
   } catch (error) {
     if (inflightKey) _refineInFlight.delete(inflightKey)
     console.error('实测题目定位框失败:', error)

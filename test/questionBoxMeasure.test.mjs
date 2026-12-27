@@ -1198,3 +1198,56 @@ test('弱部分框多测一致兜底：谭Day02作答区大片留白+锚点间�
   assert.equal(Object.keys(r.boxes).length, 6)
   assert.ok(r.boxes.q2.y <= 231 && r.boxes.q2.y + r.boxes.q2.height >= 400, '题2框罩住题干与作答区')
 })
+
+test('试卷分类：页码全挂第1页走子集类，页码齐全走规整类，部分缺失单独成类', async () => {
+  const { classifyBoxPaper, BOX_PAPER_CLASSES } = await import('../server/services/questionBoxMeasure.js')
+  const mk = (pages) => pages.map((p, i) => ({ id: 'q' + i, page_number: p, content: '题干' }))
+  // 陈昊煜英语卷形态：6页图、30题全挂第1页
+  const subset = classifyBoxPaper({ imageCount: 6, allQuestions: mk(Array(30).fill(1)) })
+  assert.equal(subset.kind, 'page-data-all-first')
+  assert.match(subset.logic, /子集/)
+  // 页码齐全多页卷
+  const regular = classifyBoxPaper({ imageCount: 3, allQuestions: mk([1, 1, 2, 2, 3, 3]) })
+  assert.equal(regular.kind, 'regular-single-column')
+  // 页码部分缺失：4页图题目只挂到第2页
+  const partial = classifyBoxPaper({ imageCount: 4, allQuestions: mk([1, 1, 2, 2, 2, 2]) })
+  assert.equal(partial.kind, 'page-data-partial')
+  // 单页卷不误判子集
+  assert.equal(classifyBoxPaper({ imageCount: 1, allQuestions: mk([1, 1, 1, 1, 1]) }).kind, 'regular-single-column')
+  // 重练卷优先
+  assert.equal(classifyBoxPaper({ imageCount: 2, allQuestions: mk([1, 1, 1, 1]), paperMode: true }).kind, 'retry-paper')
+  // 每类都有判定逻辑/核对/降级说明，不许空类
+  for (const [kind, c] of Object.entries(BOX_PAPER_CLASSES)) {
+    assert.ok(c.label && c.logic && c.check && c.degrade, kind)
+  }
+})
+
+test('试卷分类形态特征：并排锚点与选择题密排记 traits', async () => {
+  const { classifyBoxPaper } = await import('../server/services/questionBoxMeasure.js')
+  const qs = [1, 2, 3, 4].map(n => ({ id: 'q' + n, page_number: 1, content: `Choose. A. one B. two C. three D. four` }))
+  const anchors = {
+    q1: { y: 200, left: 80, right: 300, center: 190 },
+    q2: { y: 205, left: 560, right: 780, center: 670 },
+    q3: { y: 400, left: 80, right: 300, center: 190 },
+    q4: { y: 600, left: 80, right: 300, center: 190 },
+  }
+  const r = classifyBoxPaper({ imageCount: 1, allQuestions: qs, pageQuestions: qs, anchorBoxes: anchors })
+  assert.ok(r.traits.includes('side-by-side'))
+  assert.ok(r.traits.includes('tight-options'))
+})
+
+test('题干核对信段时合并带不外扩：陆晨曦12/23 Q8上沿不侵入Q7选项行', () => {
+  // 实锤成品：Q7框797..900、Q8上沿876，两框重叠24（±12外扩产物）。
+  // 段本身已含题干+完整选项且题干核对通过时，分界信段、不外扩。
+  const list = [7, 8].map(n => ({ id: 'q' + n, question_number: n }))
+  const boxes = {
+    q7: { x: 60, y: 797, width: 900, height: 91, left: 60, right: 960 },
+    q8: { x: 60, y: 888, width: 900, height: 92, left: 60, right: 960 },
+  }
+  const bands = [{ top: 797, bottom: 820 }, { top: 845, bottom: 888 }, { top: 895, bottom: 920 }, { top: 930, bottom: 960 }]
+  const trusted = tileSequentialBoxes(structuredClone(boxes), list, null, bands, { trustSegments: true })
+  assert.ok(trusted.q8.y >= trusted.q7.y + trusted.q7.height,
+    `信段时两框不得重叠：q7下沿${trusted.q7.y + trusted.q7.height} q8上沿${trusted.q8.y}`)
+  assert.ok(trusted.q8.y <= 895, 'q8仍含本题题干首行895')
+  assert.ok(trusted.q7.y + trusted.q7.height >= 888, 'q7仍含选项行下沿888')
+})
