@@ -1307,7 +1307,7 @@ export function applyPassageBoxPolicy (boxes, list) {
       if (bw<600 && b.height>75 && nextTop<1000 && b.y+b.height>=nextTop-12) {
         b.height = 62
       }
-      if (bw<600 && b.height>20 && nextTop<1000 && b.y+b.height>=nextTop-32) { const oneLine=present.some(oq=>oq!==q&&((boxes[oq.id].right??960)-(boxes[oq.id].left??60))<600&&boxes[oq.id].y<=b.y&&boxes[oq.id].height>=20&&boxes[oq.id].height<=32); b.height = oneLine ? 20 : Math.min(b.height, 40) }
+      if (bw<600 && b.height>20 && nextTop<1000 && b.y+b.height>=nextTop-32) { const oneLine=present.some(oq=>oq!==q&&((boxes[oq.id].right??960)-(boxes[oq.id].left??60))<600&&boxes[oq.id].y<=b.y&&boxes[oq.id].height>=20&&boxes[oq.id].height<=32); b.height = oneLine ? (b.height<=32 ? 26 : 20) : Math.min(b.height, 40) } // 并排单行原高26收20成细线压标题行（04:35期末Q7），单行保26；过高框仍收20防罩手写
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
         // Q15实数930..960、Q13下沿930贴住：prevBottom门把上扩挡死，
@@ -1349,14 +1349,14 @@ export function applyPassageBoxPolicy (boxes, list) {
         const ob = boxes[oq.id].y + boxes[oq.id].height
         if (ob > prevBottom) { prevBottom = ob; prevHeight = boxes[oq.id].height || 0 }
       }
-      const gapWant = (medianBoxH > 0 && prevHeight > medianBoxH * 2.2) ? 9 : (b.height >= 90 ? 2 : 6) // a279 Q8上题离群拉9→854；e189 Q8拉14→876切题干带867..923顶且画面仍串C/D（前端基准脱钩、前端已结构修复），回落间隙2→864：离C/D带859共5、不切题干867；小框Day03拉6→473
+      const gapWant = (medianBoxH > 0 && prevHeight > medianBoxH * 2.2) ? 9 : (b.height >= 90 ? 8 : 10) // 04:35结构前端版点验：e189 Q8顶864离C/D带859仅5画面仍含C/D，拉8→870离带11；Day03小框拉6→473离手写带465共8画面仍含手写，拉10→477
       // 高框门槛90漏掉a279 Q8（高75、上题Q7高285离群、框顶845贴Q7下沿、
       // 离C/D带826..842仅3，画面读作含C/D）：上题框高离群时高≥60也治；
       // 上题不离群不治（e189 Q7高62、上题高62，框顶800即题干带799起，
       // 下移会切题干）。只许下移不许上移，防间隙已足时反向漂移。
       const tallEnough = (b.height >= 90 && b.height <= 110 && prevHeight >= medianBoxH && prevHeight <= medianBoxH * 1.2) || (b.height <= 30 && prevHeight <= 40) || (b.height >= 60 && medianBoxH > 0 && prevHeight > medianBoxH * 2.2) // 小框只治上题同为小行（Day03上题高34）；上题高66的a279末小题不移防二次漂移
       if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < gapWant && tallEnough
-        && prevBottom + gapWant > b.y && b.y + b.height - (prevBottom + gapWant) >= (b.height <= 30 ? 18 : 24)) {
+        && prevBottom + gapWant > b.y && b.y + b.height - (prevBottom + gapWant) >= (b.height <= 30 ? 15 : 24)) {
         b.height = Math.round(b.y + b.height - (prevBottom + gapWant)); b.y = Math.round(prevBottom + gapWant)
       }
     }
