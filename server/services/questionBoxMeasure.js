@@ -378,8 +378,9 @@ const deriveBlankShift = (head, own, prev, next) => {
   const ownScore = stemHeadMatchScore(head, own)
   const nextScore = next ? stemHeadMatchScore(head, next) : 0
   const prevScore = prev ? stemHeadMatchScore(head, prev) : 0
-  if (nextScore > ownScore && nextScore >= prevScore) return 1
-  if (prevScore > ownScore && prevScore > nextScore) return -1
+  // 共用语篇题干大面积重叠，文本推导须显著胜出才算移行，否则误判整批作废（陈卷7/10误判整卷无框实锤）
+  if (nextScore >= ownScore + 8 && nextScore >= 12 && nextScore >= prevScore) return 1
+  if (prevScore >= ownScore + 8 && prevScore >= 12 && prevScore > nextScore) return -1
   return 0
 }
 

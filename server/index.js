@@ -4295,7 +4295,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 历史最佳兜底（2026-12-27铁律：整批被拒不许整页无框干等）：同签名
       // 缓存框仍在、框序/并排硬闸过、覆盖过半时回退历史框出框（留痕），
       // 不再前端连环重试；签名变/硬闸不过仍空框+错误（2026-12-19口径）。
-      if (cachedEntry && cachedEntry.sig === cacheSig && Object.keys(cachedEntry.boxes || {}).length >= Math.max(1, Math.ceil(qs.length / 2))
+      if (cachedEntry && cachedEntry.sig === cacheSig && Object.keys(cachedEntry.boxes || {}).length >= (subsetMode ? Math.min(3, qs.length) : Math.max(1, Math.ceil(qs.length / 2))) // 子集qs=整卷题数、页框只本页子集，半数门槛永不过（陈卷整卷无框11分钟实锤）
         && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) {
         recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `重测失败（${r.error}）回退历史最佳框` })
         _refineInFlight.delete(inflightKey)
