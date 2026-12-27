@@ -657,28 +657,42 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
   const choiceLike = present.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
   // 单选填空题干也带空位+英文：选项在题干里=选择形态优先（U6/陈完形
   // 选项集中排版不在题干、choiceLike=0，不受影响）
+  // 2026-12-27 10:16 点验实锤：陆单选卷 choiceLike=0/englishLike=1/9
+  // （选项未进 content、题干短英文词<4），被误判非选择类、两带吸附
+  // 没生效，Q6漏选项/Q7Q8框只落选项行。未编号空位（___无数字）+
+  // 英文词≥2 多数 = 单选；完形空位带编号 __N__，据此区分不误判。
+  const numberedBlank = present.filter(q => /__\d+__/.test(String(q?.content || ''))).length
+  const unnumberedBlank = present.filter(q => /_{2,}/.test(String(q?.content || '')) && !/__\d+__/.test(String(q?.content || ''))).length
+  const latin2 = present.filter(q => ((String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length >= 2)).length
   const isChoice = choiceLike >= Math.ceil(present.length / 2)
+    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2) && numberedBlank < Math.ceil(present.length / 2))
   const isCloze = !isChoice && blankLike >= Math.ceil(present.length / 2) && englishLike >= Math.ceil(present.length / 2)
   const bandsIn = (b) => clean.filter(bd => bd.bottom > b.y + 4 && bd.top < b.y + b.height - 4)
+  // 顺序吸附（2026-12-27 10:16 实锤）：单选 Q6 补选项带后，Q7 框顶
+  // 仍含 Q6 选项带、Q8 只落选项行——逐题独立吸附选错带。按卷面序
+  // 维护上一题吸附后下沿，本题只在下沿之后选带，级联错位一次收口；
+  // 完形同理只选上一空带之后的带，防下移吞邻空/错行。
+  let prevBottom = -Infinity
   present.forEach((q, idx) => {
     const b = boxes[q.id]
-    const inside = bandsIn(b)
-    if (!inside.length) return
+    const inside = bandsIn(b).filter(bd => bd.top >= prevBottom - 4)
+    if (!inside.length) { if (isCloze || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); return }
     if (isCloze) {
       const center = b.y + b.height / 2
       const band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
       b.y = Math.max(0, Math.round(band.top - 3)); b.height = Math.round(band.bottom + 3) - b.y
+      prevBottom = b.y + b.height
       return
     }
     if (isChoice) {
       let use = inside
-      if (use.length >= 3) use = use.slice(use.length - 2) // 首带=上题选项行
+      if (use.length >= 3) use = use.slice(0, 2) // 顺序吸附后首两带=题干+选项，其余是平铺填入的下题/空白带
       if (use.length === 1) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
-        const nextBox = present[idx + 1] ? boxes[present[idx + 1].id] : null
-        if (next && next.top - use[0].bottom <= 30 && (!nextBox || next.bottom <= nextBox.y + b.height)) use = [use[0], next]
+        if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
       }
       if (use.length >= 2) { b.y = Math.max(0, Math.round(use[0].top - 3)); b.height = Math.round(use[use.length - 1].bottom + 3) - b.y }
+      prevBottom = b.y + b.height
       return
     }
     // 题号重启标题带排除（周末卷16 Q4型）：新大题第1题框内首带与
@@ -690,6 +704,14 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
       b.y = Math.round(inside[1].top - 3); b.height = Math.max(12, Math.round(inside[inside.length - 1].bottom + 3) - b.y)
     }
   })
+  // 并排题纵跨邻行钳制（期末复习3 Q7/Q8 型）：同顶一对的下沿不得
+  // 贴到下一对上沿，留 6 间隙，防罩入下一行题干上半。
+  const sorted = present.map(q => boxes[q.id]).filter(Boolean).sort((a, b) => a.y - b.y)
+  for (const b of sorted) {
+    if (!sorted.some(x => x !== b && Math.abs(x.y - b.y) <= 10 && Math.abs((x.left ?? x.x) - (b.left ?? b.x)) > 100)) continue // 只钳并排对，普通平铺不钳
+    const nextTop = sorted.map(x => x.y).filter(y => y > b.y + 10).sort((a, c) => a - c)[0]
+    if (nextTop != null && b.y + b.height > nextTop - 6 && b.height > 24) b.height = Math.max(20, nextTop - 6 - b.y)
+  }
   return boxes
 }
 
