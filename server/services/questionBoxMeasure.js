@@ -678,15 +678,36 @@ export function snapBoxesToLineBands (boxes, list, bands = []) {
     const inside = bandsIn(b).filter(bd => bd.top >= prevBottom - 4)
     if (!inside.length) { if (isCloze || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); return }
     if (isCloze) {
+      // 顺序选带（2026-12-27 陈子集完形实锤）：按框中心选带时框整体
+      // 下移一行就选到下一空行（Q11/Q16），子集页首题无上一题下沿
+      // 约束更甚。改选上一题下沿之后、贴近本框上沿的最早一带：
+      // 本空行要么在框顶、要么在框顶上方一行内（框下移型），
+      // 页眉等远带以 bottom>b.y-45 排除；找不到才退回中心最近带。
+      const seq = clean.find(bd => bd.top >= prevBottom - 4 && bd.top <= b.y + 12 && bd.bottom > b.y - 45
+        && (Number.isFinite(prevBottom) || bd.top >= b.y - 12)) // 首题无上一题下沿时只认框顶附近带，防选到上一行
       const center = b.y + b.height / 2
-      const band = [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
-      b.y = Math.max(0, Math.round(band.top - 3)); b.height = Math.round(band.bottom + 3) - b.y
+      const band = seq || [...inside].sort((x, y) => Math.abs((x.top + x.bottom) / 2 - center) - Math.abs((y.top + y.bottom) / 2 - center))[0]
+      // 合并行带（手写连笔把两行墨迹并成一带，Q13跨两行型）：
+      // 带高远超典型行高时下沿收回典型行高，不吞下一行。
+      const heights = clean.map(bd => bd.bottom - bd.top).sort((x, y) => x - y)
+      const medianH = heights[Math.floor(heights.length / 2)] || 24
+      const bandBottom = (band.bottom - band.top > medianH * 1.7 && medianH >= 12)
+        ? band.top + medianH + 4 : band.bottom
+      b.y = Math.max(0, Math.round(band.top - 3)); b.height = Math.round(bandBottom + 3) - b.y
       prevBottom = b.y + b.height
       return
     }
     if (isChoice) {
       let use = inside
-      if (use.length >= 3) use = use.slice(0, 2) // 顺序吸附后首两带=题干+选项，其余是平铺填入的下题/空白带
+      if (use.length >= 3) {
+        // 选项分两行（A/B行+C/D行）时第三带是选项续行，须并入，
+        // 否则 C/D 行被下一题当首带（陆单选 Q8 顶部含 Q7 C/D 实锤）。
+        // 判据：第三带完整落在原框内且与第二带间隙紧（下题题干带
+        // 只会被平铺边界部分切入、不会完整落在框内）。
+        const third = use[2]
+        use = (third.bottom <= b.y + b.height + 4 && third.top - use[1].bottom <= 16)
+          ? use.slice(0, 3) : use.slice(0, 2)
+      }
       if (use.length === 1) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
         if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
