@@ -4036,8 +4036,8 @@ export const getRefineBoxesHistory = () => _refineBoxesHistory
 // 诊断须覆盖每条出口（2026-12-16）：此前只有真量框写诊断，命中缓存/无图/无题/
 // 下载失败/异常都不写，health.refineBoxes=null 分不清「没请求」还是「请求了没量成」，
 // 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
-const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, displayDetail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null, paperClass = null } = {}) => {
-  _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, displayDetail, attempts, picked, score, bands, paperClass }
+const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, displayDetail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null, paperClass = null, force = null } = {}) => {
+  _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, displayDetail, attempts, picked, score, bands, paperClass, force }
   // 同页同结果重复量框（前端重试/PC+移动端同开）只刷新末条，不刷满8条挤掉别页证据
   const prev = _refineBoxesHistory[_refineBoxesHistory.length - 1]
   if (prev && prev.task === task && prev.page === page && prev.outcome === outcome
@@ -4205,8 +4205,9 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       return { boxPages: subsetBoxPages(entries, curBoxes ? pageNumber : null, curBoxes) }
     }
     const { entry: cachedEntry, source: cachedSource } = pickCachedBoxEntry(result, pageNumber)
+    const degradedAccept = cachedEntry?.degradedPartial === true || cacheEntryAnchorSuspect(cachedEntry || {}) // 量时已降级采用的框读时不再被框序/并排硬闸拒（旧卷每开重测1-3分钟循环实锤2026-12-28：量到写回、下次仍measured）；成品塌缩/页脚闸仍查
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
-      && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok && validateFinalBoxes(cachedEntry.boxes, qs).ok // 成品框闸：塌缩/页脚缓存框不许命中出框（Q15页脚实锤），失效重测
+      && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && (degradedAccept || validateBoxOrder(cachedEntry.boxes, qs).ok) && (degradedAccept || validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) && validateFinalBoxes(cachedEntry.boxes, qs).ok // 成品框闸：塌缩/页脚缓存框不许命中出框（Q15页脚实锤），失效重测
       && hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length === 0
       && (!subsetMode || cachedEntry.shiftV === 3) && cacheEntrySnapCurrent(cachedEntry)) { // snapV闸：78a期写回错框持久化，回滚不自愈，旧条目重测一次 // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
       // 旧缓存条目无bands时读时吸附空转（陆单选Q8含Q7 CD、陈Q13/Q16错行
@@ -4233,8 +4234,10 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     }
     // 缓存条目在却没命中时留诊断（2026-12-27陈昊煜卷第2页：04:00量过、
     // 06:00又整页重测约3分钟，原因无据）：下次同类可直接看哪道闸拒的。
-    if (!force && cachedEntry && Object.keys(cachedEntry.boxes || {}).length > 0) {
-      recordRefineBoxesDiag(pageNumber, 'cache-rejected', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `sigMatch=${cachedEntry.sig === cacheSig} stemVerified=${cachedEntry.stemVerified === true} weakPartial=${cachedEntry.weakPartial === true} anchorOk=${validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok} orderOk=${validateBoxOrder(cachedEntry.boxes, qs).ok} sideOk=${validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok} partial=${partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).join('；') || '无'} shiftV=${cachedEntry.shiftV ?? '无'} hard=${hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length}` })
+    if (force || !cachedEntry || !Object.keys(cachedEntry.boxes || {}).length) {
+      recordRefineBoxesDiag(pageNumber, 'cache-miss', { task: String(taskId).slice(0, 8), boxes: 0, mode: diagMode, force, error: force ? 'force跳缓存' : '无缓存条目' })
+    } else if (cachedEntry && Object.keys(cachedEntry.boxes || {}).length > 0) {
+      recordRefineBoxesDiag(pageNumber, 'cache-rejected', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, force, error: `sigMatch=${cachedEntry.sig === cacheSig} stemVerified=${cachedEntry.stemVerified === true} weakPartial=${cachedEntry.weakPartial === true} anchorOk=${validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok} orderOk=${validateBoxOrder(cachedEntry.boxes, qs).ok} sideOk=${validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok} partial=${partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []).join('；') || '无'} shiftV=${cachedEntry.shiftV ?? '无'} hard=${hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length}` })
     }
     // 子集跨页全覆盖（2026-12-27陈昊煜卷第4页实锤）：整卷题已在其他页
     // 全部出框，本页卷面是未提取内容，再量只会把别页题重复配过来误框。

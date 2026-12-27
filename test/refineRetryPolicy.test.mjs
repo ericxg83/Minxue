@@ -102,3 +102,10 @@ test('旧卷后页: inflight轮询续等不重置已等秒数', () => {
   assert.match(storeSrc, /refineResumeStartedAt = refineStartedAt\.value/)
   assert.match(storeSrc, /refineStartedAt\.value = refineResumeStartedAt \|\| Date\.now\(\)/)
 })
+test('旧卷后页: 降级框读时不被框序/并排硬闸拒,缓存未命中留诊断', () => {
+  const idx = readFileSync(new URL('../server/index.js', import.meta.url), 'utf8')
+  assert.match(idx, /degradedAccept \|\| validateBoxOrder/)
+  assert.match(idx, /degradedAccept \|\| validateSideBySideBoxes/)
+  assert.match(idx, /'cache-miss'/)
+  assert.match(idx, /force跳缓存/)
+})
