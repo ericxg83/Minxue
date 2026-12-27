@@ -731,7 +731,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     if (/__\d+__/.test(t)) return latin >= 2 || englishLike >= Math.ceil(present.length / 2)
     return /_{4,}/.test(t) && latin >= 4
   }
-  if (opts.diag) { opts.diag.present = present.length; opts.diag.clozeCount = present.filter(clozeQ).length; opts.diag.isChoice = isChoice; opts.diag.isClozePage = isClozePage; opts.diag.blankLike = blankLike; opts.diag.englishLike = englishLike; opts.diag.numberedBlank = numberedBlank }
+  if (opts.diag) { opts.diag.present = present.length; opts.diag.clozeCount = present.filter(clozeQ).length; opts.diag.isChoice = isChoice; opts.diag.isClozePage = isClozePage; opts.diag.blankLike = blankLike; opts.diag.englishLike = englishLike; opts.diag.numberedBlank = numberedBlank; opts.diag.choiceLike = choiceLike }
   const origTops = Object.fromEntries(present.map(q => [q.id, boxes[q.id].y]))
   const origHeights = present.map(q => boxes[q.id].height).sort((x, y) => x - y)
   const medianBoxH = origHeights[Math.floor(origHeights.length / 2)] || 0
@@ -807,7 +807,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       let use = inside
       // 首带已在上一题原框下沿内=上题选项续行（单选Q8含Q7 C/D实锤：
       // prevBottom 约束在吸附序异常时失效时兜底），三带以上才丢首带。
-      if (use.length >= 3 && (use[0].bottom <= prevOrigBottom + 4 || use[0].bottom <= prevBottom + 4)) use = use.slice(1) // 首带已在上一题吸附框内=上题选项续行
+      if (use.length >= 2 && (use[0].bottom <= prevOrigBottom + 4 || use[0].bottom <= prevBottom + 4)) use = use.slice(1) // 首带已在上一题原框/吸附框内=上题选项续行或上题手写带(TanDay03 Q3压Q2手写),两带型也丢
       if (use.length >= 3) {
         // 选项分两行（A/B行+C/D行）时第三带是选项续行，须并入，
         // 否则 C/D 行被下一题当首带（陆单选 Q8 顶部含 Q7 C/D 实锤）。
@@ -817,20 +817,32 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         // 只并第三带=AB 行，CD 行被 Q8 含入）。逐带续并：完整落框内
         // 且与上一带间隙紧才并，上限四带。
         let n = 2
-        while (n < Math.min(use.length, 4) && use[n].bottom <= b.y + b.height + 4 && use[n].top - use[n - 1].bottom <= 28) n++
+        while (n < Math.min(use.length, 4) && use[n].bottom <= b.y + b.height + 4 && use[n].top - use[n - 1].bottom <= 45) n++
         use = use.slice(0, n)
       }
       if (use.length === 1) {
+        const prevBand = idx > 0 ? [...clean].reverse().find(bd => bd.bottom <= use[0].top && bd.bottom > prevBottom + 4) : null
         const next = clean.find(bd => bd.top >= use[0].bottom)
-        if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
+        if (prevBand && use[0].top - prevBand.bottom <= 60) use = [prevBand, use[0]] // 框只落选项行:补题干带
+        else if (next && next.top - use[0].bottom <= 60) use = [use[0], next]
+      }
+      // 选项带在本框下沿外(Q7只AB/Q5只题干13:12实锤):向下一题原框顶前续并带
+      {
+        const nextOrigTop = idx + 1 < present.length ? origTops[present[idx + 1].id] : Infinity
+        while (use.length >= 2 && use.length < 4) {
+          const next = clean.find(bd => bd.top >= use[use.length - 1].bottom)
+          if (!next || next.top >= nextOrigTop || next.top - use[use.length - 1].bottom > 28) break
+          use = [...use, next]
+        }
       }
       // 上题框高离群（陆单选Q7框高259 vs 中位70，平铺罩满）且本题首带
       // 紧贴上题下沿：首带是上题选项续行溢入（Q8含Q7 C/D实锤，行带
       // 合并钳制够不着），丢首带后按一带补下一带收口。
       if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 1.8 && use[0].top - prevOrigBottom <= 16) use = use.slice(1)
       if (use.length === 1) {
+        // 框只落选项行(Q8只选项13:12实锤):题干带在框顶上方、上一题下沿之下,补回首带
         const next = clean.find(bd => bd.top >= use[0].bottom)
-        if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
+        if (next && next.top - use[0].bottom <= 60) use = [use[0], next]
       }
       if (use.length >= 2) {
         let top = Math.max(0, Math.round(use[0].top - 3))
@@ -856,7 +868,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 同带碰撞只移前空、下一空行带合并时inside为空，兜底够不着）。
   // 连续编号空框重叠且原框顶不同（同行双空正确框顶相同不触发）=
   // 两框都下移一带，各上移一带（含合并带序列）。
-  if (present.some(q => !clozeQ(q))) { // 整页完形U6实锤：平铺高框吸附后带高>行距自然重叠，双上移误伤整页；只许混合页用
+  { // 双上移:陈p2 health clozeCount=15/15(选择题亦长空+英文被认完形,非7)整页判纯完形使旧混合页门槛永不触发;改按重叠形态判(见下小重叠/同顶),U6高框大重叠不触发
     const allBands = (bands || []).filter(bd => Number.isFinite(bd?.top) && bd.bottom > bd.top).sort((x, y) => x.top - y.top)
     const clozePresent = present.filter(clozeQ)
     const shifted = new Set()
@@ -875,7 +887,8 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     }
     for (let i = 1; i < clozePresent.length; i++) {
       const prev = boxes[clozePresent[i - 1].id], cur = boxes[clozePresent[i].id]
-      if (cur.y < prev.y + prev.height - 2 && origTops[clozePresent[i].id] !== origTops[clozePresent[i - 1].id]) {
+      const overlap = prev.y + prev.height - cur.y
+      if (overlap > 2 && (overlap <= 14 || Math.abs(cur.y - prev.y) <= 6) && prev.height <= 48 && cur.height <= 48 && origTops[clozePresent[i].id] !== origTops[clozePresent[i - 1].id]) {
         upOne(clozePresent[i - 1]); upOne(clozePresent[i])
       }
     }

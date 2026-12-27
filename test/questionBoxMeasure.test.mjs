@@ -1695,3 +1695,32 @@ test('空号未编号完形逐题认：U6整页+陈混合页12:46点验回放', 
   assert.equal(cout.q16.y, 368, `陈Q13(空16)须回371带，实得${cout.q16.y}`)
   assert.equal(cout.q19.y, 490, `陈Q16(空19)须回493带，实得${cout.q19.y}`)
 })
+
+test('陈p2 clozeCount15双上移+单选完整题干选项+Day03手写带：13:12点验回放', async () => {
+  const { snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // health 13:11陈p2实数:present15 clozeCount15(非7) blankLike15 englishLike15 numbered8
+  const bands=[[0,56],[60,103],[105,143],[154,163],[167,191],[193,235],[240,259],[261,280],[283,300],[311,321],[326,366],[371,388],[390,418],[420,492],[493,514],[525,610],[625,657],[662,683],[685,809],[811,859],[872,910],[916,929]].map(([top,bottom])=>({top,bottom}))
+  const list=[14,15,16,17,18,19,20,21,22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'passage sentence ______ word word word word'}))
+  const boxes={q14:{y:258,height:25,left:60,right:960},q15:{y:323,height:46,left:60,right:960},q16:{y:387,height:34,left:60,right:960},q17:{y:417,height:30,left:60,right:960},q18:{y:516,height:40,left:60,right:960},q19:{y:522,height:30,left:60,right:960},q20:{y:596,height:29,left:60,right:960},q21:{y:659,height:27,left:60,right:960},q22:{y:682,height:30,left:60,right:960},q23:{y:682,height:30,left:60,right:960},q24:{y:682,height:30,left:60,right:960},q25:{y:808,height:34,left:60,right:960},q26:{y:808,height:34,left:60,right:960},q27:{y:869,height:44,left:60,right:960},q28:{y:869,height:44,left:60,right:960}}
+  const diag={}
+  const out=snapBoxesToLineBands(structuredClone(boxes),list,bands,{blankShifts:{},diag})
+  assert.equal(diag.clozeCount,15)
+  assert.equal(out.q16.y,368,`陈Q13须回371带实得${out.q16.y}`)
+  assert.equal(out.q19.y,490,`陈Q16须回493带实得${out.q19.y}`)
+  assert.equal(out.q14.y,258)
+  // 单选:Q5只题干(选项带间隙45) Q6只题干 Q7只AB(CD在框外) Q8只选项(题干在框上)
+  const sb=[[100,120],[165,185],[200,220],[260,280],[300,320],[360,380],[400,420],[455,475],[500,520],[560,580]].map(([top,bottom])=>({top,bottom}))
+  const sl=[5,6,7,8,9].map(n=>({id:'s'+n,question_number:n,content:'stem ___ word word'}))
+  const sboxes={s5:{y:97,height:28,left:60,right:960},s6:{y:197,height:28,left:60,right:960},s7:{y:297,height:28,left:60,right:960},s8:{y:497,height:28,left:60,right:960},s9:{y:557,height:28,left:60,right:960}}
+  const sout=snapBoxesToLineBands(structuredClone(sboxes),sl,sb)
+  assert.ok(sout.s5.y<=100&&sout.s5.y+sout.s5.height>=185,`Q5完整题干+选项实得${sout.s5.y}..${sout.s5.y+sout.s5.height}`)
+  assert.ok(sout.s6.y+sout.s6.height>=280,`Q6完整实得${sout.s6.y}..${sout.s6.y+sout.s6.height}`)
+  assert.ok(sout.s7.y+sout.s7.height>=420,`Q7含CD实得${sout.s7.y}..${sout.s7.y+sout.s7.height}`)
+  assert.ok(sout.s8.y<=455&&sout.s8.y+sout.s8.height>=520,`Q8完整实得${sout.s8.y}..${sout.s8.y+sout.s8.height}`)
+  // Day03:Q3框含Q2手写带+题干,选项在下
+  const db=[[100,120],[130,150],[160,180],[200,220],[240,260],[300,320],[340,360]].map(([top,bottom])=>({top,bottom}))
+  const dl=[1,2,3,4].map(n=>({id:'d'+n,question_number:n,content:'stem ___ word word'}))
+  const dboxes={d1:{y:97,height:28,left:60,right:960},d2:{y:157,height:28,left:60,right:960},d3:{y:197,height:28,left:60,right:960},d4:{y:297,height:28,left:60,right:960}}
+  const dout=snapBoxesToLineBands(structuredClone(dboxes),dl,db)
+  assert.ok(dout.d3.y>=197,`Day03 Q3不压Q2手写实得${dout.d3.y}`)
+})
