@@ -2110,12 +2110,20 @@ test('U6下沿封顶+Q8子集守卫+Q15页脚封顶 2026-12-27', async () => {
   const boxes={}; tops.forEach((y,i)=>boxes['u'+i]={y,height:26,left:60,right:960})
   const out=applyPassageBoxPolicy(structuredClone(boxes),list)
   assert.ok(out.u5.y+out.u5.height<=658,`整段下沿封顶658实得${out.u5.y+out.u5.height}`)
-  const sList=[5,6,7,8].map(n=>({id:'s'+n,content:'stem '+n}))
+  const sList=[5,6,7,8].map(n=>({id:'s'+n,content:'choose the best answer ____ english stem '+n}))
   const sBoxes={s5:{y:300,height:150,left:60,right:960},s6:{y:460,height:150,left:60,right:960},s7:{y:560,height:248,left:60,right:960},s8:{y:823,height:97,left:60,right:960}}
   const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
   assert.ok(sOut.s8.y>=845&&sOut.s8.y<=857,`Q8排除CD实得${sOut.s8.y}`)
   const mList=[{id:'m15',content:'math'},{id:'m1',content:'a'},{id:'m2',content:'b'}]
   const mBoxes={m15:{y:872,height:88,left:60,right:960},m1:{y:100,height:30,left:60,right:960},m2:{y:200,height:30,left:60,right:960}}
   const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
-  assert.ok(mOut.m15.y+mOut.m15.height<=932,'Q15不含页脚')
+  assert.ok(mOut.m15.y+mOut.m15.height<=912,'Q15不含页脚')
+})
+
+test('数学框不被英语守卫钳成细条 2026-12-27', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const list=[{id:'a',content:'计算下列各式的值'},{id:'b',content:'化简求值并写出过程'},{id:'c',content:'解方程组'}]
+  const boxes={a:{y:100,height:80,left:60,right:500},b:{y:150,height:60,left:60,right:500},c:{y:300,height:40,left:60,right:500}}
+  const out=applyPassageBoxPolicy(structuredClone(boxes),list)
+  assert.equal(out.b.y,150,'数学框上沿不得被钳'); assert.equal(out.b.height,60)
 })

@@ -1199,6 +1199,10 @@ export function applyPassageBoxPolicy (boxes, list) {
         if (oq === q) continue
         const o = boxes[oq.id]
         if (o.passageBox || o.y >= b.y || !xOverlap(o, b)) continue
+        // 守卫只治英语单选C/D串行（20:51点验数学Q7-Q9/周末卷16Q5被钳成细条）：
+        // 数学题干中文无英文证据不钳，保数学精确框。
+        const engPair=(latinOf(oq)>=2&&latinOf(q)>=2)||/(^|\s)[AB][.、．)]/.test(String(oq.content||''))||/(^|\s)[AB][.、．)]/.test(String(q.content||''))
+        if(!engPair) continue
         const oBottom = o.y + o.height
         if (oBottom - b.y >= 12 && oBottom < b.y + b.height - 8) clampTop = Math.max(clampTop ?? 0, oBottom)
         // 缓存路径无行带吸附（2026-12-27 20:33点验Q8仍含Q7 C/D）：
@@ -1227,8 +1231,8 @@ export function applyPassageBoxPolicy (boxes, list) {
       }
     }
   }
-  // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越932
-  for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && b.y>=820 && b.y+b.height>932) b.height=Math.max(24,932-b.y) }
+  // 页脚封顶（20:43点验Q15框底含页脚空白）：近页脚题下沿不越912（932仍含页脚行）
+  for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && b.y>=820 && b.y+b.height>912) b.height=Math.max(24,912-b.y) }
   return boxes
 }
 
