@@ -1635,6 +1635,15 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null, bands = []) {
  * 重测。旧版本键条目仍可读、过闸即迁移进稳定键，不整页重测。
  */
 export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
+// 吸附版本闸（2026-12-27 13:25点验：78a吸附逻辑回滚后前端仍错——78a期间
+// 量测/回退/无bands写回把吸附后错框持久化进条目，bands齐全时读时吸附
+// 对已错单带框幂等、detail与前端同错不自愈）。条目无当前snapV=吸附口径
+// 不可信，失效重测一次（重测失败仍走历史框回退不整页无框）；新写回一律
+// 打snapV，之后命中秒出。升版只在吸附口径作废时用，不作日常升版。
+export const BOX_SNAP_VERSION = 2
+export function cacheEntrySnapCurrent (entry = {}) {
+  return entry?.snapV === BOX_SNAP_VERSION
+}
 export const BOX_CACHE_LEGACY_KEYS = ['refinedBoxesV77', 'refinedBoxesV69', 'refinedBoxesV76', 'refinedBoxesV68', 'refinedBoxesV75', 'refinedBoxesV67']
 export function pickCachedBoxEntry (result, pageNumber) {
   for (const k of [BOX_CACHE_STABLE_KEY, ...BOX_CACHE_LEGACY_KEYS]) {

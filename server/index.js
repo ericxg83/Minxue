@@ -4141,7 +4141,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, computePageLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, computePageLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect, cacheEntrySnapCurrent, BOX_SNAP_VERSION } = await import('./services/questionBoxMeasure.js')
     // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
     // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
     // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
@@ -4207,7 +4207,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
       && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && validateBoxOrder(cachedEntry.boxes, qs).ok && validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok
       && hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length === 0
-      && (!subsetMode || cachedEntry.shiftV === 3)) { // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
+      && (!subsetMode || cachedEntry.shiftV === 3) && cacheEntrySnapCurrent(cachedEntry)) { // snapV闸：78a期写回错框持久化，回滚不自愈，旧条目重测一次 // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
       // 旧缓存条目无bands时读时吸附空转（陆单选Q8含Q7 CD、陈Q13/Q16错行
       // 多轮钳制/锚定未生效实锤：框高极不一致=从未吸附）：现算行带（本地
       // 版面分析不烧视觉通道）吸附并写回，之后缓存命中带bands秒出。
@@ -4222,10 +4222,10 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {}, diag: snapDiag }) // 旧缓存错框读时行带吸附收口，不重测
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null, snapDiag }] })
       if (cacheBands.length && !(cachedEntry.bands || []).length) {
-        await writeBoxCacheEntry({ ...cachedEntry, boxes: cachedBoxes, bands: cacheBands }).catch(() => {})
+        await writeBoxCacheEntry({ ...cachedEntry, boxes: cachedBoxes, bands: cacheBands, snapV: BOX_SNAP_VERSION }).catch(() => {})
       }
       if (cachedSource !== cacheKey) { // 旧版好框过当前闸：迁移进稳定键带证据，之后不再因升版重测
-        await writeBoxCacheEntry({ ...cachedEntry, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } }).catch(() => {})
+        await writeBoxCacheEntry({ ...cachedEntry, snapV: BOX_SNAP_VERSION, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } }).catch(() => {})
       }
       return res.json({ success: true, cached: true, boxes: cachedBoxes, paperClass, ...boxPagesPayload(cachedBoxes) })
     }
@@ -4319,7 +4319,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {} })
-        await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
+        await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
         _refineInFlight.delete(inflightKey)
         return res.json({ success: true, cached: true, degraded: true, boxes: fbBoxes, paperClass, ...boxPagesPayload(fbBoxes) })
       }
@@ -4333,7 +4333,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     }
     _refineFailMemo.delete(memoKey)
     const evidence = { gateVersion: 1, score: r.score ?? null, picked: r.picked ?? null, stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, residualIssues: partialBoxIssues(r.boxes, qs, anchorBoxes, r.bands || []), perQuestion: Object.fromEntries(Object.entries(r.boxes).map(([id, b]) => [id, { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }])), verifiedAt: new Date().toISOString() }
-    await writeBoxCacheEntry({ sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 3, ...(subsetMode ? { subsetV: 7 } : {}) })
+    await writeBoxCacheEntry({ sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) })
     _refineInFlight.delete(inflightKey)
     res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
   } catch (error) {

@@ -1723,3 +1723,11 @@ test('78a回滚窄口径：编号空页双上移+U6未编号不移+Q15不变 13:
   assert.equal(qout.m15.y,899,`Q15不得移位实得${qout.m15.y}`)
   assert.ok(qout.m15.y+qout.m15.height<=936,`Q15下沿不得入页脚实得${qout.m15.y+qout.m15.height}`)
 })
+
+test('snapV闸：78a期写回错框条目失效重测，新条目命中 13:29', async () => {
+  const { cacheEntrySnapCurrent, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
+  assert.equal(cacheEntrySnapCurrent({ boxes: { a: { y: 1 } } }), false, '无snapV旧条目（含78a写回错框）不得命中')
+  assert.equal(cacheEntrySnapCurrent({ snapV: 1 }), false)
+  assert.equal(cacheEntrySnapCurrent({ snapV: BOX_SNAP_VERSION }), true)
+  assert.equal(cacheEntrySnapCurrent(null), false)
+})
