@@ -1211,6 +1211,33 @@ export function tileSequentialBoxes (boxes, list, anchorBoxes = null, bands = []
     }
     if (extended - bottoms[last] >= 18) bottoms[last] = extended + 3
   }
+  // 题号重启处章节标题排除（2026-12-27周末卷16 Q4实锤：填空第1题段顶
+  // 落在「二、填空题」标题行、框罩标题整行）：上一题题号>1、本题题号=1
+  // 说明新大题开始，框内第一行带与第二行带之间有间隙时第一带是标题、
+  // 上沿落到第二带（题干）上方。题号不重启的普通多行题干不触发。
+  units.forEach((u, i) => {
+    if (!i) return
+    const prevNo = Number(units[i - 1][0]?.question_number), curNo = Number(u[0]?.question_number)
+    if (!(curNo === 1 && prevNo > 1)) return
+    const inside = cleanBands.filter(b => b.bottom > tops[i] && b.top < bottoms[i])
+    if (inside.length >= 2 && inside[0].bottom - inside[0].top <= 30
+      && inside[1].top - inside[0].bottom >= 3 && inside[0].top <= tops[i] + 14) {
+      tops[i] = Math.max(tops[i], inside[1].top - 2)
+    }
+  })
+  // 末题页脚收紧（2026-12-27期末复习3 Q15框下沿多含页脚）：框底带在
+  // 页脚区且与上一带间隙>8，页脚不是作答，下沿收回上一带下沿+3。
+  // 草图与页脚同带/紧贴（间隙≤8）不收，保草图完整。
+  {
+    const last = units.length - 1
+    const inside = cleanBands.filter(b => b.bottom > tops[last] && b.top < bottoms[last])
+    if (inside.length >= 2) {
+      const foot = inside[inside.length - 1], above = inside[inside.length - 2]
+      if (foot.top >= 920 && foot.top - above.bottom > 8 && bottoms[last] > foot.top) {
+        bottoms[last] = above.bottom + 3
+      }
+    }
+  }
   units.forEach((u, i) => {
     const top = tops[i]
     const bottom = bottoms[i]
@@ -1301,7 +1328,56 @@ export function partialBoxIssues (boxes, list, anchorBoxes = null, bands = []) {
       }
     }
   })
+  // 同页框高离群闸（2026-12-27点验实锤）：完形/选择类整页题型整齐、框高
+  // 应相近；框高数倍于中位=吞邻行/罩标题（陈Q13上吞15空、周末卷16 Q4
+  // 罩章节标题、陆单选Q5/Q7含上一题选项行），远小于中位=漏选项行
+  // （陆Q6只罩题干）。只认空位/选择形态占多数的整齐页，解答题高度本就
+  // 参差不查。极端离群（>2.2倍）是硬检出进残留拒绝/缓存复核；中等离群
+  // 只扣完整性分择优（合法两行题干不整页无框）。
+  if (present.length >= 5) {
+    const uniform = present.filter(q => /_{2,}|（\s*）|\(\s*\)/.test(String(q?.content || ''))
+      || /(^|\s)A[.、．)]/.test(String(q?.content || ''))).length
+    if (uniform * 2 >= present.length) {
+      const hs = present.map(q => boxes[q.id].height).sort((a, b) => a - b)
+      const med = hs[Math.floor(hs.length / 2)]
+      if (med >= 18) for (const q of present) {
+        const h = boxes[q.id].height
+        if (h > Math.max(med * 2.2, med + 56)) issues.push(`题${q.question_number}框高${Math.round(h)}明显大于同页中位${Math.round(med)}疑吞邻行`)
+        else if (h > Math.max(med * 1.5, med + 32)) issues.push(`题${q.question_number}框高${Math.round(h)}明显大于同页中位${Math.round(med)}疑含额外行`)
+        else if (h < Math.min(med * 0.55, med - 22)) issues.push(`题${q.question_number}框高${Math.round(h)}明显小于同页中位${Math.round(med)}疑漏选项行`)
+      }
+    }
+  }
   return issues
+}
+
+/**
+ * 稳定框缓存（2026-12-27用户定：已通过核对闸的框按题保留，升版/重测不许
+ * 无条件作废好框——同一张卷上一轮全过、升版重测变差不可接受）。
+ * 旧口径每修一处就升缓存键版本、整页作废重测，量测方差让好框变差框。
+ * 新口径：单一稳定键 refinedBoxesStable，条目带逐题证据（evidence：
+ * score/picked/stemVerified/写入时残留检出）；读时按当前闸复核，硬检出
+ * 才重测，中等离群/弱检出不作废已过闸好框；用户点重新量框(force)照常
+ * 重测。旧版本键条目仍可读、过闸即迁移进稳定键，不整页重测。
+ */
+export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
+export const BOX_CACHE_LEGACY_KEYS = ['refinedBoxesV77', 'refinedBoxesV69', 'refinedBoxesV76', 'refinedBoxesV68', 'refinedBoxesV75', 'refinedBoxesV67']
+export function pickCachedBoxEntry (result, pageNumber) {
+  for (const k of [BOX_CACHE_STABLE_KEY, ...BOX_CACHE_LEGACY_KEYS]) {
+    const all = result?.[k]
+    const entry = all && typeof all === 'object' ? all[pageNumber] : null
+    if (entry && entry.boxes && Object.keys(entry.boxes).length) return { entry, source: k }
+  }
+  return { entry: null, source: null }
+}
+/** 缓存复核硬检出：中等离群/弱检出/信段锚点类不作废好框，其余残留硬拒。 */
+export function hardPartialIssues (issues, entry = {}) {
+  return (issues || []).filter(x => {
+    if (x.includes('疑含额外行') || x.includes('几乎无墨迹') || x.includes('粗锚点仅扣分')) return false
+    if (entry.weakPartial === true && isWeakPartialIssue(x)) return false
+    if (entry.stemVerified === true && (x.includes('切掉本题答案行') || x.includes('只罩答案行'))) return false
+    return true
+  })
 }
 
 /** 并排闸门：锚点 x 明显分开的同行两题，框完全相同/全宽共用/横向大面积重叠 → 整批作废。 */
@@ -1759,7 +1835,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
   // 文案重复出现只算一处：并排两题共用同一分界、同题号（周末卷16
   // Q10/Q11均为题1）下沿切答案行文案逐字相同，旧口径计2处残留把
   // 对齐测整批误拒、错位测反而胜出（2026-12-22实锤）。
-  const gatingResidual = [...new Set(residualIssues.filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分')))]
+  const gatingResidual = [...new Set(residualIssues.filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('疑含额外行')))]
   const partialFailed = gatingResidual.length >= 2 || gatingResidual.some(x => x.includes('误切半'))
   const ok = !failed && !partialFailed && coverage >= 0.5 && present.length > 0
   return { boxes, score, parts, ok, residualIssues, gatingResidual, error: ok ? null : (failed?.error || (partialFailed ? `部分框未修回：${residualIssues.join('；')}` : `有效框不足一半（${present.length}/${list?.length || 0}）`)) }

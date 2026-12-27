@@ -1317,3 +1317,29 @@ test('两测不一致不拼中位不早停：周末卷16下移测不得靠上中
   assert.equal(calls, 4, '两测不一致须测满轮次定共识，不得3测早停')
   assert.ok(Math.abs(r.boxes.q1.y - 100) <= 20, `q1上沿${r.boxes.q1.y}应回正到100附近，不得取下移测136`)
 })
+
+test('同页框高离群闸：完形吞邻行/选择漏选项检出，整齐框放行', async () => {
+  const { partialBoxIssues } = await import('../server/services/questionBoxMeasure.js')
+  const cloze = Array.from({ length: 8 }, (_, i) => ({ id: 'c' + i, question_number: i + 1, content: `Passage blank ____ ${i + 1} in English sentence` }))
+  const boxes = Object.fromEntries(cloze.map((q, i) => [q.id, { x: 60, y: 100 + i * 40, width: 900, height: 36, left: 60, right: 960 }]))
+  boxes.c3 = { ...boxes.c3, y: 180, height: 110 } // 上吞邻空行型（陈Q13）
+  const issues = partialBoxIssues(boxes, cloze, null, [])
+  assert.ok(issues.some(x => x.includes('题4') && x.includes('吞邻行')), JSON.stringify(issues))
+  const choice = Array.from({ length: 8 }, (_, i) => ({ id: 's' + i, question_number: i + 1, content: `Stem ${i + 1} A. go B. goes C. went D. gone` }))
+  const cboxes = Object.fromEntries(choice.map((q, i) => [q.id, { x: 60, y: 100 + i * 70, width: 900, height: 62, left: 60, right: 960 }]))
+  cboxes.s5 = { ...cboxes.s5, height: 28 } // 只罩题干漏选项（陆Q6）
+  const cissues = partialBoxIssues(cboxes, choice, null, [])
+  assert.ok(cissues.some(x => x.includes('题6') && x.includes('漏选项')), JSON.stringify(cissues))
+  const okBoxes = Object.fromEntries(cloze.map((q, i) => [q.id, { x: 60, y: 100 + i * 40, width: 900, height: 36, left: 60, right: 960 }]))
+  assert.deepEqual(partialBoxIssues(okBoxes, cloze, null, []), [])
+})
+
+test('稳定缓存：好框跨版本保留，硬不合格才重测，旧版条目可迁移', async () => {
+  const { pickCachedBoxEntry, hardPartialIssues } = await import('../server/services/questionBoxMeasure.js')
+  const good = { sig: 's', boxes: { q1: { y: 1, height: 30 } }, evidence: { gateVersion: 1 } }
+  const legacy = { sig: 's', boxes: { q1: { y: 2, height: 30 } } }
+  assert.equal(pickCachedBoxEntry({ refinedBoxesStable: { 1: good }, refinedBoxesV77: { 1: legacy } }, 1).entry, good)
+  const mig = pickCachedBoxEntry({ refinedBoxesV76: { 2: legacy } }, 2)
+  assert.equal(mig.entry, legacy); assert.equal(mig.source, 'refinedBoxesV76')
+  assert.deepEqual(hardPartialIssues(['题4框高110明显大于同页中位36疑吞邻行', '题5框高60明显大于同页中位36疑含额外行', '题1框高43明显小于锚点间距140（只罩答案行）'], { weakPartial: true }), ['题4框高110明显大于同页中位36疑吞邻行'])
+})
