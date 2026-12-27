@@ -2966,7 +2966,12 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     // 子集完形（陈周末卷六第2页实锤）：三测段界互差>20无同意对、残留全是
     // 留白未覆盖/框高离群，但题干命中15/15——段题配对可信，降级采用最佳测
     // 带blankShifts入缓存（锚定修正错行），否则回退旧错框且每次打开重测65-180秒。
-    || (subsetMode && r.stemStrong === true && r.residual.every(x => x.includes('留白') || isHeightOutlierIssue(x))))
+    || (subsetMode && r.stemStrong === true && r.residual.every(x => x.includes('留白') || isHeightOutlierIssue(x)))
+    // 旧卷后页（2026-12-28周末卷15第3页实锤）：多测硬闸全过、覆盖过半，
+    // 只因墨迹/留白等非弱残留被拒且测间框位互差>20无同意对，旧判据整页
+    // 无框、前端30秒后重测同一失败循环。非弱残留多测互证已量到本页，
+    // 降级采用最佳测入缓存出框；全弱残留仍不放行（防真错位靠自报）。
+    || (partialRuns.length >= 2 && r.residual.some(x => !isWeakPartialIssue(x))))
   if (!candidates.length && degradedTries.length) {
     const pick = [...degradedTries].sort((a, b) => b.score - a.score)[0]
     attempts.push({ run: 'degraded-partial', score: pick.score, ok: true, error: `全测部分框残留（${pick.residual.join('；')}），硬闸全过，降级采用run${pick.run}出框不整页无框` })

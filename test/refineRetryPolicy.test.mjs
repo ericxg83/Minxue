@@ -109,3 +109,8 @@ test('旧卷后页: 降级框读时不被框序/并排硬闸拒,缓存未命中�
   assert.match(idx, /'cache-miss'/)
   assert.match(idx, /force跳缓存/)
 })
+
+test('旧卷后页多测非弱残留无同意对也降级出框不无框循环', async () => {
+  const src = readFileSync(new URL('../server/services/questionBoxMeasure.js', import.meta.url), 'utf8')
+  assert.match(src, /partialRuns\.length >= 2 && r\.residual\.some\(x => !isWeakPartialIssue\(x\)\)/)
+})
