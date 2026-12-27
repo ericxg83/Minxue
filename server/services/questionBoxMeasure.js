@@ -1374,6 +1374,13 @@ export function pickCachedBoxEntry (result, pageNumber) {
 export function isHeightOutlierIssue (x) {
   return /框高\d+明显[大小]于同页中位/.test(String(x || ''))
 }
+/** 缓存条目是否锚点可疑兜底采用（两测一致+同侧签名坐实锚点坐标系坏）：
+ * 新条目带 anchorSuspect 标记，旧条目只有 evidence.picked=runN-noanchor。
+ * 这类框与坏锚点必然冲突，读缓存时不得再拿锚点闸拒它——2026-12-27
+ * 期末复习3第1页实锤：好框每次打开被拒、重测约70秒失败再回退同一批框。 */
+export function cacheEntryAnchorSuspect (entry = {}) {
+  return entry.anchorSuspect === true || /-noanchor$/.test(String(entry.evidence?.picked || ''))
+}
 export function hardPartialIssues (issues, entry = {}) {
   if (entry.degradedPartial === true) return [] // 降级兜底框：同一残留不许读时清掉再无框循环，硬闸(锚点/框序/并排)端点另查
   return (issues || []).filter(x => {
@@ -1382,7 +1389,7 @@ export function hardPartialIssues (issues, entry = {}) {
     // 前端重试5次约7分钟整页无框）。吞邻行靠扣分选紧框，不靠整页拒绝。
     if (isHeightOutlierIssue(x) || x.includes('几乎无墨迹') || x.includes('粗锚点仅扣分')) return false
     if (entry.weakPartial === true && isWeakPartialIssue(x)) return false
-    if (entry.stemVerified === true && (x.includes('切掉本题答案行') || x.includes('只罩答案行'))) return false
+    if ((entry.stemVerified === true || cacheEntryAnchorSuspect(entry)) && (x.includes('切掉本题答案行') || x.includes('只罩答案行'))) return false
     return true
   })
 }
@@ -2119,7 +2126,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
           .filter(x => !x.includes('几乎无墨迹') && !x.includes('粗锚点仅扣分') && !x.includes('切掉本题答案行') && !x.includes('只罩答案行') && !isHeightOutlierIssue(x)))]
         const ok = !failed && residual.length < 2 && !residual.some(x => x.includes('误切半'))
         attempts.push({ run: 'anchor-suspect', score: pair.score, ok, error: ok ? `锚点坐标系可疑（框外${outside}个同侧${same}个、两测框位一致），丢锚点闸采用run${pair.run}` : (failed?.error || `部分框未修回：${residual.join('；')}`) })
-        if (ok) { candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, rank: candidates.length ? Math.max(...candidates.map(c => c.rank)) + 1 : pair.score }); break }
+        if (ok) { candidates.push({ label: `run${pair.run}-noanchor`, boxes: pair.boxes, score: pair.score, anchorSuspect: true, stemVerified: pair.stemVerified === true, rank: candidates.length ? Math.max(...candidates.map(c => c.rank)) + 1 : pair.score }); break }
       }
     }
   }
@@ -2156,7 +2163,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
   }
   candidates.sort((a, b) => b.rank - a.rank)
   const best = candidates[0]
-  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true, weakPartialAccepted: best.weakPartial === true, degradedPartialAccepted: best.degradedPartial === true }
+  return { boxes: best.boxes, error: null, attempts, picked: best.label, score: best.score, bands: pageBands, stemVerified: best.stemVerified === true, anchorSuspect: best.anchorSuspect === true, weakPartialAccepted: best.weakPartial === true, degradedPartialAccepted: best.degradedPartial === true }
 }
 
 const clamp = (v) => Math.max(0, Math.min(1000, Number.isFinite(v) ? v : 0))

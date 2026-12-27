@@ -1365,3 +1365,15 @@ test('框高离群只扣分不整批拒绝；全测部分框残留时降级兜�
   assert.equal(r.degradedPartialAccepted, true)
   assert.deepEqual(hardPartialIssues(['题2上沿距上一题下沿留白78未覆盖（疑漏题干）'], { degradedPartial: true }), [])
 })
+
+test('锚点可疑采用的框入缓存后读时不被锚点闸拒（期末复习3每次打开重测70秒型）', async () => {
+  const { hardPartialIssues, cacheEntryAnchorSuspect } = await import('../server/services/questionBoxMeasure.js')
+  const anchorIssues = ['题7框下沿695切掉本题答案行（锚点上沿747）', '题7框高35明显小于锚点间距121（只罩答案行）', '题4框下沿418远在粗锚点451上方（疑段题错位，粗锚点仅扣分）']
+  // 新条目带 anchorSuspect 标记；旧条目只有 evidence.picked=run1-noanchor
+  assert.equal(cacheEntryAnchorSuspect({ anchorSuspect: true }), true)
+  assert.equal(cacheEntryAnchorSuspect({ evidence: { picked: 'run1-noanchor' } }), true)
+  assert.equal(cacheEntryAnchorSuspect({ evidence: { picked: 'run1' } }), false)
+  assert.equal(cacheEntryAnchorSuspect({}), false)
+  assert.deepEqual(hardPartialIssues(anchorIssues, { evidence: { picked: 'run1-noanchor' } }), [], '锚点已坐实可疑，锚点派生残留不得作废缓存好框')
+  assert.ok(hardPartialIssues(anchorIssues, {}).length > 0, '普通条目锚点残留仍硬拒')
+})
