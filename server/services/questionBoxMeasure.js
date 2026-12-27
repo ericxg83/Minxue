@@ -298,11 +298,7 @@ export function validateMeasureSegments (segs, expected, list = null) {
     }
     stemReported = reported; stemHits = hits
   }
-  const blankShifts = sorted.map((sg, i) => {
-    const own = Number(String(list?.[i]?.content || '').match(/__(\d+)__/)?.[1])
-    const head = Number(String(sg.stem_head || '').match(/__(\d+)__/)?.[1])
-    return Number.isFinite(own) && Number.isFinite(head) ? head - own : 0
-  })
+  const blankShifts = sorted.map((sg, i) => deriveBlankShift(sg.stem_head, list?.[i]?.content, list?.[i - 1]?.content, list?.[i + 1]?.content))
   return { ok: true, sorted, droppedIndices, stemReported, stemHits, blankShifts }
 }
 
@@ -370,6 +366,22 @@ const stemHeadMatchScore = (head, content) => {
   return (best.chars >= 8 || (best.chars >= 6 && best.digit)) ? best.chars : 0
 }
 const stemHeadMatches = (head, content) => stemHeadMatchScore(head, content) > 0
+// 空号 shift 推导：stem_head 带 __N__ 直接差；模型常不抄空号标记
+// （子集/完形提示此前没要求保留，陈Q11/Q13 shift恒0修正未生效实锤），
+// 退回文本判据：stem_head 与下一题题干对得比本题长=段落下一空行(+1)，
+// 与上一题对得更长=段落上一空行(-1)。
+const deriveBlankShift = (head, own, prev, next) => {
+  const ownBlank = Number(String(own || '').match(/__(\d+)__/)?.[1])
+  const headBlank = Number(String(head || '').match(/__(\d+)__/)?.[1])
+  if (Number.isFinite(ownBlank) && Number.isFinite(headBlank)) return headBlank - ownBlank
+  if (!Number.isFinite(ownBlank) || !String(head || '').trim()) return 0
+  const ownScore = stemHeadMatchScore(head, own)
+  const nextScore = next ? stemHeadMatchScore(head, next) : 0
+  const prevScore = prev ? stemHeadMatchScore(head, prev) : 0
+  if (nextScore > ownScore && nextScore >= prevScore) return 1
+  if (prevScore > ownScore && prevScore > nextScore) return -1
+  return 0
+}
 
 export function validateSubsetMeasureSegments (segs, list) {
   const arr = list || []
@@ -467,12 +479,8 @@ export function validateSubsetMeasureSegments (segs, list) {
   if (eligible.length && (eligible.length === 1 || eligible[0].stemHits > eligible[1].stemHits || eligible[0].stemScore > eligible[1].stemScore)) {
     // 子集完形空号核对（普通模式已有、子集此前缺）：整批空号不符≥半数
     // =段整体移行作废重测；个别不符记 blankShifts 供行带吸附锚定修正。
-    const blankShifts = eligible[0].segs.map((sg, i) => {
-      const own = Number(String(arr[eligible[0].indices[i]]?.content || '').match(/__(\d+)__/)?.[1])
-      const head = Number(String(sg.stem_head || '').match(/__(\d+)__/)?.[1])
-      return Number.isFinite(own) && Number.isFinite(head) ? head - own : 0
-    })
-    const blankReported = blankShifts.filter((v, i) => /__\d+__/.test(String(eligible[0].segs[i].stem_head || ''))).length
+    const blankShifts = eligible[0].segs.map((sg, i) => deriveBlankShift(sg.stem_head, arr[eligible[0].indices[i]]?.content, arr[eligible[0].indices[i] - 1]?.content, arr[eligible[0].indices[i] + 1]?.content))
+    const blankReported = eligible[0].segs.filter(sg => String(sg.stem_head || '').trim()).length
     const blankMismatch = blankShifts.filter(v => v !== 0).length
     if (blankReported >= 3 && blankMismatch * 2 >= blankReported) {
       return { ok: false, error: `子集完形空号核对：${blankMismatch}/${blankReported}段stem_head空号与本题不符（疑段整体移行），作废重试` }
@@ -691,7 +699,9 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
   // 维护上一题吸附后下沿，本题只在下沿之后选带，级联错位一次收口；
   // 完形同理只选上一空带之后的带，防下移吞邻空/错行。
   let prevBottom = -Infinity
+  let prevOrigBottom = -Infinity
   present.forEach((q, idx) => {
+    const origBottom = boxes[q.id].y + boxes[q.id].height
     const b = boxes[q.id]
     // 完形不带 prevBottom 过滤：一题错位会级联把下一题的本空带滤掉
     // （陈 Q13 型）；中心选带本身防串行。单选/标题类保留顺序约束。
@@ -705,7 +715,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
           const hs = clean.map(bd => bd.bottom - bd.top).sort((x, y) => x - y)
           const med = hs[Math.floor(hs.length / 2)] || 24
           b.y = Math.max(0, Math.round(merged.top - 3)); b.height = Math.round(med + 6)
-          prevBottom = b.y + b.height; return
+          prevBottom = b.y + b.height; prevOrigBottom = origBottom; return
         }
       }
       if (isCloze || isChoice) prevBottom = Math.max(prevBottom, b.y + b.height); return
@@ -726,10 +736,12 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       // 段实际落在下一空行，单行下移框形态与正确框不可区分，唯空号可判；
       // 选带上移一带（小1则下移一带），无邻带不修正。
       const shift = Number(blankShifts[q.id]) || 0
-      if (shift !== 0) {
+      // 幂等：量测/评分/读缓存三处吸附同一框，shift 只许应用一次
+      // （框上 shiftApplied 标记随缓存保存），否则修正后又上移一带。
+      if (shift !== 0 && b.shiftApplied !== shift) {
         const bi = clean.indexOf(band)
         const target = clean[bi - Math.sign(shift)]
-        if (target && Math.abs(target.top - band.top) <= 70) band = target
+        if (target && Math.abs(target.top - band.top) <= 70) { band = target; b.shiftApplied = shift }
       }
       // 合并行带（手写连笔把两行墨迹并成一带，Q13跨两行型）：
       // 带高远超典型行高时下沿收回典型行高，不吞下一行。
@@ -738,11 +750,14 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       const bandBottom = (band.bottom - band.top > medianH * 1.7 && medianH >= 12)
         ? band.top + medianH + 4 : band.bottom
       b.y = Math.max(0, Math.round(band.top - 3)); b.height = Math.round(bandBottom + 3) - b.y
-      prevBottom = b.y + b.height
+      prevBottom = b.y + b.height; prevOrigBottom = origBottom
       return
     }
     if (isChoice) {
       let use = inside
+      // 首带已在上一题原框下沿内=上题选项续行（单选Q8含Q7 C/D实锤：
+      // prevBottom 约束在吸附序异常时失效时兜底），三带以上才丢首带。
+      if (use.length >= 3 && use[0].bottom <= prevOrigBottom + 4) use = use.slice(1)
       if (use.length >= 3) {
         // 选项分两行（A/B行+C/D行）时第三带是选项续行，须并入，
         // 否则 C/D 行被下一题当首带（陆单选 Q8 顶部含 Q7 C/D 实锤）。
@@ -760,7 +775,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
       }
       if (use.length >= 2) { b.y = Math.max(0, Math.round(use[0].top - 3)); b.height = Math.round(use[use.length - 1].bottom + 3) - b.y }
-      prevBottom = b.y + b.height
+      prevBottom = b.y + b.height; prevOrigBottom = origBottom
       return
     }
     // 题号重启标题带排除（周末卷16 Q4型）：新大题第1题框内首带与

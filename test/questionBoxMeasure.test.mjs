@@ -1534,3 +1534,28 @@ test('空号锚定修正+合并带收行+单选续并间隙：陈子集页与陆
   assert.ok(sout.s7.y + sout.s7.height >= 275, `s7须含CD行251..275，下沿${sout.s7.y + sout.s7.height}`)
   assert.ok(sout.s8.y >= 307, `s8上沿${sout.s8.y}不得含CD行251`)
 })
+
+test('空号shift无标记推导+吸附幂等：stem_head不带空号靠邻题文本判移行', async () => {
+  const { snapBoxesToLineBands, validateSubsetMeasureSegments } = await import('../server/services/questionBoxMeasure.js')
+  const list = [
+    { id: 'q11', question_number: 11, content: 'A company called Trees found a clever solution __14__ for planting' },
+    { id: 'q12', question_number: 12, content: 'create the walls of the school building __15__ with recycled material' },
+    { id: 'q13', question_number: 13, content: 'They had to mix the soil __16__ before planting seeds' },
+    { id: 'q14', question_number: 14, content: 'amazed by the results __17__ the students cheered loudly' },
+    { id: 'q15', question_number: 15, content: 'finally the garden opened __18__ for every student nearby' },
+  ]
+  // 模型 stem_head 不抄空号标记（子集提示此前未要求保留，shift恒0实锤）：
+  // q11段实际落在空15行，stem_head抄的是下一题行原文
+  const segs = list.map((q, i) => ({ no: i + 1, printed_no: q.question_number, y_top: 100 + i * 40, y_bottom: 130 + i * 40,
+    stem_head: i === 0 ? 'create the walls of the school building with recycled' : q.content.replace(/__\d+__/g, '').slice(0, 45) }))
+  const gate = validateSubsetMeasureSegments(segs, list)
+  assert.equal(gate.ok, true)
+  assert.equal(gate.blankShifts[0], 1, 'stem_head对上下一题须推导shift+1')
+  // 吸附幂等：同一框吸附两次（量测/评分/读缓存）只上移一带
+  const bands = [{top:261,bottom:280},{top:283,bottom:300},{top:311,bottom:321},{top:326,bottom:366}]
+  const cloze = [11,12,13].map(n => ({ id: 'c' + n, question_number: n, content: `Passage blank __${n + 3}__ in this English sentence` }))
+  const boxes = { c11: { x:60,y:280,width:900,height:23,left:60,right:960 }, c12: { x:60,y:311,width:900,height:10,left:60,right:960 }, c13: { x:60,y:326,width:900,height:40,left:60,right:960 } }
+  const once = snapBoxesToLineBands(structuredClone(boxes), cloze, bands, { blankShifts: { c11: 1 } })
+  const twice = snapBoxesToLineBands(structuredClone(once), cloze, bands, { blankShifts: { c11: 1 } })
+  assert.equal(once.c11.y, 258); assert.equal(twice.c11.y, 258, '二次吸附不得再上移一带')
+})
