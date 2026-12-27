@@ -2033,3 +2033,35 @@ test('U6篇内大空距不切段+单选Q8小重叠钳制2026-12-27', async () =>
   assert.equal(sOut.s8.y,sBoxes.s7.y+60,'Q8上沿钳到Q7下沿排除C/D行')
   assert.equal(sOut.s7.y,sBoxes.s7.y,'Q7不动')
 })
+
+test('陈形态切段+U6漏认回填+单选Q8间隙18丢CD带2026-12-27', async () => {
+  const { applyPassageBoxPolicy, snapBoxesToLineBands } = await import('../server/services/questionBoxMeasure.js')
+  // 陈型：IV编号空14-21(顶258起行距30)隔90到V未编号长空22-28，空距<120
+  // 旧阈值不切整段罩V；形态变化+空距>60切段。段后选择题精确框不并入。
+  const chenList=[14,15,16,17,18,19,20,21].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'complete sentence ______ word word word word'})))
+    .concat([{id:'q29',question_number:29,content:'choose ______ word word A. one B. two'}])
+  const chenBoxes={}
+  chenList.forEach((q,i)=>{ chenBoxes[q.id]={y:i<8?258+i*30:558+(i-8)*30,height:i===15?56:25,left:60,right:960} })
+  const cOut=applyPassageBoxPolicy(structuredClone(chenBoxes),chenList)
+  assert.ok(cOut.q14.y+cOut.q14.height<558,`IV整段不得罩V，实得下沿${cOut.q14.y+cOut.q14.height}`)
+  assert.notEqual(cOut.q22.y,cOut.q14.y,'V独立整段框')
+  assert.equal(cOut.q29.y,558+7*30,'段后选择题精确框不并入')
+  // U6型：Q6题干带A/B选项被漏认、内部框截断，框顶在段核心跨度内回填整段
+  const tops=[164,209,237,256,278,307,346,376,468,498]
+  const uList=tops.map((_,i)=>({id:'u'+(i+1),question_number:i+1,content:i===5?'passage ______ word word A. one B. two':'passage sentence ______ word word word word'}))
+  const uBoxes=Object.fromEntries(uList.map((q,i)=>[q.id,{y:tops[i],height:i===5?180:25,left:60,right:960}]))
+  const uOut=applyPassageBoxPolicy(structuredClone(uBoxes),uList)
+  assert.equal(uOut.u6.y,uOut.u5.y,'漏认空Q6须回填同段整段框不截断')
+  assert.equal(uOut.u6.height,uOut.u5.height)
+  assert.ok(uOut.u5.y+uOut.u5.height>=498,'整段含末段')
+  // 单选真实行带/框(health实数)：Q7框560..808高离群，CD带826..842间隙18，
+  // Q8框823..889。丢CD带后Q8上沿落自身题干带857前。
+  const sList=Array.from({length:9},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word'}))
+  const sTops=[[35,130],[165,80],[245,158],[425,53],[478,47],[525,35],[560,248],[823,66],[889,54]]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1],left:60,right:960}]))
+  const sBands=[[428,450],[454,475],[644,672],[675,812],[826,842],[857,886],[891,917],[927,940]].map(([top,bottom])=>({top,bottom}))
+  const sOut=snapBoxesToLineBands(structuredClone(sBoxes),sList,sBands)
+  assert.ok(sOut.s8.y>842,`Q8上沿须排除Q7 C/D带826..842，实得${sOut.s8.y}`)
+  assert.ok(sOut.s8.y<=857,'Q8须含自身题干带857')
+})

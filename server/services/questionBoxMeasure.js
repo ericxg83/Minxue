@@ -879,7 +879,10 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
       // 上题框高离群（陆单选Q7框高259 vs 中位70，平铺罩满）且本题首带
       // 紧贴上题下沿：首带是上题选项续行溢入（Q8含Q7 C/D实锤，行带
       // 合并钳制够不着），丢首带后按一带补下一带收口。
-      if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 1.8 && use[0].top - prevOrigBottom <= 16) use = use.slice(1)
+      // 间隙门槛16漏触发（2026-12-27 20:13点验单选Q8仍含Q7 C/D：
+      // health实数Q7框560..808、CD带826..842，间隙18）：放宽到24，
+      // 上题框高离群（>1.8中位）仍是硬门，正常相邻题不误丢首带。
+      if (use.length >= 2 && medianBoxH > 0 && prevOrigHeight > medianBoxH * 1.8 && use[0].top - prevOrigBottom <= 24) use = use.slice(1)
       if (use.length === 1) {
         const next = clean.find(bd => bd.top >= use[0].bottom)
         if (next && next.top - use[0].bottom <= 30) use = [use[0], next]
@@ -1083,10 +1086,16 @@ export function applyPassageBoxPolicy (boxes, list) {
       // →II空11顶798空距300）。篇内段落/框偏空距可达~90，跨大题隔选项区
       // +标题通常>150，阈值抬到120/4倍行距。
       const gapLimit = Math.max(120, medSpacing * 4)
+      // 空距单判据不够（2026-12-27 20:13点验：阈值120后陈IV整段回退
+      // 罩V，跨大题空距落在60..120与U6篇内92重叠）：跨大题常换空号
+      // 形态（完形编号空__14__→选词/填句未编号长空），形态变化且空距
+      // >60即切；同形态篇内大空距不切，跨大题大空距>120仍切。
+      const blankKind = (q) => /__\d+__/.test(String(q?.content || '')) ? 'n' : 'u'
       const segments = []
       let seg = [group[0]], segStart = groupStart
       for (let i = 1; i < group.length; i++) {
-        if (allTops[i] - allTops[i - 1] > gapLimit) { segments.push([seg, segStart, groupStart + i]); seg = []; segStart = groupStart + i }
+        const gap = allTops[i] - allTops[i - 1]
+        if (gap > gapLimit || (gap > 60 && blankKind(group[i]) !== blankKind(group[i - 1]))) { segments.push([seg, segStart, groupStart + i]); seg = []; segStart = groupStart + i }
         seg.push(group[i])
       }
       segments.push([seg, segStart, endIdx])
@@ -1115,7 +1124,7 @@ export function applyPassageBoxPolicy (boxes, list) {
       bottom = Math.round(Math.max(bottom, top + spacing))
       const left = Math.min(...group.map(q => boxes[q.id].left ?? boxes[q.id].x ?? 60))
       const right = Math.max(...group.map(q => boxes[q.id].right ?? ((boxes[q.id].x ?? 60) + (boxes[q.id].width ?? 900))))
-      for (const q of group) {
+      const assignSeg = (q) => {
         const b = boxes[q.id]
         b.y = Math.round(top); b.height = Math.round(bottom - top)
         b.left = Math.round(left); b.right = Math.round(right)
@@ -1123,13 +1132,26 @@ export function applyPassageBoxPolicy (boxes, list) {
         if (Number.isFinite(b.width)) b.width = Math.round(right - left)
         b.passageBox = true
       }
+      for (const q of group) assignSeg(q)
       }
     }
     group = []; groupStart = -1
   }
   list.forEach((q, i) => {
-    if (boxes[q.id] && isPassageQ(q)) { if (!group.length) groupStart = i; group.push(q) }
-    else flush(i)
+    if (boxes[q.id] && isPassageQ(q)) { if (!group.length) groupStart = i; group.push(q); return }
+    // 段内漏认空桥接（2026-12-27 20:13点验U6 Q6截断、Q5/Q7/Q8整段
+    // 过）：个别空因题干带选项字样/框高≥52被isPassageQ排除，组被
+    // 切断、该空内部框截断与同段整段框不一致。前后同形态语篇空夹着、
+    // 框顶在前后空顶之间的空位英文题同属本段，桥接并组；陈混合页
+    // 选择题前后形态不同（编号完形→未编号填句）不桥接，精确框不动。
+    if (group.length && boxes[q.id] && /_{2,}/.test(String(q?.content || '')) && latinOf(q) >= 2) {
+      const prev = group[group.length - 1]
+      const next = list.slice(i + 1).find(x => boxes[x.id] && isPassageQ(x))
+      const kind = (x) => /__\d+__/.test(String(x?.content || '')) ? 'n' : 'u'
+      if (next && kind(prev) === kind(next)
+        && boxes[q.id].y > boxes[prev.id].y && boxes[q.id].y < boxes[next.id].y) { group.push(q); return }
+    }
+    flush(i)
   })
   flush(list.length)
   // 展示层顺序守卫（2026-12-27 19:47 点验：单选Q8上扩、Day03错位在
