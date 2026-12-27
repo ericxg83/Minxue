@@ -1348,8 +1348,8 @@ export function applyPassageBoxPolicy (boxes, list) {
   }
   {
     // 画面严格口径微内缩（22:57点验：坐标已离邻行、画面仍读作串行/罩手写）：
-    // 高单选框顶与上题下沿留8（Q8 867→870，离CD带859共11）；下排并排
-    // 单行框上下各内缩3（Q9/Q10 724..744→727..741）；单栏小框顶内缩3
+    // 高单选框顶与上题下沿留6（Q8 867→868，离CD带859共9、不切题干867）；下排并排
+    // 单行框上下各内缩1（Q9/Q10 724..744→725..743，不切印刷行）；单栏小框顶内缩3
     // （Day03 469→472）。均幂等，二次打开不漂移。
     for (const q of present) {
       const b = boxes[q.id]
@@ -1357,9 +1357,9 @@ export function applyPassageBoxPolicy (boxes, list) {
       const bw = (b.right ?? 960) - (b.left ?? 60)
       const prevBottom = Math.max(...present.filter(oq => oq !== q && !boxes[oq.id].passageBox && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
       if (bw >= 600 && b.height >= 90 && prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom <= 8) {
-        b.height = Math.round(b.y + b.height - (prevBottom + 8)); b.y = Math.round(prevBottom + 8)
+        b.height = Math.round(b.y + b.height - (prevBottom + 6)); b.y = Math.round(prevBottom + 6)
       } else if (bw < 600 && b.height === 20 && b.y > 700) {
-        b.y += 3; b.height = 14
+        b.y += 1; b.height = 18
       } else if (bw >= 600 && b.height >= 20 && b.height <= 30 && prevBottom > 400 && b.y - prevBottom >= 6 && b.y - prevBottom <= 10 && !present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10)) {
         b.y += 3; b.height -= 3
       }

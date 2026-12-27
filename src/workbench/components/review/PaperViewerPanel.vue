@@ -678,6 +678,7 @@ const switchToPage = (page) => {
 
 /* ── 题目定位框 ── */
 .question-overlay {
+  box-sizing: border-box; /* 边框计入坐标框内，画面边缘与后端坐标一致不外溢串行 */
   position: absolute;
   border-radius: var(--wb-radius-xs);
   cursor: pointer;
@@ -690,7 +691,7 @@ const switchToPage = (page) => {
 .overlay-current {
   border: 2.5px solid var(--wb-primary);
   background: rgba(99, 102, 241, 0.10);
-  box-shadow: 0 0 0 1.5px rgba(99, 102, 241, 0.25), 0 0 12px rgba(99, 102, 241, 0.15);
+  box-shadow: inset 0 0 0 1.5px rgba(99, 102, 241, 0.25), inset 0 0 12px rgba(99, 102, 241, 0.15); /* 阴影向内，免画面框比坐标大一圈罩邻行 */
   z-index: 3;
 }
 

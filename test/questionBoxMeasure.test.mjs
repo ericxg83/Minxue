@@ -2329,13 +2329,13 @@ test('22:26点验续修：Q8/Day03上沿间隙/Q9Q10并排贴题干', async () =
   const sTops=[[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]]
   const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1]-sTops[i][0],left:60,right:960}]))
   const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
-  assert.ok(sOut.s8.y>=870&&sOut.s8.y<=870&&sOut.s8.y+sOut.s8.height>=959,`Q8上沿须离CD带含自身选项实得${sOut.s8.y}..${sOut.s8.y+sOut.s8.height}`)
+  assert.ok(sOut.s8.y>=868&&sOut.s8.y<=868&&sOut.s8.y+sOut.s8.height>=959,`Q8上沿须离CD带含自身选项实得${sOut.s8.y}..${sOut.s8.y+sOut.s8.height}`)
   // 期末复习3实数：Q9/Q10 712..764（题干724起），Q15已过不回退
   const fList=Array.from({length:15},(_,i)=>({id:'f'+(i+1),content:i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'}))
   const fTops=[[158,224,60,960],[226,301,60,960],[305,408,60,960],[414,460,60,960],[466,614,60,960],[620,654,60,960],[660,686,60,500],[660,686,500,960],[712,764,60,500],[712,764,500,960],[780,858,60,960],[875,904,60,960],[904,928,60,960],[864,904,60,960],[875,912,60,960]]
   const fBoxes=Object.fromEntries(fList.map((q,i)=>[q.id,{y:fTops[i][0],height:fTops[i][1]-fTops[i][0],left:fTops[i][2],right:fTops[i][3]}]))
   const fOut=applyPassageBoxPolicy(structuredClone(fBoxes),fList)
-  assert.ok(fOut.f9.y>=727&&fOut.f9.height<=14&&fOut.f10.y>=727&&fOut.f10.height<=14&&fOut.f7.height<=20,`Q9/Q10须贴题干收高实得${fOut.f9.y}+${fOut.f9.height}/${fOut.f10.y}+${fOut.f10.height}`)
+  assert.ok(fOut.f9.y>=725&&fOut.f9.height<=18&&fOut.f10.y>=725&&fOut.f10.height<=18&&fOut.f7.height<=20,`Q9/Q10须贴题干收高实得${fOut.f9.y}+${fOut.f9.height}/${fOut.f10.y}+${fOut.f10.height}`)
   assert.ok(fOut.f15.y<=876&&fOut.f15.y+fOut.f15.height<=912,'Q15不回退')
   const again=applyPassageBoxPolicy(structuredClone(fOut),fList)
   assert.equal(again.f9.y,fOut.f9.y,'Q9二次不漂移')
@@ -2354,5 +2354,5 @@ test('22:47点验续修：间隙守卫不切Q5/Q7题干', async () => {
   const out=applyPassageBoxPolicy(structuredClone(boxes),list)
   assert.equal(out.s5.y,682,'Q5题干首行不得被间隙守卫切掉')
   assert.equal(out.s7.y,800,'Q7题干首行不得被间隙守卫切掉')
-  assert.ok(out.s8.y>=870&&out.s8.y<=870,'Q8微内缩870离CD带859')
+  assert.ok(out.s8.y>=868&&out.s8.y<=868,'Q8微内缩868离CD带859不切题干')
 })
