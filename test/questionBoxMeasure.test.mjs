@@ -1914,3 +1914,37 @@ test('残留窄修 18:59：单选段高认选择不塌单行/U6完形不变/陈�
   assert.ok(dout.m13.y+dout.m13.height>=220,`Day03细线须下扩含合并题干带，实得下沿${dout.m13.y+dout.m13.height}`)
   assert.ok(dout.m13.y+dout.m13.height<=244,'下扩不得罩下一题')
 })
+
+test('语篇口径2026-12-27：完形展示整段语篇，单选/数学精确框不动', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // U6未编号完形8空：偏一行也并整段，点任一空同框罩语篇
+  const uList = Array.from({length:8},(_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
+  const uBoxes = Object.fromEntries(uList.map((q,i)=>[q.id,{x:60,y:164+i*25,width:900,height:23,left:60,right:960}]))
+  const uOut = applyPassageBoxPolicy(structuredClone(uBoxes), uList)
+  for (const q of uList) { assert.equal(uOut[q.id].y,164); assert.equal(uOut[q.id].y+uOut[q.id].height,164+7*25+23); assert.equal(uOut[q.id].passageBox,true) }
+  // 陈混合页：编号完形7空并整段，后面选择8题精确框不动
+  const chenList = [14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([21,22,23,24].map(n=>({id:'q'+n,question_number:n,content:'choose ______ word word'})))
+  const chenBoxes = {}
+  chenList.forEach((q,i)=>{ chenBoxes[q.id]={x:60,y:258+i*30,width:900,height:i<7?25:56,left:60,right:960} })
+  const cOut = applyPassageBoxPolicy(structuredClone(chenBoxes), chenList)
+  assert.equal(cOut.q14.y,258); assert.equal(cOut.q20.y,258); assert.equal(cOut.q20.y+cOut.q20.height,258+6*30+25)
+  assert.equal(cOut.q21.y,258+7*30,'混合页选择题精确框不许并入语篇'); assert.equal(cOut.q21.passageBox,undefined)
+  // 陆单选段高≥45两带型：整页不认完形，精确框不动
+  const sList = Array.from({length:8},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word word word'}))
+  const sBoxes = Object.fromEntries(sList.map((q,i)=>[q.id,{x:60,y:100+i*70,width:900,height:60,left:60,right:960}]))
+  const sOut = applyPassageBoxPolicy(structuredClone(sBoxes), sList)
+  sList.forEach((q,i)=>assert.equal(sOut[q.id].y,100+i*70,'单选精确框不许并整段'))
+  // 数学/词转句转（无语篇空）不动；完形组<3不并
+  const mList = [1,2,3].map(n=>({id:'m'+n,question_number:n,content:'数学填空 ______'}))
+  const mBoxes = Object.fromEntries(mList.map((q,i)=>[q.id,{x:60,y:100+i*40,width:900,height:30,left:60,right:960}]))
+  const mOut = applyPassageBoxPolicy(structuredClone(mBoxes), mList)
+  mList.forEach((q,i)=>assert.equal(mOut[q.id].y,100+i*40))
+  const twoList = uList.slice(0,2).concat(mList)
+  const twoBoxes = {u1:{y:100,height:23,left:60,right:960},u2:{y:125,height:23,left:60,right:960},...structuredClone(mBoxes)}
+  const twoOut = applyPassageBoxPolicy(structuredClone(twoBoxes), twoList)
+  assert.equal(twoOut.u1.y,100); assert.equal(twoOut.u2.y,125,'完形组<3不并整段')
+  // 幂等：整段框再过口径不变（缓存读时/二次打开）
+  const again = applyPassageBoxPolicy(structuredClone(uOut), uList)
+  assert.deepEqual(again.u5, uOut.u5)
+})

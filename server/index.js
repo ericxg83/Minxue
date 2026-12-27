@@ -4141,7 +4141,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         : orderQuestionsForMeasure(allRows.filter(q => Number(q.page_number || 1) === pageNumber))
     }
     // 缓存签名校验（2026-12-19）：题集/题号/页图变了旧框作废；旧格式无签名一律重测
-    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, computePageLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect, cacheEntrySnapCurrent, BOX_SNAP_VERSION, validateFinalBoxes } = await import('./services/questionBoxMeasure.js')
+    const { measureCacheSignature, validateAnchorBoxes, validateBoxOrder, extractAnchorBox, normalizeAnchorBoxes, validateSideBySideBoxes, orderQuestionsByAnchors, partialBoxIssues, snapBoxesToLineBands, applyPassageBoxPolicy, computePageLineBands, subsetPageAlreadyCovered, subsetBoxPages, pickCachedBoxEntry, hardPartialIssues, cacheEntryAnchorSuspect, cacheEntrySnapCurrent, BOX_SNAP_VERSION, validateFinalBoxes } = await import('./services/questionBoxMeasure.js')
     // 答案行锚点三级来源（2026-12-19晚映射错乱：锚点闸门形同虚设）：
     // ①调用方传的 anchorYs；②没传/传丢了就从本任务 result.retryAlign 自取；
     // ③再退到题目行 block_coordinates。归一时丢平铺占位锚点（同源自证）。
@@ -4227,7 +4227,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       if (cachedSource !== cacheKey) { // 旧版好框过当前闸：迁移进稳定键带证据，之后不再因升版重测
         await writeBoxCacheEntry({ ...cachedEntry, snapV: BOX_SNAP_VERSION, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } }).catch(() => {})
       }
-      return res.json({ success: true, cached: true, boxes: cachedBoxes, paperClass, ...boxPagesPayload(cachedBoxes) })
+      return res.json({ success: true, cached: true, boxes: applyPassageBoxPolicy(structuredClone(cachedBoxes), qs), paperClass, ...boxPagesPayload(cachedBoxes) }) // 语篇口径2026-12-27：完形展示整段，缓存内部框不变
     }
     // 缓存条目在却没命中时留诊断（2026-12-27陈昊煜卷第2页：04:00量过、
     // 06:00又整页重测约3分钟，原因无据）：下次同类可直接看哪道闸拒的。
@@ -4321,7 +4321,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {}, anchorBoxes })
         await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
         _refineInFlight.delete(inflightKey)
-        return res.json({ success: true, cached: true, degraded: true, boxes: fbBoxes, paperClass, ...boxPagesPayload(fbBoxes) })
+        return res.json({ success: true, cached: true, degraded: true, boxes: applyPassageBoxPolicy(structuredClone(fbBoxes), qs), paperClass, ...boxPagesPayload(fbBoxes) })
       }
       // 量框失败不回退无签名/硬闸不过的旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
       // 本请求内已多测择优仍全不合格，备忘30s防重试风暴自打限流。
@@ -4335,7 +4335,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const evidence = { gateVersion: 1, score: r.score ?? null, picked: r.picked ?? null, stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, residualIssues: partialBoxIssues(r.boxes, qs, anchorBoxes, r.bands || []), perQuestion: Object.fromEntries(Object.entries(r.boxes).map(([id, b]) => [id, { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }])), verifiedAt: new Date().toISOString() }
     await writeBoxCacheEntry({ sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) })
     _refineInFlight.delete(inflightKey)
-    res.json({ success: true, cached: false, boxes: r.boxes, padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
+    res.json({ success: true, cached: false, boxes: applyPassageBoxPolicy(structuredClone(r.boxes), qs), padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
   } catch (error) {
     if (inflightKey) _refineInFlight.delete(inflightKey)
     console.error('实测题目定位框失败:', error)

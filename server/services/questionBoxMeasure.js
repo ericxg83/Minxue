@@ -593,9 +593,13 @@ export const BOX_PAPER_CLASSES = {
   },
   'passage-cloze-options': {
     label: '语篇空位+集中选项行（完形/选词）',
-    logic: '一段只罩本空所在语篇行（下沿=下一空行上沿）；选项集中在语篇下方，单矩形框罩空行+选项行必然吞中间邻空行，故不罩选项区；选项紧贴本空下一行且中间无邻空时才并入段',
+    // 2026-12-27 19:19 用户批准新口径：英语照收，完形/阅读语篇题定位框
+    // 降级框整段语篇（或空号行大概位置），不追求一空一行精确；单选/词转/
+    // 句转精确框。内部仍逐空量行过闸（配题/缓存证据不变），展示层把连续
+    // 完形组并成整段语篇框（applyPassageBoxPolicy），偏一行不再是失败。
+    logic: '内部逐空量本空行过闸；展示层连续完形组（≥3空）统一框整段语篇（组内框并集），不罩语篇下方集中选项区',
     check: '段跨邻题闸（段下沿越过下下段顶作废）+题干核对（stem_head须是空行语篇原文、非选项文字）',
-    degrade: '跨邻空/整段落选项区整批作废重测；宁可只罩空行或无框，不展示吞邻题错框',
+    degrade: '跨邻空/整段落选项区整批作废重测；展示整段语篇框，单空偏一行不连环重试',
   },
   'bad-box-items': {
     label: '坏框个别题（只罩答案行/大片空白）',
@@ -1004,6 +1008,64 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
     const nextTop = sorted.map(x => x.y).filter(y => y > b.y + 10).sort((a, c) => a - c)[0]
     if (nextTop != null && b.y + b.height > nextTop - 6 && b.height > 24) b.height = Math.max(20, nextTop - 6 - b.y)
   }
+  return boxes
+}
+
+/**
+ * 语篇框展示口径（2026-12-27 19:19 用户批准）：完形/选词等语篇空位题
+ * 不再追求一空一行精确框——连续完形组（≥3 空）在展示层统一框整段
+ * 语篇（组内内部框并集，老师点任一空都看到整段+空号大概位置）；
+ * 单选/词转/句转/数学保持精确框不动。只作用于回前端的克隆框：
+ * 内部框、评分闸、缓存证据仍是逐空行框，整段框不进 partialBoxIssues
+ * 高度离群闸（混合页完形整段高 vs 选择题高会被误判吞邻行整批拒绝）。
+ * 认完形口径与 snapBoxesToLineBands.clozeQ 同源：编号空+英文，或
+ * 未编号长空+英文词≥4 且非单选页（段高≥45 多数=单选两带型不认）。
+ * 阅读选择题题干+选项本身可精确框、语篇不在题干内无法定位整段，
+ * 保持精确框（不降级成整组题目区，避免误伤单选）。
+ */
+export function applyPassageBoxPolicy (boxes, list) {
+  if (!boxes || !list?.length) return boxes
+  const present = list.filter(q => boxes[q.id])
+  if (present.length < 3) return boxes
+  const latinOf = (q) => (String(q?.content || '').match(/[A-Za-z]{2,}/g) || []).length
+  const numberedBlank = present.filter(q => /__\d+__/.test(String(q?.content || ''))).length
+  const unnumberedBlank = present.filter(q => /_{2,}/.test(String(q?.content || '')) && !/__\d+__/.test(String(q?.content || ''))).length
+  const latin2 = present.filter(q => latinOf(q) >= 2).length
+  const tallBoxes = present.filter(q => (boxes[q.id]?.height || 0) >= 45).length
+  const choiceLike = present.filter(q => /(^|\s)A[.、．)]/.test(String(q?.content || '')) && /(^|\s)B[.、．)]/.test(String(q?.content || ''))).length
+  const englishLike = present.filter(q => { const t = String(q?.content || ''); const latin = latinOf(q); const cjk = (t.match(/[\u4e00-\u9fff]/g) || []).length; return latin >= 4 && latin * 2 > cjk }).length
+  const isChoicePage = choiceLike >= Math.ceil(present.length / 2)
+    || (unnumberedBlank >= Math.ceil(present.length / 2) && latin2 >= Math.ceil(present.length / 2)
+      && numberedBlank < Math.ceil(present.length / 2)
+      && (tallBoxes >= Math.ceil(present.length / 2) || englishLike < Math.ceil(present.length / 2)))
+  const isPassageQ = (q) => {
+    const t = String(q?.content || '')
+    if (/__\d+__/.test(t)) return latinOf(q) >= 2 || englishLike >= Math.ceil(present.length / 2)
+    return !isChoicePage && /_{4,}/.test(t) && latinOf(q) >= 4 && (boxes[q.id]?.height || 0) < 52
+  }
+  let group = []
+  const flush = () => {
+    if (group.length >= 3) {
+      const top = Math.min(...group.map(q => boxes[q.id].y))
+      const bottom = Math.max(...group.map(q => boxes[q.id].y + boxes[q.id].height))
+      const left = Math.min(...group.map(q => boxes[q.id].left ?? boxes[q.id].x ?? 60))
+      const right = Math.max(...group.map(q => boxes[q.id].right ?? ((boxes[q.id].x ?? 60) + (boxes[q.id].width ?? 900))))
+      for (const q of group) {
+        const b = boxes[q.id]
+        b.y = Math.round(top); b.height = Math.round(bottom - top)
+        b.left = Math.round(left); b.right = Math.round(right)
+        if (Number.isFinite(b.x)) b.x = Math.round(left)
+        if (Number.isFinite(b.width)) b.width = Math.round(right - left)
+        b.passageBox = true
+      }
+    }
+    group = []
+  }
+  for (const q of list) {
+    if (boxes[q.id] && isPassageQ(q)) group.push(q)
+    else flush()
+  }
+  flush()
   return boxes
 }
 
