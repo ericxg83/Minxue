@@ -4036,12 +4036,12 @@ export const getRefineBoxesHistory = () => _refineBoxesHistory
 // 诊断须覆盖每条出口（2026-12-16）：此前只有真量框写诊断，命中缓存/无图/无题/
 // 下载失败/异常都不写，health.refineBoxes=null 分不清「没请求」还是「请求了没量成」，
 // 每轮不变量核查留不下证据。outcome 区分出口，旧字段 at/page/questions/boxes/error 保留。
-const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null, paperClass = null } = {}) => {
-  _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, attempts, picked, score, bands, paperClass }
+const recordRefineBoxesDiag = (page, outcome, { task = null, questions = null, boxes = 0, error = null, cached = false, detail = null, displayDetail = null, anchors = null, mode = null, attempts = null, picked = null, score = null, bands = null, paperClass = null } = {}) => {
+  _lastRefineBoxes = { at: new Date().toISOString(), task, page, outcome, cached, questions, boxes, error, anchors, mode, detail, displayDetail, attempts, picked, score, bands, paperClass }
   // 同页同结果重复量框（前端重试/PC+移动端同开）只刷新末条，不刷满8条挤掉别页证据
   const prev = _refineBoxesHistory[_refineBoxesHistory.length - 1]
   if (prev && prev.task === task && prev.page === page && prev.outcome === outcome
-    && JSON.stringify(prev.detail) === JSON.stringify(detail)) _refineBoxesHistory.pop()
+    && JSON.stringify(prev.detail) === JSON.stringify(detail) && JSON.stringify(prev.displayDetail) === JSON.stringify(displayDetail)) _refineBoxesHistory.pop()
   _refineBoxesHistory.push(_lastRefineBoxes)
   while (_refineBoxesHistory.length > 8) _refineBoxesHistory.shift()
 }
@@ -4220,14 +4220,15 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       }
       const snapDiag = {}
       const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {}, diag: snapDiag, anchorBoxes }) // 旧缓存错框读时行带吸附收口，不重测
-      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null, snapDiag }] })
+      const cachedDisplayBoxes = applyPassageBoxPolicy(structuredClone(cachedBoxes), qs) // 展示框诊断（2026-12-27 21:42点验与health内部框不一致：detail是变换前框，须同时记回前端的展示框才能定性）
+      recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), displayDetail: diagDetail(cachedDisplayBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null, snapDiag }] })
       if (cacheBands.length && !(cachedEntry.bands || []).length) {
         await writeBoxCacheEntry({ ...cachedEntry, boxes: cachedBoxes, bands: cacheBands, snapV: BOX_SNAP_VERSION }).catch(() => {})
       }
       if (cachedSource !== cacheKey) { // 旧版好框过当前闸：迁移进稳定键带证据，之后不再因升版重测
         await writeBoxCacheEntry({ ...cachedEntry, snapV: BOX_SNAP_VERSION, evidence: { ...(cachedEntry.evidence || {}), gateVersion: 1, migratedFrom: cachedSource, verifiedAt: new Date().toISOString() } }).catch(() => {})
       }
-      return res.json({ success: true, cached: true, boxes: applyPassageBoxPolicy(structuredClone(cachedBoxes), qs), paperClass, ...boxPagesPayload(cachedBoxes) }) // 语篇口径2026-12-27：完形展示整段，缓存内部框不变
+      return res.json({ success: true, cached: true, boxes: cachedDisplayBoxes, paperClass, ...boxPagesPayload(cachedBoxes) }) // 语篇口径2026-12-27：完形展示整段，缓存内部框不变
     }
     // 缓存条目在却没命中时留诊断（2026-12-27陈昊煜卷第2页：04:00量过、
     // 06:00又整页重测约3分钟，原因无据）：下次同类可直接看哪道闸拒的。
@@ -4302,7 +4303,8 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
           + ((paperClass?.traits || []).includes('passage-cloze-options') ? '\n本卷是语篇空位+集中选项行（完形/选词）：每段只罩本空所在语篇行，y_top=本空行上沿、y_bottom=下一空行上沿；绝不许把段画到语篇下方选项区罩选项行，stem_head 抄本段y_top所在行空前空后的语篇原文并保留空号标记（如 __14__）、填blank_no=该行印的空号数字（不是 A/B/C/D 选项文字）。' : ''),
       }),
     })
-    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), attempts: r.attempts, picked: r.picked, score: r.score, paperClass, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
+    const measuredDisplayBoxes = r.boxes ? applyPassageBoxPolicy(structuredClone(r.boxes), qs) : {}
+    recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), displayDetail: diagDetail(measuredDisplayBoxes), attempts: r.attempts, picked: r.picked, score: r.score, paperClass, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
     // 本页无清单题终局（2026-12-27第5页实锤）：卷面题未提取进系统，
     // 不是量框失败——不带error回前端（不连环重试）、不写失败备忘。
     if (subsetMode && String(r.error || '').startsWith('子集本页无清单题')) {
@@ -4315,7 +4317,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 不再前端连环重试；签名变/硬闸不过仍空框+错误（2026-12-19口径）。
       if (cachedEntry && cachedEntry.sig === cacheSig && Object.keys(cachedEntry.boxes || {}).length >= (subsetMode ? Math.min(3, qs.length) : Math.max(1, Math.ceil(qs.length / 2))) // 子集qs=整卷题数、页框只本页子集，半数门槛永不过（陈卷整卷无框11分钟实锤）
         && validateFinalBoxes(cachedEntry.boxes, qs).ok) { // 二次打开铁律：同签名历史框在，重测失败绝不整页无框报错（U6子集配题无解实锤）；只拦塌缩/页脚成品框，框序/并排残留降级出框留痕
-        recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, error: `重测失败（${r.error}）回退历史最佳框` })
+        recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedEntry.boxes).length, mode: diagMode, detail: diagDetail(cachedEntry.boxes), displayDetail: diagDetail(applyPassageBoxPolicy(structuredClone(cachedEntry.boxes), qs)), error: `重测失败（${r.error}）回退历史最佳框` })
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {}, anchorBoxes })
@@ -4335,7 +4337,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const evidence = { gateVersion: 1, score: r.score ?? null, picked: r.picked ?? null, stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, residualIssues: partialBoxIssues(r.boxes, qs, anchorBoxes, r.bands || []), perQuestion: Object.fromEntries(Object.entries(r.boxes).map(([id, b]) => [id, { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }])), verifiedAt: new Date().toISOString() }
     await writeBoxCacheEntry({ sig: cacheSig, boxes: r.boxes, bands: r.bands || [], stemVerified: r.stemVerified === true, anchorSuspect: r.anchorSuspect === true, weakPartial: r.weakPartialAccepted === true, degradedPartial: r.degradedPartialAccepted === true, evidence, blankShifts: r.blankShifts || {}, shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) })
     _refineInFlight.delete(inflightKey)
-    res.json({ success: true, cached: false, boxes: applyPassageBoxPolicy(structuredClone(r.boxes), qs), padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
+    res.json({ success: true, cached: false, boxes: measuredDisplayBoxes, padTop: r.padTop, paperClass, ...boxPagesPayload(r.boxes) })
   } catch (error) {
     if (inflightKey) _refineInFlight.delete(inflightKey)
     console.error('实测题目定位框失败:', error)

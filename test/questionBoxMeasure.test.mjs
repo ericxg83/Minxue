@@ -2247,3 +2247,31 @@ test('21:33点验续修：Q8末题无下一题顶/数学拉丁记号误跳钳制
   assert.ok(fOut.f15.y<=895,`Q15细条须上扩含题干实得${fOut.f15.y}`)
   assert.ok(fOut.f15.y+fOut.f15.height<=912,'Q15不含页脚')
 })
+
+test('21:42点验续修：health实数展示框回放+展示框诊断入health', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const fs = await import('node:fs')
+  // 单选health实数（9题含Q9）：Q8内部845..920本应排除CD带826..842
+  const sList=Array.from({length:9},(_,i)=>({id:'s'+(i+1),content:'choose ______ word'}))
+  const sTops=[[35,165],[165,245],[245,403],[425,478],[478,525],[525,560],[560,845],[845,920],[920,943]]
+  const sBoxes=Object.fromEntries(sList.map((q,i)=>[q.id,{y:sTops[i][0],height:sTops[i][1]-sTops[i][0],left:60,right:960}]))
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.ok(sOut.s8.y>842,`Q8展示框顶须在CD带下实得${sOut.s8.y}`)
+  assert.ok(sOut.s8.y+sOut.s8.height>=917,'Q8展示框含自身选项')
+  // 期末复习3 health实数15题：Q9/Q10 692..774下一行780，Q15 930..960页脚细条
+  const fList=Array.from({length:15},(_,i)=>({id:'f'+(i+1),content:'如图 AB CD 求值'}))
+  const fTops=[[158,224,60,960],[226,301,60,960],[305,414,60,960],[414,466,60,960],[466,583,60,960],[583,639,60,960],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875,60,960],[875,904,60,960],[904,930,60,960],[864,904,60,960],[930,960,60,960]]
+  const fBoxes=Object.fromEntries(fList.map((q,i)=>[q.id,{y:fTops[i][0],height:fTops[i][1]-fTops[i][0],left:fTops[i][2],right:fTops[i][3]}]))
+  const fOut=applyPassageBoxPolicy(structuredClone(fBoxes),fList)
+  assert.ok(fOut.f9.y+fOut.f9.height<=780,`Q9展示框不得罩下一行实得${fOut.f9.y+fOut.f9.height}`)
+  assert.ok(fOut.f10.y+fOut.f10.height<=780,'Q10展示框不得罩下一行')
+  assert.ok(fOut.f15.y<=876,`Q15须上扩含题干带874实得${fOut.f15.y}`)
+  assert.ok(fOut.f15.y+fOut.f15.height<=912,'Q15不含页脚')
+  const again=applyPassageBoxPolicy(structuredClone(fOut),fList)
+  assert.equal(again.f15.y,fOut.f15.y,'Q15二次打开不漂移')
+  // 诊断须记展示框，health才能区分变换/前端/时序
+  const idx=fs.readFileSync(new URL('../server/index.js',import.meta.url),'utf8')
+  assert.ok(idx.includes('displayDetail: diagDetail(cachedDisplayBoxes)'),'缓存路须记展示框诊断')
+  assert.ok(idx.includes('displayDetail: diagDetail(measuredDisplayBoxes)'),'实测路须记展示框诊断')
+  assert.ok(idx.includes('boxes: cachedDisplayBoxes')&&idx.includes('boxes: measuredDisplayBoxes'),'回前端须与诊断同一展示框')
+})

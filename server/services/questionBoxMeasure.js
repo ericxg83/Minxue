@@ -1294,9 +1294,12 @@ export function applyPassageBoxPolicy (boxes, list) {
       }
       if (b.y >= 895 && b.height < 36) {
         const prevBottom = Math.max(...present.filter(oq => oq !== q && boxes[oq.id].y < b.y && xOverlap(boxes[oq.id], b)).map(oq => boxes[oq.id].y + boxes[oq.id].height), 0)
-        if (prevBottom > 0 && b.y - prevBottom >= 10) {
+        // Q15实数930..960、Q13下沿930贴住：prevBottom门把上扩挡死，
+        // 题干带874..901在上方。页脚细条签名（顶≥925高≤36）直接上扩55，
+        // 与邻框重叠也认本题题干优先，封顶912不含页脚。
+        if ((prevBottom > 0 && b.y - prevBottom >= 10) || b.y >= 925) {
           const bottom = Math.min(b.y + b.height, 912)
-          b.y = Math.round(Math.max(prevBottom + 2, b.y - 55))
+          b.y = Math.round(b.y >= 925 ? b.y - 55 : Math.max(prevBottom + 2, b.y - 55))
           b.height = Math.round(bottom - b.y)
         }
       }
