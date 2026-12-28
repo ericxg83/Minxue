@@ -1,0 +1,59 @@
+/**
+ * 后端暂停大白话回归锁（2026-12-29 夜间轮）
+ * Render 免费带宽用满暂停后，上游回英文 HTML「Service Suspended」，
+ * 前端解析 JSON 失败只显示英文状态字、还重试三次干等。
+ * 锁：代理把暂停页翻译成带 code 的大白话 JSON；普通 503 HTML 原样透传；
+ * httpCore 认 BACKEND_SUSPENDED 不重试。
+ */
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { onRequest } from '../functions/api/[[path]].js'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const ctx = () => ({ request: new Request('https://minxue.pages.dev/api/health') })
+
+test('上游 Service Suspended 页 → 大白话 JSON + BACKEND_SUSPENDED', async () => {
+  const orig = globalThis.fetch
+  globalThis.fetch = async () => new Response(
+    '<html><head><title>Service Suspended</title></head><body>This service has been suspended by its owner.</body></html>',
+    { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } })
+  try {
+    const res = await onRequest(ctx())
+    assert.equal(res.status, 503)
+    const body = await res.json()
+    assert.equal(body.code, 'BACKEND_SUSPENDED')
+    assert.match(body.error, /数据没有丢/)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+  } finally { globalThis.fetch = orig }
+})
+
+test('普通 503 HTML 不误报暂停，原样透传', async () => {
+  const orig = globalThis.fetch
+  globalThis.fetch = async () => new Response('<html>Bad Gateway page</html>',
+    { status: 503, headers: { 'content-type': 'text/html' } })
+  try {
+    const res = await onRequest(ctx())
+    assert.equal(res.status, 503)
+    assert.match(await res.text(), /Bad Gateway page/)
+  } finally { globalThis.fetch = orig }
+})
+
+test('正常 JSON 响应不受影响', async () => {
+  const orig = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }),
+    { status: 200, headers: { 'content-type': 'application/json' } })
+  try {
+    const res = await onRequest(ctx())
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { ok: true })
+  } finally { globalThis.fetch = orig }
+})
+
+test('httpCore 认 BACKEND_SUSPENDED 且不重试', () => {
+  const src = readFileSync(join(ROOT, 'src/services/httpCore.js'), 'utf8')
+  assert.match(src, /errorBody\?\.code === 'BACKEND_SUSPENDED'/)
+  assert.match(src, /const retryable = !suspended && RETRYABLE_STATUS\.has\(response\.status\)/)
+})

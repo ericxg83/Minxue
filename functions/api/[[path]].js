@@ -21,6 +21,29 @@ export async function onRequest(context) {
       body: request.method !== 'GET' && request.method !== 'HEAD' ? await request.arrayBuffer() : undefined
     })
 
+    // 后端被托管方暂停时，上游回的是英文 HTML 页（Service Suspended），
+    // 前端按 JSON 解析失败只会显示英文状态字、还会重试三次干等。
+    // 这里翻译成一句大白话 JSON，并带 code 让前端知道不要重试、数据没丢。
+    if (response.status === 503 && (response.headers.get('content-type') || '').includes('text/html')) {
+      const text = await response.text()
+      if (/Service Suspended/i.test(text)) {
+        return new Response(JSON.stringify({
+          error: '系统后端暂停中，数据没有丢。批改、上传暂时用不了，恢复后会自动可用，请稍后再试。',
+          code: 'BACKEND_SUSPENDED'
+        }), {
+          status: 503,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Access-Control-Allow-Origin': '*'
+          }
+        })
+      }
+      const headers503 = new Headers(response.headers)
+      headers503.set('Access-Control-Allow-Origin', '*')
+      return new Response(text, { status: response.status, headers: headers503 })
+    }
+
     // Clone response and update CORS headers
     const responseHeaders = new Headers(response.headers)
     responseHeaders.set('Access-Control-Allow-Origin', '*')

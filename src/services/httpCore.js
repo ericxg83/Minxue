@@ -183,10 +183,13 @@ export async function requestJson(path, options = {}) {
       if (!response.ok) {
         const errorBody = await response.json().catch(() => null)
         const serverMessage = errorBody?.error || errorBody?.message || response.statusText
-        const retryable = RETRYABLE_STATUS.has(response.status)
+        // 后端被托管方暂停（免费额度用完）：重试多少次都不会醒，
+        // 立刻把大白话原因抛给页面，不让老师干等三轮退避。
+        const suspended = errorBody?.code === 'BACKEND_SUSPENDED'
+        const retryable = !suspended && RETRYABLE_STATUS.has(response.status)
         const error = createApiError(
           serverMessage || `请求失败: ${response.status}`,
-          { code: `HTTP_${response.status}`, status: response.status, retryable }
+          { code: suspended ? 'BACKEND_SUSPENDED' : `HTTP_${response.status}`, status: response.status, retryable }
         )
         // 服务端返回的结构化错误（如 409 EXISTING_FAILED_TASK）要保留给上层识别
         if (errorBody) error.payload = errorBody
@@ -275,7 +278,7 @@ export async function requestBlob(path, options = {}) {
     const errorBody = await response.json().catch(() => null)
     const serverMessage = errorBody?.error || errorBody?.message || response.statusText
     const error = createApiError(serverMessage || `请求失败: ${response.status}`, {
-      code: `HTTP_${response.status}`,
+      code: errorBody?.code === 'BACKEND_SUSPENDED' ? 'BACKEND_SUSPENDED' : `HTTP_${response.status}`,
       status: response.status
     })
     if (errorBody) error.payload = errorBody
