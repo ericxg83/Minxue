@@ -80,6 +80,7 @@ import { migratePaperBankFolders } from './migrations/066_paper_bank_folders.js'
 import { migrateCuratedQuestions } from './migrations/067_curated_questions.js'
 import { migrateCuratedChapterIds } from './migrations/068_curated_chapter_ids.js'
 import { migrateDiagnosisBridge } from './migrations/069_diagnosis_bridge.js'
+import { migrateQuestionsTaskNullable } from './migrations/070_questions_task_nullable.js'
 import { scheduleNightParse, scheduleWeeklyDiagnosis } from './services/nightParseService.js'
 import { scheduleWeeklyMissingFigureCheck } from './services/missingFigureMonitorService.js'
 
@@ -6277,7 +6278,8 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
         ['migratePaperBankFolders', migratePaperBankFolders],
         ['migrateCuratedQuestions', migrateCuratedQuestions],
         ['migrateCuratedChapterIds', migrateCuratedChapterIds],
-        ['migrateDiagnosisBridge', migrateDiagnosisBridge]
+        ['migrateDiagnosisBridge', migrateDiagnosisBridge],
+        ['migrateQuestionsTaskNullable', migrateQuestionsTaskNullable]
       ])
     } catch (err) {
       console.error('数据库迁移失败:', err.message)

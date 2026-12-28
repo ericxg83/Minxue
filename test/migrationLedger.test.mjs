@@ -211,7 +211,9 @@ test('index.js 的迁移清单与 import 严格对位，且不允许退回裸 aw
   //   纯加法，不删学生数据；冻结/清队列只改标记与 status）。
   //   新增迁移时**必须**同步改这里，否则回归锁会误报「迁移清单不完整」，
   //   而真实风险（键名与函数名不对位、台账被绕过）反而没人看。
-  assert.equal(items.length, 59, `迁移清单必须完整，实际 ${items.length} 项`)
+  // 59 → 60：2026-12-28 新增 070_questions_task_nullable（组卷题不挂任务，
+  //   task_id 放宽可空，纯放宽约束不删数据）。
+  assert.equal(items.length, 60, `迁移清单必须完整，实际 ${items.length} 项`)
 
   for (const { key, fn } of items) {
     assert.equal(key, fn, `迁移键与函数名必须一致，发现 ['${key}', ${fn}]`)
