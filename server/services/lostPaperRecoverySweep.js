@@ -197,22 +197,68 @@ export async function sweepLostPaperRecovery() {
         } catch (e) { console.error('[lost_paper_recovery] 判定结算失败:', e.message) }
       }
     }
-    // 目标卷落点计数（陆晨曦 12/24 17 题卷）：只报数不报内容
+    // 目标卷落点（陆晨曦 12/24 17 题卷）：只报计数/类别不报内容。
+    // 3 道截断题即使已被判定（老师确认等），也只读核查存量有无确切同题，
+    // 回答「能不能补」；已判定/人工的绝不改写。
     try {
-      const { rows } = await query(
-        `SELECT COUNT(*)::int AS total,
-                COUNT(*) FILTER (WHERE q.is_correct IS NOT NULL)::int AS judged,
-                COUNT(*) FILTER (WHERE q.is_correct IS NULL)::int AS unjudged
-           FROM ${TABLES.QUESTIONS} q
-           JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+      const { rows: trows } = await query(
+        `SELECT t.id, t.status FROM ${TABLES.TASKS} t
            JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
-          WHERE s.name = '陆晨曦' AND q.deleted_at IS NULL
-            AND COALESCE(q.review_status, '') <> 'exclude'
+          WHERE s.name = '陆晨曦'
             AND t.created_at >= '2026-12-24T00:00:00+08:00'
             AND t.created_at < '2026-12-25T00:00:00+08:00'
-          GROUP BY t.id HAVING COUNT(*) = 17 LIMIT 1`)
-      stats.target = rows[0] || null
-    } catch (e) { console.error('[lost_paper_recovery] 目标卷计数失败:', e.message) }
+            AND (SELECT COUNT(*) FROM ${TABLES.QUESTIONS} q
+                  WHERE q.task_id = t.id AND q.deleted_at IS NULL
+                    AND COALESCE(q.review_status, '') <> 'exclude') = 17
+          LIMIT 1`)
+      if (trows[0]) {
+        const tid = trows[0].id
+        const { rows: qs } = await query(
+          `SELECT id, task_id, content, options, answer, student_answer,
+                  question_number, is_correct, review_status, answer_exception_reason, question_type
+             FROM ${TABLES.QUESTIONS}
+            WHERE task_id = $1 AND deleted_at IS NULL
+              AND COALESCE(review_status, '') <> 'exclude'
+            ORDER BY question_number NULLS LAST, created_at`, [tid])
+        const frags = qs.filter(q => detectTruncatedStem(q.content).truncated ||
+          /截断|补拍|原图已丢|缺图/.test(q.answer_exception_reason || ''))
+        // 目标卷同套卷识别（候选来源标注用）
+        try {
+          const { rows: ov } = await query(
+            `SELECT o.task_id FROM ${TABLES.QUESTIONS} mine
+               JOIN ${TABLES.QUESTIONS} o ON o.content = mine.content AND o.task_id <> mine.task_id
+              WHERE mine.task_id = $1 AND mine.deleted_at IS NULL
+                AND o.deleted_at IS NULL AND length(mine.content) >= 12
+              GROUP BY o.task_id HAVING COUNT(DISTINCT o.content) >= 8 LIMIT 20`, [tid])
+          for (const r of ov) samePaperTaskIds.add(r.task_id)
+          stats.samePaperTasks = samePaperTaskIds.size
+        } catch (e) { console.error('[lost_paper_recovery] 目标同套卷识别失败:', e.message) }
+        const detail = []
+        for (const q of frags) {
+          const { candidates, counts } = await fetchCandidates(q, samePaperTaskIds)
+          const { exact, ambiguous } = pickRecovery(q.content, candidates)
+          detail.push({
+            no: q.question_number, stemLen: normText(q.content).length,
+            options: parseOptions(q.options).length,
+            answerForm: /^[A-Ha-h]$/.test(String(q.answer || '').trim()) ? 'letter'
+              : (String(q.answer || '').trim() ? 'other' : 'empty'),
+            isCorrect: q.is_correct, manual: !!q.review_status,
+            sourceHits: counts, exactCandidates: exact, ambiguous,
+          })
+        }
+        const { rows: jrows } = await query(
+          `SELECT j.source, COUNT(*)::int AS n FROM ${TABLES.JUDGEMENTS} j
+             JOIN ${TABLES.QUESTIONS} q ON q.id = j.question_id
+            WHERE q.task_id = $1 AND j.created_at >= '2026-12-28T00:00:00+08:00'
+            GROUP BY j.source ORDER BY n DESC LIMIT 10`, [tid]).catch(() => ({ rows: [] }))
+        stats.target = {
+          status: trows[0].status, total: qs.length,
+          judged: qs.filter(q => q.is_correct !== null).length,
+          unjudged: qs.filter(q => q.is_correct === null).length,
+          fragments: detail, judgementSourcesToday: jrows,
+        }
+      }
+    } catch (e) { console.error('[lost_paper_recovery] 目标卷核查失败:', e.message) }
   } catch (e) {
     stats.error = String(e.message || e).slice(0, 120)
     console.error('[lost_paper_recovery] 清扫异常:', e.message)
