@@ -1110,7 +1110,7 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       // 空距92，I篇被切成1-8段整段截断、9-10段<3空丢弃；跨大题空10顶498
       // →II空11顶798空距300）。篇内段落/框偏空距可达~90，跨大题隔选项区
       // +标题通常>150，阈值抬到120/4倍行距。
-      const gapLimit = Math.min(120, Math.max(90, medSpacing * 4)) // medSpacing被重复顶/大空距抬到43时4倍=172，跨大题空距149不切整段罩下一大题（2026-12-28陈p2实锤216..919）；封顶120，篇内92不切
+      const gapLimit = Math.min(135, Math.max(90, medSpacing * 4)) // 封顶135：陈篇内空距122不切（08:47切成前/后半实锤），跨大题149仍切；medSpacing43时4倍172罩下一大题
       // 空距单判据不够（2026-12-27 20:13点验：阈值120后陈IV整段回退
       // 罩V，跨大题空距落在60..120与U6篇内92重叠）：跨大题常换空号
       // 形态（完形编号空__14__→选词/填句未编号长空），形态变化且空距
@@ -1238,7 +1238,7 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
         // 误当续行钳掉（离线回放实锤）：本题顶已在上题下沿下方时，续行带
         // 须贴本题框顶（钳移≤24，实数823→845）；本题顶与上题重叠时续行
         // 带在上题下沿下方，钳移可达45。两形态分开判，正确框不误钳。
-        else if (medianH > 0 && (origH.get(oq.id) || o.height) > medianH * 1.4 && b.y - oBottom >= -20 && b.y - oBottom <= 40
+        else if (medianH > 0 && (origH.get(oq.id) || o.height) > medianH * 1.4 && b.y - oBottom >= -20 && b.y - oBottom <= 40 && b.y < 875 // 顶已880离C/D不许续行钳再下移，二次不漂移
           && oBottom + 37 > b.y && oBottom + 37 - b.y <= (b.y < oBottom ? 45 : 24) && oBottom + 37 < b.y + b.height - 8
           && (clampTop == null || oBottom + 37 > clampTop)) { clampTop = oBottom + 37; extendBox = o }
       }
@@ -1399,7 +1399,7 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
     }
     // 页眉框上沿下移（周末卷15 Q7框60..201含页眉切题干）：顶<75且高>90，
     // 下移到顶下方第一条实质行带顶-3（页眉带在顶上方/紧贴顶不认）
-    if (b.y < 75 && b.height > 90 && (bands || []).length) {
+    if (b.y < 75 && b.height > 60 && (bands || []).length) { // 期中复习7 Q10 38..115高77同型
       const stem = [...bands].filter(bd => bd.top > b.y + 25 && bd.top < b.y + b.height - 30).sort((a, c) => a.top - c.top)[0]
       if (stem) { const bottom = b.y + b.height; b.y = Math.max(0, Math.round(stem.top - 3)); b.height = Math.round(bottom) - b.y }
     }
@@ -1409,6 +1409,27 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
     if (hasSideBySide && bw >= 600 && b.y >= 600 && b.height > 55 && /_{2,}|填空/.test(String(q?.content || ''))) {
       const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y + 10).map(oq => boxes[oq.id].y), 1000)
       if (nextTop < 1000 && b.y + b.height >= nextTop - 12) b.height = 26
+    }
+  }
+  // 并排填空行高统一（08:47期末复习3：Q7/Q8高26细条、Q9/Q10高88罩下一行）：
+  // 同顶半栏对，填空高框收26贴印刷行；单行26扩到下一行顶（封顶32）含题干。
+  for (const q of present) {
+    const b = boxes[q.id]; if (b.passageBox) continue
+    const bw2 = (b.right ?? 960) - (b.left ?? 60)
+    const pair = present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10 && Math.abs((boxes[oq.id].left ?? 60) - (b.left ?? 60)) > 100)
+    if (!pair || bw2 >= 600) continue
+    if (b.height > 55 && /_{2,}|填空/.test(String(q?.content || ''))) b.height = 26
+    else if (b.height === 26) { const nt = Math.min(...present.filter(oq => boxes[oq.id].y > b.y + 10).map(oq => boxes[oq.id].y), 1000); if (nt < 1000 && nt - b.y >= 28 && nt - b.y <= 40) b.height = Math.min(32, nt - b.y) }
+  }
+  // 单选相邻高框下沿贴C/D带底（08:47 a279 Q7 560..845截C/D带826..842、
+  // Q8 845..920）：上题下沿扩17含C/D，本题顶下移35离带含自身题干/选项。
+  if (choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) {
+    for (let i = 1; i < present.length; i++) {
+      const prev = boxes[present[i - 1].id], cur = boxes[present[i].id]
+      const pb = prev.y + prev.height
+      if (!prev.passageBox && !cur.passageBox && prev.height > 150 && cur.height >= 55 && cur.y - pb >= -2 && cur.y - pb <= 18 && cur.y + cur.height >= 920) {
+        const ext = pb < 830 ? 37 : 17, target = pb + (pb < 830 ? 72 : 35); prev.height += ext; cur.height -= (target - cur.y); cur.y = target // 上题下沿未含C/D（808）先扩37含带再离35
+      }
     }
   }
   // 并排右栏左沿恰在分栏线500时含左栏手写尾部（04:00点验期末复习3 Q8
@@ -1482,7 +1503,7 @@ export function validateBoxOrder (boxes, list, tolerance = 40) {
  * 任一框塌缩（高<20）或上沿落页脚区（≥935）→ 整批作废不入缓存，
  * 前端按失败重试；宁可暂时无框，也不展示错位框。
  */
-export function validateFinalBoxes (boxes, list) {
+export function validateFinalBoxes (boxes, list, opts = {}) {
   for (const q of list || []) {
     const b = boxes?.[q.id]
     if (!b) continue
@@ -1496,12 +1517,12 @@ export function validateFinalBoxes (boxes, list) {
     }
     // 页眉框（2026-12-28周末卷15第2页Q7/Q8框落页眉未框题干）：框顶进
     // 页眉区（<45）整批作废重测，正常首题题干带都在页眉下方。
-    if (b.y < 45) return { ok: false, error: `成品框落页眉：题${q.question_number} y=${b.y}` }
+    if (b.y < 45 && !opts.allowHeaderRightHalf) return { ok: false, error: `成品框落页眉：题${q.question_number} y=${b.y}` } // 降级历史框展示层就地修，不许每开重测回退循环（期中复习7 Q10 y=38）
     // 无并排伙伴的右半框（同日周末卷15第3页Q22框仅右半漏「22.计算」）：
     // 左沿≥430且宽≤520、又无同顶左栏伙伴=整宽题被切右半，作废重测；
     // 真并排右栏有同顶伙伴，不误伤。
     const bl = b.left ?? b.x ?? 60, bw = (b.right ?? bl + (b.width || 0)) - bl
-    if (bl >= 430 && bw <= 520 && !(list || []).some(oq => oq !== q && boxes?.[oq.id] && Math.abs(boxes[oq.id].y - b.y) <= 10 && ((boxes[oq.id].left ?? boxes[oq.id].x ?? 60) < 430))) {
+    if (!opts.allowHeaderRightHalf && bl >= 430 && bw <= 520 && !(list || []).some(oq => oq !== q && boxes?.[oq.id] && Math.abs(boxes[oq.id].y - b.y) <= 10 && ((boxes[oq.id].left ?? boxes[oq.id].x ?? 60) < 430))) {
       return { ok: false, error: `成品框仅右半：题${q.question_number} left=${bl} w=${bw}` }
     }
   }

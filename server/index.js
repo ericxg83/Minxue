@@ -4210,7 +4210,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     const { entry: cachedEntry, source: cachedSource } = pickCachedBoxEntry(result, pageNumber)
     const degradedAccept = cachedEntry?.degradedPartial === true || cacheEntryAnchorSuspect(cachedEntry || {}) // 量时已降级采用的框读时不再被框序/并排硬闸拒（旧卷每开重测1-3分钟循环实锤2026-12-28：量到写回、下次仍measured）；成品塌缩/页脚闸仍查
     if (!force && cachedEntry && cachedEntry.sig === cacheSig && cachedEntry.boxes && Object.keys(cachedEntry.boxes).length > 0
-      && (cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && (degradedAccept || validateBoxOrder(cachedEntry.boxes, qs).ok) && (degradedAccept || validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) && validateFinalBoxes(cachedEntry.boxes, qs).ok // 成品框闸：塌缩/页脚缓存框不许命中出框（Q15页脚实锤），失效重测
+      && (degradedAccept || cachedEntry.stemVerified === true || cacheEntryAnchorSuspect(cachedEntry) || validateAnchorBoxes(cachedEntry.boxes, anchorYs).ok) && (degradedAccept || validateBoxOrder(cachedEntry.boxes, qs).ok) && (degradedAccept || validateSideBySideBoxes(cachedEntry.boxes, anchorBoxes).ok) && validateFinalBoxes(cachedEntry.boxes, qs, { allowHeaderRightHalf: degradedAccept }).ok // 成品框闸（降级历史框页眉/右半展示层修，塌缩页脚仍拦）：塌缩/页脚缓存框不许命中出框（Q15页脚实锤），失效重测
       && hardPartialIssues(partialBoxIssues(cachedEntry.boxes, qs, anchorBoxes, cachedEntry.bands || []), cachedEntry).length === 0
       && (!subsetMode || cachedEntry.shiftV === 3) && cacheEntrySnapCurrent(cachedEntry)) { // snapV闸：78a期写回错框持久化，回滚不自愈，旧条目重测一次 // 子集旧缓存空号证据不可信（提示未要求保留空号、shift恒0已入缓存）：重测一次带shiftV入缓存
       // 旧缓存条目无bands时读时吸附空转（陆单选Q8含Q7 CD、陈Q13/Q16错行
@@ -4328,7 +4328,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {}, anchorBoxes })
         recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(fbBoxes).length, mode: diagMode, detail: diagDetail(fbBoxes), displayDetail: diagDetail(applyPassageBoxPolicy(structuredClone(fbBoxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [])), error: `重测失败（${r.error}）回退历史最佳框` }) // 诊断记吸附后框，与响应同源（此前记吸附前，定性对不上画面）
-        await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
+        await writeBoxCacheEntry({ ...cachedEntry, degradedPartial: true, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
         _refineInFlight.delete(inflightKey)
         return res.json({ success: true, cached: true, degraded: true, boxes: applyPassageBoxPolicy(structuredClone(fbBoxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || []), paperClass, ...boxPagesPayload(fbBoxes) })
       }
