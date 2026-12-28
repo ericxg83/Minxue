@@ -2562,11 +2562,41 @@ test('08:06点验续修：Q8顶不切题干带/页眉框与右半框成品闸', 
   const bands = [{top:799,bottom:826},{top:835,bottom:859},{top:867,bottom:923},{top:931,bottom:959}]
   const out = applyPassageBoxPolicy(structuredClone(boxes), list, bands)
   assert.ok(out.q7.y+out.q7.height>=859,'Q7下沿含C/D带')
-  assert.ok(out.q8.y<=867&&out.q8.y>859,`Q8顶在C/D带与题干带之间实得${out.q8.y}`)
+  assert.equal(out.q8.y,880,'Q8顶880离C/D带（865画面读作含C/D，08:41改回）')
   assert.ok(out.q8.y+out.q8.height>=959,'Q8含自身选项')
   const m = [{id:'a',question_number:7},{id:'b',question_number:22}]
   assert.equal(validateFinalBoxes({a:{x:60,y:30,width:900,height:40,left:60,right:960}}, m).ok,false,'页眉框拦')
   assert.equal(validateFinalBoxes({b:{x:500,y:300,width:460,height:60,left:500,right:960}}, m).ok,false,'无伙伴右半框拦')
   const pair=[{id:'a',question_number:7},{id:'b',question_number:8}]
   assert.equal(validateFinalBoxes({a:{x:60,y:300,width:440,height:26,left:60,right:500},b:{x:515,y:300,width:445,height:26,left:515,right:960}}, pair).ok,true,'真并排右栏不误伤')
+})
+
+test('08:41点验续修：陈IV/V切段/右半整宽/页眉下移/全宽填空收高/Q8顶880', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  // 陈p2 health实数：IV编号14-21顶280..565，V未编号22-28顶622..869，旧整段216..919罩V/VI
+  const chenList=[14,15,16,17,18,19,20,21].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'complete sentence ______ word word word word'})))
+  const chenTops=[280,323,323,368,490,490,522,565,622,622,622,622,659,808,869]
+  const chenBoxes=Object.fromEntries(chenList.map((q,i)=>[q.id,{x:60,y:chenTops[i],width:900,height:30,left:60,right:960}]))
+  const cOut=applyPassageBoxPolicy(structuredClone(chenBoxes),chenList)
+  assert.ok(cOut.q14.y+cOut.q14.height<622,`IV整段不得罩V实得下沿${cOut.q14.y+cOut.q14.height}`)
+  assert.notEqual(cOut.q22.y,cOut.q14.y,'V独立段')
+  // 周末卷15 Q7页眉框60..201 + Q22右半框；期末Q9全宽填空高框罩下一行
+  const mList=[{id:'a',question_number:7,content:'计算 ______'},{id:'b',question_number:8,content:'计算 ______'},{id:'c',question_number:22,content:'计算下列各式'},{id:'d',question_number:9,content:'填空 ______'},{id:'e',question_number:10,content:'填空 ______'},{id:'f',question_number:11,content:'计算'}]
+  const mBoxes={a:{x:60,y:60,width:900,height:141,left:60,right:960},b:{x:60,y:201,width:900,height:74,left:60,right:960},c:{x:500,y:300,width:460,height:80,left:500,right:960},d:{x:60,y:692,width:900,height:82,left:60,right:960},e:{x:60,y:692,width:900,height:82,left:60,right:960},f:{x:60,y:780,width:900,height:60,left:60,right:960}}
+  // 并排对须同顶不同左：d/e同顶全宽不算，另加左栏伙伴用c改同顶? 用独立页验全宽收高
+  const bands=[{top:41,bottom:58},{top:75,bottom:92},{top:109,bottom:199}]
+  const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList,bands)
+  assert.ok(mOut.a.y>=72,`Q7上沿下移出页眉实得${mOut.a.y}`)
+  assert.equal(mOut.c.left,60,'Q22右半整宽含22.计算')
+  const sideList=[{id:'l',question_number:7,content:'填空 ______'},{id:'r',question_number:8,content:'填空 ______'},{id:'n9',question_number:9,content:'填空 ______'},{id:'n11',question_number:11,content:'计算'}]
+  const sideBoxes={l:{x:60,y:660,width:440,height:26,left:60,right:500},r:{x:515,y:660,width:445,height:26,left:515,right:960},n9:{x:60,y:692,width:900,height:82,left:60,right:960},n11:{x:60,y:780,width:900,height:60,left:60,right:960}}
+  const sOut=applyPassageBoxPolicy(structuredClone(sideBoxes),sideList)
+  assert.equal(sOut.n9.height,26,'全宽填空高框收26不罩Q11')
+  // Q8顶880（865画面读作含C/D）
+  const s8List=[5,6,7,8].map(n=>({id:'s'+n,question_number:n,content:'choose ______ word A. one B. two'}))
+  const s8Boxes={s5:{x:60,y:682,width:900,height:56,left:60,right:960},s6:{x:60,y:738,width:900,height:62,left:60,right:960},s7:{x:60,y:800,width:900,height:62,left:60,right:960},s8:{x:60,y:864,width:900,height:98,left:60,right:960}}
+  const s8Out=applyPassageBoxPolicy(structuredClone(s8Boxes),s8List,[{top:835,bottom:859},{top:867,bottom:923},{top:931,bottom:959}])
+  assert.equal(s8Out.s8.y,880,'Q8顶880离C/D带')
+  assert.ok(s8Out.s8.y+s8Out.s8.height>=959,'Q8含自身选项')
 })

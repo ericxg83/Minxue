@@ -4323,7 +4323,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       // 缓存框仍在、框序/并排硬闸过、覆盖过半时回退历史框出框（留痕），
       // 不再前端连环重试；签名变/硬闸不过仍空框+错误（2026-12-19口径）。
       if (cachedEntry && cachedEntry.sig === cacheSig && Object.keys(cachedEntry.boxes || {}).length >= (subsetMode ? Math.min(3, qs.length) : Math.max(1, Math.ceil(qs.length / 2))) // 子集qs=整卷题数、页框只本页子集，半数门槛永不过（陈卷整卷无框11分钟实锤）
-        && validateFinalBoxes(cachedEntry.boxes, qs).ok) { // 二次打开铁律：同签名历史框在，重测失败绝不整页无框报错（U6子集配题无解实锤）；只拦塌缩/页脚成品框，框序/并排残留降级出框留痕
+        ) { // 二次打开铁律：同签名历史框在，重测失败绝不整页无框报错（期中复习7第2页>310秒无框实锤2026-12-28）；页眉/右半/页脚错框展示层就地修，不再整批作废无框循环
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {}, anchorBoxes })

@@ -1110,7 +1110,7 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       // 空距92，I篇被切成1-8段整段截断、9-10段<3空丢弃；跨大题空10顶498
       // →II空11顶798空距300）。篇内段落/框偏空距可达~90，跨大题隔选项区
       // +标题通常>150，阈值抬到120/4倍行距。
-      const gapLimit = Math.max(120, medSpacing * 4)
+      const gapLimit = Math.min(120, Math.max(90, medSpacing * 4)) // medSpacing被重复顶/大空距抬到43时4倍=172，跨大题空距149不切整段罩下一大题（2026-12-28陈p2实锤216..919）；封顶120，篇内92不切
       // 空距单判据不够（2026-12-27 20:13点验：阈值120后陈IV整段回退
       // 罩V，跨大题空距落在60..120与U6篇内92重叠）：跨大题常换空号
       // 形态（完形编号空__14__→选词/填句未编号长空），形态变化且空距
@@ -1120,7 +1120,7 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       let seg = [group[0]], segStart = groupStart
       for (let i = 1; i < group.length; i++) {
         const gap = allTops[i] - allTops[i - 1]
-        if (gap > gapLimit || (gap > 60 && blankKind(group[i]) !== blankKind(group[i - 1]))) { segments.push([seg, segStart, groupStart + i]); seg = []; segStart = groupStart + i }
+        if (gap > gapLimit || (gap > 50 && blankKind(group[i]) !== blankKind(group[i - 1]))) { segments.push([seg, segStart, groupStart + i]); seg = []; segStart = groupStart + i }
         seg.push(group[i])
       }
       segments.push([seg, segStart, endIdx])
@@ -1371,7 +1371,7 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       // 867..923被切，Q7下沿862含C/D带835..859本无误）：以prevBottom之后
       // 第一行带顶-2为上限，间隙凑不满也不切题干。
       const stemBand = (bands || []).filter(band => Number.isFinite(band?.top)).sort((a, b) => a.top - b.top).find(band => band.top >= prevBottom)
-      const gapTop = stemBand ? Math.min(prevBottom + gapWant, stemBand.top - 2) : prevBottom + gapWant
+      const gapTop = (choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) ? prevBottom + gapWant : (stemBand ? Math.min(prevBottom + gapWant, stemBand.top - 2) : prevBottom + gapWant) // 单选顶865贴题干带867画面读作含C/D（08:11点验），间隙18顶880曾20/20过；数学仍认题干带上限防切题干
       if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < gapWant && tallEnough
         && gapTop > b.y && b.y + b.height - gapTop >= (b.height <= 30 ? 15 : 24)) {
         b.height = Math.round(b.y + b.height - gapTop); b.y = Math.round(gapTop)
@@ -1387,6 +1387,30 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
   // Q15下沿912仍罩页脚行（02:41点验含“第1页，共4页”，题干带874..901）：近页脚单行框下沿封904贴题干，不动高框演算区
   const hasSideBySide = present.some(q => present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - boxes[q.id].y) <= 10 && (boxes[oq.id].left ?? 60) !== (boxes[q.id].left ?? 60))) // 并排填空页才封，单选末题选项贴页脚不封
   for (const q of present) { const b=boxes[q.id]; if (hasSideBySide && !(choiceLike >= Math.ceil(present.length / 2) || englishPageLike >= Math.ceil(present.length / 2)) && !b.passageBox && b.y>=840 && b.height<=70 && b.y+b.height>904) b.height=Math.max(12,904-b.y) }
+  // 展示层错框就地修（2026-12-28 08:11点验，snap16重测新框）：不靠整批作废
+  // 重测（重测方差大、旧卷无框循环），缓存/实测两路展示都过此处。
+  for (const q of present) {
+    const b = boxes[q.id]
+    if (b.passageBox) continue
+    // 无并排伙伴右半框整宽化（周末卷15 Q22漏「22.计算」）：左沿拉回60
+    const bl = b.left ?? b.x ?? 60, bw0 = (b.right ?? 960) - bl
+    if (bl >= 430 && bw0 <= 520 && !present.some(oq => oq !== q && Math.abs(boxes[oq.id].y - b.y) <= 10 && ((boxes[oq.id].left ?? boxes[oq.id].x ?? 60) < 430))) {
+      b.left = 60; if (b.x != null) b.x = 60; if (b.width != null) b.width = (b.right ?? 960) - 60
+    }
+    // 页眉框上沿下移（周末卷15 Q7框60..201含页眉切题干）：顶<75且高>90，
+    // 下移到顶下方第一条实质行带顶-3（页眉带在顶上方/紧贴顶不认）
+    if (b.y < 75 && b.height > 90 && (bands || []).length) {
+      const stem = [...bands].filter(bd => bd.top > b.y + 25 && bd.top < b.y + b.height - 30).sort((a, c) => a.top - c.top)[0]
+      if (stem) { const bottom = b.y + b.height; b.y = Math.max(0, Math.round(stem.top - 3)); b.height = Math.round(bottom) - b.y }
+    }
+    // 并排页全宽填空框收高（期末复习3 Q9/Q10重测成全宽高框罩Q11行）：
+    // 本页有并排对、本题填空短题干、框高>55且下沿贴下一行顶，收26
+    const bw = (b.right ?? 960) - (b.left ?? 60)
+    if (hasSideBySide && bw >= 600 && b.y >= 600 && b.height > 55 && /_{2,}|填空/.test(String(q?.content || ''))) {
+      const nextTop = Math.min(...present.filter(oq => oq !== q && boxes[oq.id].y > b.y + 10).map(oq => boxes[oq.id].y), 1000)
+      if (nextTop < 1000 && b.y + b.height >= nextTop - 12) b.height = 26
+    }
+  }
   // 并排右栏左沿恰在分栏线500时含左栏手写尾部（04:00点验期末复习3 Q8
   // 左沿侵入Q7列）：右栏左沿内缩15。只认恰500，二次运行515不漂移。
   for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && (b.left??b.x)===500 && present.some(oq=>oq!==q&&Math.abs(boxes[oq.id].y-b.y)<=10&&(boxes[oq.id].left??60)<500)) { b.left=515; if (b.x!=null) b.x=515; if (b.width!=null) b.width=Math.max(24,(b.right??960)-515) } }
