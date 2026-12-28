@@ -84,7 +84,7 @@
         <!-- 图片加载失败提示（有 URL 但加载失败，如 OSS 过期 / 网络异常） -->
         <div v-else-if="imgError" class="img-error-overlay">
           <el-icon size="24"><WarningFilled /></el-icon>
-          <span>图片加载失败</span>
+          <span>原图不可用</span>
           <span style="font-size: 12px; opacity: .75;">已自动换地址重试仍打不开，可能是原图已失效或网络异常；题目判定不受影响，可先处理右侧题目</span>
           <el-button size="small" @click="retryLoad" style="margin-top: 8px;">重试</el-button>
         </div>

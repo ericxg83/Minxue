@@ -58,7 +58,7 @@
           />
           <div v-else class="orig-src__failed">
             <div class="orig-src__failed-body">
-              <span>原卷图片加载失败（网络或缓存异常）</span>
+              <span>原图不可用</span>
               <el-button size="small" type="primary" plain @click="retryLoad">重试</el-button>
               <el-button v-if="origin?.imageUrl" size="small" link type="primary" @click="openInNewTab">
                 新窗口打开

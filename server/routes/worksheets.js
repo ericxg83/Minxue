@@ -21,8 +21,7 @@ import {
   getStudentWorksheetSetting,
   upsertStudentWorksheetSetting,
 } from '../services/neonService.js'
-import { uploadPDF, uploadImage } from '../services/ossService.js'
-import { ossClient } from '../config/oss.js'
+import { uploadPDF, uploadImage, getObjectBufferByUrl } from '../services/ossService.js'
 import { extractPdfText, renderPdfToJpegs, getPdfPageCount } from '../services/pdfService.js'
 import { callVisionCompletion, ANSWER_PAGE_VENDOR_CHAIN } from '../config/ai.js'
 import { parseAnswerText, normalizeSectionName, parseUnitHeader, normLesson } from '../services/answerParseService.js'
@@ -1507,15 +1506,13 @@ router.get('/:id/pdf', async (req, res) => {
     if (!worksheet || !worksheet.pdf_url) {
       return res.status(404).json({ error: 'PDF 不存在' })
     }
-    const url = new URL(worksheet.pdf_url)
-    const ossPath = url.pathname.slice(1) // 去掉开头的 /
-    const result = await ossClient.get(ossPath)
+    const result = { content: await getObjectBufferByUrl(worksheet.pdf_url) }
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'inline')
     res.setHeader('X-Frame-Options', 'SAMEORIGIN')
     res.send(result.content)
   } catch (e) {
-    res.status(500).json({ error: 'PDF 获取失败: ' + e.message })
+    res.status(e?.code === 'LEGACY_IMAGE_UNAVAILABLE' ? 410 : 500).json({ error: e?.code === 'LEGACY_IMAGE_UNAVAILABLE' ? '原图不可用' : 'PDF 获取失败: ' + e.message, code: e?.code })
   }
 })
 
@@ -1526,15 +1523,13 @@ router.get('/:id/question-pdf', async (req, res) => {
     if (!worksheet || !worksheet.question_pdf_url) {
       return res.status(404).json({ error: '题目PDF 不存在' })
     }
-    const url = new URL(worksheet.question_pdf_url)
-    const ossPath = url.pathname.slice(1)
-    const result = await ossClient.get(ossPath)
+    const result = { content: await getObjectBufferByUrl(worksheet.question_pdf_url) }
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'inline')
     res.setHeader('X-Frame-Options', 'SAMEORIGIN')
     res.send(result.content)
   } catch (e) {
-    res.status(500).json({ error: '题目PDF 获取失败: ' + e.message })
+    res.status(e?.code === 'LEGACY_IMAGE_UNAVAILABLE' ? 410 : 500).json({ error: e?.code === 'LEGACY_IMAGE_UNAVAILABLE' ? '原图不可用' : '题目PDF 获取失败: ' + e.message, code: e?.code })
   }
 })
 
@@ -1570,9 +1565,7 @@ router.get('/:id/parse-debug', async (req, res) => {
     if (!worksheet.pdf_url) return res.status(400).json({ error: '练习册未上传 PDF' })
 
     // 1. 从 OSS 拉回原 PDF buffer
-    const url = new URL(worksheet.pdf_url)
-    const ossPath = url.pathname.slice(1)
-    const obj = await ossClient.get(ossPath)
+    const obj = { content: await getObjectBufferByUrl(worksheet.pdf_url) }
     const fileBuffer = obj.content
 
     // 2. 选页范围

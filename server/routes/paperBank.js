@@ -17,7 +17,7 @@ import { Router } from 'express'
 import multer from 'multer'
 import { query, transaction } from '../config/neon.js'
 import { uploadPDF, uploadImage, headObjectExists } from '../services/ossService.js'
-import { getCDNUrl } from '../config/oss.js'
+import { storageObjectUrl } from '../services/objectStorage.js'
 import {
   parsePaperResource,
   parsePaperAnswers,
@@ -760,7 +760,7 @@ async function attachVecUrls(questions) {
     const [rid, qno] = key.split('|')
     const ossKey = `paper-bank/vec/${rid}/${qno}.svg`
     const exists = await headObjectExists(ossKey)
-    vecCache.set(key, { url: exists ? getCDNUrl(ossKey) : null, at: Date.now() })
+    vecCache.set(key, { url: exists ? storageObjectUrl(ossKey) : null, at: Date.now() })
   }))
   for (const q of questions) {
     if (!q?.image_url || q.resource_id == null || q.question_no == null) continue

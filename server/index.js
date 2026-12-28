@@ -144,7 +144,8 @@ import { fixFileIfNeeded } from './services/uploadValidator.js'
 import { recognizeAnswerImage } from './services/answerOCRService.js'
 import { recognizeQuestionImage } from './services/questionOCRService.js'
 import { uploadImage, deleteFile, ensureDirectUploadCors, signDirectPostUpload, headObjectMeta } from './services/ossService.js'
-import { generateOSSPath, getCDNUrl } from './config/oss.js'
+import { generateOSSPath } from './config/oss.js'
+import { storageObjectUrl, storageKeyFromUrl, getStorageDiagnostics, scheduleStorageMaintenance } from './services/objectStorage.js'
 import { signOwnOssUrl } from './utils/ossSignedUrl.js'
 import { validateDirectUploadFiles, isDirectUploadKey, summarizeTaskResult, DIRECT_UPLOAD_LIMITS } from './services/directUploadService.js'
 import { getTaskQueue, getGeometryQueue, getQueueStats, taskWorker } from './queue.js'
@@ -385,6 +386,7 @@ app.get('/api/health', async (req, res) => {
     referenceAudit: getReferenceAuditDiagnostics(),
     referenceFragmentRepair: getReferenceFragmentRepairDiagnostics(),
     pageNumberAudit: getPageNumberAuditDiagnostics(),
+    storage: getStorageDiagnostics(),
     quotaDegraded: (quotaSnapshot().degraded || []).map(e => ({
       supplier: e.supplier, kind: e.kind, minutes: e.minutes,
     })),
@@ -416,6 +418,8 @@ app.get('/api/proxy-image', async (req, res) => {
     res.set('Cache-Control', 'public, max-age=86400')
     res.send(buffer)
   } catch (e) {
+    // 旧阿里原图已放弃（切 R2 后）：明确降级，前端显示「原图不可用」，不当服务器故障重试
+    if (e?.code === 'LEGACY_IMAGE_UNAVAILABLE') return res.status(410).json({ error: '原图不可用', code: e.code })
     res.status(500).json({ error: 'Proxy fetch failed' })
   }
 })
@@ -555,7 +559,7 @@ const cleanupUploadedImages = async (images, label) => {
   for (const img of images) {
     try {
       const urlObj = new URL(img.image_url)
-      const ossPath = urlObj.pathname.replace(/^\//, '')
+      const ossPath = storageKeyFromUrl(img.image_url)
       // 防误删闸（2026-12-28 整卷原图 404 事故）：对象只要还被任一任务/
       // 题目引用就绝不删——清理删掉被引用对象，整卷图永久丢失。
       // 查询失败走 catch 不删，宁可留孤儿文件占额度。
@@ -904,7 +908,7 @@ app.post('/api/tasks/upload/complete', async (req, res) => {
     }
     const images = files.map((f, index) => ({
       page_number: index + 1,
-      image_url: getCDNUrl(f.key),
+      image_url: storageObjectUrl(f.key),
       file_name: typeof f.fileName === 'string' && f.fileName ? f.fileName.slice(0, 200) : `page-${index + 1}.jpg`,
     }))
 
@@ -6465,6 +6469,13 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleReferenceFragmentRepairSweep()
     } catch (err) {
       console.error('存量残缺参考修复定时器启动失败:', err.message)
+    }
+
+    // R2 用量报警+原卷周转清理（2026-12-28 拍板迁 R2 不救资产；未切 R2 自动跳过）
+    try {
+      scheduleStorageMaintenance()
+    } catch (err) {
+      console.error('存储巡检启动失败:', err.message)
     }
 
     // 题目页码缺失量化（2026-12-26）：多页图题目全挂第1页的卷数，只读计数进 health

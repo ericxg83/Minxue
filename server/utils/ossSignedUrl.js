@@ -7,6 +7,7 @@
  * 签名失败/未配置时 fail-open 返回原址（不比现在更差），不抛错阻断主流程。
  */
 import { getOSSClient } from '../config/oss.js'
+import { storageProvider, isLegacyOssUrl, isR2Url, storageKeyFromUrl, r2PresignedUrl, LegacyImageUnavailableError } from '../services/objectStorage.js'
 
 const ownHosts = () => {
   const hosts = new Set()
@@ -31,6 +32,13 @@ export function isOwnOssUrl(url) {
 export function signOwnOssUrl(url, expiresSec = 3600) {
   const raw = String(url || '')
   if (!raw) return raw
+  // 切 R2 后：旧阿里资产已放弃，抛明确降级信号（调用方显示「原图不可用」），不抓 403
+  if (storageProvider() === 'r2' && isLegacyOssUrl(raw)) throw new LegacyImageUnavailableError(raw)
+  if (isR2Url(raw)) {
+    if (/[?&]X-Amz-Signature=/i.test(raw)) return raw
+    const key = storageKeyFromUrl(raw)
+    return key ? r2PresignedUrl(key, { expiresSec }) : raw
+  }
   let u
   try { u = new URL(raw) } catch { return raw }
   if (!ownHosts().has(u.hostname.toLowerCase())) return raw

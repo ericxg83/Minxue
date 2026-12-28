@@ -76,6 +76,21 @@ const isHeicFile = (f) =>
   /^image\/(heic|heif)$/i.test(f?.type || '') || /\.(heic|heif)$/i.test(f?.name || '')
 
 const postFileToOss = async (upload, file) => {
+  // R2 直传：预签名 PUT（单 key 短时效），与旧 OSS POST policy 分流
+  if (upload.method === 'PUT') {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 120_000)
+    try {
+      const resp = await fetch(upload.host, {
+        method: 'PUT',
+        headers: { 'Content-Type': upload.contentType },
+        body: file,
+        signal: controller.signal,
+      })
+      if (!resp.ok) throw new Error(`直传 R2 失败: HTTP ${resp.status}`)
+    } finally { clearTimeout(timer) }
+    return
+  }
   const form = new FormData()
   form.append('key', upload.key)
   form.append('policy', upload.policy)

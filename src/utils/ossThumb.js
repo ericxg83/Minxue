@@ -33,7 +33,7 @@ export function signedImageUrl(url) {
   if (!raw || isSignedUrl(raw)) return raw
   try {
     const u = new URL(raw)
-    if ((u.protocol === 'http:' || u.protocol === 'https:') && isOssHost(u.hostname)) return signedRedirect(raw)
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && (isOssHost(u.hostname) || isR2Host(u.hostname))) return signedRedirect(raw)
   } catch { /* 相对址原样 */ }
   return raw
 }
@@ -46,7 +46,12 @@ export function signedRedirect(processedUrl) {
 /** 带签名参数的地址拼任何新参数都会让签名失效（2026-12-28 图片加载失败排查）：
  *  签名址原样返回，宁可拉原图也不把图拼坏。 */
 export function isSignedUrl(raw) {
-  return /[?&](Signature|Expires|OSSAccessKeyId|security-token)=/i.test(String(raw || ''))
+  return /[?&](Signature|Expires|OSSAccessKeyId|security-token|X-Amz-Signature)=/i.test(String(raw || ''))
+}
+
+/** R2 私有桶规范址（2026-12-28 迁 R2）：无 OSS 图片处理参数，整图经后端签名跳转直连（R2 出口免费）。 */
+export function isR2Host(hostname) {
+  return /\.r2\.cloudflarestorage\.com$/i.test(String(hostname || ''))
 }
 
 
@@ -91,6 +96,7 @@ export function ossThumbUrl(url, width = DEFAULT_THUMB_WIDTH) {
     return raw // 相对路径 / 非绝对 URL —— 交给浏览器原样处理
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return raw
+  if (isR2Host(parsed.hostname)) return IMAGE_EXT_RE.test(parsed.pathname) ? signedRedirect(raw) : raw
   if (!isOssHost(parsed.hostname)) return raw
   if (!IMAGE_EXT_RE.test(parsed.pathname)) return raw
 
@@ -118,6 +124,7 @@ export function ossPaperUrl(url, width = 1280) {
   let parsed
   try { parsed = new URL(base) } catch { return raw }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return raw
+  if (isR2Host(parsed.hostname)) return IMAGE_EXT_RE.test(parsed.pathname) ? signedRedirect(raw) : raw
   if (!isOssHost(parsed.hostname)) return raw
   if (!IMAGE_EXT_RE.test(parsed.pathname)) return raw
   const n = Math.round(Number(width))

@@ -1,8 +1,10 @@
 import { ossClient, generateOSSPath, getCDNUrl, getOSSClient } from '../config/oss.js'
 import { buildPostPolicy, mergeDirectUploadCorsRules, DIRECT_UPLOAD_LIMITS } from './directUploadService.js'
+import { storageProvider, storageObjectUrl, r2PutObject, r2HeadObject, r2DeleteObject, r2ListObjects, r2PresignedUrl, r2Config, r2GetObjectBuffer, isR2Url, isLegacyOssUrl, storageKeyFromUrl, LegacyImageUnavailableError } from './objectStorage.js'
 
 export const uploadFile = async (fileBuffer, ext, type, studentId) => {
   const ossPath = generateOSSPath(type, studentId, ext)
+  if (storageProvider() === 'r2') return r2PutObject(ossPath, fileBuffer)
 
   console.log(`[OSS Upload Debug] 准备上传:`)
   console.log(`  路径: ${ossPath}`)
@@ -17,7 +19,7 @@ export const uploadFile = async (fileBuffer, ext, type, studentId) => {
     console.log('[OSS Upload Debug] ossClient.put() 调用成功')
     console.log(`  响应状态: ${result.res?.status}`)
     console.log(`  URL: ${result.url}`)
-    return getCDNUrl(ossPath)
+    return storageObjectUrl(ossPath)
   } catch (error) {
     console.error('OSS 上传失败:', error)
     console.error('OSS 上传错误详情:', {
@@ -53,13 +55,17 @@ export const uploadImage = async (fileBuffer, originalName, studentId) => {
  * 列表接口才能 HEAD 探测后附 vec_url。同 key 重复上传 = 覆盖（幂等）。
  */
 export const uploadBufferToKey = async (fileBuffer, key, mime) => {
+  if (storageProvider() === 'r2') return r2PutObject(key, fileBuffer, mime)
   const options = mime ? { mime } : undefined
   const result = await ossClient.put(key, fileBuffer, options)
-  return getCDNUrl(key)
+  return storageObjectUrl(key)
 }
 
 /** 探测确定性 key 是否存在（不存在/出错都返回 false，不抛——探测失败按缺图处理）。 */
 export const headObjectExists = async (key) => {
+  if (storageProvider() === 'r2') {
+    try { return !!(await r2HeadObject(key)) } catch { return false }
+  }
   try {
     await ossClient.head(key)
     return true
@@ -81,6 +87,7 @@ export const uploadPDF = async (fileBuffer, originalName, studentId) => {
 }
 
 export const deleteFile = async (ossPath) => {
+  if (storageProvider() === 'r2') return r2DeleteObject(ossPath)
   try {
     await ossClient.delete(ossPath)
     return true
@@ -91,6 +98,7 @@ export const deleteFile = async (ossPath) => {
 }
 
 export const getSignedUrl = async (ossPath, expires = 3600) => {
+  if (storageProvider() === 'r2') return r2PresignedUrl(ossPath, { expiresSec: expires })
   try {
     const url = ossClient.signatureUrl(ossPath, { expires })
     return url
@@ -101,6 +109,7 @@ export const getSignedUrl = async (ossPath, expires = 3600) => {
 }
 
 export const listFiles = async (prefix, maxKeys = 100) => {
+  if (storageProvider() === 'r2') return (await r2ListObjects(prefix)).slice(0, maxKeys)
   try {
     const result = await ossClient.list({
       prefix,
@@ -126,6 +135,20 @@ let _directCorsFailedAt = 0
  * （前端收到 DIRECT_UPLOAD_UNAVAILABLE 自动走经后端上传，用户无感）。
  */
 export const ensureDirectUploadCors = async () => {
+  if (storageProvider() === 'r2') {
+    if (_directCorsEnsured) return true
+    const c = r2Config()
+    const probe = await fetch(`${c.endpoint}/${c.bucket}/images/cors-probe.jpg`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://minxue.pages.dev', 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'content-type' },
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => null)
+    const acao = probe?.headers.get('access-control-allow-origin') || ''
+    if (acao === '*' || acao.includes('minxue.pages.dev')) { _directCorsEnsured = true; return true }
+    const err = new Error('R2 bucket CORS 未配（控制台配 PUT/GET/HEAD 后自愈），直传降级经后端上传')
+    err.code = 'DIRECT_UPLOAD_UNAVAILABLE'
+    throw err
+  }
   if (_directCorsEnsured) return true
   try {
   // 先无凭证探活（在失败冷却之前）：bucket CORS 若已在阿里云控制台配好，
@@ -188,6 +211,16 @@ export const ensureDirectUploadCors = async () => {
  * accessKeyId 是公开标识（POST policy 标准形态），secret 不出后端。
  */
 export const signDirectPostUpload = ({ key, contentType }) => {
+  if (storageProvider() === 'r2') {
+    // R2 直传走 SigV4 预签名 PUT（单 key、短时效、锁 Content-Type），前端按 method 分流
+    return {
+      method: 'PUT',
+      host: r2PresignedUrl(key, { method: 'PUT', expiresSec: DIRECT_UPLOAD_LIMITS.EXPIRES_SEC, contentType }),
+      key,
+      contentType,
+      expiresAt: new Date(Date.now() + DIRECT_UPLOAD_LIMITS.EXPIRES_SEC * 1000).toISOString(),
+    }
+  }
   const client = getOSSClient()
   const bucket = process.env.OSS_BUCKET || process.env.OSS_BUCKET_NAME
   const region = process.env.OSS_REGION
@@ -210,6 +243,7 @@ export const signDirectPostUpload = ({ key, contentType }) => {
 
 /** HEAD 探测对象元信息（complete 阶段核验直传真的落了 OSS）。不存在返回 null。 */
 export const headObjectMeta = async (key) => {
+  if (storageProvider() === 'r2') return r2HeadObject(key)
   try {
     const res = await ossClient.head(key)
     const size = Number(res?.res?.headers?.['content-length'])
@@ -218,4 +252,12 @@ export const headObjectMeta = async (key) => {
     if (e?.code === 'NoSuchKey' || e?.status === 404) return null
     throw e
   }
+}
+
+/** 按库里规范址读对象（R2 签名读 / 旧 OSS 读 / 切 R2 后旧址降级抛 LEGACY_IMAGE_UNAVAILABLE）。 */
+export const getObjectBufferByUrl = async (url) => {
+  if (isR2Url(url)) return r2GetObjectBuffer(storageKeyFromUrl(url))
+  if (storageProvider() === 'r2' && isLegacyOssUrl(url)) throw new LegacyImageUnavailableError(url)
+  const result = await ossClient.get(storageKeyFromUrl(url))
+  return result.content
 }
