@@ -50,6 +50,14 @@ test('发版后旧页面点路由 chunk 失效自动刷新一次', () => {
   assert.match(router, /wb-chunk-reload:/)
 })
 
+test('工作台入口注销SW + 发版后旧标签自动更新（诊断页停旧版事故）', () => {
+  const main = read('src/workbench/main.js')
+  assert.match(main, /getRegistrations\(\)[\s\S]*unregister\(\)/)
+  assert.match(main, /wb-stale-reload:/)
+  assert.match(main, /workbench\.html\?_v=/)
+  assert.match(main, /addEventListener\('hashchange', check\)/)
+})
+
 test('手机批改判定区吸底常驻', () => {
   const detail = read('src/workbench/components/review/QuestionDetailPanel.vue')
   assert.match(detail, /\.ops-panel \{ display: contents; \}/)
