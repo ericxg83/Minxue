@@ -130,7 +130,7 @@ test('简单路线：无新诊断页，段卷进组卷历史，Top3在原学习�
 })
 
 test('弱项队列：Top3+挂起最多2，排序地基>考频>丢分，0丢分不冒充', async () => {
-  const { computeWeaknessRanking, weaknessQueueState, conquerTier, canAttackAllFive } =
+  const { computeWeaknessRanking, weaknessQueueState, conquerTier, canAttackAllFive, semesterScopeForGrade, kpInScope } =
     await import('../server/services/examDiagnosisService.js')
   const freq = {
     '直角三角形': { count: 9, lastAt: '2026-12-20' },
@@ -138,8 +138,23 @@ test('弱项队列：Top3+挂起最多2，排序地基>考频>丢分，0丢分�
     '二次根式': { count: 5, lastAt: '2026-12-22' },
     '一元二次方程': { count: 4, lastAt: '2026-12-23' },
     '线段与角': { count: 8, lastAt: '2026-12-24' },
+    '一次函数的图象和性质': { count: 12, lastAt: '2026-12-24' },
+    '相似三角形及其应用': { count: 11, lastAt: '2026-12-24' },
+    '平行四边形的判定': { count: 10, lastAt: '2026-12-24' },
+    '勾股定理': { count: 6, lastAt: '2026-12-24' },
   }
-  const { top3, suspended } = computeWeaknessRanking([], freq, ['实数', '二次根式', '一元二次方程', '直角三角形'])
+  // 年级写法归一化：初二/八年级/8年级 同一八上范围；范围外考点不进队列
+  for (const g of ['初二', '八年级', '8年级', '8']) assert.ok(semesterScopeForGrade(g), g)
+  assert.ok(kpInScope('二次根式的性质与化简', semesterScopeForGrade('初二')))
+  assert.ok(kpInScope('勾股定理', semesterScopeForGrade('八年级')))
+  assert.ok(!kpInScope('一次函数的图象和性质', semesterScopeForGrade('八年级')))
+  const scope = semesterScopeForGrade('初二')
+  const { top3, suspended, ranking } = computeWeaknessRanking([], freq, scope)
+  assert.ok(ranking.every(i => !/一次函数|相似|平行四边形|线段与角/.test(i.knowledgePoint)), '范围外不入列')
+  // 同数据打乱输入顺序结果一致（排序可复现，不靠插入序）
+  const shuffled = Object.fromEntries(Object.entries(freq).reverse())
+  const again = computeWeaknessRanking([], shuffled, scope)
+  assert.deepEqual(again.ranking.map(i => i.knowledgePoint), ranking.map(i => i.knowledgePoint))
   assert.equal(top3[0].knowledgePoint, '实数') // 地基优先于考频
   assert.equal(top3.length, 3)
   assert.equal(suspended.length, 2)
@@ -184,4 +199,25 @@ test('学生诊断页三层UI：Top3真卡+挂起灰条+已攻克折叠，其余
   // Top3 在折叠区之前（不与走势/错因抢首屏）
   assert.ok(weekly.indexOf('dx-top3') < weekly.indexOf('dx-more'))
   assert.match(weekly, /min-height:44px/) // 手机按钮触控高度
+})
+
+test('诊断页点验五修：范围过滤/排序稳定/看错题带考点/返回保留选人/规则确认版', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+  const weekly = read('src/workbench/views/WeeklyReportWorkbench.vue')
+  assert.match(weekly, /openWrongBook\(item\)/) // 看错题带考点
+  assert.match(weekly, /query: kp \? \{ kp \} : \{\}/)
+  assert.match(weekly, /q\.studentId = id/) // 选人写回地址栏，返回不丢
+  assert.match(weekly, /每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）/) // ? 提示确认版
+  assert.doesNotMatch(weekly, /待复查|间隔复查/)
+  const detail = read('src/workbench/views/StudentDetailWorkbench.vue')
+  assert.match(detail, /:initial-kp="String\(route\.query\.kp/)
+  const wrong = read('src/workbench/views/WrongBookCenterRedesign.vue')
+  assert.match(wrong, /initialKp/)
+  assert.match(wrong, /setSearchQuery\(kp0\)/)
+  const store = read('src/workbench/stores/wrongBookStore.js')
+  assert.match(store, /q\.knowledge_point/) // 搜索认知识点，不只题干
+  const route = read('server/routes/diagnosis.js')
+  assert.match(route, /semesterScopeForGrade\(stuRows\[0\]\?\.grade\)/)
+  assert.doesNotMatch(route, /SEMESTER_SCOPE\[/)
 })

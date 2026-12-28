@@ -62,21 +62,75 @@ export function computeRedYellow(diagResults, oldFreq = {}) {
   }
   const rows = [...byKp.values()].map(r => ({ ...r, oldFreq: Number(oldFreq[r.knowledgePoint]?.count ?? oldFreq[r.knowledgePoint] ?? 0) }))
   const red = rows.filter(r => r.lostCount > 0 && r.oldFreq >= OLD_POOL_HIGH_FREQ)
-    .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq)
+    .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq || String(a.knowledgePoint).localeCompare(String(b.knowledgePoint), 'zh'))
     .map(r => ({ ...r, light: 'red', dual: true }))
   const yellow = rows.filter(r => r.lostCount === 0 && r.oldFreq >= OLD_POOL_HIGH_FREQ)
-    .sort((a, b) => b.oldFreq - a.oldFreq)
+    .sort((a, b) => b.oldFreq - a.oldFreq || String(a.knowledgePoint).localeCompare(String(b.knowledgePoint), 'zh'))
     .map(r => ({ ...r, light: 'yellow', dual: false }))
   const top2 = red.slice(0, 2)
   if (top2.length < 2) {
     const rest = rows.filter(r => r.lostCount > 0 && !top2.some(t => t.knowledgePoint === r.knowledgePoint))
-      .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq)
+      .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq || String(a.knowledgePoint).localeCompare(String(b.knowledgePoint), 'zh'))
     for (const r of rest) {
       if (top2.length >= 2) break
       top2.push({ ...r, light: 'red', dual: false })
     }
   }
   return { red, yellow, top2 }
+}
+
+/**
+ * 本学期范围（2024 沪教版五四制新教材章序，2026-12-28 点验修正）：
+ * 弱项只限本学科当前学期，范围外已有错题不进 Top3/挂起
+ * （八上混入一次函数/相似/平行四边形即此病）。考点名常带细目
+ * （如「二次根式的性质与化简」「勾股定理」），按章节关键词包含匹配，
+ * 不只认章名前缀。年级写法五花八门（初二/八年级/8年级），归一化后判，
+ * 对不上不得整段放行——未知年级返回 null 由调用方明示，不默认全放。
+ */
+export const SEMESTER_SCOPES = {
+  6: [
+    { chapter: '有理数', keywords: ['有理数', '数轴', '相反数', '绝对值', '科学记数'] },
+    { chapter: '简单的代数式', keywords: ['代数式', '代数式的值'] },
+    { chapter: '一元一次方程', keywords: ['一元一次方程'] },
+    { chapter: '线段与角', keywords: ['线段', '角的', '余角', '补角', '垂线', '对顶角'] },
+  ],
+  7: [
+    { chapter: '整式的加减', keywords: ['整式', '单项式', '多项式', '同类项'] },
+    { chapter: '整式的乘除', keywords: ['整式乘', '整式除', '幂的', '乘法公式', '平方差', '完全平方'] },
+    { chapter: '因式分解', keywords: ['因式分解', '提公因式'] },
+    { chapter: '分式', keywords: ['分式'] },
+    { chapter: '图形的运动', keywords: ['平移', '旋转', '轴对称', '中心对称', '图形的运动'] },
+  ],
+  8: [
+    { chapter: '实数', keywords: ['实数', '平方根', '立方根', '无理数', '算术平方根'] },
+    { chapter: '二次根式', keywords: ['二次根式', '根式'] },
+    { chapter: '一元二次方程', keywords: ['一元二次方程', '配方法', '判别式', '韦达', '根与系数'] },
+    { chapter: '直角三角形', keywords: ['直角三角形', '勾股', '斜边中线', '角平分线性质', '等腰直角'] },
+  ],
+  9: [
+    { chapter: '二次函数', keywords: ['二次函数'] },
+    { chapter: '相似三角形', keywords: ['相似', '比例线段', '平行线分线段'] },
+    { chapter: '三角初步', keywords: ['三角比', '锐角三角', '解直角三角形'] },
+    { chapter: '投影与视图', keywords: ['投影', '三视图'] },
+  ],
+}
+export function semesterScopeForGrade(grade) {
+  const g = String(grade || '').trim()
+  if (!g) return null
+  const map = [
+    [/六年级|预备|^6(年级)?$/, 6],
+    [/七年级|初一|^7(年级)?$/, 7],
+    [/八年级|初二|^8(年级)?$/, 8],
+    [/九年级|初三|^9(年级)?$/, 9],
+  ]
+  for (const [re, n] of map) if (re.test(g)) return SEMESTER_SCOPES[n]
+  return null
+}
+const scopeKeywords = (entry) => typeof entry === 'string' ? [entry] : (entry?.keywords || [entry?.chapter].filter(Boolean))
+export function kpInScope(kp, scope) {
+  if (!scope?.length) return true
+  const k = String(kp || '')
+  return scope.some(e => scopeKeywords(e).some(w => w && k.includes(w)))
 }
 
 /**
@@ -87,8 +141,9 @@ export function computeWeaknessRanking(diagResults, oldFreq = {}, scopeOrder = [
   // 排序（2026-12-28 用户确认）：地基 > 考频 > 丢分 > 可修复。
   // 地基=本学期章节序（越靠前越地基）；考频=已有错题频次+诊断卷出现；
   // 可修复=丢分题数少而集中者优先（同分时 lostCount 小者先）。
+  // 末位决胜用考点名——同数据两次打开必须同结果，不许靠 DB 行序/插入序漂移。
   const foundationRank = (kp) => {
-    const i = (scopeOrder || []).findIndex(c => String(kp).startsWith(c))
+    const i = (scopeOrder || []).findIndex(e => scopeKeywords(e).some(w => w && String(kp).includes(w)))
     return i < 0 ? 99 : i
   }
   const byKp = new Map()
@@ -118,11 +173,12 @@ export function computeWeaknessRanking(diagResults, oldFreq = {}, scopeOrder = [
       oldLastWrongAt: oldFreq[r.knowledgePoint]?.lastAt || null,
       source: r.lostCount > 0 && Number(oldFreq[r.knowledgePoint]?.count ?? oldFreq[r.knowledgePoint] ?? 0) > 0
         ? '诊断卷+已有错题' : r.lostCount > 0 ? '诊断卷' : '已有错题' }))
-    .filter(r => r.lostCount > 0 || r.oldFreq >= OLD_POOL_HIGH_FREQ)
+    .filter(r => (r.lostCount > 0 || r.oldFreq >= OLD_POOL_HIGH_FREQ) && kpInScope(r.knowledgePoint, scopeOrder))
     .sort((a, b) => foundationRank(a.knowledgePoint) - foundationRank(b.knowledgePoint)
       || (b.oldFreq + b.total) - (a.oldFreq + a.total)
       || b.scoreLost - a.scoreLost
-      || a.lostCount - b.lostCount)
+      || a.lostCount - b.lostCount
+      || String(a.knowledgePoint).localeCompare(String(b.knowledgePoint), 'zh'))
   // 队列（用户确认）：每轮只攻 Top3；其余最多 2 个挂起（不进排期），超出不存。
   return { ranking, top3: ranking.slice(0, 3), suspended: ranking.slice(3, 5) }
 }

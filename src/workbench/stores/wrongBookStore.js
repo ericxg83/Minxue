@@ -148,8 +148,12 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
       // 搜索筛选（使用防抖后的搜索词）
       if (debouncedSearchQuery.value) {
         const q = wq.question || wq
-        const content = q.content || ''
-        if (!content.toLowerCase().includes(debouncedSearchQuery.value.toLowerCase())) continue
+        // 搜索框写「搜索题目或知识点」：题干+考点+标签都算（诊断页看错题带考点过滤靠它）
+        const hay = [q.content || '', q.knowledge_point || '',
+          ...(Array.isArray(q.ai_tags) ? q.ai_tags : []),
+          ...(Array.isArray(q.manual_tags) ? q.manual_tags : []),
+          ...(Array.isArray(q.tags) ? q.tags : [])].join(' ')
+        if (!hay.toLowerCase().includes(debouncedSearchQuery.value.toLowerCase())) continue
       }
 
       result.push(wq)

@@ -3,7 +3,7 @@ import { query, TABLES } from '../config/neon.js'
 import {
   ERROR_CODES, SEGMENT_MINUTES, POOLS, EXAM_KINDS,
   splitIntoSegments, computeRedYellow, computeWeaknessRanking, masteryIndicators,
-  poolConflicts, validateImportPaper, isDailyReviewExamName,
+  poolConflicts, validateImportPaper, isDailyReviewExamName, semesterScopeForGrade, kpInScope,
 } from '../services/examDiagnosisService.js'
 import { checkReferenceDerivation } from '../utils/referenceDerivation.js'
 import { classifyQuestionResult } from '../utils/questionResultCaliber.js'
@@ -335,14 +335,9 @@ router.post('/marks', async (req, res) => {
 })
 
 // ── 红黄灯：新卷丢分 × 旧池同考点频次 ───────────────────────
-const SEMESTER_SCOPE = {
-  '六年级': ['有理数', '简单的代数式', '一元一次方程', '线段与角'],
-  '初二': ['实数', '二次根式', '一元二次方程', '直角三角形'],
-  '八年级': ['实数', '二次根式', '一元二次方程', '直角三角形'],
-}
 async function oldPoolFreq(studentId, scope = null) {
   const freq = {}
-  const inScope = (kp) => !scope || scope.some(s => kp === s || kp.startsWith(s))
+  const inScope = (kp) => kpInScope(kp, scope)
   const add = (kp, n, at) => {
     const k = String(kp || '').trim()
     if (!k || !inScope(k)) return
@@ -355,7 +350,7 @@ async function oldPoolFreq(studentId, scope = null) {
     `SELECT q.knowledge_point, q.ai_tags, q.manual_tags, w.error_count, w.created_at, q.subject
        FROM ${TABLES.WRONG_QUESTIONS} w JOIN ${TABLES.QUESTIONS} q ON q.id = w.question_id
       WHERE w.student_id = $1 AND COALESCE(q.subject,'数学') = '数学'
-        AND COALESCE(q.source_kind,'') <> 'diagnosis'`,
+        AND COALESCE(q.source_kind,'') <> 'diagnosis' ORDER BY w.created_at, w.id`,
     [studentId]
   ).catch(() => ({ rows: [] }))
   for (const r of tagRows) {
@@ -385,7 +380,7 @@ router.get('/red-yellow/:studentId', async (req, res) => {
     const { studentId } = req.params
     if (!UUID_RE.test(studentId)) return bad(res, 'studentId 不是合法 uuid')
     const { rows: stuRows } = await query(`SELECT grade FROM ${TABLES.STUDENTS} WHERE id = $1`, [studentId]).catch(() => ({ rows: [] }))
-    const scope = SEMESTER_SCOPE[stuRows[0]?.grade] || null
+    const scope = semesterScopeForGrade(stuRows[0]?.grade)
     const { rows: diagQs } = await query(
       `SELECT q.id, q.is_correct, q.review_status, q.answer_source, q.updated_at, q.student_answer,
               COALESCE(m.knowledge_point, q.knowledge_point) AS kp, m.error_code, rq.score,
@@ -398,7 +393,7 @@ router.get('/red-yellow/:studentId', async (req, res) => {
          FROM ${TABLES.QUESTIONS} q
          LEFT JOIN diag_marks m ON m.question_id = q.id
          LEFT JOIN resource_questions rq ON rq.id = q.source_resource_question_id
-        WHERE q.student_id = $1 AND q.source_kind = 'diagnosis'`,
+        WHERE q.student_id = $1 AND q.source_kind = 'diagnosis' ORDER BY q.question_number, q.id`,
       [studentId]
     )
     const results = diagQs.map(q => {
@@ -406,7 +401,7 @@ router.get('/red-yellow/:studentId', async (req, res) => {
       const bucket = q.has_sheet ? classifyQuestionResult(q) : 'unjudged'
       return { knowledgePoint: q.kp, correct: bucket === 'correct' ? true : bucket === 'wrong' ? false : null,
         errorCode: q.error_code, score: q.score, at: q.updated_at }
-    }).filter(r => !scope || scope.some(s => String(r.knowledgePoint || '').startsWith(s)))
+    }).filter(r => kpInScope(r.knowledgePoint, scope))
     const freq = await oldPoolFreq(studentId, scope)
     const { red, yellow, top2 } = computeRedYellow(results, freq)
     const { ranking, top3, suspended } = computeWeaknessRanking(results, freq, scope || [])

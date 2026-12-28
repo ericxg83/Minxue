@@ -141,7 +141,7 @@
            ⛔ 复用组件自带的 embedded 模式 —— 它的源码注释本来就写着「嵌在学生档案页的错题 tab 里」，
               只是从没接上。嵌入时它隐藏自己的页头与学生切换器，学生上下文由本页给定。 -->
       <section id="student-wrong" class="wrong-section" aria-label="错题清单">
-        <WrongBookCenterRedesign embedded :student-id="student.id" @exam-created="refreshRetry" />
+        <WrongBookCenterRedesign embedded :student-id="student.id" :initial-kp="String(route.query.kp || '')" @exam-created="refreshRetry" />
       </section>
 
       <!-- 其它入口（原「进入详细分析」；错题本已在本页，不再重复给入口） -->

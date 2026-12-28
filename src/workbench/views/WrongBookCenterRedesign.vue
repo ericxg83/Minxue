@@ -222,7 +222,8 @@ import dayjs from 'dayjs'
 // 因此隐藏自己的页头与学生切换器，创卷后由父页负责切到「重练」tab。
 const props = defineProps({
   embedded: { type: Boolean, default: false },
-  studentId: { type: String, default: '' }
+  studentId: { type: String, default: '' },
+  initialKp: { type: String, default: '' }
 })
 const emit = defineEmits(['exam-created'])
 
@@ -411,6 +412,9 @@ const goEditOriginalQuestion = (item) => {
 // r102：createRetryFor 删除（其「单题组卷」场景被「勾选一道 + 生成重练卷」覆盖，不留第二个死函数）
 async function markMastered(item) { const ok = await wrongBookStore.updateLifecycleStatus(item.id, 'mastered'); if (ok) ElMessage.success('已标记为完全掌握'); else ElMessage.error('保存失败，请重试') }; async function removeQuestion(item) { try { await ElMessageBox.confirm('移除后，这道题将不再出现在当前学生的错题列表中。', '移除错题', { confirmButtonText: '确认移除', cancelButtonText: '取消', type: 'warning' }); if (await wrongBookStore.deleteQuestion(item.id)) { selectedQuestion.value = null; ElMessage.success('错题已移除') } else { ElMessage.error('移除失败，请重试（题目已保留）') } } catch { /* 取消确认弹窗：用户主动放弃，无需提示 */ } }
 onMounted(async () => {
+  // 诊断页「看错题」带考点进来：先按考点过滤，不让老师在全部错题里翻
+  const kp0 = props.initialKp || String(route.query.kp || '')
+  if (kp0) { searchInput.value = kp0; wrongBookStore.setSearchQuery(kp0) }
   try {
     if (embedded.value && props.studentId) {
       const result = await getStudents(false)

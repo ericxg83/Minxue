@@ -140,7 +140,7 @@
               <p class="dx-card__meta">来源：{{ item.source }}<template v-if="item.lostCount > 0 && item.oldFreq">（已有错题 {{ item.oldFreq }} 次）</template></p>
               <p v-if="item.lastWrongAt || item.oldLastWrongAt" class="dx-card__meta">最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</p>
               <div class="dx-card__actions">
-                <button type="button" class="dx-btn" @click="openWrongBook">看错题</button>
+                <button type="button" class="dx-btn" @click="openWrongBook(item)">看错题</button>
                 <button type="button" class="dx-btn is-primary" @click="openMoreDiagnosis">继续攻克</button>
               </div>
             </article>
@@ -605,6 +605,12 @@ async function loadWeaknessTop3(id) {
 watch(selectedStudentId, (id) => {
   if (id) loadStudentSuggestions()
   loadWeaknessTop3(id)
+  // 选人写回地址栏：进档案看错题再返回，仍停在这名学生（点验：返回丢选择）
+  const q = { ...route.query }
+  if (id) q.studentId = id; else delete q.studentId
+  if (String(route.query.studentId || '') !== String(id || '')) {
+    router.replace({ path: route.path, query: q }).catch(() => {})
+  }
 })
 
 // ── Lifecycle ──
@@ -1040,9 +1046,11 @@ function focusStudent(report) {
   handleStudentChange(report.student.id)
 }
 // 第 91 轮：错题中心页面已下线，错题清单并入学生档案页 ⇒ 这里改指学生档案。
-function openWrongBook() {
+function openWrongBook(item) {
   if (!selectedStudentId.value) return ElMessage.info('请先选择学生')
-  router.push({ path: `/students/${selectedStudentId.value}` })
+  // 带考点进档案错题清单过滤（点验：不带过滤会看到全部错题，定位不到这一类）
+  const kp = item && typeof item === 'object' ? String(item.knowledgePoint || '') : ''
+  router.push({ path: `/students/${selectedStudentId.value}`, query: kp ? { kp } : {} })
 }
 function knowledgeLevel(row) {
   if (row.accuracy < 60 || row.wrongCount >= 3) return { key: 'critical', label: '较弱' }
