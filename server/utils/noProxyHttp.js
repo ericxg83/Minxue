@@ -17,6 +17,7 @@
  */
 import axios from 'axios'
 import { assertNotPrivateUrl } from './urlGuard.js'
+import { signOwnOssUrl } from './ossSignedUrl.js'
 
 export const NO_PROXY_DOWNLOAD_OPTS = Object.freeze({
   responseType: 'arraybuffer',
@@ -32,6 +33,7 @@ export const downloadImageBufferNoProxy = async (url) => {
   //    本地开发要抓内网图需显式设 IMAGE_URL_ALLOW_PRIVATE=1（Render 生产绝不配）。
   //    ⚠️ 这道拦截只有在「所有抓图都走本封装」时才有效——已由 test/imageFetchGuard.test.mjs 锁住。
   await assertNotPrivateUrl(url)
-  const resp = await axios.get(url, NO_PROXY_DOWNLOAD_OPTS)
+  // 自有 OSS 已非公共读（2026-12-28 全量403）：取图先签名，非自有址原样
+  const resp = await axios.get(signOwnOssUrl(url), NO_PROXY_DOWNLOAD_OPTS)
   return Buffer.from(resp.data)
 }

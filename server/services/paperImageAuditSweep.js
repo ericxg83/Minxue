@@ -12,6 +12,7 @@
  * 探活走 GET 读到响应头即取消 body，不拉整图烧流量；并发限 4。
  */
 import { query, TABLES } from '../config/neon.js'
+import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 
 let _running = false
 let _startedAt = null
@@ -115,6 +116,8 @@ export async function sweepPaperImageAudit() {
       const probeMeta = []
       pageUrls.forEach((u, idx) => {
         probeUrls.push(u); probeMeta.push({ kind: 'page', idx, variant: 'orig', shape: classifyUrlShape(u) })
+        // 签名对照（2026-12-28 全量403）：分清对象丢失 vs bucket 不许匿名读
+        probeUrls.push(signOwnOssUrl(u)); probeMeta.push({ kind: 'page', idx, variant: 'signed' })
         const v = ossProcessedVariant(u)
         if (v) { probeUrls.push(v); probeMeta.push({ kind: 'page', idx, variant: 'processed' }) }
       })
@@ -182,6 +185,9 @@ export async function sweepPaperImageAudit() {
     const stockResults = await probeAll(stockUrls)
     const byStatus = {}
     for (const r of stockResults) byStatus[r?.status ?? 'null'] = (byStatus[r?.status ?? 'null'] || 0) + 1
+    const signedResults = await probeAll(stockUrls.map(u => signOwnOssUrl(u)))
+    const byStatusSigned = {}
+    for (const r of signedResults) byStatusSigned[r?.status ?? 'null'] = (byStatusSigned[r?.status ?? 'null'] || 0) + 1
     const { rows: choiceRows } = await query(
       `SELECT
          COUNT(*)::int AS total,
@@ -198,7 +204,7 @@ export async function sweepPaperImageAudit() {
       at: new Date().toISOString(),
       target: targetOut,
       targetCandidates: targets.map(t => ({ prefix: String(t.id).slice(0, 8), qcount: t.qcount, status: t.status })),
-      stock: { tasks: recent.length, pageImages: stockUrls.length, byStatus },
+      stock: { tasks: recent.length, pageImages: stockUrls.length, byStatus, byStatusSigned },
       unjudgedChoice: choiceRows[0] || null,
       bothPresentChoice: (await query(
         `SELECT COUNT(*)::int AS total,

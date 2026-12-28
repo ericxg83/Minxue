@@ -18,6 +18,7 @@
  * 幂等：真图裁片判据不过 ⇒ 不写库；每轮上限小，付费视觉只花在实锤错图上。
  */
 import { query, TABLES } from '../config/neon.js'
+import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import { isTextOnlyFigureCrop } from '../utils/figureRegionRefiner.js'
 import { relocateOneFigure } from './figureRelocateSweep.js'
 import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
@@ -56,7 +57,7 @@ export const sweepFigureTextStripRepair = async ({ limit = 20, logTag = 'figure_
     for (const q of rows) {
       let cropBuf
       try {
-        cropBuf = Buffer.from(await (await fetch(q.geometry_image_url)).arrayBuffer())
+        cropBuf = Buffer.from(await (await fetch(signOwnOssUrl(q.geometry_image_url))).arrayBuffer())
       } catch { continue }
       if (!(await isTextOnlyFigureCrop(cropBuf))) continue
 
@@ -79,7 +80,7 @@ export const sweepFigureTextStripRepair = async ({ limit = 20, logTag = 'figure_
         try {
           pages.push({
             page: Number(im.page_number) || (pages.length + 1),
-            buffer: Buffer.from(await (await fetch(im.image_url)).arrayBuffer()),
+            buffer: Buffer.from(await (await fetch(signOwnOssUrl(im.image_url))).arrayBuffer()),
           })
         } catch { /* 单页下载失败跳过 */ }
       }

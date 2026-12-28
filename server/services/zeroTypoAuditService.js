@@ -27,6 +27,7 @@ import fs from 'fs'
 import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 import { query } from '../config/neon.js'
+import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import { callVisionCompletion } from '../config/ai.js'
 import { extractPdfTextPages } from './pdfService.js'
 import { makePdfWitness, stripSourceLabels, isSourceLabelText, describePdfTextLayer } from './pdfWitness.js'
@@ -356,7 +357,7 @@ export function buildTargets(dbRows, pages = null) {
 
 async function pageImage(pageBuf, pageNo, url) {
   if (pageBuf.has(pageNo)) return pageBuf.get(pageNo)
-  const resp = await fetch(url)
+  const resp = await fetch(signOwnOssUrl(url))
   if (!resp.ok) throw new Error(`整页图下载失败 HTTP ${resp.status}`)
   const buf = Buffer.from(await resp.arrayBuffer())
   const meta = await sharp(buf).metadata()
@@ -812,7 +813,7 @@ async function fetchPdfBuffer(url) {
   const name = String(url).split('/').pop().replace(/[^\w.-]/g, '').slice(-48) || 'src.pdf'
   const cacheFile = `${TMP_DIR}pdf_${name}`
   try { return fs.readFileSync(cacheFile) } catch { /* 未缓存 */ }
-  const resp = await fetch(url)
+  const resp = await fetch(signOwnOssUrl(url))
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
   const buf = Buffer.from(await resp.arrayBuffer())
   try { fs.mkdirSync(TMP_DIR, { recursive: true }); fs.writeFileSync(cacheFile, buf) } catch { /* 缓存失败不影响 */ }

@@ -14,6 +14,8 @@ export async function onRequest(context) {
     headers.set('Host', new URL(API_BASE).host)
 
     const response = await fetch(targetUrl, {
+      // proxy-image 的签名 302 须交回浏览器直连 OSS，Pages 跟随会把整图流量扛下来
+      redirect: apiPath.startsWith('/proxy-image') ? 'manual' : 'follow',
       method: request.method,
       headers,
       body: request.method !== 'GET' && request.method !== 'HEAD' ? await request.arrayBuffer() : undefined

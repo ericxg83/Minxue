@@ -504,7 +504,7 @@
       </div>
       <div class="crop-stage">
         <div class="crop-container" ref="cropContainerRef">
-          <img :src="cropImageSource" class="crop-image" :class="{ 'crop-image--paged': cropPages.length > 1 }" ref="cropImageRef"
+          <img :src="signedImageUrl(cropImageSource)" class="crop-image" :class="{ 'crop-image--paged': cropPages.length > 1 }" ref="cropImageRef"
             @load="cropImageLoaded"
             @error="cropImageError"
             @mousedown="onCropMouseDown" @mousemove="onCropMouseMove" @mouseup="onCropMouseUp"
@@ -641,6 +641,7 @@ import { updateQuestion, rejudgeQuestion, recomputeQuestionAnswer, retryGeometry
 import { recognizeAnswer, recognizeQuestion } from '../../../api/answerOCR'
 import { processExamImage } from '../../../utils/imageProcessor'
 import { getGeometryDisplayUrl, getTikzStatus } from '../../../utils/geometryDisplay'
+import { signedImageUrl } from '../../../utils/ossThumb'
 // [人工兜底重绘] 几何结构编辑器
 import GeometryStructureEditor from './GeometryStructureEditor.vue'
 import { tikzToSvg } from '../../../utils/tikzGenerator'
@@ -882,12 +883,12 @@ const displayImageUrl = computed(() => {
   // 一旦存在 AI 重绘的 clean_geometry_svg / tikz_svg_url，页面会把四幅选项图
   // 换成「重绘的其中一幅」，另外三个选项当场消失（2026-11-05 截图同型）。
   if (isFigureOption.value && q.value?.geometry_image_url) {
-    return q.value.geometry_image_url
+    return signedImageUrl(q.value.geometry_image_url)
   }
   if (showOriginal.value && q.value?.geometry_image_url) {
-    return q.value.geometry_image_url
+    return signedImageUrl(q.value.geometry_image_url)
   }
-  return getGeometryDisplayUrl(q.value).url
+  return signedImageUrl(getGeometryDisplayUrl(q.value).url)
 })
 const displayType = computed(() => {
   if (isFigureOption.value && q.value?.geometry_image_url) {

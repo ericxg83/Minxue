@@ -16,39 +16,41 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ossThumbUrl, isOssHost, DEFAULT_THUMB_WIDTH } from '../src/utils/ossThumb.js'
+import { ossThumbUrl, isOssHost, DEFAULT_THUMB_WIDTH, signedRedirect } from '../src/utils/ossThumb.js'
+// 2026-12-28 bucket 转私有：OSS 图址经后端签名302跳转，期望值统一包一层
+const wrap = signedRedirect
 
 /** 真实库里的上传图 URL 形状（取自 tasks.image_url，2026-10-08 实测）。 */
 const REAL = 'https://minxue-app-oss.oss-cn-shanghai.aliyuncs.com/images/dcb70af2-9640-42df-bf9e-b4b918feb11b/20261002/549db8ac-c90e-4bae-afcf-cda2306c13b5.jpg'
 
 test('真实 OSS 上传图 ⇒ 追加 OSS 图片处理参数（默认 240 宽）', () => {
   const out = ossThumbUrl(REAL)
-  assert.equal(out, `${REAL}?x-oss-process=image/resize,w_240`)
+  assert.equal(out, wrap(`${REAL}?x-oss-process=image/resize,w_240`))
   assert.equal(DEFAULT_THUMB_WIDTH, 240)
 })
 
 test('参数语法必须是 OSS 认得的 image/resize,w_N（写错等于没缩）', () => {
-  assert.match(ossThumbUrl(REAL), /\?x-oss-process=image\/resize,w_\d+$/)
+  assert.match(decodeURIComponent(ossThumbUrl(REAL)), /\?x-oss-process=image\/resize,w_\d+$/)
 })
 
 test('已带查询串的 URL 用 & 连接，不吞掉原参数', () => {
   const out = ossThumbUrl(`${REAL}?v=2`)
-  assert.equal(out, `${REAL}?v=2&x-oss-process=image/resize,w_240`)
+  assert.equal(out, wrap(`${REAL}?v=2&x-oss-process=image/resize,w_240`))
 })
 
 test('幂等：已带 x-oss-process 的 URL 原样返回，不叠第二层', () => {
   const once = ossThumbUrl(REAL)
   assert.equal(ossThumbUrl(once), once)
-  assert.equal(ossThumbUrl(`${REAL}?x-oss-process=image/resize,w_100`), `${REAL}?x-oss-process=image/resize,w_100`)
+  assert.equal(ossThumbUrl(`${REAL}?x-oss-process=image/resize,w_100`), wrap(`${REAL}?x-oss-process=image/resize,w_100`))
 })
 
 test('自定义宽度生效', () => {
-  assert.equal(ossThumbUrl(REAL, 480), `${REAL}?x-oss-process=image/resize,w_480`)
+  assert.equal(ossThumbUrl(REAL, 480), wrap(`${REAL}?x-oss-process=image/resize,w_480`))
 })
 
 test('宽度非法时回落默认值（不产出 w_NaN 这种废参数）', () => {
   for (const bad of [0, -5, NaN, 'abc', null, undefined]) {
-    assert.equal(ossThumbUrl(REAL, bad), `${REAL}?x-oss-process=image/resize,w_240`, `width=${String(bad)}`)
+    assert.equal(ossThumbUrl(REAL, bad), wrap(`${REAL}?x-oss-process=image/resize,w_240`), `width=${String(bad)}`)
   }
 })
 
@@ -87,5 +89,5 @@ test('非 http(s) / 非法 / 空值不炸，原样返回或空串', () => {
 })
 
 test('hash 不被吞掉', () => {
-  assert.equal(ossThumbUrl(`${REAL}#frag`), `${REAL}?x-oss-process=image/resize,w_240#frag`)
+  assert.equal(ossThumbUrl(`${REAL}#frag`), wrap(`${REAL}?x-oss-process=image/resize,w_240#frag`))
 })

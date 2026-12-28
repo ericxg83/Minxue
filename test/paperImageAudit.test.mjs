@@ -11,7 +11,7 @@ test('签名址不拼处理参数（拼了签名失效整片空白）', () => {
   assert.equal(ossThumbUrl(signed), signed)
   assert.equal(ossPaperUrl(signed), signed)
   assert.equal(isSignedUrl(REAL), false)
-  assert.match(ossPaperUrl(REAL), /x-oss-process=/)
+  assert.match(decodeURIComponent(ossPaperUrl(REAL)), /x-oss-process=/)
 })
 
 test('探活分类只报形状不带签名值', () => {

@@ -159,7 +159,14 @@ async function seedInner() {
          JOIN ${TABLES.STUDENTS} s ON s.id=a.student_id
         WHERE a.phase='diagnosis'
         ORDER BY s.grade, s.name, a.segment_no`)
-    segmentExams = rows
+    // health 未登录可读：只留计数，学生名/编号/卷名一律不进（2026-12-28 收口）
+    segmentExams = {
+      total: rows.length,
+      byStatus: rows.reduce((m, r) => ((m[r.exam_status] = (m[r.exam_status] || 0) + 1), m), {}),
+      sheets: rows.reduce((n, r) => n + (r.sheet_count || 0), 0),
+      judged: rows.reduce((n, r) => n + (r.judged_count || 0), 0),
+      figures: rows.reduce((n, r) => n + (r.figure_count || 0), 0),
+    }
   } catch (e) { repair.probeError = String(e?.message || e).slice(0, 200) }
   diagnostics = { at: new Date().toISOString(), papers: result, repair, segmentExams }
   return diagnostics

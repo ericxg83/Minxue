@@ -25,6 +25,24 @@
 /** OSS 域名后缀。`OSS_CDN_DOMAIN` 当前就是 `minxue-app-oss.oss-cn-shanghai.aliyuncs.com`（aliyuncs 主机）。 */
 const OSS_HOST_SUFFIX = '.aliyuncs.com'
 
+/** bucket 2026-12-28 转私有、匿名直取全403：OSS 图址统一经后端签名 302 跳转直连，
+ *  不占后端带宽；已是代理址的不重复包（幂等）。 */
+/** 原图直显址：OSS 址包签名跳转，其余（data:/svg/外链/已签名）原样。 */
+export function signedImageUrl(url) {
+  const raw = typeof url === 'string' ? url.trim() : ''
+  if (!raw || isSignedUrl(raw)) return raw
+  try {
+    const u = new URL(raw)
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && isOssHost(u.hostname)) return signedRedirect(raw)
+  } catch { /* 相对址原样 */ }
+  return raw
+}
+
+export function signedRedirect(processedUrl) {
+  if (processedUrl.startsWith('/api/proxy-image')) return processedUrl
+  return `/api/proxy-image?redirect=1&url=${encodeURIComponent(processedUrl)}`
+}
+
 /** 带签名参数的地址拼任何新参数都会让签名失效（2026-12-28 图片加载失败排查）：
  *  签名址原样返回，宁可拉原图也不把图拼坏。 */
 export function isSignedUrl(raw) {
@@ -58,7 +76,8 @@ export function ossThumbUrl(url, width = DEFAULT_THUMB_WIDTH) {
   if (!raw) return ''
 
   // 幂等：已经带了图片处理参数就不要再叠一层
-  if (/[?&]x-oss-process=/i.test(raw) || isSignedUrl(raw)) return raw
+  if (isSignedUrl(raw)) return raw
+  if (/[?&]x-oss-process=/i.test(raw)) return signedRedirect(raw)
 
   // 保留 hash（当前 OSS URL 不带，但别在拼接时吞掉它）
   const hashAt = raw.indexOf('#')
@@ -78,7 +97,7 @@ export function ossThumbUrl(url, width = DEFAULT_THUMB_WIDTH) {
   const n = Math.round(Number(width))
   const w = Number.isFinite(n) && n > 0 ? n : DEFAULT_THUMB_WIDTH
   const sep = base.includes('?') ? '&' : '?'
-  return `${base}${sep}x-oss-process=image/resize,w_${w}${hash}`
+  return signedRedirect(`${base}${sep}x-oss-process=image/resize,w_${w}${hash}`)
 }
 
 /**
@@ -91,7 +110,8 @@ export function ossPaperUrl(url, width = 1280) {
   if (typeof url !== 'string') return ''
   const raw = url.trim()
   if (!raw) return ''
-  if (/[?&]x-oss-process=/i.test(raw) || isSignedUrl(raw)) return raw
+  if (isSignedUrl(raw)) return raw
+  if (/[?&]x-oss-process=/i.test(raw)) return signedRedirect(raw)
   const hashAt = raw.indexOf('#')
   const hash = hashAt >= 0 ? raw.slice(hashAt) : ''
   const base = hashAt >= 0 ? raw.slice(0, hashAt) : raw
@@ -103,5 +123,5 @@ export function ossPaperUrl(url, width = 1280) {
   const n = Math.round(Number(width))
   const w = Number.isFinite(n) && n > 0 ? n : 1280
   const sep = base.includes('?') ? '&' : '?'
-  return `${base}${sep}x-oss-process=image/resize,w_${w}/format,webp/quality,q_80${hash}`
+  return signedRedirect(`${base}${sep}x-oss-process=image/resize,w_${w}/format,webp/quality,q_80${hash}`)
 }

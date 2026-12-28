@@ -23,6 +23,7 @@
  *      模型自己算的答案本版不写（宁可空着，也不给没验算过的值）。
  */
 import sharp from 'sharp'
+import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import crypto from 'crypto'
 import { query, transaction } from '../config/neon.js'
 import { uploadImage } from './ossService.js'
@@ -394,7 +395,7 @@ async function fillContinuationFigures(rows, logger = console) {
     if (!extra) continue
     if (r.image_url) continue
     try {
-      const resp = await fetch(extra.pageImageUrl)
+      const resp = await fetch(signOwnOssUrl(extra.pageImageUrl))
       if (!resp.ok) throw new Error('HTTP ' + resp.status)
       const pageBuf = Buffer.from(await resp.arrayBuffer())
       const crop = await cropQuestionImage(pageBuf, extra.bbox)
@@ -1387,7 +1388,7 @@ export async function parsePaperResource({ resourceId, fileBuffer, mimeType, ima
       ocrRetried += 1
       try {
         if (!r.pageImageUrl) throw new Error('无整页图，无法补跑')
-        const resp = await fetch(r.pageImageUrl)
+        const resp = await fetch(signOwnOssUrl(r.pageImageUrl))
         if (!resp.ok) throw new Error(`整页图下载失败 HTTP ${resp.status}`)
         const imageDataURL = 'data:image/jpeg;base64,'
           + Buffer.from(await resp.arrayBuffer()).toString('base64')

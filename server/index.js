@@ -145,6 +145,7 @@ import { recognizeAnswerImage } from './services/answerOCRService.js'
 import { recognizeQuestionImage } from './services/questionOCRService.js'
 import { uploadImage, deleteFile, ensureDirectUploadCors, signDirectPostUpload, headObjectMeta } from './services/ossService.js'
 import { generateOSSPath, getCDNUrl } from './config/oss.js'
+import { signOwnOssUrl } from './utils/ossSignedUrl.js'
 import { validateDirectUploadFiles, isDirectUploadKey, summarizeTaskResult, DIRECT_UPLOAD_LIMITS } from './services/directUploadService.js'
 import { getTaskQueue, getGeometryQueue, getQueueStats, taskWorker } from './queue.js'
 import { redisManager } from './redisManager.js'
@@ -405,7 +406,9 @@ app.get('/api/proxy-image', async (req, res) => {
     const { url } = req.query
     if (!url) return res.status(400).json({ error: 'Missing url param' })
     const decoded = decodeURIComponent(url)
-    const resp = await fetch(decoded)
+    // redirect=1：只签名跳转、图由浏览器直连 OSS 拉，不占 Render 带宽（2026-12-28 bucket 转私有）
+    if (req.query.redirect === '1') return res.redirect(302, signOwnOssUrl(decoded))
+    const resp = await fetch(signOwnOssUrl(decoded))
     if (!resp.ok) return res.status(resp.status).json({ error: 'Fetch failed' })
     const buffer = Buffer.from(await resp.arrayBuffer())
     const contentType = resp.headers.get('content-type') || 'image/jpeg'
@@ -4265,7 +4268,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       let cacheBands = cachedEntry.bands || []
       if (!cacheBands.length) {
         try {
-          const imgResp = await fetch(pageImg.image_url)
+          const imgResp = await fetch(signOwnOssUrl(pageImg.image_url))
           if (imgResp.ok) cacheBands = (await computePageLineBands(Buffer.from(await imgResp.arrayBuffer()))).bands
         } catch { /* 算不出带就原样出框，不整页无框 */ }
       }
@@ -4316,7 +4319,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
     inflightKey = memoKey
     _refineInFlight.add(inflightKey)
 
-    const resp = await fetch(pageImg.image_url)
+    const resp = await fetch(signOwnOssUrl(pageImg.image_url))
     if (!resp.ok) { _refineInFlight.delete(inflightKey); recordRefineBoxesDiag(pageNumber, 'image-download-failed', { task: String(taskId).slice(0, 8), questions: qs.length, error: '页图下载失败 ' + resp.status }); return res.json({ success: true, cached: false, boxes: {}, error: '页图下载失败 ' + resp.status }) }
     const buf = Buffer.from(await resp.arrayBuffer())
 

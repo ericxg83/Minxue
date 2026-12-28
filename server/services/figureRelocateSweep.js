@@ -15,6 +15,7 @@
  * 幂等：geometry_image_url 已有值不覆盖。
  */
 import { query, TABLES } from '../config/neon.js'
+import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import sharp from 'sharp'
 import { callVisionCompletion } from '../config/ai.js'
 import { cropAndUploadGeometryImage, isDegenerateFigureBox, clampImageBboxToBlock } from '../worker.js'
@@ -373,7 +374,7 @@ export const sweepFigureRelocate = async ({ limit = 30, dryRun = false, logTag =
       for (const im of imgs) {
         const p = Number(im?.page_number) || (list.length + 1)
         if (!im?.image_url) continue
-        try { list.push({ page: p, buffer: Buffer.from(await (await fetch(im.image_url)).arrayBuffer()) }) }
+        try { list.push({ page: p, buffer: Buffer.from(await (await fetch(signOwnOssUrl(im.image_url))).arrayBuffer()) }) }
         catch { /* 单页下载失败跳过 */ }
       }
       pageCache.set(taskId, list)

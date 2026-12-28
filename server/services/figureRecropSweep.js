@@ -20,6 +20,7 @@
  * 幂等：geometry_image_url 已有值的题一律跳过，绝不覆盖既有配图（含老师手补/重绘产物）。
  */
 import { query, TABLES } from '../config/neon.js'
+import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import sharp from 'sharp'
 import { cropAndUploadGeometryImage, isDegenerateFigureBox, clampImageBboxToBlock } from '../worker.js'
 import { denormalizeBbox } from '../utils/geometryCrop.js'
@@ -95,7 +96,7 @@ const makePageLoader = () => {
       const imgs = parseJson(images) || []
       const target = imgs.find(x => Number(x?.page_number) === Number(page)) || imgs[0]
       const url = target?.image_url
-      if (url) buf = Buffer.from(await (await fetch(url)).arrayBuffer())
+      if (url) buf = Buffer.from(await (await fetch(signOwnOssUrl(url))).arrayBuffer())
     } catch (e) {
       console.warn(`[补裁清扫] 页图下载失败 task=${taskId} p${page}: ${e.message}`)
     }
