@@ -144,7 +144,7 @@
              就放在原学习诊断页；段卷在原组卷历史里看/打印/扫码批改。 -->
         <ContentCard
           title="弱项 Top3：先攻这三个"
-          description="每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）；其余最多 2 个挂起，不进本轮排期。期末前 3+3+3：12/29-31 第一套、1/1-3 攻 Top3、1/4-6 第二套验收。"
+          description="每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）；其余最多 2 个挂起，不进本轮排期。按实际进度走：整卷拆 3 段做完看 Top3，攻完再换下一套；3+3+3 只是参考节奏，缺勤顺延，一天攻完多个或提前换卷都可以。"
         >
           <template v-if="weaknessTop3.length">
             <div v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="student-metrics">

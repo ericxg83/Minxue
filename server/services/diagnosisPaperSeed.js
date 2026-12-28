@@ -70,6 +70,10 @@ async function seedInner() {
       `SELECT id, name, grade FROM ${TABLES.STUDENTS}
         WHERE grade = ANY($1::text[]) AND COALESCE(enrollment_status,'active') != 'paused'`,
       [GRADE_ALIASES[p.grade] || [p.grade]])
+    // 存量段卷名去掉硬日期后缀（进度驱动口径），幂等
+    await query(
+      `UPDATE ${TABLES.GENERATED_EXAMS} SET name = regexp_replace(name, '（[0-9]+/[0-9]+）$', '')
+        WHERE exam_kind='diagnosis' AND name ~ '（[0-9]+/[0-9]+）$'`).catch(() => {})
     let examsCreated = 0, examsExisted = 0
     for (const st of students) {
       for (let i = 0; i < 3; i++) {
@@ -93,7 +97,7 @@ async function seedInner() {
              q.id, q.knowledge_point || null])
           questionIds.push(rows[0].id)
         }
-        const examName = `${SHORT_NAME[p.district] || p.name}·第${segmentNo}段（${SEGMENT_DATES[i].slice(5).replace('-', '/')}）`
+        const examName = `${SHORT_NAME[p.district] || p.name}·第${segmentNo}段` // 进度驱动，不写死日期（缺勤顺延）
         const { rows: examRows } = await query(
           `INSERT INTO ${TABLES.GENERATED_EXAMS} (student_id, name, question_ids, exam_kind, pool, segment_no, meta)
            VALUES ($1,$2,$3,'diagnosis','diagnosis',$4,$5) RETURNING id`,
