@@ -73,3 +73,14 @@ test('主区永不空白：懒加载重试+骨架+错误卡，刷新守卫时间
   assert.match(main, /Date\.now\(\) - last < 10000/)
   assert.doesNotMatch(main, /if \(sessionStorage\.getItem\('wb-chunk-reload'\)\) return/)
 })
+
+test('点验残留锁：返回全班常驻入口+题干走 MathRender 不露 LaTeX', () => {
+  assert.match(weekly, /class="dx-back-class" @click="backToClass">‹ 全班/)
+  assert.match(weekly, /label: '全班视角'/)
+  assert.match(weekly, /watch\(\(\) => route\.query\.studentId/)
+  assert.match(weekly, /<MathRender class="kp-drawer__stem" :content="stemOf\(wq\)" auto-detect \/>/)
+  assert.doesNotMatch(weekly, /kp-drawer__stem">\{\{ stemOf/)
+  const dialog = readFileSync(new URL('../src/workbench/components/diagnosis/RetryPaperPreviewDialog.vue', import.meta.url), 'utf8')
+  assert.match(dialog, /<MathRender class="rp-row__stem" :content="item\.stem" auto-detect tag="span" force-inline \/>/)
+  assert.doesNotMatch(dialog, /rp-row__stem">\{\{ item\.stem/)
+})

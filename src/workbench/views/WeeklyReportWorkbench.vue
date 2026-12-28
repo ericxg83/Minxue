@@ -10,7 +10,10 @@
       />
 
       <FilterBar class="diagnosis-filter">
-        <WorkbenchSelect v-model="selectedStudentId" :options="studentOptions" width="180px" aria-label="选择学生" placeholder="选择学生" />
+        <!-- 返回全班常驻入口（2026-12-28 点验残留）：此前只有手机吸顶条有「‹全班」，
+             桌面选了学生后下拉无全班选项、点导航也不清选人，回不去班级视角。 -->
+        <button v-if="selectedStudentId" type="button" class="dx-back-class" @click="backToClass">‹ 全班</button>
+        <WorkbenchSelect v-model="selectedStudentId" :options="studentOptions" width="180px" aria-label="选择学生" placeholder="全班视角（选学生看个人）" clearable />
         <el-segmented v-model="periodMode" :options="periodModeOptions" />
         <WorkbenchSelect v-if="periodMode !== 'all'" v-model="periodOffset" :options="offsetOptions" width="120px" aria-label="时间偏移" />
         <template #actions>
@@ -345,7 +348,7 @@
         <el-skeleton v-if="kpDrawerLoading" :rows="5" animated />
         <p v-else-if="!kpDrawerItems.length" class="dx-empty">这个考点暂无待处理错题。</p>
         <article v-for="wq in kpDrawerItems" :key="wq.id || wq.question_id" class="kp-drawer__item">
-          <p class="kp-drawer__stem">{{ stemOf(wq) }}</p>
+          <MathRender class="kp-drawer__stem" :content="stemOf(wq)" auto-detect />
           <p class="kp-drawer__meta">{{ wq.error_type || '未分析' }} · 错 {{ wq.error_count || 1 }} 次<template v-if="wq.added_at || wq.created_at"> · {{ String(wq.added_at || wq.created_at).slice(0, 10) }}</template></p>
         </article>
         <template #footer>
@@ -377,6 +380,7 @@ import TrophyBar from '../components/diagnosis/TrophyBar.vue'
 import TrendLineChart from '../components/diagnosis/TrendLineChart.vue'
 import ErrorCauseBars from '../components/diagnosis/ErrorCauseBars.vue'
 import RetryPaperPreviewDialog from '../components/diagnosis/RetryPaperPreviewDialog.vue'
+import MathRender from '../components/MathRender.vue'
 import { filterKpPendingWrong } from '../components/diagnosis/kpWrongFilter.js'
 import { apiRequest, getStudents, getAllWeeklyReports, getWeeklyReport, getWrongQuestionsByStudent } from '../../services/apiService'
 
@@ -593,7 +597,12 @@ async function toggleExplained(item) {
 function stemOf(wq) {
   const q = wq?.question || wq || {}
   const stem = String(q.content || wq?.content || '').replace(/\s+/g, ' ').trim()
-  return stem ? (stem.length > 160 ? `${stem.slice(0, 160)}…` : stem) : '（题干缺失）'
+  if (!stem) return '（题干缺失）'
+  if (stem.length <= 160) return stem
+  let cut = stem.slice(0, 160)
+  // 截断点落在 $...$ 公式中间会留下未闭合的 $，MathRender 渲染不出又露源码——退到公式开始前
+  if ((cut.match(/\$/g) || []).length % 2 === 1) cut = cut.slice(0, cut.lastIndexOf('$'))
+  return `${cut.trim()}…`
 }
 function backToClass() {
   selectedStudentId.value = ''
@@ -601,7 +610,9 @@ function backToClass() {
   nextTick(() => window.scrollTo({ top: savedUi.classScrollY || 0 }))
 }
 
-watch(selectedStudentId, (id) => {
+watch(selectedStudentId, (rawId) => {
+  const id = rawId || ''
+  if (rawId !== id) { selectedStudentId.value = id; return }
   nextTick(bindMoreDiagnosisState)
   loadWeaknessTop3(id)
   // 选人写回地址栏：进档案看错题再返回，仍停在这名学生（点验：返回丢选择）
@@ -609,6 +620,18 @@ watch(selectedStudentId, (id) => {
   if (id) q.studentId = id; else delete q.studentId
   if (String(route.query.studentId || '') !== String(id || '')) {
     router.replace({ path: route.path, query: q }).catch(() => {})
+  }
+})
+
+// 地址栏 studentId 被外部改动（点「学习诊断」导航/手动去参/浏览器前进后退）时同步选人，
+// 否则去参后页面仍停在单学生、与地址栏不一致（2026-12-28 点验残留）。
+watch(() => route.query.studentId, (qid) => {
+  const id = String(qid || '')
+  if (id === String(selectedStudentId.value || '')) return
+  if (!id) { backToClass(); return }
+  if (studentList.value.some(s => String(s.id) === id)) {
+    selectedStudentId.value = id
+    handleStudentChange(id)
   }
 })
 
@@ -966,11 +989,12 @@ function securedOf(stats) {
 // ── r133 重构新增 ──
 // （r135：原 1) pickerStudents / 4) focusStudentById 随学生横排选择器一并删除，见模板注释）
 // 顶栏下拉的选项（停课收口 2026-10-17：不再列出已停课学生；当前选中的停课生仍保留）
-const studentOptions = computed(() =>
-  studentList.value
+const studentOptions = computed(() => [
+  { value: '', label: '全班视角' },
+  ...studentList.value
     .filter(s => s.enrollment_status !== 'paused' || s.id === selectedStudentId.value)
     .map(s => ({ value: s.id, label: s.name }))
-)
+])
 // 2) 全错知识点：出题 >= 2 且正确率 0 —— 建议合并讲一节而不是逐个重练
 const zeroAccuracyTags = computed(() => {
   const list = currentStudentDetail.value?.knowledgeDiagnosis || []
@@ -1192,6 +1216,8 @@ function knowledgeLevel(row) {
 .hero-ring{width:64px;height:64px}.hero-ring::before{width:46px;height:46px}.hero-ring b{font-size:15px}
 .hero-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 .dx-stickybar{display:none}
+.dx-back-class{min-height:44px;padding:0 14px;border:1px solid var(--wb-border);border-radius:8px;background:var(--wb-bg-card);color:var(--wb-text);font-size:14px;font-weight:650;cursor:pointer;white-space:nowrap}
+.dx-back-class:hover{border-color:var(--wb-primary);color:var(--wb-primary)}
 .dx-parent-bar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:12px;margin-top:16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border:1px solid var(--wb-border-light);border-radius:var(--wb-radius-md);background:var(--wb-bg-card);box-shadow:0 -4px 18px rgba(16,24,40,.08)}
 .dx-parent-bar__label{font-size:13px;font-weight:700;color:var(--wb-text-secondary)}
 .dx-parent-bar :deep(button){min-height:44px}

@@ -41,7 +41,8 @@ export function normalizeWrongItems(list = []) {
     out.push({
       key: wq?.id || questionId,
       questionId,
-      stem: stem.length > MAX_STEM ? `${stem.slice(0, MAX_STEM)}…` : stem || '（题干缺失）',
+      // 截断落在 $...$ 公式中间会留未闭合 $，渲染露源码——退到公式开始前
+      stem: (() => { if (!stem) return '（题干缺失）'; if (stem.length <= MAX_STEM) return stem; let cut = stem.slice(0, MAX_STEM); if ((cut.match(/\$/g) || []).length % 2 === 1) cut = cut.slice(0, cut.lastIndexOf('$')); return `${cut.trim()}…` })(),
       subject: wq?.subject || q.subject || '',
       // 2026-11-22：只认错题行自己的字段。`questions` 表没有 error_type 列
       // （information_schema 实测），旧写法 `|| q.error_type` 是永远取不到的死兜底。

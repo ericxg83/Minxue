@@ -67,7 +67,7 @@
               <b v-else class="is-warn">未关联</b>
               <em v-if="item.errorCount > 1">错 {{ item.errorCount }} 次</em>
             </span>
-            <span class="rp-row__stem">{{ item.stem }}</span>
+            <MathRender class="rp-row__stem" :content="item.stem" auto-detect tag="span" force-inline />
             <span class="rp-row__tags">
               <i v-if="item.subject">{{ item.subject }}</i>
               <i v-if="item.errorType" :class="['is-error', errorTypeTone(item.errorType)]">{{ item.errorType }}</i>
@@ -121,6 +121,7 @@
  *   ——「只放行 lifecycle=new」是**重练自动选题**的口径；
  *      这里是人手挑题组卷，老师明确勾的就是要练的，不受该限制。
  */
+import MathRender from '../MathRender.vue'
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getWrongQuestionsByStudent, fetchWrongQuestionsPage, createGeneratedExam, getGeneratedExamsByStudent, getStudentById, expandQuestionIdsForPaper } from '../../../services/apiService'
