@@ -19,6 +19,12 @@ export const getDiagnosisPaperSeedDiagnostics = () => diagnostics
 const papers = JSON.parse(readFileSync(new URL('../data/diagnosisPapers20261228.json', import.meta.url), 'utf8'))
 
 export async function seedDiagnosisPapers() {
+  try { return await seedInner() } catch (e) {
+    diagnostics = { at: new Date().toISOString(), error: String(e?.message || e).slice(0, 300) }
+    throw e
+  }
+}
+async function seedInner() {
   const result = []
   for (const p of papers) {
     const meta = { district: p.district, schoolYear: p.schoolYear, pool: p.pool, source: '上海各区期末真卷', importedVia: 'diagnosis-seed-20261228' }
@@ -62,7 +68,7 @@ export async function seedDiagnosisPapers() {
     const segments = splitIntoSegments(bank)
     const { rows: students } = await query(
       `SELECT id, name, grade FROM ${TABLES.STUDENTS}
-        WHERE grade = ANY($1) AND COALESCE(enrollment_status,'active') != 'paused'`,
+        WHERE grade = ANY($1::text[]) AND COALESCE(enrollment_status,'active') != 'paused'`,
       [GRADE_ALIASES[p.grade] || [p.grade]])
     let examsCreated = 0, examsExisted = 0
     for (const st of students) {
