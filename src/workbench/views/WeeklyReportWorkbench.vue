@@ -28,7 +28,18 @@
         <WorkbenchSelect v-model="selectedStudentId" :options="studentOptions" width="180px" aria-label="选择学生" placeholder="选择学生" />
         <el-segmented v-model="periodMode" :options="periodModeOptions" />
         <WorkbenchSelect v-if="periodMode !== 'all'" v-model="periodOffset" :options="offsetOptions" width="120px" aria-label="时间偏移" />
-        <template #actions><span class="filter-note">{{ filterNoteText }}</span></template>
+        <template #actions>
+          <span v-if="selectedStudentId" class="dx-counts">
+            <span>攻克中 <b>{{ weaknessTop3.length }}</b></span>
+            <span>挂起 <b>{{ weaknessSuspended.length }}</b></span>
+            <span>已确认掌握 <b>{{ singleHero?.masteredCount || 0 }}</b></span>
+            <el-tooltip placement="bottom" :show-after="150">
+              <template #content><div class="dx-rule-tip">每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）；其余最多 2 个挂起，不进本轮排期，新卷再错立刻置顶，连续 2 套没考到降级归档（不算掌握）。<br/>攻克标准：一次讲解 + 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克。<br/>按实际进度走：整卷拆 3 段做完看 Top3，攻完再换下一套；3+3+3 只是参考节奏，缺勤顺延，一天攻完多个或提前换卷都可以。</div></template>
+              <button type="button" class="dx-help" aria-label="弱项规则说明">?</button>
+            </el-tooltip>
+          </span>
+          <span class="filter-note">{{ filterNoteText }}</span>
+        </template>
       </FilterBar>
 
       <!-- r135：删除 r133 的学生横排选择器（StudentPicker）。负责人验收反馈「姓名框好多余又丑」，
@@ -100,6 +111,59 @@
         <div class="dx">
           <div class="dx__main">
 
+        <!-- 学生诊断三层（2026-12-28 用户拍板三方方案）：顶部切换+小计数 /
+             本轮 Top3 / 挂起最多2，已攻克折叠底部；走势/错因/知识点表/
+             备课建议/重练卡全部折叠进「更多诊断」，不与 Top3 抢位置。
+             只改 UI 层级，排序与攻克规则不变。 -->
+        <section class="dx-top3" aria-label="弱项 Top3">
+          <header class="dx-top3__head">
+            <h2>弱项 Top3：先攻这三个</h2>
+            <span>本轮只攻这三个，攻完再补位</span>
+          </header>
+          <div v-if="weaknessTop3.length" class="dx-cards">
+            <article v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="dx-card" :class="{ 'is-first': i === 0 }">
+              <div class="dx-card__top">
+                <span class="dx-card__no">{{ String(i + 1).padStart(2, '0') }}</span>
+                <span class="dx-tag" :class="i === 0 ? 'is-red' : i === 1 ? 'is-orange' : 'is-blue'">待攻克</span>
+              </div>
+              <h3>{{ item.knowledgePoint }}</h3>
+              <div class="dx-card__metrics">
+                <template v-if="item.lostCount > 0">
+                  <span><b>{{ item.lostCount }}</b>错几道</span>
+                  <span><b>{{ item.scoreLost }}</b>丢多少分</span>
+                </template>
+                <template v-else>
+                  <span><b>{{ item.oldFreq }}</b>已有错题次数</span>
+                  <span><b>—</b>诊断卷暂未丢分</span>
+                </template>
+              </div>
+              <p class="dx-card__meta">来源：{{ item.source }}<template v-if="item.lostCount > 0 && item.oldFreq">（已有错题 {{ item.oldFreq }} 次）</template></p>
+              <p v-if="item.lastWrongAt || item.oldLastWrongAt" class="dx-card__meta">最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</p>
+              <div class="dx-card__actions">
+                <button type="button" class="dx-btn" @click="openWrongBook">看错题</button>
+                <button type="button" class="dx-btn is-primary" @click="openMoreDiagnosis">继续攻克</button>
+              </div>
+            </article>
+          </div>
+          <p v-else class="dx-empty">暂无弱项数据：整卷 3 段做完、批改后这里会出现 Top3；已有错题高频考点也会先列出。</p>
+          <div v-if="weaknessSuspended.length" class="dx-suspended">
+            <p class="dx-suspended__title">挂起区（不进本轮排期）</p>
+            <div v-for="item in weaknessSuspended" :key="item.knowledgePoint" class="dx-suspended__row">
+              <strong>{{ item.knowledgePoint }}</strong>
+              <span v-if="item.lostCount > 0">错 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · {{ item.source }}</span>
+              <span v-else>已有错题 {{ item.oldFreq }} 次 · {{ item.source }}</span>
+            </div>
+          </div>
+          <details class="dx-conquered">
+            <summary>已攻克 / 已掌握（{{ singleHero?.securedCount || 0 }}）</summary>
+            <p>已记住 {{ singleHero?.securedCount || 0 }} 题 · 其中已确认掌握 {{ singleHero?.masteredCount || 0 }} 题。攻克标准：一次讲解 + 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克。</p>
+          </details>
+        </section>
+
+
+        <details ref="moreDiagnosisRef" class="dx-more">
+          <summary>更多诊断（走势 · 错因 · 知识点 · 备课建议 · 重练）</summary>
+          <div class="dx-more__body">
         <!-- 单生学习概览 hero：选中学生后的第一眼数字（与分享卡 hero 同构） -->
         <section v-if="singleHero" class="hero-strip" aria-label="学生学习概览">
           <div class="hero-ring-wrap">
@@ -139,30 +203,6 @@
             :items="currentStudentDetail?.errorDistribution || []"
             @select="onErrorCauseClick"
           />
-        </ContentCard>
-        <!-- 期末真卷拆段弱项 Top3（2026-12-28 简单路线）：不另起页面，
-             就放在原学习诊断页；段卷在原组卷历史里看/打印/扫码批改。 -->
-        <ContentCard
-          title="弱项 Top3：先攻这三个"
-          description="每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）；其余最多 2 个挂起，不进本轮排期。按实际进度走：整卷拆 3 段做完看 Top3，攻完再换下一套；3+3+3 只是参考节奏，缺勤顺延，一天攻完多个或提前换卷都可以。"
-        >
-          <template v-if="weaknessTop3.length">
-            <div v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="student-metrics">
-              <strong>弱项 {{ i + 1 }} · {{ item.knowledgePoint }}</strong>
-              <span v-if="item.lostCount > 0">诊断卷错了 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · 来源：{{ item.source }}（已有错题 {{ item.oldFreq }} 次）<template v-if="item.lastWrongAt || item.oldLastWrongAt"> · 最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</template></span>
-              <span v-else>已有错题 {{ item.oldFreq }} 次 · 来源：已有错题（诊断卷暂未丢分）<template v-if="item.oldLastWrongAt"> · 最近一次错 {{ String(item.oldLastWrongAt).slice(0, 10) }}</template></span>
-            </div>
-          </template>
-          <p v-else class="no-comparison">暂无弱项数据：整卷 3 段做完、批改后这里会出现 Top3；已有错题高频考点也会先列出。</p>
-          <template v-if="weaknessSuspended.length">
-            <p class="no-comparison"><strong>挂起区（不进本轮排期）</strong>：新卷再错立刻置顶进下一轮；连续 2 套没考到降级归档（不算掌握）。</p>
-            <div v-for="item in weaknessSuspended" :key="item.knowledgePoint" class="student-metrics">
-              <strong>挂起 · {{ item.knowledgePoint }}</strong>
-              <span v-if="item.lostCount > 0">诊断卷错了 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · 来源：{{ item.source }}</span>
-              <span v-else>已有错题 {{ item.oldFreq }} 次 · 来源：已有错题</span>
-            </div>
-          </template>
-          <p class="no-comparison">攻克标准：一次讲解 + 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克。</p>
         </ContentCard>
         <!-- 学习趋势折线图（r130 新增，r132 加粒度切换）：周/月/全部三档都出图。
              它取代了旧版那张「周期内学习趋势」柱状图 —— 后者读的是 point.day /
@@ -313,10 +353,8 @@
           </div>
         </ContentCard>
         <EmptyState v-else-if="!generating && currentStudentDetail" title="该学生当前周期暂无知识点诊断" description="可以切换周期，或等待新的批改数据进入诊断。" />
-          </div>
-
-          <!-- ── 右侧操作栏：行动 + 战绩 + 产出 ── -->
-          <aside class="dx__rail">
+          <!-- 行动 + 战绩 + 产出（折叠区内） -->
+          <div class="dx-more__rail">
             <ContentCard title="下一步做什么" description="按见效快慢排序 · 点开就能干" flush>
               <div class="dx__rail-body">
                 <NextActions
@@ -363,7 +401,10 @@
                 />
               </div>
             </ContentCard>
-          </aside>
+          </div>
+          </div>
+        </details>
+          </div>
         </div>
       </template>
 
@@ -542,6 +583,11 @@ watch([periodMode, periodOffset], () => {
   if (selectedStudentId.value) { handleStudentChange(selectedStudentId.value); loadWeaknessTop3(selectedStudentId.value) }
 })
 
+const moreDiagnosisRef = ref(null)
+function openMoreDiagnosis() {
+  const el = moreDiagnosisRef.value
+  if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+}
 const weaknessTop3 = ref([])
 const weaknessSuspended = ref([])
 async function loadWeaknessTop3(id) {
@@ -1107,4 +1153,52 @@ function knowledgeLevel(row) {
 .student-suggestion-card footer{margin-top:10px;padding-top:10px;border-top:1px dashed var(--wb-border-light);font-size:11px;color:var(--wb-text-secondary)}
 .advice-label{color:var(--wb-text-tertiary);margin-right:4px}
 .student-suggestion-card footer strong{color:var(--wb-primary);font-weight:600}
+
+/* ── 学生诊断三层（2026-12-28 三方方案）：单栏，Top3 真卡，余者折叠 ── */
+.dx{grid-template-columns:minmax(0,1fr)}
+.dx-counts{display:inline-flex;align-items:center;gap:14px;font-size:12px;color:var(--wb-text-secondary);white-space:nowrap}
+.dx-counts b{color:var(--wb-text);font-size:14px}
+.dx-help{width:22px;height:22px;border:1px solid var(--wb-border);border-radius:50%;background:var(--wb-bg-card);color:var(--wb-text-secondary);cursor:pointer;line-height:1}
+.dx-rule-tip{max-width:340px;line-height:1.7}
+.dx-top3{display:flex;flex-direction:column;gap:14px}
+.dx-top3__head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.dx-top3__head h2{margin:0;font-size:20px;color:var(--wb-text)}
+.dx-top3__head span{font-size:12px;color:var(--wb-text-secondary)}
+.dx-cards{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px;align-items:stretch}
+.dx-card{display:flex;flex-direction:column;gap:10px;padding:18px;border:1px solid var(--wb-border-light);border-radius:var(--wb-radius-md);background:var(--wb-bg-card);min-width:0}
+.dx-card.is-first{border-color:var(--wb-primary);box-shadow:0 4px 18px rgba(16,24,40,.08);padding:22px}
+.dx-card__top{display:flex;align-items:center;justify-content:space-between}
+.dx-card__no{font-size:15px;font-weight:800;color:var(--wb-primary);letter-spacing:.08em}
+.dx-card.is-first .dx-card__no{font-size:20px}
+.dx-tag{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:650}
+.dx-tag.is-red{color:var(--wb-danger);background:var(--wb-danger-soft,#fdecec)}
+.dx-tag.is-orange{color:var(--wb-warning);background:var(--wb-warning-soft,#fdf3e3)}
+.dx-tag.is-blue{color:var(--wb-primary);background:var(--wb-primary-soft)}
+.dx-card h3{margin:0;font-size:19px;line-height:1.35;color:var(--wb-text);word-break:break-word}
+.dx-card.is-first h3{font-size:24px}
+.dx-card__metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dx-card__metrics span{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--wb-text-secondary)}
+.dx-card__metrics b{font-size:24px;line-height:1.1;color:var(--wb-text);font-variant-numeric:tabular-nums}
+.dx-card__meta{margin:0;font-size:12.5px;color:var(--wb-text-secondary);line-height:1.6}
+.dx-card__actions{display:flex;gap:10px;margin-top:auto;padding-top:6px}
+.dx-btn{flex:1;min-height:44px;padding:10px 12px;border:1px solid var(--wb-border);border-radius:8px;background:var(--wb-bg-card);color:var(--wb-text);font-size:13px;font-weight:650;cursor:pointer}
+.dx-btn.is-primary{border-color:var(--wb-primary);background:var(--wb-primary);color:#fff}
+.dx-empty{margin:0;padding:18px;border:1px dashed var(--wb-border);border-radius:var(--wb-radius-md);font-size:13px;color:var(--wb-text-secondary);background:var(--wb-bg-card)}
+.dx-suspended{display:flex;flex-direction:column;gap:6px}
+.dx-suspended__title{margin:2px 0 0;font-size:12px;font-weight:700;color:var(--wb-text-secondary)}
+.dx-suspended__row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 14px;border-radius:8px;background:var(--wb-bg-elevated);font-size:12.5px;color:var(--wb-text-secondary)}
+.dx-suspended__row strong{color:var(--wb-text);font-size:13.5px}
+.dx-conquered,.dx-more{border:1px solid var(--wb-border-light);border-radius:var(--wb-radius-md);background:var(--wb-bg-card)}
+.dx-conquered summary,.dx-more summary{padding:13px 16px;font-size:13px;font-weight:700;color:var(--wb-text-secondary);cursor:pointer;min-height:44px;box-sizing:border-box}
+.dx-conquered p{margin:0;padding:0 16px 14px;font-size:12.5px;line-height:1.7;color:var(--wb-text-secondary)}
+.dx-more__body{display:flex;flex-direction:column;gap:var(--wb-space-4);padding:0 16px 16px}
+.dx-more__rail{display:flex;flex-direction:column;gap:var(--wb-space-4)}
+@media(max-width:900px){
+  .dx-cards{grid-template-columns:1fr}
+  .dx-card:not(.is-first){padding:13px 16px;gap:7px}
+  .dx-card:not(.is-first) h3{font-size:16px}
+  .dx-card:not(.is-first) .dx-card__metrics b{font-size:18px}
+  .dx-card:not(.is-first) .dx-card__meta{display:none}
+  .dx-counts{gap:9px;font-size:11px}
+}
 </style>

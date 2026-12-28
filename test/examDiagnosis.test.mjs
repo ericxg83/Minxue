@@ -168,3 +168,20 @@ test('段卷预览右上角同二维码、攻克文案确认版、解答留白�
   const serverPdf = read('server/services/wrongRetryPdfService.js')
   assert.doesNotMatch(serverPdf, /\.ans-line \{[^}]*border-bottom/)
 })
+
+test('学生诊断页三层UI：Top3真卡+挂起灰条+已攻克折叠，其余折叠更多诊断', async () => {
+  const { readFileSync } = await import('node:fs')
+  const weekly = readFileSync(new URL('../src/workbench/views/WeeklyReportWorkbench.vue', import.meta.url), 'utf8')
+  assert.match(weekly, /dx-counts/) // 顶部小计数 攻克中/挂起/已确认掌握
+  assert.match(weekly, /攻克中 <b>\{\{ weaknessTop3\.length \}\}/)
+  assert.match(weekly, /dx-cards/) // Top3 三张真卡
+  assert.match(weekly, /padStart\(2, '0'\)/) // 编号 01/02/03
+  assert.match(weekly, /看错题/)
+  assert.match(weekly, /继续攻克/)
+  assert.match(weekly, /dx-suspended__row/) // 挂起灰底紧凑条
+  assert.match(weekly, /已攻克 \/ 已掌握/) // 已攻克折叠底部
+  assert.match(weekly, /更多诊断（走势 · 错因 · 知识点 · 备课建议 · 重练）/) // 其余折叠
+  // Top3 在折叠区之前（不与走势/错因抢首屏）
+  assert.ok(weekly.indexOf('dx-top3') < weekly.indexOf('dx-more'))
+  assert.match(weekly, /min-height:44px/) // 手机按钮触控高度
+})
