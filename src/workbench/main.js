@@ -67,7 +67,21 @@ installFetchAuth()
   }
   window.addEventListener('hashchange', check)
   document.addEventListener('visibilitychange', check)
-  window.setInterval(check, 120000)
+  window.setInterval(check, 60000)
+  // 打开即查：发版后新开/刷新若拿到旧入口（SW/浏览器缓存），不等切路由
+  check()
+  // 懒加载 chunk 已被新版删除时动态 import 失败、主区空白只剩侧栏：
+  // 捕获后整页刷新拿新版，session 内只刷一次防循环。
+  const reloadForStaleChunk = (msg) => {
+    if (!/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(String(msg || ''))) return
+    try {
+      if (sessionStorage.getItem('wb-chunk-reload')) return
+      sessionStorage.setItem('wb-chunk-reload', String(Date.now()))
+    } catch { /* ignore */ }
+    window.location.reload()
+  }
+  window.addEventListener('error', (e) => reloadForStaleChunk(e.message))
+  window.addEventListener('unhandledrejection', (e) => reloadForStaleChunk(e.reason?.message || e.reason))
 })()
 
 const app = createApp(App)

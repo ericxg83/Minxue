@@ -98,3 +98,14 @@ test('残留修复：卡上pending与看错题列表同口径锁', () => {
   assert.ok(list.includes('与诊断卡待处理数同一口径'))
   assert.ok(!list.includes('与此处待处理去重数可不同'))
 })
+
+test('残留复点：旧标签打开即查新版+chunk失效刷新，kpExact不受无关筛选影响', () => {
+  const main = readFileSync(new URL('../src/workbench/main.js', import.meta.url), 'utf8')
+  assert.ok(main.includes('打开即查'))
+  assert.ok(main.includes('wb-chunk-reload'))
+  assert.ok(main.includes('unhandledrejection'))
+  const store = readFileSync(new URL('../src/workbench/stores/wrongBookStore.js', import.meta.url), 'utf8')
+  for (const f of ['category', 'lifecycleStatus', 'time', 'tag']) {
+    assert.ok(store.includes(`!kpExact.value && filters.value.${f}`), f)
+  }
+})

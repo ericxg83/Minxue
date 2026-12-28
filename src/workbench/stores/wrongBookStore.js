@@ -112,8 +112,8 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
       // 学生筛选
       if (wq.student_id !== currentStudent.value?.id) continue
 
-      // 分类筛选
-      if (filters.value.category !== 'all') {
+      // 分类筛选（考点精确过滤时与诊断卡同口径，不受分类/生命周期/时间/标签筛选影响）
+      if (!kpExact.value && filters.value.category !== 'all') {
         const question = wq.question || wq
         const answerSource = question.answer_source || question._answer_source || 'recognized'
         const isBlank = answerSource === 'blank'
@@ -126,7 +126,7 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
       }
 
       // 生命周期状态筛选
-      if (filters.value.lifecycleStatus !== 'all' && wq.lifecycle_status !== filters.value.lifecycleStatus) continue
+      if (!kpExact.value && filters.value.lifecycleStatus !== 'all' && wq.lifecycle_status !== filters.value.lifecycleStatus) continue
 
       // 掌握状态筛选（考点精确过滤时改走诊断卡同一口径，见下方 kpExact 分支）
       if (!kpExact.value && filters.value.status !== 'all' && wq.status !== filters.value.status) continue
@@ -135,10 +135,10 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
       if (!kpExact.value && filters.value.subject !== 'all' && wq.subject !== filters.value.subject) continue
 
       // 时间筛选
-      if (filters.value.time !== 'all' && !isWithinTimeRange(wq.added_at || wq.created_at, filters.value.time)) continue
+      if (!kpExact.value && filters.value.time !== 'all' && !isWithinTimeRange(wq.added_at || wq.created_at, filters.value.time)) continue
 
       // 标签筛选
-      if (filters.value.tag !== 'all') {
+      if (!kpExact.value && filters.value.tag !== 'all') {
         const question = wq.question || wq
         const tags = question.tags_source === 'manual'
           ? (question.manual_tags || [])
