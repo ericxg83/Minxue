@@ -403,23 +403,22 @@ function renderSecuredBar(stats) {
 
 function renderKnowledgeDetail(knowledgeDiagnosis) {
   const rows = (knowledgeDiagnosis || [])
-    .filter(k => k && (k.wrongCount || 0) >= 2)
-    .sort((a, b) => (b.wrongCount - a.wrongCount) || (a.accuracy - b.accuracy))
-    .slice(0, 18)
+    .filter(k => k && (k.wrongCount || 0) >= 1)
+    .slice(0, 18) // 后端唯一排名，家长报告与诊断页同序同数
   if (rows.length === 0) return ''
   // r137 收敛：旧版每行按正确率上色（红/橙/绿/蓝四档），24 行 = 24 个彩色条，
   // 实测占全文 32% 的彩色元素（221/688）—— 附录页本该是最安静的部分。
   // 现在：统一主蓝，**只有正确率 < 50%**（真正需要立刻关注的）才标红。
   const trs = rows.map(k => {
-    const low = k.accuracy < 50
+    const low = (k.rank || 99) <= 3
     const c = low ? T.danger : T.primary
-    const w = Math.max(2, Math.min(100, k.accuracy))
+    const w = Math.max(2, Math.min(100, k.accuracy ?? Math.min(100, (k.wrongCount || 0) * 20)))
     return `<tr>
       <td class="kd-sub">${escapeHtml(k.subject)}</td>
       <td class="kd-tag">${escapeHtml(k.tag)}</td>
-      <td class="kd-c kd-wrong">${k.wrongCount}/${k.totalCount}</td>
+      <td class="kd-c kd-wrong">待处理 ${k.wrongCount} 道</td>
       <td class="kd-barcell"><div class="kd-bar-track"><div class="kd-bar-fill" style="width:${w}%;background:${c}"></div></div></td>
-      <td class="kd-c kd-acc">${k.accuracy}%</td>
+      <td class="kd-c kd-acc">${k.accuracy == null ? '全时段' : k.accuracy + '%'}</td>
     </tr>`
   }).join('')
   return `<div class="kd-card">

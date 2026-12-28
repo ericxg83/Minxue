@@ -7,6 +7,7 @@ import {
 } from '../services/examDiagnosisService.js'
 import { checkReferenceDerivation } from '../utils/referenceDerivation.js'
 import { classifyQuestionResult } from '../utils/questionResultCaliber.js'
+import { fetchUnifiedWeakness, fetchClassWeakness } from '../services/diagnosisAggregateService.js'
 
 /**
  * 整卷拆段诊断路由（2026-12-28 负责人拍板）
@@ -379,34 +380,21 @@ router.get('/red-yellow/:studentId', async (req, res) => {
   try {
     const { studentId } = req.params
     if (!UUID_RE.test(studentId)) return bad(res, 'studentId 不是合法 uuid')
-    const { rows: stuRows } = await query(`SELECT grade FROM ${TABLES.STUDENTS} WHERE id = $1`, [studentId]).catch(() => ({ rows: [] }))
-    const scope = semesterScopeForGrade(stuRows[0]?.grade)
-    const { rows: diagQs } = await query(
-      `SELECT q.id, q.is_correct, q.review_status, q.answer_source, q.updated_at, q.student_answer,
-              COALESCE(m.knowledge_point, q.knowledge_point) AS kp, m.error_code, rq.score,
-              EXISTS (SELECT 1 FROM diag_assignments a
-                      JOIN ${TABLES.TASKS} t ON t.generated_exam_id = a.generated_exam_id
-                      WHERE a.student_id = q.student_id
-                        AND EXISTS (SELECT 1 FROM ${TABLES.GENERATED_EXAMS} e
-                                     WHERE e.id = a.generated_exam_id
-                                       AND e.question_ids @> jsonb_build_array(q.id::text))) AS has_sheet
-         FROM ${TABLES.QUESTIONS} q
-         LEFT JOIN diag_marks m ON m.question_id = q.id
-         LEFT JOIN resource_questions rq ON rq.id = q.source_resource_question_id
-        WHERE q.student_id = $1 AND q.source_kind = 'diagnosis' ORDER BY q.question_number, q.id`,
-      [studentId]
-    )
-    const results = diagQs.map(q => {
-      // ⛔ 未交卷段题不算判定（表默认值/旧判定不得冒充诊断丢分，2026-12-28 实证）
-      const bucket = q.has_sheet ? classifyQuestionResult(q) : 'unjudged'
-      return { knowledgePoint: q.kp, correct: bucket === 'correct' ? true : bucket === 'wrong' ? false : null,
-        errorCode: q.error_code, score: q.score, at: q.updated_at }
-    }).filter(r => kpInScope(r.knowledgePoint, scope))
-    const freq = await oldPoolFreq(studentId, scope)
-    const { red, yellow, top2 } = computeRedYellow(results, freq)
-    const { ranking, top3, suspended } = computeWeaknessRanking(results, freq, scope || [])
-    res.json({ success: true, red, yellow, top2, ranking, top3, suspended, diagQuestionCount: diagQs.length, judgedCount: results.filter(r => r.correct != null).length })
+    // 单一聚合（2026-12-28 重构）：Top3/知识点表/备课/档案共用同一 ranking，
+    // 卡上 pendingCount 与看错题精确过滤列表同口径。
+    const u = await fetchUnifiedWeakness(studentId)
+    const red = u.ranking.filter(r => r.lostCount > 0).map(r => ({ ...r, light: 'red' }))
+    const yellow = u.suspended.filter(r => r.lostCount === 0).map(r => ({ ...r, light: 'yellow' }))
+    res.json({ success: true, red, yellow, top2: u.top3.slice(0, 2),
+      ranking: u.ranking, top3: u.top3, suspended: u.suspended, counts: u.counts,
+      caliber: u.caliber, scopeKnown: u.scopeKnown,
+      diagQuestionCount: u.diagQuestionCount, judgedCount: u.judgedCount })
   } catch (e) { bad(res, e.message, 500) }
+})
+
+router.get('/class-weakness', async (req, res) => {
+  try { res.json({ success: true, ...(await fetchClassWeakness()) }) }
+  catch (e) { bad(res, e.message, 500) }
 })
 
 /** 老师确认弱项（最后拍板，系统候选不自动生效） */

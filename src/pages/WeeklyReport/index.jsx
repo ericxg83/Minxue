@@ -163,9 +163,7 @@ export default function WeeklyReport() {
   const knowledgeDiagnosis = reportData?.knowledgeDiagnosis || []
 
   // 高频薄弱点（按错误次数排序取前 3，与 PC 端一致）
-  const topWeakTags = [...knowledgeDiagnosis]
-    .sort((a, b) => (b.wrongCount || 0) - (a.wrongCount || 0))
-    .slice(0, 3)
+  const topWeakTags = knowledgeDiagnosis.slice(0, 3) // 后端唯一排名，手机电脑同数不重排
 
   // 最薄弱知识点
   let weakestTag = ''
@@ -414,18 +412,18 @@ export default function WeeklyReport() {
                             {k.tag}
                           </span>
                           <span style={{ fontSize: 'var(--fs-11)', color: T.textTer, marginRight: '8px', flexShrink: 0 }}>
-                            错{k.wrongCount}/{k.totalCount}题
+                            待处理{k.wrongCount}道
                           </span>
                           <span style={{
                             fontSize: 'var(--fs-11)', fontWeight: 700, flexShrink: 0,
                             color: colorForAccuracy(k.accuracy), minWidth: '38px', textAlign: 'right'
                           }}>
-                            {k.accuracy}%
+                            {k.accuracy == null ? '全时段' : `${k.accuracy}%`}
                           </span>
                         </div>
                         <div style={{ height: '6px', borderRadius: 'var(--radius-3)', background: T.borderLight, overflow: 'hidden' }}>
                           <div style={{
-                            height: '100%', width: `${Math.max(0, Math.min(100, k.accuracy))}%`,
+                            height: '100%', width: `${Math.max(0, Math.min(100, k.accuracy ?? Math.min(100, (k.wrongCount || 0) * 20)))}%`,
                             background: colorForAccuracy(k.accuracy), borderRadius: 'var(--radius-3)',
                             transition: 'width 0.3s ease'
                           }} />

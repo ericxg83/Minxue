@@ -64,7 +64,7 @@
 
       <!-- 主体：薄弱点 / 最近作业 / 最近重练 -->
       <section id="detail-main" class="main-grid" aria-label="学生学习详情">
-        <ContentCard title="薄弱知识点" description="掌握度偏低，建议优先安排定向重练" class="span-2">
+        <ContentCard title="薄弱知识点" description="掌握度表口径（全时段）；弱项 Top3 以学习诊断页统一排名为准" class="span-2">
           <div v-if="weakness.length" class="weak-list">
             <div v-for="point in weakness" :key="point.kpId" class="weak-row">
               <div class="weak-main">
@@ -167,7 +167,7 @@
           >
             <div class="action-tile__body">
               <div class="action-tile__title">学习诊断</div>
-              <div class="action-tile__meta">薄弱 {{ weakness.length }} 个 · 已掌握 {{ masteredKpCount }} 个</div>
+              <div class="action-tile__meta">薄弱考点 {{ weakness.length }} 个 · 已掌握考点 {{ masteredKpCount }} 个</div>
             </div>
             <el-icon class="action-tile__arrow"><ArrowRight /></el-icon>
           </button>
@@ -290,7 +290,8 @@ const pendingExams = computed(() => exams.value.filter(e => !isReviewed(examRevi
 const gradedExams = computed(() => exams.value.filter(e => isReviewed(examReviewState(e))).length)
 const recentTasks = computed(() => tasks.value.slice(0, 5))
 const recentExams = computed(() => exams.value.slice(0, 5))
-const masteredKpCount = computed(() => weakness.value.filter(w => w.mastery >= 80).length)
+// 已掌握考点数从全量掌握度表筛（旧版从薄弱列表 mastery<60 里筛 ≥80，恒为 0）
+const masteredKpCount = computed(() => mastery.value.filter(m => Number(m.mastery ?? m.masteryScore ?? 0) >= 80).length)
 
 const kpiItems = computed(() => {
   const sid = student.value?.id

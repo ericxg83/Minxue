@@ -46,6 +46,6 @@ test('真卷种子：带图题图址齐全（杨浦5+闵行8），种子写 geom
   assert.match(seed, /geometry_image_url/)
   assert.match(seed, /is_correct, answer_source, student_answer, review_status/)
   assert.match(seed, /NULL,NULL,NULL,NULL/)
-  const route = readFileSync(new URL('../server/routes/diagnosis.js', import.meta.url), 'utf8')
-  assert.match(route, /has_sheet \? classifyQuestionResult/)
+  const agg = readFileSync(new URL('../server/services/diagnosisAggregateService.js', import.meta.url), 'utf8')
+  assert.match(agg, /has_sheet \? classifyQuestionResult/)
 })

@@ -32,7 +32,7 @@
           <span v-if="selectedStudentId" class="dx-counts">
             <span>攻克中 <b>{{ weaknessTop3.length }}</b></span>
             <span>挂起 <b>{{ weaknessSuspended.length }}</b></span>
-            <span>已确认掌握 <b>{{ singleHero?.masteredCount || 0 }}</b></span>
+            <span>已确认攻克考点 <b>{{ weaknessCounts.confirmedMasteredKp || 0 }}</b></span>
             <el-tooltip placement="bottom" :show-after="150">
               <template #content><div class="dx-rule-tip">每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）；其余最多 2 个挂起，不进本轮排期，新卷再错立刻置顶，连续 2 套没考到降级归档（不算掌握）。<br/>攻克标准：一次讲解 + 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克。<br/>按实际进度走：整卷拆 3 段做完看 Top3，攻完再换下一套；3+3+3 只是参考节奏，缺勤顺延，一天攻完多个或提前换卷都可以。</div></template>
               <button type="button" class="dx-help" aria-label="弱项规则说明">?</button>
@@ -55,13 +55,13 @@
           <span class="hero-ring-label">全班整体正确率</span>
         </div>
         <div class="hero-main">
-          <div class="hero-caption"><strong>全班概览</strong><span>{{ periodLabel }} · 共 {{ summaryData?.reports?.length || 0 }} 名学生</span></div>
+          <div class="hero-caption"><strong>全班概览</strong><span>{{ periodLabel }}（周期口径）· 有数据 {{ aggregateStats.studentCount }}/共 {{ summaryData?.reports?.length || 0 }} 名学生</span></div>
           <div class="hero-kpis">
             <div class="hero-kpi"><b>{{ aggregateStats.studentCount }}</b><span>有数据学生</span></div>
             <div class="hero-kpi"><b>{{ aggregateStats.totalQuestions }}</b><span>批改题量</span></div>
             <div class="hero-kpi"><b class="warn">{{ aggregateStats.newWrongCount }}</b><span>新增错题</span></div>
-            <div class="hero-kpi"><b class="good">{{ aggregateStats.securedCount }}</b><span>已记住</span></div>
-            <div class="hero-kpi"><b>{{ aggregateStats.notStartedCount }}</b><span>还在攻克</span></div>
+            <div class="hero-kpi"><b class="good">{{ aggregateStats.securedCount }}</b><span>本周期新增错题已记住（题）</span></div>
+            <div class="hero-kpi"><b>{{ aggregateStats.notStartedCount }}</b><span>本周期新增待练（题）</span></div>
           </div>
           <TrophyBar
             :mastered="aggregateStats.masteredCount"
@@ -70,6 +70,17 @@
             :practiced="aggregateStats.practicedCount"
           />
         </div>
+      </section>
+
+      <section v-if="!selectedStudentId && classWeakness.length" class="dx-class-weak" aria-label="全班高频弱项">
+        <header><h2>全班高频弱项</h2><span>数学 · 本学期范围 · 全时段 · 按受影响人数排序</span></header>
+        <div class="dx-class-weak__rows">
+          <div v-for="w in classWeakness.slice(0, 8)" :key="w.knowledgePoint" class="dx-class-weak__row">
+            <strong>{{ w.knowledgePoint }}</strong>
+            <span>{{ w.students }} 名学生受影响 · 待处理错题 {{ w.pendingCount }} 道<template v-if="w.scoreLost"> · 诊断卷丢 {{ w.scoreLost }} 分</template></span>
+          </div>
+        </div>
+        <p class="dx-class-weak__note">本周动作：先看下方「发现问题」里重点关注的学生，点进单学生诊断按 Top3 安排讲解与重练；家长报告在选中学生后于页头导出。</p>
       </section>
 
       <section v-if="!selectedStudentId" class="diagnosis-layout">
@@ -93,7 +104,7 @@
               <el-avatar :size="34">{{ report.student.name?.slice(0, 1) }}</el-avatar>
               <div class="student-identity"><strong>{{ report.student.name }}</strong><small>{{ report.student.grade || '暂无年级' }}</small></div>
               <StatusTag :tone="studentRiskLevel(report).key === 'critical' ? 'danger' : studentRiskLevel(report).key === 'attention' ? 'warning' : studentRiskLevel(report).key === 'error' ? 'danger' : 'success'">{{ studentRiskLevel(report).label }}</StatusTag>
-              <div class="student-metrics"><span><b>{{ hasStats(report) ? `${report.stats.accuracy}%` : '—' }}</b>正确率</span><span><b>{{ hasStats(report) ? report.stats.newWrongCount : '—' }}</b>新增错题</span><span><b>{{ hasStats(report) ? securedOf(report.stats) : '—' }}</b>已掌握</span></div>
+              <div class="student-metrics"><span><b>{{ hasStats(report) ? `${report.stats.accuracy}%` : '—' }}</b>正确率</span><span><b>{{ hasStats(report) ? report.stats.newWrongCount : '—' }}</b>新增错题</span><span><b>{{ hasStats(report) ? securedOf(report.stats) : '—' }}</b>本周期已记住题</span></div>
               <div class="student-next"><span>建议动作</span><strong>{{ studentRiskLevel(report).key === 'error' ? '取数失败，请稍后重试' : !hasStats(report) ? '等待有效学习数据' : studentRiskLevel(report).key === 'critical' ? '优先查看错题并安排重练' : studentRiskLevel(report).key === 'attention' ? '检查薄弱知识点' : '保持观察' }}</strong></div>
               <el-icon class="row-arrow"><ArrowRight /></el-icon>
             </article>
@@ -118,7 +129,7 @@
         <section class="dx-top3" aria-label="弱项 Top3">
           <header class="dx-top3__head">
             <h2>弱项 Top3：先攻这三个</h2>
-            <span>本轮只攻这三个，攻完再补位</span>
+            <span>本轮只攻这三个，攻完再补位 · 全时段口径（数学·本学期范围）</span>
           </header>
           <div v-if="weaknessTop3.length" class="dx-cards">
             <article v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="dx-card" :class="{ 'is-first': i === 0 }">
@@ -128,16 +139,11 @@
               </div>
               <h3>{{ item.knowledgePoint }}</h3>
               <div class="dx-card__metrics">
-                <template v-if="item.lostCount > 0">
-                  <span><b>{{ item.lostCount }}</b>错几道</span>
-                  <span><b>{{ item.scoreLost }}</b>丢多少分</span>
-                </template>
-                <template v-else>
-                  <span><b>{{ item.oldFreq }}</b>已有错题次数</span>
-                  <span><b>—</b>诊断卷暂未丢分</span>
-                </template>
+                <span><b>{{ item.pendingCount ?? item.oldFreq }}</b>待处理错题（道）</span>
+                <span v-if="item.lostCount > 0"><b>{{ item.scoreLost }}</b>诊断卷丢分</span>
+                <span v-else><b>—</b>诊断卷暂未丢分</span>
               </div>
-              <p class="dx-card__meta">来源：{{ item.source }}<template v-if="item.lostCount > 0 && item.oldFreq">（已有错题 {{ item.oldFreq }} 次）</template></p>
+              <p class="dx-card__meta">来源：{{ item.source }} · 原始错题行 {{ item.rawCount ?? item.oldFreq }}（含已掌握/重复）</p>
               <p v-if="item.lastWrongAt || item.oldLastWrongAt" class="dx-card__meta">最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</p>
               <div class="dx-card__actions">
                 <button type="button" class="dx-btn" @click="openWrongBook(item)">看错题</button>
@@ -151,12 +157,12 @@
             <div v-for="item in weaknessSuspended" :key="item.knowledgePoint" class="dx-suspended__row">
               <strong>{{ item.knowledgePoint }}</strong>
               <span v-if="item.lostCount > 0">错 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · {{ item.source }}</span>
-              <span v-else>已有错题 {{ item.oldFreq }} 次 · {{ item.source }}</span>
+              <span v-else>待处理错题 {{ item.pendingCount ?? item.oldFreq }} 道 · {{ item.source }}</span>
             </div>
           </div>
           <details class="dx-conquered">
-            <summary>已攻克 / 已掌握（{{ singleHero?.securedCount || 0 }}）</summary>
-            <p>已记住 {{ singleHero?.securedCount || 0 }} 题 · 其中已确认掌握 {{ singleHero?.masteredCount || 0 }} 题。攻克标准：一次讲解 + 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克。</p>
+            <summary>本周期错题去向（题数口径）</summary>
+            <p>{{ periodLabel }}新增错题中已记住 {{ singleHero?.securedCount || 0 }} 题（其中完全掌握 {{ singleHero?.masteredCount || 0 }} 题）；已确认攻克考点 {{ weaknessCounts.confirmedMasteredKp || 0 }} 个（考点口径，与题数分开）。攻克标准：一次讲解 + 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克。</p>
           </details>
         </section>
 
@@ -176,8 +182,8 @@
               <div class="hero-kpi"><b>{{ singleHero.completedTasks }}<small v-if="singleHero.totalTasks">/{{ singleHero.totalTasks }}</small></b><span>完成作业</span></div>
               <div class="hero-kpi"><b>{{ singleHero.totalQuestions }}</b><span>批改题量</span></div>
               <div class="hero-kpi"><b class="warn">{{ singleHero.newWrongCount }}</b><span>新增错题</span></div>
-              <div class="hero-kpi"><b class="good">{{ singleHero.securedCount }}</b><span>已记住</span></div>
-              <div class="hero-kpi"><b>{{ singleHero.notStartedCount }}</b><span>还在攻克</span></div>
+              <div class="hero-kpi"><b class="good">{{ singleHero.securedCount }}</b><span>本周期已记住（题）</span></div>
+              <div class="hero-kpi"><b>{{ singleHero.notStartedCount }}</b><span>本周期新增待练（题）</span></div>
             </div>
             <TrophyBar
               :mastered="singleHero.masteredCount"
@@ -306,38 +312,32 @@
         <ContentCard
           v-if="currentStudentDetail?.knowledgeDiagnosis?.length"
           class="knowledge-diagnosis"
-          title="最该练的知识点"
-          :description="`按错误次数排序 · 共 ${weakKnowledge.length} 个知识点出过错 · ${
-            weakKnowledgeCount > TOP_KNOWLEDGE_ROWS
-              ? `先看最严重的 ${TOP_KNOWLEDGE_ROWS} 个`
-              : '已全部列出'}`"
+          title="知识点弱项表（与 Top3 同口径）"
+          :description="`全时段 · 数学本学期范围 · 与 Top3 同一排名不重排 · 共 ${weakKnowledge.length} 个考点`"
           flush
         >
           <template #actions>
             <button v-if="weakKnowledge.length > TOP_KNOWLEDGE_ROWS" type="button" class="kp-toggle" @click="knowledgeExpanded = !knowledgeExpanded">
-              {{ knowledgeExpanded ? '只看最严重的' : `展开全部 ${weakKnowledge.length} 个` }}
+              {{ knowledgeExpanded ? '只看前 5 个' : `展开全部 ${weakKnowledge.length} 个` }}
             </button>
           </template>
           <DataTable :data="knowledgeRows" size="small" empty-text=" ">
-            <el-table-column prop="tag" label="知识点" min-width="180"><template #default="{ row }"><div class="knowledge-name"><strong>{{ row.tag }}</strong><small>{{ row.subject || '其他' }}</small></div></template></el-table-column>
-            <el-table-column label="当前掌握" width="130"><template #default="{ row }"><StatusTag :tone="knowledgeLevel(row).key === 'critical' ? 'danger' : knowledgeLevel(row).key === 'attention' ? 'warning' : 'success'">{{ knowledgeLevel(row).label }} · {{ row.accuracy }}%</StatusTag></template></el-table-column>
-            <el-table-column label="错题表现" width="130"><template #default="{ row }"><strong :class="{ 'danger-text': row.wrongCount >= 3 }">最近错误 {{ row.wrongCount }} 次</strong><small class="table-sub">共 {{ row.totalCount }} 题</small></template></el-table-column>
-            <el-table-column label="最近变化" width="150"><template #default="{ row }"><div v-if="knowledgeChange(row).prevWrong != null" class="recent-change"><strong :class="knowledgeChange(row).tone === 'down' ? 'change-good' : knowledgeChange(row).tone === 'up' ? 'change-bad' : ''">{{ knowledgeChange(row).deltaText }}</strong><small class="table-sub">上周 {{ knowledgeChange(row).prevWrong }} 次</small></div><div v-else class="recent-change"><strong class="change-new">本周新增</strong><small class="table-sub">上周未出现</small></div></template></el-table-column>
-            <el-table-column label="建议动作" min-width="220"><template #default="{ row }"><div class="table-action"><span>{{ getDiagnosisAction(row) }}</span><el-button text type="primary" @click.stop="openWrongBook">加入重练</el-button></div></template></el-table-column>
+            <el-table-column label="排名" width="64"><template #default="{ row }"><strong>{{ row.rank }}</strong></template></el-table-column>
+            <el-table-column prop="tag" label="知识点" min-width="180"><template #default="{ row }"><div class="knowledge-name"><strong>{{ row.tag }}</strong><small>{{ row.subject || '数学' }}</small></div></template></el-table-column>
+            <el-table-column label="待处理错题" width="120"><template #default="{ row }"><strong :class="{ 'danger-text': row.wrongCount >= 3 }">{{ row.wrongCount }} 道</strong><small class="table-sub">原始行 {{ row.rawCount }}（含已掌握/重复）</small></template></el-table-column>
+            <el-table-column label="空题" width="80"><template #default="{ row }">{{ row.blankCount || 0 }} 道</template></el-table-column>
+            <el-table-column label="诊断卷丢分" width="110"><template #default="{ row }">{{ row.lostCount ? `${row.lostCount} 道 · ${row.scoreLost} 分` : '暂未丢分' }}</template></el-table-column>
+            <el-table-column label="建议动作" min-width="200"><template #default="{ row }"><div class="table-action"><span>{{ getDiagnosisAction(row) }}</span><el-button text type="primary" @click.stop="openWrongBook({ knowledgePoint: row.tag })">看错题</el-button></div></template></el-table-column>
           </DataTable>
-          <p v-if="!knowledgeExpanded && weakKnowledge.length > TOP_KNOWLEDGE_ROWS" class="kp-note">
-            其余 {{ weakKnowledge.length - TOP_KNOWLEDGE_ROWS }} 个知识点多为「错 1 次、正确率 90% 以上」，
-            不占首屏；点右上角可展开查看。
-          </p>
         </ContentCard>
 
-        <ContentCard v-if="studentSuggestions.length" class="student-suggestions" title="本周备课建议（按 KP）" :description="`${currentStudentName} · ${periodLabel}`" flush>
+        <ContentCard v-if="studentSuggestions.length" class="student-suggestions" title="备课建议（与 Top3 同口径）" :description="`${currentStudentName} · 全时段弱项排名前 5`" flush>
           <div class="student-suggestion-list">
             <article v-for="(s, idx) in studentSuggestions" :key="s.kpName" class="student-suggestion-card">
               <header>
                 <div class="rank-pill small">{{ idx + 1 }}</div>
                 <strong>{{ s.kpName }}</strong>
-                <span class="meta-inline">错题 {{ s.wrongCount }} · 空题 {{ s.blankCount }}</span>
+                <span class="meta-inline">待处理错题 {{ s.wrongCount }} 道 · 其中空题 {{ s.blankCount }} 道</span>
               </header>
               <div v-if="s.errorDistribution?.length" class="mini-error-dist">
                 <div v-for="e in s.errorDistribution.slice(0, 3)" :key="e.errorType" class="mini-error-row">
@@ -367,24 +367,6 @@
                   :student-name="currentStudentName || ''"
                   @exam-created="onRetryExamCreated"
                 />
-              </div>
-            </ContentCard>
-
-            <ContentCard v-if="retryProgressVisible" title="重练战绩" :description="`${retryProgress.examCount} 份卷 · ${retryProgress.retriedCount} 题`" flush>
-              <div class="dx__rail-body">
-                <div class="rail-stats">
-                  <div class="rail-stat">
-                    <b :class="{ 'is-good': (retryProgress.retryAccuracy || 0) >= 60 }">{{ retryProgress.retryAccuracy }}<small>%</small></b>
-                    <span>重练正确率</span>
-                  </div>
-                  <div class="rail-stat">
-                    <b class="is-good">{{ retryProgress.pushedToBasic }}</b>
-                    <span>推进到已记住</span>
-                  </div>
-                </div>
-                <p class="rail-note">
-                  答对 {{ retryProgress.correctCount }} 题 · 未通过回到待练 {{ retryProgress.stillNew }} 题
-                </p>
               </div>
             </ContentCard>
 
@@ -590,6 +572,11 @@ function openMoreDiagnosis() {
 }
 const weaknessTop3 = ref([])
 const weaknessSuspended = ref([])
+const weaknessCounts = ref({})
+const classWeakness = ref([])
+async function loadClassWeakness() {
+  try { const d = await apiRequest('/diagnosis/class-weakness'); classWeakness.value = d?.classWeakness || [] } catch { classWeakness.value = [] }
+}
 async function loadWeaknessTop3(id) {
   weaknessTop3.value = []
   weaknessSuspended.value = []
@@ -599,6 +586,7 @@ async function loadWeaknessTop3(id) {
     if (String(selectedStudentId.value) !== String(id)) return
     weaknessTop3.value = Array.isArray(data?.top3) ? data.top3 : []
     weaknessSuspended.value = Array.isArray(data?.suspended) ? data.suspended.slice(0, 2) : []
+    weaknessCounts.value = data?.counts || {}
   } catch { weaknessTop3.value = []; weaknessSuspended.value = [] }
 }
 
@@ -617,7 +605,7 @@ watch(selectedStudentId, (id) => {
 onMounted(async () => {
   // 学生名单与全班统计互不依赖（统计只看周期），并行发省一个往返；
   // 下方 ?studentId= 处理仍等两者都回来再跑。
-  await Promise.all([loadStudents(), loadSummary()])
+  await Promise.all([loadStudents(), loadSummary(), loadClassWeakness()])
   // 单生入口（学生档案「学习诊断」/ 首页下钻）带 ?studentId=
   // 历史实现不读该参数，点进来永远停在全班概览，老师还要在下拉里再选一次人。
   const requestedStudentId = String(route.query.studentId || '')
@@ -839,9 +827,9 @@ const retryProgressVisible = computed(() => !!retryProgress.value && retryProgre
 // 且 NextActions 会把全错知识点合并成一条「合并讲一节」。
 
 function getDiagnosisAction(row) {
-  if (row.accuracy < 60 || row.wrongCount >= 3) return '优先讲解，次日重练'
-  if (row.accuracy < 80 || row.wrongCount >= 2) return '安排变式，观察独立完成'
-  return '暂不加题，后续复测巩固'
+  if ((row.rank || 99) <= 3) return '本轮 Top3：优先讲解 + 同类新题'
+  if ((row.rank || 99) <= 5) return '挂起观察，新卷再错置顶'
+  return '暂不加题，后续真卷复测'
 }
 
 const reportsWithData = computed(() => (summaryData.value?.reports || []).filter(r => r.stats?.totalQuestions > 0))
@@ -916,8 +904,8 @@ const singleHero = computed(() => {
 })
 const overviewStats = computed(() => selectedStudentId.value && currentStudentDetail.value?.stats ? currentStudentDetail.value.stats : aggregateStats.value)
 const attentionReports = computed(() => [...(summaryData.value?.reports || [])].sort((a, b) => studentRiskScore(b) - studentRiskScore(a)))
-const weakKnowledge = computed(() => [...(currentStudentDetail.value?.knowledgeDiagnosis || [])].sort((a, b) => b.wrongCount - a.wrongCount || a.accuracy - b.accuracy))
-const weakKnowledgeCount = computed(() => weakKnowledge.value.filter(row => row.accuracy < 80 || row.wrongCount >= 2).length)
+const weakKnowledge = computed(() => currentStudentDetail.value?.knowledgeDiagnosis || []) // 后端唯一排名，前端不重排
+const weakKnowledgeCount = computed(() => weakKnowledge.value.length)
 // r134：知识点表默认只出最严重的 5 行（见模板注释里的 7622px 教训）
 const TOP_KNOWLEDGE_ROWS = 5
 const knowledgeExpanded = ref(false)
@@ -1053,9 +1041,9 @@ function openWrongBook(item) {
   router.push({ path: `/students/${selectedStudentId.value}`, query: kp ? { kp } : {} })
 }
 function knowledgeLevel(row) {
-  if (row.accuracy < 60 || row.wrongCount >= 3) return { key: 'critical', label: '较弱' }
-  if (row.accuracy < 80 || row.wrongCount >= 2) return { key: 'attention', label: '待巩固' }
-  return { key: 'normal', label: '稳定' }
+  if ((row.rank || 99) <= 3) return { key: 'critical', label: '本轮攻克' }
+  if ((row.rank || 99) <= 5) return { key: 'attention', label: '挂起' }
+  return { key: 'normal', label: '观察' }
 }
 </script>
 
@@ -1209,4 +1197,10 @@ function knowledgeLevel(row) {
   .dx-card:not(.is-first) .dx-card__meta{display:none}
   .dx-counts{gap:9px;font-size:11px}
 }
+.dx-class-weak{margin-bottom:16px;padding:18px 20px;border:1px solid var(--wb-border-light);border-radius:var(--wb-radius-md);background:var(--wb-bg-card)}
+.dx-class-weak header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.dx-class-weak h2{margin:0;font-size:17px}.dx-class-weak header span{color:var(--wb-text-tertiary);font-size:11px}
+.dx-class-weak__rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:14px}
+.dx-class-weak__row{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:10px;background:var(--wb-bg-elevated)}
+.dx-class-weak__row span{color:var(--wb-text-secondary);font-size:11px}.dx-class-weak__note{margin:12px 0 0;color:var(--wb-text-secondary);font-size:12px}
+@media(max-width:760px){.dx-class-weak__rows{grid-template-columns:1fr}}
 </style>

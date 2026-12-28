@@ -185,7 +185,7 @@ test('⛔ 页面主数字必须是「已记住」= 完全 + 基本（不能退�
   assert.match(VIEW, /securedCount: mastered \+ basic/, '单生 hero 必须有 securedCount')
   assert.match(VIEW, /securedCount: totals\.mastered \+ totals\.basic/, '全班概览必须有 securedCount')
   assert.ok(VIEW.includes('已记住'), '页面必须出现「已记住」这个口径')
-  assert.ok(VIEW.includes('还在攻克'), '第三个 KPI 必须是「还在攻克」而不是「待复习」（语义更准）')
+  assert.ok(VIEW.includes('本周期新增待练'), '第三个 KPI 须明标周期口径（2026-12-28 重构改名）')
   // 战果条组件必须在（r133 已从 MasteryBar 改名 TrophyBar）
   assert.match(VIEW, /<TrophyBar/, 'hero 必须挂战果条')
   assert.match(TROPHY, /已拿下/, '战果条要说清「已拿下 N 道」')

@@ -21,12 +21,12 @@ test('学习诊断：学生名单与全班统计并行，?studentId= 处理在�
   const vue = read('WeeklyReportWorkbench.vue')
   const mount = vue.slice(vue.indexOf('onMounted(async () => {'))
   assert.ok(
-    mount.includes('await Promise.all([loadStudents(), loadSummary()])'),
+    mount.includes('await Promise.all([loadStudents(), loadSummary(), loadClassWeakness()])'),
     '学生名单与全班统计须 Promise.all 并行'
   )
   assert.ok(!mount.includes('await loadStudents()\n  await loadSummary()'), '不得回到串行')
   assert.ok(
-    mount.indexOf('Promise.all([loadStudents(), loadSummary()])') <
+    mount.indexOf('Promise.all([loadStudents(), loadSummary(), loadClassWeakness()])') <
       mount.indexOf('requestedStudentId'),
     '?studentId= 处理须在两者都回来之后'
   )

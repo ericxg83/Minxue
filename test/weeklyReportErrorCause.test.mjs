@@ -27,7 +27,7 @@ export function collectFailures(root) {
   if (api !== null) {
     if (!/error_type/.test(api)) fails.push('weeklyReport.js: 未按 error_type 聚合（错因链路断）')
     if (!/errorDistribution/.test(api)) fails.push('weeklyReport.js: 未返回 errorDistribution 字段')
-    if (!/is_blank IS NOT TRUE/.test(api)) fails.push('weeklyReport.js: 错因聚合必须排除空题（is_blank IS NOT TRUE）')
+    if (!api.includes('空题未作答')) fails.push('weeklyReport.js: 错因聚合必须空题单列统一口径（空题未作答）')
   }
 
   const gen = read('src/utils/weeklyReportGenerator.js')

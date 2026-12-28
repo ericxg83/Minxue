@@ -3,6 +3,7 @@ import { query, TABLES } from '../config/neon.js'
 import { parsePeriod, getIsoWeek, getPeriodRange, toLocalYmd, exclusiveEndYmd } from '../utils/period.js'
 import { sqlCorrectExpr, sqlWrongExpr } from '../utils/questionResultCaliber.js'
 import { healStaleCompletenessForPeriod } from '../services/questionCompletenessSync.js'
+import { fetchUnifiedWeakness, ratioDistribution, WEAKNESS_CALIBER, PERIOD_CALIBER } from '../services/diagnosisAggregateService.js'
 
 const router = Router()
 
@@ -235,7 +236,15 @@ export async function fetchStudentWeeklyReport(studentId, options = {}) {
     )
 
     // 6. 本周知识点诊断（与 prev 周期共用 fetchKnowledgeDiagnosis，保证口径一致）
-    const knowledgeDiagnosis = await fetchKnowledgeDiagnosis(studentId, periodStart, periodEnd)
+    // 弱项唯一口径（2026-12-28）：知识点表与 Top3 同 ranking 同顺序，
+    // wrongCount=待处理去重（与看错题列表一致），不再 ai_tags 展开/假正确率。
+    const weakness = await fetchUnifiedWeakness(studentId).catch(() => null)
+    const knowledgeDiagnosis = (weakness?.ranking || []).map(r => ({
+      subject: '数学', tag: r.knowledgePoint, wrongCount: r.pendingCount,
+      totalCount: r.pendingCount + r.masteredRows, rawCount: r.rawCount,
+      blankCount: r.blankCount, lostCount: r.lostCount, scoreLost: r.scoreLost,
+      rank: r.rank, accuracy: null,
+    }))
 
     // 7. 每日正确率趋势（本周批改题目按日期分组）
     const { rows: trendRows } = await query(
@@ -369,17 +378,27 @@ export async function fetchStudentWeeklyReport(studentId, options = {}) {
       WHERE wq.student_id = $1
         AND wq.added_at >= $2
         AND wq.added_at < $3
-        AND (wq.is_blank IS NOT TRUE)
       GROUP BY COALESCE(NULLIF(wq.error_type, ''), '未分析')
       ORDER BY count DESC`,
       [studentId, periodStart, periodEnd]
     )
-    const errorTotal = errorTypeRows.reduce((s, r) => s + r.count, 0)
-    const errorDistribution = errorTypeRows.map(r => ({
-      errorType: r.error_type,
-      count: r.count,
-      ratio: errorTotal > 0 ? Math.round((r.count / errorTotal) * 100) : 0
-    }))
+    // 空题统一口径（2026-12-28）：空题单列「空题未作答」计入分布，
+    // 与备课建议/知识点表同总数；占比最大余数法和=100%。
+    const { rows: blankRows } = await query(
+      `SELECT COUNT(*)::int AS count FROM ${TABLES.WRONG_QUESTIONS}
+        WHERE student_id = $1 AND added_at >= $2 AND added_at < $3 AND is_blank IS TRUE`,
+      [studentId, periodStart, periodEnd])
+    const errCounts = {}
+    for (const r of errorTypeRows) errCounts[r.error_type] = (errCounts[r.error_type] || 0) + r.count
+    // error_type 行已含空题行时避免双计：空题行 error_type 多为空→落「未分析」，
+    // 故先从未分析里扣除空题数再单列。
+    const blankCount = blankRows[0]?.count || 0
+    if (blankCount > 0) {
+      errCounts['未分析'] = Math.max(0, (errCounts['未分析'] || 0) - blankCount)
+      if (!errCounts['未分析']) delete errCounts['未分析']
+      errCounts['空题未作答'] = blankCount
+    }
+    const errorDistribution = ratioDistribution(errCounts)
 
     // 组合掌握状态统计（mastered / 基本掌握 / 待复习 三态）
     const { masteredCount, basicMasteredCount, notStartedCount, pendingCount } =
@@ -416,7 +435,13 @@ export async function fetchStudentWeeklyReport(studentId, options = {}) {
     }
 
     // 按学科分组诊断：每科取 TOP5 薄弱知识点，附占比与掌握标签
-    const subjectDiagnosis = buildSubjectDiagnosis(knowledgeDiagnosis, subjectAccuracyMap)
+    const subjectDiagnosis = knowledgeDiagnosis.length ? [{
+      subject: '数学', accuracy: subjectAccuracyMap['数学'] ?? null,
+      topTags: knowledgeDiagnosis.slice(0, 5).map(k => ({
+        tag: k.tag, wrongCount: k.wrongCount, totalCount: k.totalCount,
+        accuracy: null, ratio: 0, masteryLabel: '待攻克',
+      })),
+    }] : []
 
     // 每日趋势（周模式补全 7 天，月/全部模式不生成趋势）
     const dailyTrend = isWeekMode ? buildDailyTrend(trendRows, periodStart) : []
@@ -434,7 +459,7 @@ export async function fetchStudentWeeklyReport(studentId, options = {}) {
     //     铁律 9：slim 重练卷不写 questions 表，判题结果只信任 tasks.result。
     const { rows: retryHistoryRows } = await query(
       `SELECT
-         to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS date,
+         to_char(updated_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS date,
          COALESCE((result->>'questionCount')::int, 0) AS question_count,
          COALESCE((result->>'correctCount')::int, 0)  AS correct_count
        FROM ${TABLES.TASKS}
@@ -442,9 +467,9 @@ export async function fetchStudentWeeklyReport(studentId, options = {}) {
          AND task_type = 'wrong_retry'
          AND deleted_at IS NULL
          AND (result->>'questionCount') IS NOT NULL
-         AND created_at >= $2
-         AND created_at < $3
-       ORDER BY created_at ASC`,
+         AND updated_at >= $2
+         AND updated_at < $3
+       ORDER BY updated_at ASC`,
       [studentId, periodStart, periodEnd]
     )
     const retryHistory = retryHistoryRows.map(r => ({
@@ -480,6 +505,8 @@ export async function fetchStudentWeeklyReport(studentId, options = {}) {
         weekNum
       },
       stats,
+      weakness,
+      calibers: { weakness: WEAKNESS_CALIBER, period: PERIOD_CALIBER },
       knowledgeDiagnosis,
       subjectDiagnosis,
       errorDistribution,
@@ -578,9 +605,11 @@ router.get('/', async (req, res) => {
          WHERE added_at >= $1 AND added_at < $2
          GROUP BY student_id`),
       fetchDim('status',
-        `SELECT student_id, lifecycle_status, COUNT(*)::int AS count
+        `SELECT student_id, lifecycle_status, COUNT(*)::int AS count,
+                COUNT(*) FILTER (WHERE COALESCE(practice_count, 0) >= 1)::int AS practiced,
+                COUNT(*) FILTER (WHERE COALESCE(error_count, 0) >= 2)::int AS repeated
          FROM ${TABLES.WRONG_QUESTIONS}
-         WHERE added_at >= $1 AND created_at < $2
+         WHERE added_at >= $1 AND added_at < $2
          GROUP BY student_id, lifecycle_status`)
     ])
 
@@ -617,7 +646,7 @@ router.get('/', async (req, res) => {
     const statusByStudent = new Map()
     for (const r of statusDim.rows) {
       if (!statusByStudent.has(r.student_id)) statusByStudent.set(r.student_id, [])
-      statusByStudent.get(r.student_id).push({ lifecycle_status: r.lifecycle_status, count: r.count })
+      statusByStudent.get(r.student_id).push({ lifecycle_status: r.lifecycle_status, count: r.count, practiced: r.practiced, repeated: r.repeated })
     }
 
     const reports = studentRows.map(student => {
@@ -641,6 +670,8 @@ router.get('/', async (req, res) => {
             masteredCount,
             basicMasteredCount,
             notStartedCount,
+            practicedCount: sRows.reduce((a, r) => a + (r.practiced || 0), 0),
+            repeatWrongCount: sRows.reduce((a, r) => a + (r.repeated || 0), 0),
             pendingCount
           }
         }
@@ -798,7 +829,7 @@ export async function fetchPeriodCompare(studentId, { periodStart, periodEnd, mo
   const { masteredCount, basicMasteredCount, notStartedCount, pendingCount } =
     splitMasteryStates(statusRows.rows)
   const q = questionRows.rows[0]
-  const knowledgeDiagnosis = await fetchKnowledgeDiagnosis(studentId, periodStart, periodEnd)
+  const knowledgeDiagnosis = [] // 弱项唯一口径全时段，不做周期排名对比
 
   return {
     period: {

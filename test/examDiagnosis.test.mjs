@@ -194,7 +194,7 @@ test('学生诊断页三层UI：Top3真卡+挂起灰条+已攻克折叠，其余
   assert.match(weekly, /看错题/)
   assert.match(weekly, /继续攻克/)
   assert.match(weekly, /dx-suspended__row/) // 挂起灰底紧凑条
-  assert.match(weekly, /已攻克 \/ 已掌握/) // 已攻克折叠底部
+  assert.match(weekly, /本周期错题去向/) // 已攻克折叠底部（题数口径改名）
   assert.match(weekly, /更多诊断（走势 · 错因 · 知识点 · 备课建议 · 重练）/) // 其余折叠
   // Top3 在折叠区之前（不与走势/错因抢首屏）
   assert.ok(weekly.indexOf('dx-top3') < weekly.indexOf('dx-more'))
@@ -217,9 +217,9 @@ test('诊断页点验五修：范围过滤/排序稳定/看错题带考点/返�
   assert.match(wrong, /setSearchQuery\(kp0\)/)
   const store = read('src/workbench/stores/wrongBookStore.js')
   assert.match(store, /q\.knowledge_point/) // 搜索认知识点，不只题干
-  const route = read('server/routes/diagnosis.js')
-  assert.match(route, /semesterScopeForGrade\(stuRows\[0\]\?\.grade\)/)
-  assert.doesNotMatch(route, /SEMESTER_SCOPE\[/)
+  const agg = read('server/services/diagnosisAggregateService.js')
+  assert.match(agg, /semesterScopeForGrade\(stuRows\[0\]\?\.grade\)/)
+  assert.doesNotMatch(agg, /SEMESTER_SCOPE\[/)
 })
 
 test('看错题考点精确过滤+规则文案确认版（2026-12-28 复点残留）', async () => {

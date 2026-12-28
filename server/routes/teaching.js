@@ -5,6 +5,7 @@ import {
   aggregateKnowledgeSuggestions,
   fillTeachingAdvice
 } from '../services/teachingSuggestionsService.js'
+import { fetchUnifiedWeakness } from '../services/diagnosisAggregateService.js'
 
 const router = Router()
 
@@ -53,11 +54,17 @@ router.get('/student-suggestions', async (req, res) => {
       offset = p.offset
     }
 
-    const raw = await aggregateKnowledgeSuggestions({
-      studentIds: [studentId],
-      periodStart,
-      periodEnd
-    })
+    // 备课建议与 Top3 同一弱项口径/唯一排名（2026-12-28 重构），
+    // 不再本周期 ai_tags 展开另排一套；空题口径与错因分布一致。
+    const u = await fetchUnifiedWeakness(studentId)
+    const raw = u.ranking.slice(0, 5).map(r => ({
+      kpName: r.knowledgePoint, subject: '数学',
+      wrongCount: r.pendingCount, blankCount: r.blankCount,
+      studentCount: 1, errorDistribution: r.errorDistribution,
+      topErrorType: r.errorDistribution[0]?.errorType || null,
+      topErrorRatio: r.errorDistribution[0]?.ratio || 0,
+      sampleQuestions: [], rank: r.rank, caliber: u.caliber,
+    }))
     const suggestions = await fillTeachingAdvice(raw, 'single')
 
     res.json({
