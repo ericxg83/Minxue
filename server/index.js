@@ -520,7 +520,23 @@ const sendDedupFailed = (res, failedTask) => res.status(409).json({
 // 失败必须打日志：静默吞掉会让文件一直挂在存储上，排障无线索（r157 教训）。
 const cleanupUploadedImages = async (images, label) => {
   for (const img of images) {
-    try { const urlObj = new URL(img.image_url); const ossPath = urlObj.pathname.replace(/^\//, ''); await deleteFile(ossPath) } catch (e) { console.error(`  [${label}] OSS 清理失败:`, e.message) }
+    try {
+      const urlObj = new URL(img.image_url)
+      const ossPath = urlObj.pathname.replace(/^\//, '')
+      // 防误删闸（2026-12-28 整卷原图 404 事故）：对象只要还被任一任务/
+      // 题目引用就绝不删——清理删掉被引用对象，整卷图永久丢失。
+      // 查询失败走 catch 不删，宁可留孤儿文件占额度。
+      const { rows } = await query(
+        `SELECT (SELECT COUNT(*) FROM ${TABLES.TASKS}
+                  WHERE image_url LIKE '%' || $1 OR images::text LIKE '%' || $1)
+              + (SELECT COUNT(*) FROM ${TABLES.QUESTIONS}
+                  WHERE image_url LIKE '%' || $1) AS refs`, [ossPath])
+      if (Number(rows[0]?.refs || 0) > 0) {
+        console.warn(`  [${label}] OSS 对象仍被引用，跳过删除: ${ossPath}`)
+        continue
+      }
+      await deleteFile(ossPath)
+    } catch (e) { console.error(`  [${label}] OSS 清理失败:`, e.message) }
   }
 }
 
@@ -593,9 +609,7 @@ const createTaskFromImages = async ({ images, taskNameResolved, resolvedStudentI
         )
         if (dup.length > 0) {
           console.log(`[Upload Dedup] 23505 兜底命中: 新上传被合并到 taskId=${dup[0].id}`)
-          for (const img of images) {
-            try { const urlObj = new URL(img.image_url); const ossPath = urlObj.pathname.replace(/^\//, ''); await deleteFile(ossPath) } catch (e) { console.error('  [Upload Dedup] 孤儿文件清理失败:', e.message) }
-          }
+          await cleanupUploadedImages(images, 'Upload Dedup')
           return { outcome: 'dedup', task: dup[0] }
         }
       } catch (recoveryErr) {

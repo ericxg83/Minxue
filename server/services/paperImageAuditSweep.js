@@ -85,7 +85,7 @@ export async function sweepPaperImageAudit() {
   try {
     // 目标卷：陆晨曦 12/24 创建、17 题（非删非排除）
     const { rows: targets } = await query(
-      `SELECT t.id, t.status, t.created_at, t.image_url, t.images,
+      `SELECT t.id, t.status, t.created_at, t.image_url, t.images, t.content_hash,
               (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
                 WHERE q.task_id = t.id AND q.deleted_at IS NULL
                   AND COALESCE(q.review_status,'') <> 'exclude') AS qcount
@@ -147,6 +147,24 @@ export async function sweepPaperImageAudit() {
         })),
         probes: probeMeta.map((m, i) => ({ ...m, ...results[i] })),
       }
+      const { rows: hashRows } = await query(
+        `SELECT COUNT(*)::int AS same_hash_tasks FROM ${TABLES.TASKS}
+          WHERE content_hash IS NOT NULL AND content_hash = $1 AND id <> $2`,
+        [target.content_hash, target.id])
+      const { rows: refRows } = await query(
+        `SELECT COUNT(*)::int AS same_url_refs FROM ${TABLES.TASKS}
+          WHERE id <> $1 AND (image_url = ANY($2::text[]) OR images::text LIKE '%' || $3 || '%')`,
+        [target.id, pageUrls, pageUrls[0] || '___none___'])
+      const { rows: stemRows } = await query(
+        `SELECT question_number, length(COALESCE(content,'')) AS stem_len,
+                (options IS NOT NULL AND options::text NOT IN ('[]','null')) AS has_options
+           FROM ${TABLES.QUESTIONS}
+          WHERE task_id = $1 AND deleted_at IS NULL AND is_correct IS NULL
+          ORDER BY question_number`, [target.id])
+      targetOut.hasContentHash = !!target.content_hash
+      targetOut.sameHashTasks = hashRows[0]?.same_hash_tasks ?? null
+      targetOut.sameUrlRefs = refRows[0]?.same_url_refs ?? null
+      targetOut.unjudgedStems = stemRows
     }
     // 存量：近30天任务页图探活（限120卷）+ 未判定选择题分类
     const { rows: recent } = await query(
@@ -182,6 +200,18 @@ export async function sweepPaperImageAudit() {
       targetCandidates: targets.map(t => ({ prefix: String(t.id).slice(0, 8), qcount: t.qcount, status: t.status })),
       stock: { tasks: recent.length, pageImages: stockUrls.length, byStatus },
       unjudgedChoice: choiceRows[0] || null,
+      bothPresentChoice: (await query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE q.review_status IS NOT NULL)::int AS human_touched,
+                COUNT(*) FILTER (WHERE q.answer_exception_reason IS NOT NULL)::int AS has_reason,
+                COUNT(*) FILTER (WHERE t.status = 'reviewed')::int AS task_reviewed,
+                COUNT(*) FILTER (WHERE q.review_status IS NULL
+                                   AND q.answer_exception_reason IS NULL)::int AS clean
+           FROM ${TABLES.QUESTIONS} q JOIN ${TABLES.TASKS} t ON t.id = q.task_id
+          WHERE q.deleted_at IS NULL AND q.is_correct IS NULL
+            AND q.question_type IN ('choice','single_choice','multiple_choice','选择题')
+            AND COALESCE(btrim(q.student_answer),'') <> ''
+            AND COALESCE(btrim(q.answer),'') <> ''`)).rows[0] || null,
     }
     return _lastRun
   } finally { _running = false }
