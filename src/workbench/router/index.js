@@ -106,6 +106,14 @@ const routes = [
     meta: { requiresPC: false }
   },
   {
+    // 整卷拆段诊断（2026-12-28）：真卷拆 3 段找弱项，红黄灯定强攻；
+    // 页面按手机 390px 单列设计，requiresPC false。
+    path: '/diagnosis',
+    name: 'Diagnosis',
+    component: () => import('../views/DiagnosisWorkbench.vue'),
+    meta: { requiresPC: false }
+  },
+  {
     path: '/worksheets',
     name: 'WorksheetMgr',
     component: () => import('../views/WorksheetManagement.vue'),

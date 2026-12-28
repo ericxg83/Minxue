@@ -79,6 +79,7 @@ import { migrateQuestionOptionImages } from './migrations/065_add_question_optio
 import { migratePaperBankFolders } from './migrations/066_paper_bank_folders.js'
 import { migrateCuratedQuestions } from './migrations/067_curated_questions.js'
 import { migrateCuratedChapterIds } from './migrations/068_curated_chapter_ids.js'
+import { migrateDiagnosisBridge } from './migrations/069_diagnosis_bridge.js'
 import { scheduleNightParse, scheduleWeeklyDiagnosis } from './services/nightParseService.js'
 import { scheduleWeeklyMissingFigureCheck } from './services/missingFigureMonitorService.js'
 
@@ -167,6 +168,7 @@ import quotaRouter from './routes/quota.js'
 import weekendHandoutRouter from './routes/weekendHandout.js'
 import teachingMarksRouter from './routes/teachingMarks.js'
 import curatedQuestionsRouter from './routes/curatedQuestions.js'
+import diagnosisRouter from './routes/diagnosis.js'
 import { runErrorDiagnosis } from './services/diagnosisService.js'
 import { cleanupStudentData } from './services/dataCleanupService.js'
 import { getStudentMastery } from './services/knowledgeMasteryService.js'
@@ -6095,6 +6097,8 @@ app.use('/api/resources', resourcesRouter)
 app.use('/api/paper-bank', paperBankRouter)
 // 好题甄选（2026-11-17）：跨来源收藏（错题+试卷题），只存引用+标签
 app.use('/api/curated-questions', curatedQuestionsRouter)
+// 整卷拆段诊断（2026-12-28）：题库勾题→选学生→二维码专项卷桥 + 红黄灯/掌握度分源
+app.use('/api/diagnosis', diagnosisRouter)
 app.use('/api/teaching', teachingRouter)
 app.use('/api/variants', variantsRouter)
 // r137（负责人裁决）：「我的讲义」/「班级备课」属伪需求，
@@ -6231,7 +6235,8 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
         ['migrateQuestionOptionImages', migrateQuestionOptionImages],
         ['migratePaperBankFolders', migratePaperBankFolders],
         ['migrateCuratedQuestions', migrateCuratedQuestions],
-        ['migrateCuratedChapterIds', migrateCuratedChapterIds]
+        ['migrateCuratedChapterIds', migrateCuratedChapterIds],
+        ['migrateDiagnosisBridge', migrateDiagnosisBridge]
       ])
     } catch (err) {
       console.error('数据库迁移失败:', err.message)

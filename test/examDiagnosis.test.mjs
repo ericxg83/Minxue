@@ -1,0 +1,94 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  splitIntoSegments, computeRedYellow, masteryIndicators,
+  poolConflicts, validateImportPaper, isDailyReviewExamName, ERROR_CODES,
+} from '../server/services/examDiagnosisService.js'
+
+// 上海期末卷典型结构：选择6 + 填空12 + 解答7 = 25 题
+const paper = [
+  ...Array.from({ length: 6 }, (_, i) => ({ question_no: i + 1, question_type: 'choice' })),
+  ...Array.from({ length: 12 }, (_, i) => ({ question_no: i + 7, question_type: 'fill' })),
+  ...Array.from({ length: 7 }, (_, i) => ({ question_no: i + 19, question_type: 'answer' })),
+]
+
+test('拆段：段1选择+前填空约10题，段2剩余填空+前2解答，段3剩余解答，原序不乱', () => {
+  const [s1, s2, s3] = splitIntoSegments(paper)
+  assert.equal(s1.length, 10)
+  assert.deepEqual(s1.map(q => q.question_no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  assert.deepEqual(s2.map(q => q.question_no), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+  assert.deepEqual(s3.map(q => q.question_no), [21, 22, 23, 24, 25])
+})
+
+test('拆段：题型异常时三等分兜底，每段非空', () => {
+  const qs = Array.from({ length: 9 }, (_, i) => ({ question_no: i + 1, question_type: 'answer' }))
+  const segs = splitIntoSegments(qs)
+  assert.deepEqual(segs.map(s => s.length), [3, 3, 3])
+  assert.deepEqual(splitIntoSegments([]), [[], [], []])
+})
+
+test('红黄灯：丢分+旧池高频=红灯双证；全对+旧池高频=黄灯；Top2优先红灯', () => {
+  const results = [
+    { knowledgePoint: '二次根式', correct: false }, { knowledgePoint: '二次根式', correct: false },
+    { knowledgePoint: '一元二次方程', correct: false },
+    { knowledgePoint: '直角三角形', correct: true }, { knowledgePoint: '直角三角形', correct: true },
+    { knowledgePoint: '实数', correct: false },
+    { knowledgePoint: '未判定考点', correct: null },
+  ]
+  const { red, yellow, top2 } = computeRedYellow(results, { '二次根式': 9, '一元二次方程': 5, '直角三角形': 7, '实数': 1 })
+  assert.deepEqual(red.map(r => r.knowledgePoint), ['二次根式', '一元二次方程'])
+  assert.ok(red.every(r => r.dual))
+  assert.deepEqual(yellow.map(r => r.knowledgePoint), ['直角三角形'])
+  assert.deepEqual(top2.map(r => r.knowledgePoint), ['二次根式', '一元二次方程'])
+})
+
+test('红黄灯：红灯不足2个时按丢分补且标单证', () => {
+  const { top2 } = computeRedYellow(
+    [{ knowledgePoint: '有理数', correct: false }, { knowledgePoint: '一元一次方程', correct: false }],
+    { '有理数': 4 }
+  )
+  assert.equal(top2.length, 2)
+  assert.equal(top2[0].dual, true)
+  assert.equal(top2[1].dual, false)
+})
+
+test('掌握度分源：三指标不合并，原题回访不计，样本不足明示', () => {
+  const events = [
+    ...Array.from({ length: 6 }, () => ({ sourceKind: 'homework', correct: true })),
+    { sourceKind: 'diagnosis', correct: false }, { sourceKind: 'retest', correct: true },
+    { sourceKind: 'training', correct: true }, { sourceKind: 'training', correct: true },
+    { sourceKind: 'original_retry', correct: true },
+    { sourceKind: 'diagnosis', correct: null },
+  ]
+  const m = masteryIndicators(events)
+  assert.equal(m.daily.total, 6); assert.equal(m.daily.sampleEnough, true)
+  assert.equal(m.exam.total, 2); assert.equal(m.exam.sampleEnough, false)
+  assert.equal(m.transfer.total, 2); assert.equal(m.transfer.rate, 100)
+})
+
+test('三池隔离：同题跨池冲突，同池不冲突', () => {
+  const used = [{ resourceQuestionId: 'a', pool: 'diagnosis' }, { resourceQuestionId: 'b', pool: 'training' }]
+  assert.deepEqual(poolConflicts(used, ['a', 'c'], 'training'), ['a'])
+  assert.deepEqual(poolConflicts(used, ['b'], 'training'), [])
+})
+
+test('导入校验：缺来源区/学年报错，解答只有结论 warning，缺答案报错', () => {
+  const bad = validateImportPaper({ name: 'x', grade: '八年级', questions: [{ questionNo: 19, questionType: 'answer', content: '计算', answer: '2', knowledgePoint: '二次根式' }] })
+  assert.ok(bad.errors.some(e => e.includes('来源区')))
+  assert.ok(bad.warnings.some(w => w.reason.includes('推导')))
+  const noAns = validateImportPaper({ name: 'x', district: '松江区', schoolYear: '2025-2026第一学期', grade: '八年级', questions: [{ questionNo: 1, questionType: 'choice', content: 'q', answer: '' }] })
+  assert.ok(noAns.errors.some(e => e.includes('参考答案')))
+  const ok = validateImportPaper({
+    name: '松江八上期末', district: '松江区', schoolYear: '2025-2026第一学期', grade: '八年级', pool: 'diagnosis',
+    questions: [{ questionNo: 19, questionType: 'answer', content: '计算√8', answer: '2√2', analysis: '√8=√(4×2)=2√2，所以结果为2√2', knowledgePoint: '二次根式' }],
+  })
+  assert.deepEqual(ok.errors, [])
+  assert.deepEqual(ok.warnings, [])
+})
+
+test('每日复习卷命名与错因快码词表', () => {
+  assert.ok(isDailyReviewExamName('期末复习 Day13'))
+  assert.ok(isDailyReviewExamName('Day09 复习'))
+  assert.ok(!isDailyReviewExamName('松江八上期末·诊断第1段'))
+  assert.deepEqual(ERROR_CODES, ['计算', '概念', '模型审题', '推理漏解'])
+})
