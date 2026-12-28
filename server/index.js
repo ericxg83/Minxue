@@ -174,6 +174,7 @@ import teachingMarksRouter from './routes/teachingMarks.js'
 import curatedQuestionsRouter from './routes/curatedQuestions.js'
 import diagnosisRouter from './routes/diagnosis.js'
 import { seedDiagnosisPapers, getDiagnosisPaperSeedDiagnostics } from './services/diagnosisPaperSeed.js'
+import { executeApprovedDiagnosisSwitches } from './services/diagnosisSwitchExecute.js'
 import { isDailyReviewExamName } from './services/examDiagnosisService.js'
 import { runErrorDiagnosis } from './services/diagnosisService.js'
 import { cleanupStudentData } from './services/dataCleanupService.js'
@@ -346,6 +347,7 @@ app.get('/api/health', async (req, res) => {
       return {
         dailyReviewStopped: !!byKey.daily_review_stopped?.stopped,
         oldPoolFrozen: !!byKey.old_pool_frozen?.frozen,
+        oldPoolFrozenCount: byKey.old_pool_frozen?.count ?? null,
         freezeOldPoolCandidates: frozen.rows[0].n,
         clearStalledQueueCandidates: stalled.rows.filter(r => isDailyReviewExamName(r.name)).length,
       }
@@ -6302,6 +6304,17 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       console.log(`📚 诊断真卷种子：${seeded.papers.map(p => `${p.district}${p.grade} ${p.questionCount}题`).join('；')}`)
     } catch (err) {
       console.error('诊断真卷种子入库失败:', err.message)
+    }
+
+    // 三开关执行（2026-12-28 老师拍板 1停每日计划、2冻结旧池；3清停滞不动）：
+    // 一次性，开关落库后永不重跑；仅托管实例执行，本机 dev 共库不误触。
+    if (process.env.RENDER) {
+      try {
+        const sw = await executeApprovedDiagnosisSwitches()
+        console.log(`🔀 诊断开关：停每日计划=${sw.dailyReviewStopped} 冻结旧池=${sw.oldPoolFrozen}（${sw.frozenCount}道） 本次执行=${sw.executed.join(',') || '无（已执行过）'}`)
+      } catch (err) {
+        console.error('诊断开关执行失败:', err.message)
+      }
     }
 
     // 启动清残：练习册答案解析寄生在本进程内，进程重启后状态会永远停在 'parsing'
