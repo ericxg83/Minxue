@@ -803,7 +803,7 @@ test('试卷图加载失败自动重试：PaperViewerPanel不留老师手动点'
   assert.ok(src.includes('正在自动重试'))
   assert.ok(/imgRetryCount\.value >= 2/.test(src), '自动重试封顶2次后才显示失败')
   assert.ok(src.includes('20000'), '20秒没到达才自动重试（12秒同址重发打断在途下载、首开22秒实锤后放宽）')
-  assert.ok(/onImgError[\s\S]{0,120}scheduleImgRetry\(\)/.test(src))
+  assert.ok(/onImgError[\s\S]{0,400}scheduleImgRetry\(\)/.test(src), '三址回退都失败后才同址重试/报错')
 })
 
 test('锚点落在下一题题干行时不判切答案：陈昊煜Day07第1页整页无框回归', () => {

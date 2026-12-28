@@ -28,9 +28,13 @@ const INDEX_JS = path.join(ROOT, 'server', 'index.js')
 
 /** 从源码里取出「上传去重孤儿文件清理」那一行（只取这一行） */
 function findDedupCleanupLine(src) {
-  return src
-    .split('\n')
-    .filter((l) => l.includes('Upload Dedup') && l.includes('deleteFile'))
+  // 2026-12-28 起去重清理统一走 cleanupUploadedImages（带防误删引用闸），
+  // 锁的形态改为：调用行 + 清理函数内的失败日志行，两行都要在。
+  const lines = src.split('\n')
+  return [
+    ...lines.filter((l) => l.includes("cleanupUploadedImages(images, 'Upload Dedup')")),
+    ...lines.filter((l) => l.includes('OSS 清理失败') && l.includes('console.error')),
+  ]
 }
 
 /** 空 catch（静默吞错）的形态 */
@@ -47,15 +51,15 @@ function judge(line) {
 test('回归锁文件存在且能定位到上传去重的清理行', () => {
   const src = fs.readFileSync(INDEX_JS, 'utf-8')
   const lines = findDedupCleanupLine(src)
-  assert.equal(lines.length, 1, `期望唯一一行上传去重清理代码，实际 ${lines.length} 行`)
+  assert.equal(lines.length, 2, `期望去重调用行+清理日志行共2行，实际 ${lines.length} 行`)
 })
 
 test('上传去重分支清理孤儿文件失败会打日志（不是静默吞错）', () => {
   const src = fs.readFileSync(INDEX_JS, 'utf-8')
   const lines = findDedupCleanupLine(src)
-  const { hasLog, notSilent } = judge(lines[0])
-  assert.ok(hasLog, `清理行必须打日志，实际行：${lines[0].trim()}`)
-  assert.ok(notSilent, `清理行不得是空 catch（静默吞错），实际行：${lines[0].trim()}`)
+  const { hasLog, notSilent } = judge(lines[1])
+  assert.ok(hasLog, `清理行必须打日志，实际行：${lines[1].trim()}`)
+  assert.ok(notSilent, `清理行不得是空 catch（静默吞错），实际行：${lines[1].trim()}`)
 })
 
 test('反向自检：内联合成旧写法（空 catch）在同一套判据下必判红', () => {
@@ -69,7 +73,7 @@ test('反向自检：内联合成旧写法（空 catch）在同一套判据下�
 
 test('反向自检：新旧两行确实不同（判据不是自始至终碰巧相等）', () => {
   const src = fs.readFileSync(INDEX_JS, 'utf-8')
-  const newLine = findDedupCleanupLine(src)[0]
+  const newLine = findDedupCleanupLine(src)[1]
   const oldLine =
     "                try { const urlObj = new URL(img.image_url); const ossPath = urlObj.pathname.replace(/^\\//, ''); await deleteFile(ossPath) } catch (e) { /* ignore */ }"
   assert.notEqual(newLine, oldLine, '新旧写法相同 ⇒ 这个回归锁等于没设')
