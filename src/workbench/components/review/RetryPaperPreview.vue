@@ -24,7 +24,11 @@
 
     <!-- 卷面 -->
     <div v-else class="rpp-sheet" aria-label="重练卷卷面预览">
-      <header class="rpp-head">
+      <header class="rpp-head" :class="{ 'rpp-head--qr': qrDataUrl }">
+        <figure v-if="qrDataUrl" class="rpp-qr">
+          <img :src="qrDataUrl" alt="扫码交卷二维码" />
+          <figcaption>扫码交卷</figcaption>
+        </figure>
         <h3 class="rpp-title">{{ title || '错题重练' }}</h3>
         <p v-if="studentName" class="rpp-sub">{{ studentName }}</p>
         <div class="rpp-info">
@@ -117,12 +121,18 @@ import { resolveQuestionDisplayStem } from '../../../utils/questionStem'
 // （按 question_ids 顺序分块）不一致，题型混合时预览与打印出来的卷会对不上。
 import { buildRetryPaperOrder, RETRY_PAPER_BLOCKS, difficultyStars } from '../../../utils/retryPaperOrder'
 import MathRender from '../MathRender.vue'
+import { generateQRDataUrl } from '../../../utils/qrDataUrl'
 
 const props = defineProps({
   questionIds: { type: Array, default: () => [] },
   title: { type: String, default: '' },
   studentName: { type: String, default: '' },
+  // 与打印卷面同一 qrContent（buildRetryTaskUrl(taskId)）：预览右上角同码，
+  // 老师预览即可扫码验证；不传则不显示（教师版/无任务卷面）。
+  qrContent: { type: String, default: '' },
 })
+
+const qrDataUrl = computed(() => generateQRDataUrl(props.qrContent, 260))
 
 const loading = ref(false)
 const loadError = ref('')
@@ -284,7 +294,11 @@ watch(() => props.questionIds, load, { deep: true })
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
-.rpp-head { border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 12px; }
+.rpp-head { position: relative; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 12px; }
+.rpp-head--qr { min-height: 104px; padding-right: 112px; }
+.rpp-qr { position: absolute; top: 0; right: 0; margin: 0; text-align: center; background: #fff; }
+.rpp-qr img { width: 92px; height: 92px; display: block; }
+.rpp-qr figcaption { font-size: 11px; color: #555; margin-top: 2px; }
 .rpp-title { font-size: 19px; font-weight: var(--wb-fw-bold); letter-spacing: 1px; margin: 0; }
 .rpp-sub { margin: 2px 0 0; color: #555; font-size: 12px; }
 .rpp-info {
@@ -352,9 +366,8 @@ watch(() => props.questionIds, load, { deep: true })
 .rpp-ans-area { margin: 4px 0 2px 32px; }
 .rpp-ans-line {
   display: block;
-  border-bottom: 1px solid #d0d0d0;
-  height: 26px;
-  margin-bottom: 3px;
+  height: 28px;
+  margin-bottom: 2px;
 }
 
 /* ── 抽屉内嵌提示 ── */

@@ -178,7 +178,7 @@ body { font-family:'Microsoft YaHei','PingFang SC','Noto Sans SC','SimSun','Minx
 .opt { font-size:12px; line-height:1.5; word-break:break-word; }
 .fill-line { width:200px; border-bottom:1.5px solid #333; margin:5px 0 2px 32px; height:26px; }
 .ans-area { margin:4px 0 2px 32px; }
-.ans-line { border-bottom:1px solid #d0d0d0; height:28px; margin-bottom:3px; }
+.ans-line { height:30px; margin-bottom:2px; }
 .footer { text-align:center; font-size:11px; color:#999; margin-top:16px; padding-top:6px; border-top:1px solid #ddd; }
 .qr-container { position:absolute; top:20px; right:32px; text-align:center; background:#fff; padding:4px; }
 .qr-canvas { width:130px; height:130px; display:block; }

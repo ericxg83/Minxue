@@ -1,4 +1,4 @@
-import qrcode from 'qrcode-generator'
+import { generateQRDataUrl } from './qrDataUrl'
 import renderMathInElement from 'katex/dist/contrib/auto-render.mjs'
 import { KATEX_CSS_WITH_FONTS as katexCss } from './katexCssWithFonts'
 import { isSvgCode } from './geometryDisplay'
@@ -92,42 +92,6 @@ function escapeHtml(text) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-}
-
-function generateQRDataUrl(text, size = 140) {
-  try {
-    const qr = qrcode(0, 'M')
-    qr.addData(text)
-    qr.make()
-
-    const canvas = document.createElement('canvas')
-    canvas.width = size
-    canvas.height = size
-    const ctx = canvas.getContext('2d')
-
-    const cellSize = size / qr.getModuleCount()
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, size, size)
-    ctx.fillStyle = '#000000'
-
-    for (let row = 0; row < qr.getModuleCount(); row++) {
-      for (let col = 0; col < qr.getModuleCount(); col++) {
-        if (qr.isDark(row, col)) {
-          ctx.fillRect(
-            Math.floor(col * cellSize),
-            Math.floor(row * cellSize),
-            Math.ceil(cellSize),
-            Math.ceil(cellSize)
-          )
-        }
-      }
-    }
-
-    return canvas.toDataURL('image/png')
-  } catch (e) {
-    console.warn('QR code generation failed:', e)
-    return null
-  }
 }
 
 /**

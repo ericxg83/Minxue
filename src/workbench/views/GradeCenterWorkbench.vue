@@ -325,8 +325,9 @@
           <RetryPaperPreview
             :question-ids="previewTask.questionIds"
             :title="previewTask.name"
-          :student-name="previewTask.studentName"
-        />
+            :student-name="previewTask.studentName"
+            :qr-content="buildRetryTaskUrl(previewTask.id)"
+          />
         </div>
       </el-drawer>
 

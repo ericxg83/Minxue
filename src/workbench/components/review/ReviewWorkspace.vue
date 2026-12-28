@@ -66,6 +66,7 @@
         :question-ids="blockedQuestionIds"
         :title="store.currentTask?.original_name"
         :student-name="store.currentStudent?.name"
+        :qr-content="store.currentTask?.id ? buildRetryTaskUrl(store.currentTask.id) : ''"
       />
     </div>
 
@@ -148,6 +149,7 @@ import QuestionDetailPanel from './QuestionDetailPanel.vue'
 import RetryPaperPreview from './RetryPaperPreview.vue'
 import ReviewCommandPalette from './ReviewCommandPalette.vue'
 import { RETRY_PAPER_STATE } from '../../utils/retryPaperState'
+import { buildRetryTaskUrl } from '../../../utils/retryTaskUrl'
 
 const props = defineProps({
   // 批改场景（当前仅 homework 题目校对）
