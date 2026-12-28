@@ -30,7 +30,7 @@ test('manualPending 含题干截断等待题', () => {
   const fn = s.slice(s.indexOf('getManualPendingSummary'))
   assert.match(fn, /OR q\.answer_exception_reason LIKE \$1::text \|\| '%'/)
   // 2026-12-25 22:00：原图已丢/缺上一页变体以基础原因为前缀，前缀匹配才不掉出分布
-  assert.match(fn, /\[STEM_TRUNCATED_REASON\]/)
+  assert.match(fn, /\[STEM_TRUNCATED_REASON, 3\]/) // $2=补扫尝试上限，见耗尽口径测试
 })
 
 /** 2026-12-26 10:00 轮：health orphan 4 道中 1 道 noStudentAnswer
@@ -50,6 +50,28 @@ test('manualPending 含学生答案未转录的孤题、不含 blank/补扫池',
   assert.match(fn, /t\.status NOT IN \('pending', 'processing', 'queued'\)/)
   // 补扫池（done/failed 卷缺参考）仍归自动补扫，不进老师待办
   assert.match(fn, /NOT \(t\.status IN \('done', 'failed'\)/)
+  // 只读聚合
+  assert.doesNotMatch(fn, /UPDATE|INSERT|DELETE/)
+})
+
+/** 2026-12-28 20:00 轮：health 实测补扫池 backfillPool=2 且
+ * backlog exhausted=2——自动补扫尝试已达上限出池留人工，但待确认
+ * 分布把整个补扫池排除，这 2 道在首页待确认里看不见。纳入已耗尽的
+ * （attempts>=上限，与 answerBackfillSweep.MAX_BACKFILL_ATTEMPTS 同值），
+ * 仍在自动重试的不进老师待办；无作答分支同口径。 */
+test('manualPending 含补扫尝试耗尽题、不含仍在自动重试的', () => {
+  const s = readFileSync(new URL('../server/services/pendingReviewService.js', import.meta.url), 'utf8')
+  const fn = s.slice(s.indexOf('getManualPendingSummary'))
+  // 尝试记账表左连接（PK 一题一行，不放大计数）
+  assert.match(fn, /LEFT JOIN question_backfill_attempts ba ON ba\.question_id = q\.id/)
+  // 学生有作答：耗尽才进
+  assert.match(fn, /COALESCE\(ba\.attempts, 0\) >= \$2::int/)
+  // 无作答：只排除仍在重试的
+  assert.match(fn, /COALESCE\(ba\.attempts, 0\) < \$2::int/)
+  // 上限参数与补扫上限同值（改一处须改另一处）
+  assert.match(fn, /\[STEM_TRUNCATED_REASON, 3\]/)
+  const sweep = readFileSync(new URL('../server/services/answerBackfillSweep.js', import.meta.url), 'utf8')
+  assert.match(sweep, /export const MAX_BACKFILL_ATTEMPTS = 3/)
   // 只读聚合
   assert.doesNotMatch(fn, /UPDATE|INSERT|DELETE/)
 })

@@ -98,6 +98,7 @@ export async function getManualPendingSummary() {
       FROM ${TABLES.QUESTIONS} q
       JOIN ${TABLES.TASKS} t ON t.id = q.task_id
       LEFT JOIN ${TABLES.STUDENTS} s ON s.id = t.student_id
+      LEFT JOIN question_backfill_attempts ba ON ba.question_id = q.id
      WHERE q.deleted_at IS NULL AND t.deleted_at IS NULL
        AND COALESCE(s.enrollment_status, 'active') <> 'paused'
        AND q.review_status IS NULL AND q.is_correct IS NULL
@@ -122,6 +123,20 @@ export async function getManualPendingSummary() {
          -- 学生有作答的题已退出补扫池等题干清扫，自动推进不了；不进待确认
          -- 分布老师就找不到它（health 实测 5 道）。纳入分布可直达补题干/人工判。
          OR q.answer_exception_reason LIKE $1::text || '%'
+         -- 补扫耗尽口径（2026-12-28）：done/failed 卷缺参考题自动补扫
+         -- 尝试已达上限（$2 与 answerBackfillSweep.MAX_BACKFILL_ATTEMPTS
+         -- 同值）后出池留人工，不再自动推进；此前分布把整个补扫池排除，
+         -- 这类题在首页待确认里看不见（health 实测 exhausted=2）。
+         -- 只纳入已耗尽的，仍在自动重试的（attempts<$2）不进老师待办。
+         OR (t.status IN ('done', 'failed')
+             AND COALESCE(ba.attempts, 0) >= $2::int
+             AND COALESCE(btrim(q.answer), '') <> '此为主观题，无唯一标准答案'
+             AND (q.answer IS NULL OR btrim(q.answer) = ''
+                  OR ${placeholderReferenceSql('q.answer')}
+                  OR COALESCE(q.answer_exception, FALSE) = TRUE)
+             AND (q.answer IS NULL OR btrim(q.answer) = ''
+                  OR ${placeholderReferenceSql('q.answer')}
+                  OR btrim(q.answer) = btrim(COALESCE(q.answer_exception_reason, ''))))
           ))
          -- 无作答孤题口径（2026-12-26）：学生答案没转录出来（空/未作答）、
          -- 非 blank 终态、未判定，health 覆盖分桶记 orphan/noStudentAnswer
@@ -140,7 +155,10 @@ export async function getManualPendingSummary() {
                        OR ${placeholderReferenceSql('q.answer')}
                        OR btrim(q.answer) = btrim(COALESCE(q.answer_exception_reason, '')))
                       AND q.answer_exception_reason LIKE $1::text || '%')
+             -- 补扫池只排除仍在自动重试的；尝试耗尽（attempts>=$2）
+             -- 已出池留人工，无作答的这类题同样进待确认分布（2026-12-28）。
              AND NOT (t.status IN ('done', 'failed')
+                      AND COALESCE(ba.attempts, 0) < $2::int
                       AND COALESCE(btrim(q.answer), '') <> '此为主观题，无唯一标准答案'
                       AND (q.answer IS NULL OR btrim(q.answer) = ''
                            OR ${placeholderReferenceSql('q.answer')}
@@ -150,7 +168,7 @@ export async function getManualPendingSummary() {
                            OR btrim(q.answer) = btrim(COALESCE(q.answer_exception_reason, '')))))
        )
      GROUP BY t.id, t.student_id, s.name, t.original_name, t.status
-     ORDER BY pending_count DESC, t.updated_at DESC`, [STEM_TRUNCATED_REASON])
+     ORDER BY pending_count DESC, t.updated_at DESC`, [STEM_TRUNCATED_REASON, 3])
   const items = rows.map((r) => ({
     taskId: r.task_id,
     studentId: r.student_id,
