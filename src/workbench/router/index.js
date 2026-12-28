@@ -100,6 +100,12 @@ const routes = [
     meta: { requiresPC: true }
   },
   {
+    // 2026-12-28 简单路线：不新增诊断页。旧链接 #/diagnosis 直达曾白屏，
+    // 重定向回原有学生诊断页（学习诊断），不留空白。
+    path: '/diagnosis',
+    redirect: to => ({ path: '/weekly-report', query: to.query })
+  },
+  {
     path: '/weekly-report',
     name: 'WeeklyReport',
     component: () => import('../views/WeeklyReportWorkbench.vue'),

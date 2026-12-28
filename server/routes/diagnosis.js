@@ -402,8 +402,8 @@ router.get('/red-yellow/:studentId', async (req, res) => {
     }).filter(r => !scope || scope.some(s => String(r.knowledgePoint || '').startsWith(s)))
     const freq = await oldPoolFreq(studentId, scope)
     const { red, yellow, top2 } = computeRedYellow(results, freq)
-    const { ranking, top3 } = computeWeaknessRanking(results, freq)
-    res.json({ success: true, red, yellow, top2, ranking, top3, diagQuestionCount: diagQs.length, judgedCount: results.filter(r => r.correct != null).length })
+    const { ranking, top3, suspended } = computeWeaknessRanking(results, freq, scope || [])
+    res.json({ success: true, red, yellow, top2, ranking, top3, suspended, diagQuestionCount: diagQs.length, judgedCount: results.filter(r => r.correct != null).length })
   } catch (e) { bad(res, e.message, 500) }
 })
 

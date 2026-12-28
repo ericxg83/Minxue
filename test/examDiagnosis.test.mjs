@@ -118,12 +118,36 @@ test('简单路线：无新诊断页，段卷进组卷历史，Top3在原学习�
   const { readFileSync, existsSync } = await import('node:fs')
   assert.equal(existsSync(new URL('../src/workbench/views/DiagnosisWorkbench.vue', import.meta.url)), false)
   const router = readFileSync(new URL('../src/workbench/router/index.js', import.meta.url), 'utf8')
-  assert.doesNotMatch(router, /path: '\/diagnosis'/)
+  assert.match(router, /path: '\/diagnosis',\s*redirect:/) // 旧链接重定向原学习诊断页，不白屏、不新开页
   const weekly = readFileSync(new URL('../src/workbench/views/WeeklyReportWorkbench.vue', import.meta.url), 'utf8')
-  assert.match(weekly, /期末真卷弱项 Top3/)
+  assert.match(weekly, /弱项 Top3：先攻这三个/)
+  assert.match(weekly, /挂起区/)
   const seed = readFileSync(new URL('../server/services/diagnosisPaperSeed.js', import.meta.url), 'utf8')
   assert.match(seed, /期末真卷'.*第\$\{segmentNo\}段/s)
   assert.match(seed, /GENERATED_EXAMS/)
   const route = readFileSync(new URL('../server/routes/diagnosis.js', import.meta.url), 'utf8')
   assert.doesNotMatch(route, /三池隔离：.*409/)
+})
+
+test('弱项队列：Top3+挂起最多2，排序地基>考频>丢分，0丢分不冒充', async () => {
+  const { computeWeaknessRanking, weaknessQueueState, conquerTier, canAttackAllFive } =
+    await import('../server/services/examDiagnosisService.js')
+  const freq = {
+    '直角三角形': { count: 9, lastAt: '2026-12-20' },
+    '实数': { count: 3, lastAt: '2026-12-21' },
+    '二次根式': { count: 5, lastAt: '2026-12-22' },
+    '一元二次方程': { count: 4, lastAt: '2026-12-23' },
+    '线段与角': { count: 8, lastAt: '2026-12-24' },
+  }
+  const { top3, suspended } = computeWeaknessRanking([], freq, ['实数', '二次根式', '一元二次方程', '直角三角形'])
+  assert.equal(top3[0].knowledgePoint, '实数') // 地基优先于考频
+  assert.equal(top3.length, 3)
+  assert.equal(suspended.length, 2)
+  assert.ok(top3.every(i => i.lostCount === 0 && i.oldFreq >= 3 && i.source === '已有错题'))
+  assert.equal(weaknessQueueState({ knowledgePoint: 'x' }, { x: { lastSetResult: 'wrong' } }).state, 'promote')
+  assert.equal(weaknessQueueState({ knowledgePoint: 'x' }, { x: { testedSetsMissed: 2 } }).state, 'archived')
+  assert.equal(conquerTier({ explained: true, similarNewCorrect: 2 }).tier, 'initial')
+  assert.equal(conquerTier({ nextPaperCorrect: true }).tier, 'confirmed')
+  assert.ok(canAttackAllFive({ remainingScoreGain: 8, clearedHomeworkDays: 4 }))
+  assert.ok(!canAttackAllFive({ remainingScoreGain: 7, clearedHomeworkDays: 9 }))
 })

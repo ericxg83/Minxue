@@ -83,7 +83,14 @@ export function computeRedYellow(diagResults, oldFreq = {}) {
  * 弱项排序（简单路线）：诊断卷丢分优先、已有错题频次其次，
  * 全部考点入列（单证丢分也排，不只红黄双证），Top3 先攻其余排队。
  */
-export function computeWeaknessRanking(diagResults, oldFreq = {}) {
+export function computeWeaknessRanking(diagResults, oldFreq = {}, scopeOrder = []) {
+  // 排序（2026-12-28 用户确认）：地基 > 考频 > 丢分 > 可修复。
+  // 地基=本学期章节序（越靠前越地基）；考频=已有错题频次+诊断卷出现；
+  // 可修复=丢分题数少而集中者优先（同分时 lostCount 小者先）。
+  const foundationRank = (kp) => {
+    const i = (scopeOrder || []).findIndex(c => String(kp).startsWith(c))
+    return i < 0 ? 99 : i
+  }
   const byKp = new Map()
   for (const r of diagResults || []) {
     const kp = String(r?.knowledgePoint || '').trim()
@@ -98,14 +105,26 @@ export function computeWeaknessRanking(diagResults, oldFreq = {}) {
     }
     byKp.set(kp, cur)
   }
+  // 已有错题高频但诊断卷还没考到/没丢分的考点也要入列（整卷做完前老师先看旧弱项），
+  // lostCount=0 如实保留，前端按「已有错题 N 次」展示，不冒充诊断卷丢分。
+  for (const [kp, v] of Object.entries(oldFreq || {})) {
+    const count = Number(v?.count ?? v ?? 0)
+    if (!byKp.has(kp) && count >= OLD_POOL_HIGH_FREQ) {
+      byKp.set(kp, { knowledgePoint: kp, total: 0, lostCount: 0, correctCount: 0, scoreLost: 0, lastWrongAt: null })
+    }
+  }
   const ranking = [...byKp.values()]
     .map(r => ({ ...r, oldFreq: Number(oldFreq[r.knowledgePoint]?.count ?? oldFreq[r.knowledgePoint] ?? 0),
       oldLastWrongAt: oldFreq[r.knowledgePoint]?.lastAt || null,
       source: r.lostCount > 0 && Number(oldFreq[r.knowledgePoint]?.count ?? oldFreq[r.knowledgePoint] ?? 0) > 0
         ? '诊断卷+已有错题' : r.lostCount > 0 ? '诊断卷' : '已有错题' }))
     .filter(r => r.lostCount > 0 || r.oldFreq >= OLD_POOL_HIGH_FREQ)
-    .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq)
-  return { ranking, top3: ranking.slice(0, 3) }
+    .sort((a, b) => foundationRank(a.knowledgePoint) - foundationRank(b.knowledgePoint)
+      || (b.oldFreq + b.total) - (a.oldFreq + a.total)
+      || b.scoreLost - a.scoreLost
+      || a.lostCount - b.lostCount)
+  // 队列（用户确认）：每轮只攻 Top3；其余最多 2 个挂起（不进排期），超出不存。
+  return { ranking, top3: ranking.slice(0, 3), suspended: ranking.slice(3, 5) }
 }
 
 /**
@@ -171,4 +190,29 @@ export function validateImportPaper(payload) {
 /** 每日复习卷命名判定（期末复习/Day 编号） */
 export function isDailyReviewExamName(name) {
   return /期末复习|Day\s*\d+/i.test(String(name || ''))
+}
+
+/**
+ * 挂起项状态（用户确认）：新卷再错→置顶进下一轮主攻；新卷做对→继续观察；
+ * 连续 2 套没考到→降级归档退出队列（不算掌握）。
+ * history: [{knowledgePoint, testedSetsMissed, lastSetResult:'wrong'|'correct'|null}]
+ */
+export function weaknessQueueState(item, history = {}) {
+  const h = history[item?.knowledgePoint] || {}
+  if (h.lastSetResult === 'wrong') return { state: 'promote', label: '新卷再错，下一轮置顶主攻' }
+  if (Number(h.testedSetsMissed || 0) >= 2) return { state: 'archived', label: '连续2套没考到，降级归档（不算掌握）' }
+  if (h.lastSetResult === 'correct') return { state: 'observe', label: '新卷做对，继续观察' }
+  return { state: 'suspended', label: '挂起，不进本轮排期' }
+}
+
+/** 攻克两档（用户确认，不搞固定延迟冷测） */
+export function conquerTier({ explained = false, similarNewCorrect = 0, nextPaperCorrect = false } = {}) {
+  if (nextPaperCorrect) return { tier: 'confirmed', label: '确认攻克' }
+  if (explained && Number(similarNewCorrect) >= 2) return { tier: 'initial', label: '初步攻克' }
+  return { tier: 'attacking', label: '强攻中' }
+}
+
+/** 破例攻完 5 个的门槛：剩余合计提分≥8 且 ≥4 个作业清零后可用晚托日 */
+export function canAttackAllFive({ remainingScoreGain = 0, clearedHomeworkDays = 0 } = {}) {
+  return Number(remainingScoreGain) >= 8 && Number(clearedHomeworkDays) >= 4
 }

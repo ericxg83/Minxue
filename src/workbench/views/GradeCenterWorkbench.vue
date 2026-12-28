@@ -265,6 +265,16 @@
                 >
                   {{ selectedTask.retryState === RETRY_PAPER_STATE.ISSUED ? '上传答卷' : '补交答卷' }}<el-icon><Upload /></el-icon>
                 </ActionButton>
+                <!-- 打印/二维码：段卷与重练卷同一套（exportWrongBookPDF 带扫码交卷二维码），
+                     老师照旧在组卷历史里打印，学生扫码提交。 -->
+                <ActionButton
+                  v-if="canPrintRetryPaper(selectedTask)"
+                  variant="ghost"
+                  :loading="printingTaskKey === selectedTask.key"
+                  @click="printRetryPaper(selectedTask)"
+                >
+                  打印卷面（带二维码）
+                </ActionButton>
                 <ActionButton variant="primary" @click="openTask(selectedTask)">
                   {{ selectedTask.actionLabel }}<el-icon><ArrowRight /></el-icon>
                 </ActionButton>
@@ -308,6 +318,9 @@
           <p class="paper-preview-drawer__hint">
             这份重练卷已布置，{{ previewTask.statusLabel }}。学生扫码提交答卷并完成 AI 批改后，
             该卷才会进入待复核队列。此页仅供查看卷面内容，不含判定结果。
+          </p>
+          <p class="paper-preview-drawer__hint">
+            <ActionButton variant="ghost" :loading="printingTaskKey === previewTask.key" @click="printRetryPaper(previewTask)">打印卷面（带二维码）</ActionButton>
           </p>
           <RetryPaperPreview
             :question-ids="previewTask.questionIds"
@@ -366,6 +379,8 @@ import {
 import { ElMessage } from 'element-plus'
 import { useNotificationStore } from '../stores/notificationStore'
 import RetryPaperPreview from '../components/review/RetryPaperPreview.vue'
+import { exportWrongBookPDF } from '../../utils/wrongBookPdfExporter'
+import { buildRetryTaskUrl } from '../../utils/retryTaskUrl'
 
 const route = useRoute()
 const router = useRouter()
@@ -980,6 +995,28 @@ function openPaperPreview(task) {
 }
 function closePaperPreview() {
   previewTask.value = null
+}
+const printingTaskKey = ref('')
+function canPrintRetryPaper(task) {
+  return !!task?.id && task.source === 'retry' && Array.isArray(task.questionIds) && task.questionIds.length > 0
+}
+async function printRetryPaper(task) {
+  if (!canPrintRetryPaper(task) || printingTaskKey.value) return
+  printingTaskKey.value = task.key
+  try {
+    await exportWrongBookPDF({
+      studentId: task.studentId,
+      studentName: task.studentName || '学生',
+      questionIds: task.questionIds,
+      title: `${task.studentName || '学生'} - ${task.name}`,
+      showAnswers: false,
+      qrContent: buildRetryTaskUrl(task.id)
+    })
+  } catch (e) {
+    ElMessage.error('打印卷面失败: ' + (e.message || '未知错误'))
+  } finally {
+    printingTaskKey.value = ''
+  }
 }
 
 // ── 补传答卷（2026-11-04）：待学生作答的重练卷，老师在电脑上直接交 ──

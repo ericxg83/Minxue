@@ -143,14 +143,26 @@
         <!-- 期末真卷拆段弱项 Top3（2026-12-28 简单路线）：不另起页面，
              就放在原学习诊断页；段卷在原组卷历史里看/打印/扫码批改。 -->
         <ContentCard
-          v-if="weaknessTop3.length"
-          title="期末真卷弱项 Top3：先攻这三个"
-          description="整卷 3 段做完后，结合诊断卷丢分和已有错题频次排序；攻完一个再排查攻下一个。"
+          title="弱项 Top3：先攻这三个"
+          description="每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）；其余最多 2 个挂起，不进本轮排期。期末前 3+3+3：12/29-31 第一套、1/1-3 攻 Top3、1/4-6 第二套验收。"
         >
-          <div v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="student-metrics">
-            <strong>弱项 {{ i + 1 }} · {{ item.knowledgePoint }}</strong>
-            <span>错了 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · 来源：{{ item.source }}（已有错题 {{ item.oldFreq }} 次）<template v-if="item.lastWrongAt || item.oldLastWrongAt"> · 最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</template></span>
-          </div>
+          <template v-if="weaknessTop3.length">
+            <div v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="student-metrics">
+              <strong>弱项 {{ i + 1 }} · {{ item.knowledgePoint }}</strong>
+              <span v-if="item.lostCount > 0">诊断卷错了 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · 来源：{{ item.source }}（已有错题 {{ item.oldFreq }} 次）<template v-if="item.lastWrongAt || item.oldLastWrongAt"> · 最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</template></span>
+              <span v-else>已有错题 {{ item.oldFreq }} 次 · 来源：已有错题（诊断卷暂未丢分）<template v-if="item.oldLastWrongAt"> · 最近一次错 {{ String(item.oldLastWrongAt).slice(0, 10) }}</template></span>
+            </div>
+          </template>
+          <p v-else class="no-comparison">暂无弱项数据：整卷 3 段做完、批改后这里会出现 Top3；已有错题高频考点也会先列出。</p>
+          <template v-if="weaknessSuspended.length">
+            <p class="no-comparison"><strong>挂起区（不进本轮排期）</strong>：新卷再错立刻置顶进下一轮；连续 2 套没考到降级归档（不算掌握）。</p>
+            <div v-for="item in weaknessSuspended" :key="item.knowledgePoint" class="student-metrics">
+              <strong>挂起 · {{ item.knowledgePoint }}</strong>
+              <span v-if="item.lostCount > 0">诊断卷错了 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · 来源：{{ item.source }}</span>
+              <span v-else>已有错题 {{ item.oldFreq }} 次 · 来源：已有错题</span>
+            </div>
+          </template>
+          <p class="no-comparison">攻克标准：一次讲解 + 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克。</p>
         </ContentCard>
         <!-- 学习趋势折线图（r130 新增，r132 加粒度切换）：周/月/全部三档都出图。
              它取代了旧版那张「周期内学习趋势」柱状图 —— 后者读的是 point.day /
@@ -527,18 +539,21 @@ const filterNoteText = computed(() =>
 
 watch([periodMode, periodOffset], () => {
   loadSummary()
-  if (selectedStudentId.value) handleStudentChange(selectedStudentId.value)
+  if (selectedStudentId.value) { handleStudentChange(selectedStudentId.value); loadWeaknessTop3(selectedStudentId.value) }
 })
 
 const weaknessTop3 = ref([])
+const weaknessSuspended = ref([])
 async function loadWeaknessTop3(id) {
   weaknessTop3.value = []
+  weaknessSuspended.value = []
   if (!id) return
   try {
     const data = await apiRequest(`/diagnosis/red-yellow/${id}`)
     if (String(selectedStudentId.value) !== String(id)) return
     weaknessTop3.value = Array.isArray(data?.top3) ? data.top3 : []
-  } catch { weaknessTop3.value = [] }
+    weaknessSuspended.value = Array.isArray(data?.suspended) ? data.suspended.slice(0, 2) : []
+  } catch { weaknessTop3.value = []; weaknessSuspended.value = [] }
 }
 
 watch(selectedStudentId, (id) => {
