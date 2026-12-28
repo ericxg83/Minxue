@@ -326,6 +326,26 @@ app.get('/api/health', async (req, res) => {
   // r198：体检脚本据此把「永远亮着的黄灯」换成真数字——磁盘满会让**拍照上传**失败，
   // 而这件事老师只在现场撞见，事后查不到。探测走 diskUsage.js 单一实现。
   const disk = await measureDiskUsage()
+  // 整卷拆段诊断三开关预览计数（2026-12-28，只报数不带学生信息）：
+  // 停每日计划/冻结旧池/清停滞队列执行前老师先看清影响面，执行走登录后接口。
+  const diagnosisSwitchPreview = await (async () => {
+    try {
+      const [sw, frozen, stalled] = await Promise.all([
+        query(`SELECT key, value FROM diag_switches WHERE key IN ('daily_review_stopped','old_pool_frozen')`),
+        query(`SELECT COUNT(*)::int AS n FROM ${TABLES.WRONG_QUESTIONS} WHERE status = 'pending' AND COALESCE(pool_status,'active') = 'active'`),
+        query(`SELECT name FROM ${TABLES.GENERATED_EXAMS} e
+                WHERE COALESCE(e.status,'pending') NOT IN ('graded','cancelled')
+                  AND NOT EXISTS (SELECT 1 FROM ${TABLES.TASKS} t WHERE t.generated_exam_id = e.id)`),
+      ])
+      const byKey = Object.fromEntries(sw.rows.map(r => [r.key, r.value]))
+      return {
+        dailyReviewStopped: !!byKey.daily_review_stopped?.stopped,
+        oldPoolFrozen: !!byKey.old_pool_frozen?.frozen,
+        freezeOldPoolCandidates: frozen.rows[0].n,
+        clearStalledQueueCandidates: stalled.rows.filter(r => isDailyReviewExamName(r.name)).length,
+      }
+    } catch { return null }
+  })()
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
@@ -356,6 +376,7 @@ app.get('/api/health', async (req, res) => {
     stemTruncationSweep: getStemTruncationSweepDiagnostics(),
     paperImageAudit: getPaperImageAuditDiagnostics(),
     lostPaperRecovery: getLostPaperRecoveryDiagnostics(),
+    diagnosisSwitchPreview,
     referenceAudit: getReferenceAuditDiagnostics(),
     referenceFragmentRepair: getReferenceFragmentRepairDiagnostics(),
     pageNumberAudit: getPageNumberAuditDiagnostics(),
