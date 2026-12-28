@@ -85,6 +85,7 @@
         <div v-else-if="imgError" class="img-error-overlay">
           <el-icon size="24"><WarningFilled /></el-icon>
           <span>图片加载失败</span>
+          <span style="font-size: 12px; opacity: .75;">已自动换地址重试仍打不开，可能是原图已失效或网络异常；题目判定不受影响，可先处理右侧题目</span>
           <el-button size="small" @click="retryLoad" style="margin-top: 8px;">重试</el-button>
         </div>
       </div>
@@ -195,7 +196,17 @@ import { ossThumbUrl, ossPaperUrl } from '../../../utils/ossThumb'
 const store = useReviewStore()
 // 首开大图走 OSS 端 w_1280+webp+q80 出图（样本 427KB→113KB，首开 22 秒实锤后）；
 // 定位框为 0-1000 归一化坐标，缩放不影响对位。非 OSS 原样返回。
-const displayImageUrl = computed(() => ossPaperUrl(store.currentPageImage || ''))
+// 图片地址回退链（2026-12-28 整片空白事故）：处理址失败（签名失效/OSS处理
+// 不支持该格式）自动换原址，原址再失败走后端代理回源，三址都失败才报错，
+// 不再同址重试两次就留老师点「重试」。切页/手动重试重置回第一址。
+const imgVariant = ref(0)
+const imageUrlVariants = computed(() => {
+  const raw = store.currentPageImage || ''
+  if (!raw) return []
+  const variants = [ossPaperUrl(raw), raw, `/api/proxy-image?url=${encodeURIComponent(raw)}`]
+  return [...new Set(variants.filter(Boolean))]
+})
+const displayImageUrl = computed(() => imageUrlVariants.value[Math.min(imgVariant.value, Math.max(0, imageUrlVariants.value.length - 1))] || '')
 
 // 已复核试卷折叠状态
 const showReviewed = ref(false)
@@ -488,6 +499,14 @@ const scheduleImgRetry = () => {
 
 const onImgError = () => {
   imgLoaded.value = false
+  // 先换地址（处理址→原址→代理回源），三址都失败才走同址重试/报错
+  if (imgVariant.value < imageUrlVariants.value.length - 1) {
+    imgVariant.value += 1
+    imgRetryCount.value += 1
+    imgError.value = false
+    startImgWatchdog(store.currentPageImage)
+    return
+  }
   scheduleImgRetry()
 }
 
@@ -496,11 +515,10 @@ const retryLoad = () => {
   if (!store.currentPageImage) return
   clearImgTimers()
   imgRetryCount.value = 0
+  imgVariant.value = 0
   imgError.value = false
   imgLoaded.value = false
-  if (imgRef.value) {
-    imgRef.value.src = displayImageUrl.value
-  }
+  nextTick(() => { if (imgRef.value) imgRef.value.src = displayImageUrl.value })
   startImgWatchdog(store.currentPageImage)
 }
 
@@ -520,6 +538,7 @@ const nextPage = () => store.setPageIndex(store.currentPageIndex + 1)
 
 // 切换页图后重置自适应（等图片自然尺寸更新由 onImgLoad 处理，这里兜底）
 watch(() => store.currentPageImage, (url) => {
+  imgVariant.value = 0
   imgError.value = false
   imgLoaded.value = false // 新图未到达前藏旧图与框，防上一卷图配本卷框
   // 清旧图自然尺寸：新图 load 时重新量，防 layer 百分比基准与

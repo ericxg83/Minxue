@@ -25,6 +25,13 @@
 /** OSS 域名后缀。`OSS_CDN_DOMAIN` 当前就是 `minxue-app-oss.oss-cn-shanghai.aliyuncs.com`（aliyuncs 主机）。 */
 const OSS_HOST_SUFFIX = '.aliyuncs.com'
 
+/** 带签名参数的地址拼任何新参数都会让签名失效（2026-12-28 图片加载失败排查）：
+ *  签名址原样返回，宁可拉原图也不把图拼坏。 */
+export function isSignedUrl(raw) {
+  return /[?&](Signature|Expires|OSSAccessKeyId|security-token)=/i.test(String(raw || ''))
+}
+
+
 /** 只有图片才谈得上 OSS 图片处理；PDF 等原样返回。 */
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|bmp|gif|tiff?|heic|heif)$/i
 
@@ -51,7 +58,7 @@ export function ossThumbUrl(url, width = DEFAULT_THUMB_WIDTH) {
   if (!raw) return ''
 
   // 幂等：已经带了图片处理参数就不要再叠一层
-  if (/[?&]x-oss-process=/i.test(raw)) return raw
+  if (/[?&]x-oss-process=/i.test(raw) || isSignedUrl(raw)) return raw
 
   // 保留 hash（当前 OSS URL 不带，但别在拼接时吞掉它）
   const hashAt = raw.indexOf('#')
@@ -84,7 +91,7 @@ export function ossPaperUrl(url, width = 1280) {
   if (typeof url !== 'string') return ''
   const raw = url.trim()
   if (!raw) return ''
-  if (/[?&]x-oss-process=/i.test(raw)) return raw
+  if (/[?&]x-oss-process=/i.test(raw) || isSignedUrl(raw)) return raw
   const hashAt = raw.indexOf('#')
   const hash = hashAt >= 0 ? raw.slice(hashAt) : ''
   const base = hashAt >= 0 ? raw.slice(0, hashAt) : raw

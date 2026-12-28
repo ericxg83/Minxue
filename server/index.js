@@ -123,6 +123,7 @@ import { snapshot as quotaSnapshot } from './services/quotaSentinel.js'
 import { getTaskRecoveryDiagnostics } from './pendingTaskRecovery.js'
 import { scheduleChoiceAnswerLetterSweep, getChoiceLetterSweepDiagnostics } from './services/choiceAnswerLetterSweep.js'
 import { scheduleStemTruncationSweep, getStemTruncationSweepDiagnostics } from './services/stemTruncationSweep.js'
+import { schedulePaperImageAuditSweep, getPaperImageAuditDiagnostics } from './services/paperImageAuditSweep.js'
 import { scheduleUnjudgedRejudgeSweep, getUnjudgedRejudgeDiagnostics } from './services/unjudgedRejudgeSweep.js'
 import { scheduleReferenceAudit, getReferenceAuditDiagnostics, getReferenceAuditLatest } from './services/referenceAuditSweep.js'
 import { scheduleFigureTextStripRepairSweep } from './services/figureTextStripRepairSweep.js'
@@ -349,6 +350,7 @@ app.get('/api/health', async (req, res) => {
     unjudgedRejudge: getUnjudgedRejudgeDiagnostics(),
     choiceLetterSweep: getChoiceLetterSweepDiagnostics(),
     stemTruncationSweep: getStemTruncationSweepDiagnostics(),
+    paperImageAudit: getPaperImageAuditDiagnostics(),
     referenceAudit: getReferenceAuditDiagnostics(),
     referenceFragmentRepair: getReferenceFragmentRepairDiagnostics(),
     pageNumberAudit: getPageNumberAuditDiagnostics(),
@@ -6341,6 +6343,13 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       scheduleStemTruncationSweep()
     } catch (err) {
       console.error('题干跨页截断清扫定时器启动失败:', err.message)
+    }
+
+    // 试卷图探活诊断（2026-12-28）：复核页整片「图片加载失败」+选择题未判定定性
+    try {
+      schedulePaperImageAuditSweep()
+    } catch (err) {
+      console.error('试卷图探活诊断定时器启动失败:', err.message)
     }
 
     // 有答案未判定重判清扫（2026-12-16）：双答案齐全却 AI未判定 的题自动判
