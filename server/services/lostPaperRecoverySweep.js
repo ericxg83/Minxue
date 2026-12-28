@@ -66,6 +66,30 @@ export function pickRecovery(fragment, candidates) {
   return { exact: exact.length, picked: exact[0], ambiguous: false }
 }
 
+
+export function optionSetKey(raw) {
+  return parseOptions(raw).map(o => normText(typeof o === 'string' ? o : (o?.text || o?.content || JSON.stringify(o)))).filter(Boolean).sort().join('|')
+}
+
+async function fetchOptionTwins(q) {
+  const key = optionSetKey(q.options)
+  if (!key || key.split('|').length < 3) return { twins: 0, twinAnswers: [] }
+  const first = parseOptions(q.options)[0]
+  const chunk = coreChunk(typeof first === 'string' ? first : (first?.text || ''))
+  if (!chunk) return { twins: 0, twinAnswers: [] }
+  const like = `%${chunk}%`
+  let twins = []
+  for (const [table, extra] of [[TABLES.QUESTIONS, `AND task_id <> '${q.task_id}' AND deleted_at IS NULL`], [TABLES.QUESTION_CACHE, '']]) {
+    try {
+      const { rows } = await query(
+        `SELECT content, options, answer FROM ${table}
+          WHERE options::text ILIKE $1 AND answer ~ '^[A-Ha-h]$' ${extra} LIMIT 200`, [like])
+      twins = twins.concat(rows.filter(r => optionSetKey(r.options) === key))
+    } catch (e) { console.error('[lost_paper_recovery] 选项同题查询失败:', e.message) }
+  }
+  return { twins: twins.length, twinAnswers: [...new Set(twins.map(t => String(t.answer).trim().toUpperCase()))] }
+}
+
 let _running = false
 let _startedAt = null
 let _lastRun = null
@@ -243,7 +267,7 @@ export async function sweepLostPaperRecovery() {
             answerForm: /^[A-Ha-h]$/.test(String(q.answer || '').trim()) ? 'letter'
               : (String(q.answer || '').trim() ? 'other' : 'empty'),
             isCorrect: q.is_correct, manual: !!q.review_status,
-            sourceHits: counts, exactCandidates: exact, ambiguous,
+            sourceHits: counts, exactCandidates: exact, ambiguous, optionTwins: await fetchOptionTwins(q),
           })
         }
         const { rows: jrows } = await query(
