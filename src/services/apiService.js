@@ -661,15 +661,22 @@ export const updateQuestionTags = async (id, manualTags) => {
 }
 
 export const getWrongQuestionsByStudent = async (studentId, useCache = true) => {
-  const cacheKey = `wrong_questions_cache_${studentId}`
+  const cacheKey = `wrong_questions_cache_v2_${studentId}` // v2: 旧缓存缺 knowledge_point 且只截前100，诊断看错题计数对不上
 
   if (useCache) {
     const cached = readCache(cacheKey, CACHE_MAX_AGE.WRONG)
     if (cached) return cached
   }
 
-  const data = await apiRequest(`/wrong-questions/student/${studentId}`)
-  const wrongQuestions = data.wrongQuestions || []
+  // 全量分页拉取：接口默认 limit=100 按 added_at 倒序截断，旧错题进不了列表，
+  // 与诊断卡全时段待处理数对不上（2026-12-28 实数卡5 vs 列表1）。
+  const wrongQuestions = []
+  for (let offset = 0; ; offset += 500) {
+    const data = await apiRequest(`/wrong-questions/student/${studentId}?limit=500&offset=${offset}`)
+    const page = data.wrongQuestions || []
+    wrongQuestions.push(...page)
+    if (page.length < 500 || wrongQuestions.length >= (data.total ?? wrongQuestions.length)) break
+  }
 
   const questionIds = wrongQuestions.map(wq => wq.question_id).filter(Boolean)
   let questionsMap = {}
@@ -721,6 +728,8 @@ export const getWrongQuestionsByStudent = async (studentId, useCache = true) => 
           ai_tags: dbQuestion.ai_tags || [],
           manual_tags: dbQuestion.manual_tags || [],
           tags_source: dbQuestion.tags_source || 'ai',
+          knowledge_point: dbQuestion.knowledge_point || null,
+          source_kind: dbQuestion.source_kind || null,
           wrong_count: wq.error_count || dbQuestion.wrong_count || 1,
           block_coordinates: wq.block_coordinates || dbQuestion.block_coordinates || null,
           task_id: dbQuestion.task_id || null,

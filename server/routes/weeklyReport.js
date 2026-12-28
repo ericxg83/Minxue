@@ -370,35 +370,29 @@ export async function fetchStudentWeeklyReport(studentId, options = {}) {
 
     // 8.5 错因分布（仅做错题，空题不分析错因）——复用 diagnosisService 已回填的
     // wrong_questions.error_type（与 teaching.js 教学诊断同一口径，不重造错因分析）。
+    // 空题统一口径（2026-12-28）：单查询 CASE 分流，空题一律单列
+    // 「空题未作答」（不论 error_type 写了什么，不双计不漏计），
+    // 与备课建议/知识点表同总数；占比最大余数法和=100%。
     const { rows: errorTypeRows } = await query(
       `SELECT
-        COALESCE(NULLIF(wq.error_type, ''), '未分析') AS error_type,
+        CASE WHEN wq.is_blank IS TRUE THEN '空题未作答'
+             ELSE COALESCE(NULLIF(wq.error_type, ''), '未分析') END AS error_type,
         COUNT(*)::int AS count
       FROM ${TABLES.WRONG_QUESTIONS} wq
       WHERE wq.student_id = $1
         AND wq.added_at >= $2
         AND wq.added_at < $3
-      GROUP BY COALESCE(NULLIF(wq.error_type, ''), '未分析')
+      GROUP BY 1
       ORDER BY count DESC`,
       [studentId, periodStart, periodEnd]
     )
-    // 空题统一口径（2026-12-28）：空题单列「空题未作答」计入分布，
-    // 与备课建议/知识点表同总数；占比最大余数法和=100%。
-    const { rows: blankRows } = await query(
-      `SELECT COUNT(*)::int AS count FROM ${TABLES.WRONG_QUESTIONS}
-        WHERE student_id = $1 AND added_at >= $2 AND added_at < $3 AND is_blank IS TRUE`,
-      [studentId, periodStart, periodEnd])
     const errCounts = {}
     for (const r of errorTypeRows) errCounts[r.error_type] = (errCounts[r.error_type] || 0) + r.count
-    // error_type 行已含空题行时避免双计：空题行 error_type 多为空→落「未分析」，
-    // 故先从未分析里扣除空题数再单列。
-    const blankCount = blankRows[0]?.count || 0
-    if (blankCount > 0) {
-      errCounts['未分析'] = Math.max(0, (errCounts['未分析'] || 0) - blankCount)
-      if (!errCounts['未分析']) delete errCounts['未分析']
-      errCounts['空题未作答'] = blankCount
-    }
     const errorDistribution = ratioDistribution(errCounts)
+    // 本周期无空题也保留单列行（0道·0%），免得与全时段知识点表空题列对不上时无从解释
+    if (errorDistribution.length && !errorDistribution.some(e => e.errorType === '空题未作答')) {
+      errorDistribution.push({ errorType: '空题未作答', count: 0, ratio: 0 })
+    }
 
     // 组合掌握状态统计（mastered / 基本掌握 / 待复习 三态）
     const { masteredCount, basicMasteredCount, notStartedCount, pendingCount } =

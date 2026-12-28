@@ -4761,6 +4761,7 @@ app.get('/api/wrong-questions/student/:studentId', async (req, res) => {
          CASE WHEN q.id IS NULL THEN NULL ELSE
            jsonb_build_object(
              'id', q.id, 'content', q.content, 'subject', q.subject, 'question_type', q.question_type,
+             'knowledge_point', q.knowledge_point, 'source_kind', q.source_kind, 'tags_source', q.tags_source,
              'options', q.options, 'answer', q.answer, 'analysis', q.analysis,
              'ai_tags', CASE WHEN q.ai_tags IS NULL OR q.ai_tags::text = '' THEN '[]'::jsonb ELSE q.ai_tags::jsonb END,
              'manual_tags', CASE WHEN q.manual_tags IS NULL OR q.manual_tags::text = '' THEN '[]'::jsonb ELSE q.manual_tags::jsonb END,

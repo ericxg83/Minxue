@@ -108,7 +108,7 @@
       </section>
 
       <FilterBar class="wrong-filter-bar">
-        <template #leading><div class="result-context"><strong>{{ activeSummaryLabel }}</strong><span>{{ filteredQuestions.length }} 道题<template v-if="wrongBookStore.kpExact">（考点「{{ wrongBookStore.kpExact }}」精确匹配；卡上次数含已掌握/重复，与此处待处理去重数可不同）</template></span></div></template>
+        <template #leading><div class="result-context"><strong>{{ activeSummaryLabel }}</strong><span>{{ filteredQuestions.length }} 道题<template v-if="wrongBookStore.kpExact">（考点「{{ wrongBookStore.kpExact }}」精确匹配 · 待处理去重，与诊断卡待处理数同一口径）</template></span></div></template>
         <WorkbenchInput v-model="searchInput" clearable placeholder="搜索题目或知识点" width="260px" aria-label="搜索题目或知识点" @input="updateSearch">
           <template #prefix><el-icon><Search /></el-icon></template>
         </WorkbenchInput>

@@ -77,7 +77,7 @@
         <div class="dx-class-weak__rows">
           <div v-for="w in classWeakness.slice(0, 8)" :key="w.knowledgePoint" class="dx-class-weak__row">
             <strong>{{ w.knowledgePoint }}</strong>
-            <span>{{ w.students }} 名学生受影响 · 待处理错题 {{ w.pendingCount }} 道<template v-if="w.scoreLost"> · 诊断卷丢 {{ w.scoreLost }} 分</template></span>
+            <span>{{ w.students }} 名学生受影响<template v-if="w.grades?.length">（{{ w.grades.join('/') }}）</template> · 待处理错题 {{ w.pendingCount }} 道<template v-if="w.scoreLost"> · 诊断卷丢 {{ w.scoreLost }} 分</template></span>
           </div>
         </div>
         <p class="dx-class-weak__note">本周动作：先看下方「发现问题」里重点关注的学生，点进单学生诊断按 Top3 安排讲解与重练；家长报告在选中学生后于页头导出。</p>
@@ -202,7 +202,7 @@
           class="dx__errcause"
           title="错因分布：为什么错"
           :description="currentStudentDetail?.errorDistribution?.length
-            ? `${currentStudentDetail.errorDistribution.reduce((s, e) => s + e.count, 0)} 道错题已归因 · 占前三类的比例最高，优先处理`
+            ? `${periodLabel}新增错题 ${currentStudentDetail.errorDistribution.reduce((s, e) => s + e.count, 0)} 道已归因（含空题单列）· 周期口径，全时段空题见知识点表`
             : '错因会在每周一凌晨自动回填，或随批改逐步补齐'"
         >
           <ErrorCauseBars
@@ -313,7 +313,7 @@
           v-if="currentStudentDetail?.knowledgeDiagnosis?.length"
           class="knowledge-diagnosis"
           title="知识点弱项表（与 Top3 同口径）"
-          :description="`全时段 · 数学本学期范围 · 与 Top3 同一排名不重排 · 共 ${weakKnowledge.length} 个考点`"
+          :description="`全时段 · 数学本学期范围 · 唯一排名（地基＞考频＞丢分＞可修复，非按待处理数排序）· 与 Top3 同序 · 共 ${weakKnowledge.length} 个考点`"
           flush
         >
           <template #actions>

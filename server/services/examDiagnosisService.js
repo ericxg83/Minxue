@@ -118,17 +118,19 @@ export function semesterScopeForGrade(grade) {
   const g = String(grade || '').trim()
   if (!g) return null
   const map = [
-    [/六年级|预备|^6(年级)?$/, 6],
-    [/七年级|初一|^7(年级)?$/, 7],
-    [/八年级|初二|^8(年级)?$/, 8],
-    [/九年级|初三|^9(年级)?$/, 9],
+    [/六年级|六上|六下|预备|^6(年级|上|下)?$/, 6],
+    [/七年级|七上|七下|初一|^7(年级|上|下)?$/, 7],
+    [/八年级|八上|八下|初二|^8(年级|上|下)?$/, 8],
+    [/九年级|九上|九下|初三|^9(年级|上|下)?$/, 9],
   ]
   for (const [re, n] of map) if (re.test(g)) return SEMESTER_SCOPES[n]
   return null
 }
 const scopeKeywords = (entry) => typeof entry === 'string' ? [entry] : (entry?.keywords || [entry?.chapter].filter(Boolean))
 export function kpInScope(kp, scope) {
-  if (!scope?.length) return true
+  // 年级未知/写法对不上时不得整段放行（2026-12-28 班级高频混入二次函数根因：
+  // scope=null 曾 return true，范围外考点全进班级聚合）。无范围=不入列。
+  if (!scope?.length) return false
   const k = String(kp || '')
   return scope.some(e => scopeKeywords(e).some(w => w && k.includes(w)))
 }

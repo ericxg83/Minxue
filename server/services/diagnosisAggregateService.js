@@ -128,8 +128,9 @@ export function classWeaknessSummary(perStudent = []) {
   const byKp = new Map()
   for (const s of perStudent || []) {
     for (const r of s.ranking || []) {
-      const cur = byKp.get(r.knowledgePoint) || { knowledgePoint: r.knowledgePoint, students: 0, pendingCount: 0, scoreLost: 0 }
+      const cur = byKp.get(r.knowledgePoint) || { knowledgePoint: r.knowledgePoint, students: 0, pendingCount: 0, scoreLost: 0, grades: [] }
       cur.students++; cur.pendingCount += r.pendingCount || 0; cur.scoreLost += r.scoreLost || 0
+      if (s.grade && !cur.grades.includes(s.grade)) cur.grades.push(s.grade)
       byKp.set(r.knowledgePoint, cur)
     }
   }
@@ -162,7 +163,7 @@ export async function fetchUnifiedWeakness(studentId) {
               w.is_blank, w.error_type, w.added_at
          FROM ${TABLES.WRONG_QUESTIONS} w JOIN ${TABLES.QUESTIONS} q ON q.id = w.question_id
         WHERE w.student_id = $1 AND COALESCE(q.subject,'数学') = '数学'
-          AND COALESCE(q.source_kind,'') <> 'diagnosis'
+          AND COALESCE(q.source_kind,'') <> 'diagnosis' AND q.is_complete = TRUE
         ORDER BY w.added_at, w.id`,
       [studentId]).catch(() => ({ rows: [] })),
     query(
@@ -194,7 +195,7 @@ export async function fetchClassWeakness() {
     query(`SELECT w.student_id, q.knowledge_point, q.ai_tags, q.manual_tags, w.question_id,
                   w.lifecycle_status, w.is_blank, w.error_type, w.added_at
              FROM ${TABLES.WRONG_QUESTIONS} w JOIN ${TABLES.QUESTIONS} q ON q.id = w.question_id
-            WHERE COALESCE(q.subject,'数学') = '数学' AND COALESCE(q.source_kind,'') <> 'diagnosis'`).catch(() => ({ rows: [] })),
+            WHERE COALESCE(q.subject,'数学') = '数学' AND COALESCE(q.source_kind,'') <> 'diagnosis' AND q.is_complete = TRUE`).catch(() => ({ rows: [] })),
     query(`SELECT q.student_id, q.is_correct, q.review_status, q.answer_source, q.updated_at,
                   COALESCE(m.knowledge_point, q.knowledge_point) AS kp, rq.score,
                   EXISTS (SELECT 1 FROM diag_assignments a

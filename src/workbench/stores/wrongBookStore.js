@@ -128,11 +128,11 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
       // 生命周期状态筛选
       if (filters.value.lifecycleStatus !== 'all' && wq.lifecycle_status !== filters.value.lifecycleStatus) continue
 
-      // 掌握状态筛选
-      if (filters.value.status !== 'all' && wq.status !== filters.value.status) continue
+      // 掌握状态筛选（考点精确过滤时改走诊断卡同一口径，见下方 kpExact 分支）
+      if (!kpExact.value && filters.value.status !== 'all' && wq.status !== filters.value.status) continue
 
       // 科目筛选
-      if (filters.value.subject !== 'all' && wq.subject !== filters.value.subject) continue
+      if (!kpExact.value && filters.value.subject !== 'all' && wq.subject !== filters.value.subject) continue
 
       // 时间筛选
       if (filters.value.time !== 'all' && !isWithinTimeRange(wq.added_at || wq.created_at, filters.value.time)) continue
@@ -150,6 +150,11 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
       // 无则首个标签（manual 先于 ai）；完全相等才入列，不做文本包含。
       if (kpExact.value) {
         const q = wq.question || wq
+        // 与服务端 diagnosisAggregate 同一查询口径：数学、非诊断卷、
+        // lifecycle 非 mastered = 待处理；去重键同为 question_id（dedupeWrongQuestions）。
+        if ((wq.lifecycle_status || 'new') === 'mastered') continue
+        if (String(wq.subject || q.subject || '数学') !== '数学') continue
+        if (String(q.source_kind || '') === 'diagnosis') continue
         const primary = String(q.knowledge_point || '').trim()
           || String((Array.isArray(q.manual_tags) && q.manual_tags[0]) || (Array.isArray(q.ai_tags) && q.ai_tags[0]) || (Array.isArray(q.tags) && q.tags[0]) || '').trim()
         if (primary !== kpExact.value) continue

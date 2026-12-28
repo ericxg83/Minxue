@@ -231,7 +231,7 @@ test('看错题考点精确过滤+规则文案确认版（2026-12-28 复点残�
   assert.match(store, /debouncedSearchQuery\.value !== kpExact\.value/) // 考点名展示不触发宽匹配
   const wrong = read('src/workbench/views/WrongBookCenterRedesign.vue')
   assert.match(wrong, /setKpExact\(kp0\)/)
-  assert.match(wrong, /精确匹配；卡上次数含已掌握\/重复/) // 条数口径注明
+  assert.match(wrong, /精确匹配 · 待处理去重，与诊断卡待处理数同一口径/) // 条数同口径
   const weekly = read('src/workbench/views/WeeklyReportWorkbench.vue')
   assert.match(weekly, /排序：地基＞考频＞丢分＞可修复/)
   assert.match(weekly, /其余最多 2 个挂起/)

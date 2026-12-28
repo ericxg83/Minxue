@@ -26,7 +26,7 @@ const emit = defineEmits(['select'])
 // 占比 ≥1% 且有 count 的才排进来；降序
 const rows = computed(() =>
   (props.items || [])
-    .filter(e => e && e.count > 0 && (e.ratio ?? 0) >= 1)
+    .filter(e => e && (e.errorType === '空题未作答' || (e.count > 0 && (e.ratio ?? 0) >= 1))) // 空题单列恒显示（含0道）
     .slice()
     .sort((a, b) => b.count - a.count)
 )
