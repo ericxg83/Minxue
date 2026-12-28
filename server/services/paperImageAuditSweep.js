@@ -54,7 +54,16 @@ async function probe(url) {
   try {
     const resp = await fetch(url, { signal: ctrl.signal, redirect: 'follow' })
     const out = { status: resp.status, type: resp.headers.get('content-type') || null, len: resp.headers.get('content-length') || null }
-    try { await resp.body?.cancel() } catch { /* 探活只看响应头 */ }
+    // 403 时读 OSS 错误码定性（AccessDenied/SignatureDoesNotMatch/NoSuchKey…），只报码不报全文
+    if (resp.status === 403 || resp.status === 404) {
+      try {
+        const text = await resp.text()
+        out.ossCode = (text.match(/<Code>([^<]+)<\/Code>/) || [])[1] || null
+        out.ossMessage = ((text.match(/<Message>([^<]+)<\/Message>/) || [])[1] || '').slice(0, 120) || null
+      } catch { /* 读不到错误体不阻断探活 */ }
+    } else {
+      try { await resp.body?.cancel() } catch { /* 探活只看响应头 */ }
+    }
     return out
   } catch (e) {
     return { status: 0, error: e?.name === 'AbortError' ? 'timeout' : String(e?.cause?.code || e?.message || e).slice(0, 60) }
