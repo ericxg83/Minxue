@@ -2662,6 +2662,7 @@ test('09:27点验续修：陈说明首行/U6词框带纳入整段/期末Q7Q15下
   const chenBands=[{top:60,bottom:103},{top:105,bottom:143},{top:154,bottom:235},{top:240,bottom:605}]
   const cOut=applyPassageBoxPolicy(structuredClone(chenBoxes),chenList,chenBands)
   assert.ok(cOut.q14.y<=105,`IV顶须含英文说明首行105..143实得${cOut.q14.y}`)
+  assert.ok(cOut.q14.y>103,`IV顶不压上一大题选项带60..103底边实得${cOut.q14.y}`)
   assert.ok(cOut.q14.y+cOut.q14.height<622,'IV不罩V')
   assert.equal(cOut.q14.right,985,'右沿扩985不切词尾')
   assert.equal(cOut.q14.left,40,'左沿扩40不切手写题号')

@@ -1154,7 +1154,13 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       // U6 II词框带657..747在顶744外）：贴顶的大行带整带纳入，带顶须≥100防罩页眉、
       // 且在上一段下沿下方防罩上一大题。
       const headBand = [...(bands || [])].filter(bd => bd.top >= 100 && bd.bottom - bd.top >= 30 && bd.top < top - 30 && bd.bottom >= top - 15 && (!prevQ || bd.top > boxes[prevQ.id].y + boxes[prevQ.id].height + 2)).sort((a, c) => c.top - a.top)[0]
-      if (headBand) top = Math.max(prevQ ? boxes[prevQ.id].y + boxes[prevQ.id].height + 2 : 100, headBand.top - 2)
+      if (headBand) {
+        top = Math.max(prevQ ? boxes[prevQ.id].y + boxes[prevQ.id].height + 2 : 100, headBand.top - 2)
+        // 说明带上方紧贴上一大题选项行带时顶边压其底边也算罩入（09:52陈IV顶103
+        // 压选项带60..103底边）：顶界钳到上一行带底边下方、说明带顶上方。
+        const aboveBand = [...(bands || [])].filter(bd => bd.bottom <= headBand.top && bd !== headBand).sort((a, c) => c.bottom - a.bottom)[0]
+        if (aboveBand) top = Math.min(headBand.top, Math.max(top, aboveBand.bottom + 2))
+      }
       // 集中选项区纳入整段（2026-12-27 20:22点验U6漏(7)-(10)选项尾：
       // 末空顶498→II首空顶798空距300，中间是本大题集中选项区+II标题/
       // 篇首；空距>180才扩，下沿停在下一大题首空顶上方120含选项尾、
