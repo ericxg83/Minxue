@@ -1806,7 +1806,7 @@ test('U6二次打开子集配题无解+首开慢 15:35：精确印刷降门槛/�
 
 test('残留窄修 15:43：完形锚点不下移/单选并集扩幅/细框并两带/snapV8', async () => {
   const { snapBoxesToLineBands, BOX_SNAP_VERSION } = await import('../server/services/questionBoxMeasure.js')
-  assert.equal(BOX_SNAP_VERSION,15)
+  assert.equal(BOX_SNAP_VERSION,16)
   const bands=[100,140,180,220,260,300].map(top=>({top,bottom:top+24}))
   const cloze=[1,2,3].map(n=>({id:'c'+n,question_number:n,content:'passage sentence with blank ______ and more english words here'}))
   const cout=snapBoxesToLineBands({c1:{y:100,height:24,left:60,right:960},c2:{y:140,height:24,left:60,right:960},c3:{y:180,height:24,left:60,right:960}},cloze,bands,{anchorBoxes:{c1:{y:150},c2:{y:190},c3:{y:230}}})
@@ -2553,4 +2553,20 @@ test('分类诊断计数：审计清扫含主类/形态/子集覆盖/部分空�
   assert.ok(!/student|task_name|task_id AS|t\.id AS/.test(src.replace(/q\.task_id|sb\.id|tp\.id/g, '')), '只给计数')
   const idx = await (await import('node:fs/promises')).readFile(new URL('../server/index.js', import.meta.url), 'utf8')
   assert.ok(idx.includes('shouldSubsetMeasure'), '量框入口须用子集判定（含部分缺失无题页）')
+})
+
+test('08:06点验续修：Q8顶不切题干带/页眉框与右半框成品闸', async () => {
+  const { applyPassageBoxPolicy, validateFinalBoxes } = await import('../server/services/questionBoxMeasure.js')
+  const list = [5,6,7,8].map(n=>({id:'q'+n,question_number:n,content:'choose ______ word A. one B. two C. three D. four'}))
+  const boxes = { q5:{x:60,y:682,width:900,height:56,left:60,right:960}, q6:{x:60,y:738,width:900,height:62,left:60,right:960}, q7:{x:60,y:800,width:900,height:62,left:60,right:960}, q8:{x:60,y:864,width:900,height:98,left:60,right:960} }
+  const bands = [{top:799,bottom:826},{top:835,bottom:859},{top:867,bottom:923},{top:931,bottom:959}]
+  const out = applyPassageBoxPolicy(structuredClone(boxes), list, bands)
+  assert.ok(out.q7.y+out.q7.height>=859,'Q7下沿含C/D带')
+  assert.ok(out.q8.y<=867&&out.q8.y>859,`Q8顶在C/D带与题干带之间实得${out.q8.y}`)
+  assert.ok(out.q8.y+out.q8.height>=959,'Q8含自身选项')
+  const m = [{id:'a',question_number:7},{id:'b',question_number:22}]
+  assert.equal(validateFinalBoxes({a:{x:60,y:30,width:900,height:40,left:60,right:960}}, m).ok,false,'页眉框拦')
+  assert.equal(validateFinalBoxes({b:{x:500,y:300,width:460,height:60,left:500,right:960}}, m).ok,false,'无伙伴右半框拦')
+  const pair=[{id:'a',question_number:7},{id:'b',question_number:8}]
+  assert.equal(validateFinalBoxes({a:{x:60,y:300,width:440,height:26,left:60,right:500},b:{x:515,y:300,width:445,height:26,left:515,right:960}}, pair).ok,true,'真并排右栏不误伤')
 })

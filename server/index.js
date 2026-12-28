@@ -4225,7 +4225,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
       }
       const snapDiag = {}
       const cachedBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, cacheBands, { blankShifts: cachedEntry.blankShifts || {}, diag: snapDiag, anchorBoxes }) // 旧缓存错框读时行带吸附收口，不重测
-      const cachedDisplayBoxes = applyPassageBoxPolicy(structuredClone(cachedBoxes), qs) // 展示框诊断（2026-12-27 21:42点验与health内部框不一致：detail是变换前框，须同时记回前端的展示框才能定性）
+      const cachedDisplayBoxes = applyPassageBoxPolicy(structuredClone(cachedBoxes), qs, cacheBands) // 展示框诊断（2026-12-27 21:42点验与health内部框不一致：detail是变换前框，须同时记回前端的展示框才能定性）
       recordRefineBoxesDiag(pageNumber, 'cached', { task: String(taskId).slice(0, 8), boxes: Object.keys(cachedBoxes).length, cached: true, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(cachedBoxes), displayDetail: diagDetail(cachedDisplayBoxes), paperClass, bands: cacheBands.map(b => [Math.round(b.top), Math.round(b.bottom)]), attempts: [{ run: 'cached', blankShifts: cachedEntry.blankShifts || {}, blankNos: null, snapDiag }] })
       if (cacheBands.length && !(cachedEntry.bands || []).length) {
         await writeBoxCacheEntry({ ...cachedEntry, boxes: cachedBoxes, bands: cacheBands, snapV: BOX_SNAP_VERSION }).catch(() => {})
@@ -4310,7 +4310,7 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
           + ((paperClass?.traits || []).includes('passage-cloze-options') ? '\n本卷是语篇空位+集中选项行（完形/选词）：每段只罩本空所在语篇行，y_top=本空行上沿、y_bottom=下一空行上沿；绝不许把段画到语篇下方选项区罩选项行，stem_head 抄本段y_top所在行空前空后的语篇原文并保留空号标记（如 __14__）、填blank_no=该行印的空号数字（不是 A/B/C/D 选项文字）。' : ''),
       }),
     })
-    const measuredDisplayBoxes = r.boxes ? applyPassageBoxPolicy(structuredClone(r.boxes), qs) : {}
+    const measuredDisplayBoxes = r.boxes ? applyPassageBoxPolicy(structuredClone(r.boxes), qs, r.bands || []) : {}
     recordRefineBoxesDiag(pageNumber, r.error ? 'measure-failed' : 'measured', { task: String(taskId).slice(0, 8), questions: qs.length, boxes: Object.keys(r.boxes || {}).length, error: r.error || null, anchors: Object.keys(anchorYs).length, mode: diagMode, detail: diagDetail(r.boxes), displayDetail: diagDetail(measuredDisplayBoxes), attempts: r.attempts, picked: r.picked, score: r.score, paperClass, bands: Array.isArray(r.bands) ? r.bands.map(b => [Math.round(b.top), Math.round(b.bottom)]) : null })
     // 本页无清单题终局（2026-12-27第5页实锤）：卷面题未提取进系统，
     // 不是量框失败——不带error回前端（不连环重试）、不写失败备忘。
@@ -4327,10 +4327,10 @@ app.post('/api/questions/task/:taskId/refine-boxes', async (req, res) => {
         // 回退框读时行带吸附+写回shiftV/bands（陈卷实锤：旧条目无shiftV被闸拒、
         // 重测失败回退却不写回，下次打开再重测65-180秒循环）。写回后缓存命中秒出。
         const fbBoxes = snapBoxesToLineBands(structuredClone(cachedEntry.boxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [], { blankShifts: cachedEntry.blankShifts || {}, anchorBoxes })
-        recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(fbBoxes).length, mode: diagMode, detail: diagDetail(fbBoxes), displayDetail: diagDetail(applyPassageBoxPolicy(structuredClone(fbBoxes), qs)), error: `重测失败（${r.error}）回退历史最佳框` }) // 诊断记吸附后框，与响应同源（此前记吸附前，定性对不上画面）
+        recordRefineBoxesDiag(pageNumber, 'cache-fallback', { task: String(taskId).slice(0, 8), boxes: Object.keys(fbBoxes).length, mode: diagMode, detail: diagDetail(fbBoxes), displayDetail: diagDetail(applyPassageBoxPolicy(structuredClone(fbBoxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || [])), error: `重测失败（${r.error}）回退历史最佳框` }) // 诊断记吸附后框，与响应同源（此前记吸附前，定性对不上画面）
         await writeBoxCacheEntry({ ...cachedEntry, boxes: fbBoxes, bands: cachedEntry.bands?.length ? cachedEntry.bands : (r.bands || []), shiftV: 3, snapV: BOX_SNAP_VERSION, ...(subsetMode ? { subsetV: 7 } : {}) }).catch(() => {})
         _refineInFlight.delete(inflightKey)
-        return res.json({ success: true, cached: true, degraded: true, boxes: applyPassageBoxPolicy(structuredClone(fbBoxes), qs), paperClass, ...boxPagesPayload(fbBoxes) })
+        return res.json({ success: true, cached: true, degraded: true, boxes: applyPassageBoxPolicy(structuredClone(fbBoxes), qs, (cachedEntry.bands?.length ? cachedEntry.bands : r.bands) || []), paperClass, ...boxPagesPayload(fbBoxes) })
       }
       // 量框失败不回退无签名/硬闸不过的旧缓存框（2026-12-19晚实锤）：失败就空框+错误+retryAfter。
       // 本请求内已多测择优仍全不合格，备忘30s防重试风暴自打限流。

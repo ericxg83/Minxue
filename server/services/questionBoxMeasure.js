@@ -1060,7 +1060,7 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
  * 阅读选择题题干+选项本身可精确框、语篇不在题干内无法定位整段，
  * 保持精确框（不降级成整组题目区，避免误伤单选）。
  */
-export function applyPassageBoxPolicy (boxes, list) {
+export function applyPassageBoxPolicy (boxes, list, bands = []) {
   if (!boxes || !list?.length) return boxes
   const present = list.filter(q => boxes[q.id])
   if (present.length < 3) return boxes
@@ -1367,9 +1367,14 @@ export function applyPassageBoxPolicy (boxes, list) {
       // 上题不离群不治（e189 Q7高62、上题高62，框顶800即题干带799起，
       // 下移会切题干）。只许下移不许上移，防间隙已足时反向漂移。
       const tallEnough = (b.height >= 90 && b.height <= 110 && prevHeight >= medianBoxH && prevHeight <= medianBoxH * 1.2) || (b.height <= 30 && prevHeight <= 40) || (b.height >= 60 && medianBoxH > 0 && prevHeight > medianBoxH * 2.2) // 小框只治上题同为小行（Day03上题高34）；上题高66的a279末小题不移防二次漂移
+      // 下移不许越过本题题干带顶（2026-12-28点验：Q8顶被拉到880、题干带
+      // 867..923被切，Q7下沿862含C/D带835..859本无误）：以prevBottom之后
+      // 第一行带顶-2为上限，间隙凑不满也不切题干。
+      const stemBand = (bands || []).filter(band => Number.isFinite(band?.top)).sort((a, b) => a.top - b.top).find(band => band.top >= prevBottom)
+      const gapTop = stemBand ? Math.min(prevBottom + gapWant, stemBand.top - 2) : prevBottom + gapWant
       if (prevBottom > 0 && b.y - prevBottom >= 0 && b.y - prevBottom < gapWant && tallEnough
-        && prevBottom + gapWant > b.y && b.y + b.height - (prevBottom + gapWant) >= (b.height <= 30 ? 15 : 24)) {
-        b.height = Math.round(b.y + b.height - (prevBottom + gapWant)); b.y = Math.round(prevBottom + gapWant)
+        && gapTop > b.y && b.y + b.height - gapTop >= (b.height <= 30 ? 15 : 24)) {
+        b.height = Math.round(b.y + b.height - gapTop); b.y = Math.round(gapTop)
       }
     }
   }
@@ -1464,6 +1469,16 @@ export function validateFinalBoxes (boxes, list) {
     }
     if (!(b.height >= 20) || b.y >= 935) {
       return { ok: false, error: `成品框塌缩/落页脚：题${q.question_number} y=${b.y} h=${b.height}` }
+    }
+    // 页眉框（2026-12-28周末卷15第2页Q7/Q8框落页眉未框题干）：框顶进
+    // 页眉区（<45）整批作废重测，正常首题题干带都在页眉下方。
+    if (b.y < 45) return { ok: false, error: `成品框落页眉：题${q.question_number} y=${b.y}` }
+    // 无并排伙伴的右半框（同日周末卷15第3页Q22框仅右半漏「22.计算」）：
+    // 左沿≥430且宽≤520、又无同顶左栏伙伴=整宽题被切右半，作废重测；
+    // 真并排右栏有同顶伙伴，不误伤。
+    const bl = b.left ?? b.x ?? 60, bw = (b.right ?? bl + (b.width || 0)) - bl
+    if (bl >= 430 && bw <= 520 && !(list || []).some(oq => oq !== q && boxes?.[oq.id] && Math.abs(boxes[oq.id].y - b.y) <= 10 && ((boxes[oq.id].left ?? boxes[oq.id].x ?? 60) < 430))) {
+      return { ok: false, error: `成品框仅右半：题${q.question_number} left=${bl} w=${bw}` }
     }
   }
   return { ok: true }
@@ -2156,7 +2171,7 @@ export const BOX_CACHE_STABLE_KEY = 'refinedBoxesStable'
 // 错框缓存（首开重测一次、失败历史框回退），吸附规则本身回到b627口径。
 // 2026-12-27 14:11紧急回滚aaf9ae1恢复98b08ca行为：snapV 4→5，仅清
 // aaf9ae1期写回错框缓存，不再叠吸附规则。
-export const BOX_SNAP_VERSION = 15 // 2026-12-27 19:15 U6同顶重复框前空上移清错框首开重测一次
+export const BOX_SNAP_VERSION = 16 // 2026-12-28 周末卷15页眉/右半错框+单选Q8顶切题干，旧缓存首开重测一次
 export function cacheEntrySnapCurrent (entry = {}) {
   return entry?.snapV === BOX_SNAP_VERSION
 }
