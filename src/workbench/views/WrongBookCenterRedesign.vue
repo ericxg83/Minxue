@@ -108,7 +108,7 @@
       </section>
 
       <FilterBar class="wrong-filter-bar">
-        <template #leading><div class="result-context"><strong>{{ activeSummaryLabel }}</strong><span>{{ filteredQuestions.length }} 道题</span></div></template>
+        <template #leading><div class="result-context"><strong>{{ activeSummaryLabel }}</strong><span>{{ filteredQuestions.length }} 道题<template v-if="wrongBookStore.kpExact">（考点「{{ wrongBookStore.kpExact }}」精确匹配；卡上次数含已掌握/重复，与此处待处理去重数可不同）</template></span></div></template>
         <WorkbenchInput v-model="searchInput" clearable placeholder="搜索题目或知识点" width="260px" aria-label="搜索题目或知识点" @input="updateSearch">
           <template #prefix><el-icon><Search /></el-icon></template>
         </WorkbenchInput>
@@ -271,7 +271,7 @@ const getQuestion = item => item?.question || item || {}; const parentStemOf = i
 // 'AI重批生成 <日期>'（引擎解析被脚本丢弃后的占位）不是解析，原先直接
 // `getQuestion(item).analysis || ''` 会把它当解析印给老师。口径见 utils/reviewDecision.js。
 const analysisOf = item => hasUsableAnalysis(getQuestion(item)) ? String(getQuestion(item).analysis || item?.analysis || '').trim() : ''; const imageOf = item => getQuestion(item).image_url || ''; const errorTypeOf = item => (item?.error_type || '').trim(); const errorReasonOf = item => (item?.error_reason || '').trim(); const errorTypeToneOf = item => { const t = errorTypeOf(item); if (!t) return 'muted'; if (/计算|运算/.test(t)) return 'danger'; if (/审题|单位/.test(t)) return 'warning'; if (/公式|概念|步骤/.test(t)) return 'primary'; if (/方法|分析/.test(t)) return 'success'; return 'info' }; const formatTime = item => { const value = item?.added_at || item?.created_at; if (!value) return '-'; const date = dayjs(value); if (date.isSame(dayjs(), 'day')) return `今天 ${date.format('HH:mm')}`; if (date.isSame(dayjs().subtract(1, 'day'), 'day')) return `昨天 ${date.format('HH:mm')}`; return date.format('MM-DD HH:mm') }; const fullTime = item => item?.added_at ? dayjs(item.added_at).format('YYYY-MM-DD HH:mm') : '-'; const isSelected = item => selectedQuestions.value.some(selected => selected.id === item.id); const toneOf = item => item.lifecycle_status === 'mastered' || item.status === 'mastered' ? 'success' : (item.error_count >= 2 ? 'warning' : 'danger'); const labelOf = item => item.lifecycle_status === 'mastered' || item.status === 'mastered' ? '完全掌握' : (item.error_count >= 2 ? '重复出错' : (item.practice_count > 0 ? '待重练' : '新错题'))
-function updateSearch() { wrongBookStore.setSearchQuery(searchInput.value) }; function setSummary(key) { activeSummary.value = key; wrongBookStore.setFilter('status', key === 'mastered' ? 'mastered' : key === 'pending' ? 'pending' : 'all'); wrongBookStore.setFilter('practiceState', key === 'unpracticed' ? 'none' : 'all'); wrongBookStore.setFilter('errorCount', key === 'repeat' ? '2+' : 'all') }; function applySubject(value) { wrongBookStore.setFilter('subject', value || 'all') }; function applyTime(value) { wrongBookStore.setFilter('time', value || 'all') }; function applyCategory(value) { categoryFilter.value = value; wrongBookStore.setFilter('category', value) }; function resetFilters() { wrongBookStore.resetFilters(); activeSummary.value = 'pending'; subjectFilter.value = 'all'; timeFilter.value = 'all'; categoryFilter.value = 'all'; searchInput.value = ''; sortLabel.value = '优先处理' }
+function updateSearch() { if (searchInput.value !== wrongBookStore.kpExact) wrongBookStore.setKpExact(''); wrongBookStore.setSearchQuery(searchInput.value) }; function setSummary(key) { activeSummary.value = key; wrongBookStore.setFilter('status', key === 'mastered' ? 'mastered' : key === 'pending' ? 'pending' : 'all'); wrongBookStore.setFilter('practiceState', key === 'unpracticed' ? 'none' : 'all'); wrongBookStore.setFilter('errorCount', key === 'repeat' ? '2+' : 'all') }; function applySubject(value) { wrongBookStore.setFilter('subject', value || 'all') }; function applyTime(value) { wrongBookStore.setFilter('time', value || 'all') }; function applyCategory(value) { categoryFilter.value = value; wrongBookStore.setFilter('category', value) }; function resetFilters() { wrongBookStore.resetFilters(); activeSummary.value = 'pending'; subjectFilter.value = 'all'; timeFilter.value = 'all'; categoryFilter.value = 'all'; searchInput.value = ''; sortLabel.value = '优先处理' }
 
 // ── 「去原题编辑」：错题本 → 批改工作区直达那道题并自动打开编辑面板 ──
 //
@@ -414,7 +414,7 @@ async function markMastered(item) { const ok = await wrongBookStore.updateLifecy
 onMounted(async () => {
   // 诊断页「看错题」带考点进来：先按考点过滤，不让老师在全部错题里翻
   const kp0 = props.initialKp || String(route.query.kp || '')
-  if (kp0) { searchInput.value = kp0; wrongBookStore.setSearchQuery(kp0) }
+  if (kp0) { searchInput.value = kp0; wrongBookStore.setSearchQuery(kp0); wrongBookStore.setKpExact(kp0) }
   try {
     if (embedded.value && props.studentId) {
       const result = await getStudents(false)

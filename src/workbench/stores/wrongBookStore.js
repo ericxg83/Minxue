@@ -33,6 +33,7 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
 
   const sortBy = ref('time_desc')
   const searchQuery = ref('')
+  const kpExact = ref('')  // 诊断页看错题：考点标签精确过滤（非文本宽匹配）
   const debouncedSearchQuery = ref('')  // 防抖后的搜索词
   const currentPage = ref(1)
   const pageSize = ref(20)
@@ -145,8 +146,17 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
         if (!tags.includes(filters.value.tag)) continue
       }
 
-      // 搜索筛选（使用防抖后的搜索词）
-      if (debouncedSearchQuery.value) {
+      // 考点精确过滤：与服务端弱项聚合同口径——knowledge_point 优先，
+      // 无则首个标签（manual 先于 ai）；完全相等才入列，不做文本包含。
+      if (kpExact.value) {
+        const q = wq.question || wq
+        const primary = String(q.knowledge_point || '').trim()
+          || String((Array.isArray(q.manual_tags) && q.manual_tags[0]) || (Array.isArray(q.ai_tags) && q.ai_tags[0]) || (Array.isArray(q.tags) && q.tags[0]) || '').trim()
+        if (primary !== kpExact.value) continue
+      }
+
+      // 搜索筛选（使用防抖后的搜索词）；考点精确过滤时搜索框只是展示考点名，不再宽匹配
+      if (debouncedSearchQuery.value && debouncedSearchQuery.value !== kpExact.value) {
         const q = wq.question || wq
         // 搜索框写「搜索题目或知识点」：题干+考点+标签都算（诊断页看错题带考点过滤靠它）
         const hay = [q.content || '', q.knowledge_point || '',
@@ -496,6 +506,7 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
     sortBy.value = 'time_desc'
     searchQuery.value = ''
     debouncedSearchQuery.value = ''
+    kpExact.value = ''
     currentPage.value = 1
   }
 
@@ -562,6 +573,11 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
     debouncedSetSearch(query)
   }
 
+  const setKpExact = (kp) => {
+    kpExact.value = String(kp || '').trim()
+    currentPage.value = 1
+  }
+
   // 强制刷新数据
   const refreshData = () => {
     if (currentStudent.value) {
@@ -578,6 +594,7 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
     filters,
     sortBy,
     searchQuery,
+    kpExact,
     debouncedSearchQuery,
     currentPage,
     pageSize,
@@ -605,6 +622,7 @@ export const useWrongBookStore = defineStore('wrongBook', () => {
     toggleDedup,
     setDedupEnabled,
     setSearchQuery,
+    setKpExact,
     refreshData
   }
 })

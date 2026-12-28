@@ -221,3 +221,20 @@ test('诊断页点验五修：范围过滤/排序稳定/看错题带考点/返�
   assert.match(route, /semesterScopeForGrade\(stuRows\[0\]\?\.grade\)/)
   assert.doesNotMatch(route, /SEMESTER_SCOPE\[/)
 })
+
+test('看错题考点精确过滤+规则文案确认版（2026-12-28 复点残留）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+  const store = read('src/workbench/stores/wrongBookStore.js')
+  assert.match(store, /kpExact/) // 精确过滤状态
+  assert.match(store, /primary !== kpExact\.value/) // 完全相等，不做文本包含
+  assert.match(store, /debouncedSearchQuery\.value !== kpExact\.value/) // 考点名展示不触发宽匹配
+  const wrong = read('src/workbench/views/WrongBookCenterRedesign.vue')
+  assert.match(wrong, /setKpExact\(kp0\)/)
+  assert.match(wrong, /精确匹配；卡上次数含已掌握\/重复/) // 条数口径注明
+  const weekly = read('src/workbench/views/WeeklyReportWorkbench.vue')
+  assert.match(weekly, /排序：地基＞考频＞丢分＞可修复/)
+  assert.match(weekly, /其余最多 2 个挂起/)
+  assert.match(weekly, /一次讲解 \+ 2 道同类新题独立做对 = 初步攻克；下一套真卷同类题做对 = 确认攻克/)
+  assert.doesNotMatch(weekly, /连续两次做对|待复测|待复查|间隔复查/)
+})
