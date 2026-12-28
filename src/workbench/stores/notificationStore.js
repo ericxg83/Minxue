@@ -36,6 +36,12 @@ export const useNotificationStore = defineStore('notification', () => {
 
   let pollingTimer = null
   const POLL_INTERVAL = 45_000
+  // 后端暂停（带宽用满）时常驻轮询退避：15/45秒轮询停打接口5分钟，
+  // 免得每个开着的工作台标签页整天空转请求；老师手动点重试/打开铃铛仍立即打。
+  const SUSPENDED_BACKOFF_MS = 5 * 60_000
+  let suspendedUntil = 0
+  const noteSuspended = (e) => { if (e && e.code === 'BACKEND_SUSPENDED') suspendedUntil = Date.now() + SUSPENDED_BACKOFF_MS }
+  const inSuspendedBackoff = () => Date.now() < suspendedUntil
 
   const totalCount = computed(() => summary.value.totalNotifications || 0)
   const recentTasks = computed(() => summary.value.recentTasks || [])
@@ -45,7 +51,8 @@ export const useNotificationStore = defineStore('notification', () => {
   const hasFailed = computed(() => (summary.value.failedTasks || 0) > 0)
   const hasInProgress = computed(() => inProgressCount.value > 0)
 
-  async function fetchSummary() {
+  async function fetchSummary(force = true) {
+    if (!force && inSuspendedBackoff()) return
     try {
       loading.value = true
       error.value = null
@@ -58,6 +65,7 @@ export const useNotificationStore = defineStore('notification', () => {
         error.value = (data && data.error) || '返回数据格式异常'
       }
     } catch (e) {
+      noteSuspended(e)
       console.error('[Notification] 获取通知摘要失败:', e)
       error.value = e && e.message ? e.message : '网络异常，请稍后重试'
     } finally {
@@ -65,7 +73,8 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   }
 
-  async function fetchInProgress() {
+  async function fetchInProgress(force = true) {
+    if (!force && inSuspendedBackoff()) return
     try {
       inProgressLoading.value = true
       const data = await getInProgressTasks(50)
@@ -73,6 +82,7 @@ export const useNotificationStore = defineStore('notification', () => {
         inProgressTasks.value = data.tasks || []
       }
     } catch (e) {
+      noteSuspended(e)
       console.error('[Notification] 获取批改中任务失败:', e)
     } finally {
       inProgressLoading.value = false
@@ -83,7 +93,7 @@ export const useNotificationStore = defineStore('notification', () => {
     fetchInProgress()
     if (inProgressTimer) clearInterval(inProgressTimer)
     // 切后台暂停刷新，回前台立即补一次（不堆积请求压后端）
-    inProgressTimer = setInterval(() => { if (!document.hidden) fetchInProgress() }, IN_PROGRESS_POLL_INTERVAL)
+    inProgressTimer = setInterval(() => { if (!document.hidden) fetchInProgress(false) }, IN_PROGRESS_POLL_INTERVAL)
   }
 
   function stopInProgressPolling() {
@@ -100,10 +110,10 @@ export const useNotificationStore = defineStore('notification', () => {
   function startPolling() {
     fetchSummary()
     if (pollingTimer) clearInterval(pollingTimer)
-    pollingTimer = setInterval(() => { if (!document.hidden) fetchSummary() }, POLL_INTERVAL)
+    pollingTimer = setInterval(() => { if (!document.hidden) fetchSummary(false) }, POLL_INTERVAL)
     if (!startPolling._visBound) {
       startPolling._visBound = true
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchSummary() })
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchSummary(false) })
     }
   }
 

@@ -32,7 +32,9 @@ const SUPPLIER_LABEL = {
   doubao: '豆包通道'
 }
 
+let suspendedUntil = 0
 const refresh = async () => {
+  if (document.hidden || Date.now() < suspendedUntil) return
   try {
     const payload = await apiRequest('/quota/status', {}, 1)
     const list = payload?.data?.degraded || []
@@ -40,7 +42,9 @@ const refresh = async () => {
     text.value = list
       .map(e => `${SUPPLIER_LABEL[e.supplier] || e.supplier}（已持续 ${e.minutes} 分钟）`)
       .join('、')
-  } catch {
+  } catch (e) {
+    // 后端暂停时停打5分钟（与通知轮询同口径），恢复后自动续
+    if (e && e.code === 'BACKEND_SUSPENDED') suspendedUntil = Date.now() + 5 * 60_000
     degraded.value = []
   }
 }

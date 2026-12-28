@@ -57,3 +57,14 @@ test('httpCore 认 BACKEND_SUSPENDED 且不重试', () => {
   assert.match(src, /errorBody\?\.code === 'BACKEND_SUSPENDED'/)
   assert.match(src, /const retryable = !suspended && RETRYABLE_STATUS\.has\(response\.status\)/)
 })
+
+test('后端暂停时工作台常驻轮询退避5分钟，手动刷新不拦', () => {
+  const store = readFileSync(join(ROOT, 'src/workbench/stores/notificationStore.js'), 'utf8')
+  assert.match(store, /SUSPENDED_BACKOFF_MS = 5 \* 60_000/)
+  assert.match(store, /fetchSummary\(false\)/)
+  assert.match(store, /fetchInProgress\(false\)/)
+  assert.match(store, /async function fetchSummary\(force = true\)/)
+  const banner = readFileSync(join(ROOT, 'src/workbench/components/layout/QuotaBanner.vue'), 'utf8')
+  assert.match(banner, /document\.hidden \|\| Date\.now\(\) < suspendedUntil/)
+  assert.match(banner, /e\.code === 'BACKEND_SUSPENDED'/)
+})
