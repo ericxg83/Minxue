@@ -335,24 +335,37 @@ router.post('/marks', async (req, res) => {
 })
 
 // ── 红黄灯：新卷丢分 × 旧池同考点频次 ───────────────────────
-async function oldPoolFreq(studentId) {
+const SEMESTER_SCOPE = {
+  '六年级': ['有理数', '简单的代数式', '一元一次方程', '线段与角'],
+  '初二': ['实数', '二次根式', '一元二次方程', '直角三角形'],
+  '八年级': ['实数', '二次根式', '一元二次方程', '直角三角形'],
+}
+async function oldPoolFreq(studentId, scope = null) {
   const freq = {}
-  const add = (kp, n) => { const k = String(kp || '').trim(); if (k) freq[k] = (freq[k] || 0) + Number(n || 0) }
-  // 路1：questions.knowledge_point（新题）+ tags（旧题 ai/manual tags）
+  const inScope = (kp) => !scope || scope.some(s => kp === s || kp.startsWith(s))
+  const add = (kp, n, at) => {
+    const k = String(kp || '').trim()
+    if (!k || !inScope(k)) return
+    const cur = freq[k] || (freq[k] = { count: 0, lastAt: null })
+    cur.count += Number(n || 0)
+    if (at && (!cur.lastAt || String(at) > String(cur.lastAt))) cur.lastAt = at
+  }
+  // 路1：questions.knowledge_point（新题）+ tags（旧题 ai/manual tags）；只算数学
   const { rows: tagRows } = await query(
-    `SELECT q.knowledge_point, q.ai_tags, q.manual_tags, w.error_count
+    `SELECT q.knowledge_point, q.ai_tags, q.manual_tags, w.error_count, w.created_at, q.subject
        FROM ${TABLES.WRONG_QUESTIONS} w JOIN ${TABLES.QUESTIONS} q ON q.id = w.question_id
-      WHERE w.student_id = $1`,
+      WHERE w.student_id = $1 AND COALESCE(q.subject,'数学') = '数学'
+        AND COALESCE(q.source_kind,'') <> 'diagnosis'`,
     [studentId]
   ).catch(() => ({ rows: [] }))
   for (const r of tagRows) {
-    if (r.knowledge_point) { add(r.knowledge_point, 1); continue }
+    if (r.knowledge_point) { add(r.knowledge_point, 1, r.created_at); continue }
     const tags = [...(Array.isArray(r.manual_tags) ? r.manual_tags : []), ...(Array.isArray(r.ai_tags) ? r.ai_tags : [])]
-    if (tags.length) add(tags[0], 1)
+    if (tags.length) add(tags[0], 1, r.created_at)
   }
   // 路2：question_knowledge → knowledge_points 名称（无 tags 时补）
   const { rows: kpRows } = await query(
-    `SELECT kp.name, COUNT(*)::int AS n
+    `SELECT kp.name, COUNT(*)::int AS n, MAX(w.created_at) AS last_at
        FROM ${TABLES.WRONG_QUESTIONS} w
        JOIN ${TABLES.QUESTION_KNOWLEDGE} qk ON qk.question_id = w.question_id
        JOIN ${TABLES.KNOWLEDGE_POINTS} kp ON kp.id = qk.kp_id
@@ -363,7 +376,7 @@ async function oldPoolFreq(studentId) {
       GROUP BY kp.name`,
     [studentId]
   ).catch(() => ({ rows: [] }))
-  for (const r of kpRows) add(r.name, r.n)
+  for (const r of kpRows) add(r.name, r.n, r.last_at)
   return freq
 }
 
@@ -371,19 +384,23 @@ router.get('/red-yellow/:studentId', async (req, res) => {
   try {
     const { studentId } = req.params
     if (!UUID_RE.test(studentId)) return bad(res, 'studentId 不是合法 uuid')
+    const { rows: stuRows } = await query(`SELECT grade FROM ${TABLES.STUDENTS} WHERE id = $1`, [studentId]).catch(() => ({ rows: [] }))
+    const scope = SEMESTER_SCOPE[stuRows[0]?.grade] || null
     const { rows: diagQs } = await query(
-      `SELECT q.id, q.is_correct, q.review_status, q.answer_source,
-              COALESCE(m.knowledge_point, q.knowledge_point) AS kp, m.error_code
+      `SELECT q.id, q.is_correct, q.review_status, q.answer_source, q.updated_at,
+              COALESCE(m.knowledge_point, q.knowledge_point) AS kp, m.error_code, rq.score
          FROM ${TABLES.QUESTIONS} q
          LEFT JOIN diag_marks m ON m.question_id = q.id
+         LEFT JOIN resource_questions rq ON rq.id = q.source_resource_question_id
         WHERE q.student_id = $1 AND q.source_kind = 'diagnosis'`,
       [studentId]
     )
     const results = diagQs.map(q => {
       const bucket = classifyQuestionResult(q)
-      return { knowledgePoint: q.kp, correct: bucket === 'correct' ? true : bucket === 'wrong' ? false : null, errorCode: q.error_code }
-    })
-    const freq = await oldPoolFreq(studentId)
+      return { knowledgePoint: q.kp, correct: bucket === 'correct' ? true : bucket === 'wrong' ? false : null,
+        errorCode: q.error_code, score: q.score, at: q.updated_at }
+    }).filter(r => !scope || scope.some(s => String(r.knowledgePoint || '').startsWith(s)))
+    const freq = await oldPoolFreq(studentId, scope)
     const { red, yellow, top2 } = computeRedYellow(results, freq)
     const { ranking, top3 } = computeWeaknessRanking(results, freq)
     res.json({ success: true, red, yellow, top2, ranking, top3, diagQuestionCount: diagQs.length, judgedCount: results.filter(r => r.correct != null).length })

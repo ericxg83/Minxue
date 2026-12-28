@@ -140,6 +140,18 @@
             @select="onErrorCauseClick"
           />
         </ContentCard>
+        <!-- 期末真卷拆段弱项 Top3（2026-12-28 简单路线）：不另起页面，
+             就放在原学习诊断页；段卷在原组卷历史里看/打印/扫码批改。 -->
+        <ContentCard
+          v-if="weaknessTop3.length"
+          title="期末真卷弱项 Top3：先攻这三个"
+          description="整卷 3 段做完后，结合诊断卷丢分和已有错题频次排序；攻完一个再排查攻下一个。"
+        >
+          <div v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="student-metrics">
+            <strong>弱项 {{ i + 1 }} · {{ item.knowledgePoint }}</strong>
+            <span>错了 {{ item.lostCount }} 道 · 丢 {{ item.scoreLost }} 分 · 来源：{{ item.source }}（已有错题 {{ item.oldFreq }} 次）<template v-if="item.lastWrongAt || item.oldLastWrongAt"> · 最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</template></span>
+          </div>
+        </ContentCard>
         <!-- 学习趋势折线图（r130 新增，r132 加粒度切换）：周/月/全部三档都出图。
              它取代了旧版那张「周期内学习趋势」柱状图 —— 后者读的是 point.day /
              point.total，而后端 buildDailyTrend 返回 {date, accuracy, count}，
@@ -377,7 +389,7 @@ import TrendLineChart from '../components/diagnosis/TrendLineChart.vue'
 import ErrorCauseBars from '../components/diagnosis/ErrorCauseBars.vue'
 import NextActions from '../components/diagnosis/NextActions.vue'
 import ParentOutputCard from '../components/diagnosis/ParentOutputCard.vue'
-import { getStudents, getAllWeeklyReports, getWeeklyReport } from '../../services/apiService'
+import { apiRequest, getStudents, getAllWeeklyReports, getWeeklyReport } from '../../services/apiService'
 
 /**
  * ⛔ r137 已下线、r138 收尾清理、r141 彻底清除：以下 4 个 API 在「班级备课」下线时
@@ -518,8 +530,20 @@ watch([periodMode, periodOffset], () => {
   if (selectedStudentId.value) handleStudentChange(selectedStudentId.value)
 })
 
+const weaknessTop3 = ref([])
+async function loadWeaknessTop3(id) {
+  weaknessTop3.value = []
+  if (!id) return
+  try {
+    const data = await apiRequest(`/diagnosis/red-yellow/${id}`)
+    if (String(selectedStudentId.value) !== String(id)) return
+    weaknessTop3.value = Array.isArray(data?.top3) ? data.top3 : []
+  } catch { weaknessTop3.value = [] }
+}
+
 watch(selectedStudentId, (id) => {
   if (id) loadStudentSuggestions()
+  loadWeaknessTop3(id)
 })
 
 // ── Lifecycle ──

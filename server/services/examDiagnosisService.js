@@ -60,7 +60,7 @@ export function computeRedYellow(diagResults, oldFreq = {}) {
     if (r.correct) cur.correctCount++; else cur.lostCount++
     byKp.set(kp, cur)
   }
-  const rows = [...byKp.values()].map(r => ({ ...r, oldFreq: Number(oldFreq[r.knowledgePoint] || 0) }))
+  const rows = [...byKp.values()].map(r => ({ ...r, oldFreq: Number(oldFreq[r.knowledgePoint]?.count ?? oldFreq[r.knowledgePoint] ?? 0) }))
   const red = rows.filter(r => r.lostCount > 0 && r.oldFreq >= OLD_POOL_HIGH_FREQ)
     .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq)
     .map(r => ({ ...r, light: 'red', dual: true }))
@@ -88,13 +88,21 @@ export function computeWeaknessRanking(diagResults, oldFreq = {}) {
   for (const r of diagResults || []) {
     const kp = String(r?.knowledgePoint || '').trim()
     if (!kp || r.correct == null) continue
-    const cur = byKp.get(kp) || { knowledgePoint: kp, total: 0, lostCount: 0, correctCount: 0 }
+    const cur = byKp.get(kp) || { knowledgePoint: kp, total: 0, lostCount: 0, correctCount: 0, scoreLost: 0, lastWrongAt: null }
     cur.total++
-    if (r.correct) cur.correctCount++; else cur.lostCount++
+    if (r.correct) cur.correctCount++
+    else {
+      cur.lostCount++
+      cur.scoreLost += Number(r.score || 0)
+      if (r.at && (!cur.lastWrongAt || String(r.at) > String(cur.lastWrongAt))) cur.lastWrongAt = r.at
+    }
     byKp.set(kp, cur)
   }
   const ranking = [...byKp.values()]
-    .map(r => ({ ...r, oldFreq: Number(oldFreq[r.knowledgePoint] || 0) }))
+    .map(r => ({ ...r, oldFreq: Number(oldFreq[r.knowledgePoint]?.count ?? oldFreq[r.knowledgePoint] ?? 0),
+      oldLastWrongAt: oldFreq[r.knowledgePoint]?.lastAt || null,
+      source: r.lostCount > 0 && Number(oldFreq[r.knowledgePoint]?.count ?? oldFreq[r.knowledgePoint] ?? 0) > 0
+        ? '诊断卷+已有错题' : r.lostCount > 0 ? '诊断卷' : '已有错题' }))
     .filter(r => r.lostCount > 0 || r.oldFreq >= OLD_POOL_HIGH_FREQ)
     .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq)
   return { ranking, top3: ranking.slice(0, 3) }

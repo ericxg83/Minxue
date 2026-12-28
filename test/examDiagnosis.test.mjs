@@ -114,13 +114,16 @@ test('合并接入锁：组卷入口读停发开关、重练选题排除冻结�
   assert.ok(weakness.includes("COALESCE(wq.pool_status, 'active') <> 'frozen'"))
 })
 
-test('简单路线：诊断页无红黄灯/错因快码/掌握度区，弱项Top3，三池不拦组卷', async () => {
-  const { readFileSync } = await import('node:fs')
-  const vue = readFileSync(new URL('../src/workbench/views/DiagnosisWorkbench.vue', import.meta.url), 'utf8')
-  assert.doesNotMatch(vue, /红黄灯|错因快码|掌握度：|确认 Top2/)
-  assert.match(vue, /弱项 Top3/)
-  assert.match(vue, /weaknessTop3/)
-  assert.match(vue, /次日讲解错题/)
+test('简单路线：无新诊断页，段卷进组卷历史，Top3在原学习诊断页，三池不拦组卷', async () => {
+  const { readFileSync, existsSync } = await import('node:fs')
+  assert.equal(existsSync(new URL('../src/workbench/views/DiagnosisWorkbench.vue', import.meta.url)), false)
+  const router = readFileSync(new URL('../src/workbench/router/index.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(router, /path: '\/diagnosis'/)
+  const weekly = readFileSync(new URL('../src/workbench/views/WeeklyReportWorkbench.vue', import.meta.url), 'utf8')
+  assert.match(weekly, /期末真卷弱项 Top3/)
+  const seed = readFileSync(new URL('../server/services/diagnosisPaperSeed.js', import.meta.url), 'utf8')
+  assert.match(seed, /期末真卷'.*第\$\{segmentNo\}段/s)
+  assert.match(seed, /GENERATED_EXAMS/)
   const route = readFileSync(new URL('../server/routes/diagnosis.js', import.meta.url), 'utf8')
   assert.doesNotMatch(route, /三池隔离：.*409/)
 })
