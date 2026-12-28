@@ -1921,14 +1921,14 @@ test('语篇口径2026-12-27：完形展示整段语篇，单选/数学精确框
   const uList = Array.from({length:8},(_,i)=>({id:'u'+(i+1),question_number:i+1,content:'passage sentence ______ word word word word'}))
   const uBoxes = Object.fromEntries(uList.map((q,i)=>[q.id,{x:60,y:164+i*25,width:900,height:23,left:60,right:960}]))
   const uOut = applyPassageBoxPolicy(structuredClone(uBoxes), uList)
-  for (const q of uList) { assert.ok(uOut[q.id].y<164&&uOut[q.id].y>=164-38,'整段上沿须上扩含篇首'); assert.ok(uOut[q.id].y+uOut[q.id].height>=164+7*25+23&&uOut[q.id].y+uOut[q.id].height<=164+7*25+34,'下沿只末空行+小空隙'); assert.equal(uOut[q.id].passageBox,true) }
+  for (const q of uList) { assert.ok(uOut[q.id].y<164&&uOut[q.id].y>=120,'整段上沿须上扩含篇首'); assert.ok(uOut[q.id].y+uOut[q.id].height>=164+7*25+23&&uOut[q.id].y+uOut[q.id].height<=164+7*25+34,'下沿只末空行+小空隙'); assert.equal(uOut[q.id].passageBox,true) }
   // 陈混合页：编号完形7空并整段，后面选择8题精确框不动
   const chenList = [14,15,16,17,18,19,20].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
     .concat([21,22,23,24].map(n=>({id:'q'+n,question_number:n,content:'choose ______ word word'})))
   const chenBoxes = {}
   chenList.forEach((q,i)=>{ chenBoxes[q.id]={x:60,y:258+i*30,width:900,height:i<7?25:56,left:60,right:960} })
   const cOut = applyPassageBoxPolicy(structuredClone(chenBoxes), chenList)
-  assert.ok(cOut.q14.y<258&&cOut.q14.y>=258-46,'陈整段上沿须含篇首'); assert.equal(cOut.q20.y,cOut.q14.y); assert.ok(cOut.q20.y+cOut.q20.height>=258+6*30+25&&cOut.q20.y+cOut.q20.height<=258+6*30+38,'下沿不罩下一大题')
+  assert.ok(cOut.q14.y<258&&cOut.q14.y>=258-135,'陈整段上沿须含篇首'); assert.equal(cOut.q20.y,cOut.q14.y); assert.ok(cOut.q20.y+cOut.q20.height>=258+6*30+25&&cOut.q20.y+cOut.q20.height<=258+6*30+38,'下沿不罩下一大题')
   assert.equal(cOut.q21.y,258+7*30,'混合页选择题精确框不许并入语篇'); assert.equal(cOut.q21.passageBox,undefined)
   // 陆单选段高≥45两带型：整页不认完形，精确框不动
   const sList = Array.from({length:8},(_,i)=>({id:'s'+(i+1),question_number:i+1,content:'choose ______ word word word word'}))
@@ -2473,7 +2473,7 @@ test('04:26点验续修：单选Q7含C/D/Q8不串C/D（前端结构基准+Q8顶8
   // e189 health实数：Q7 800..862含C/D带835..859，Q8题干867..923选项931..959
   let [l,b]=mk([[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]],Array.from({length:8},()=>'choose ______ word'))
   let out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height],[800,862],'Q7含C/D带859不回退')
+  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height],[800,868],'Q7下沿扩868含稳C/D带859')
   assert.deepEqual([out.q7.y,out.q7.y+out.q7.height],[880,962],'Q8顶880离C/D带21、含选项959')
   const again=applyPassageBoxPolicy(structuredClone(out),l)
   assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'二次不漂移')
@@ -2493,7 +2493,7 @@ test('04:51点验续修：Q8间隙8/期末Q7单行扩32/Day03间隙10', async ()
   // health实数04:37：单选Q8展示864..962离C/D带859仅5画面仍含C/D
   let [l,b]=mk([[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[864,962]],Array.from({length:8},()=>'choose ______ word'))
   let out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.deepEqual([out.q4.y,out.q5.y,out.q6.y,out.q6.y+out.q6.height],[682,738,800,862],'Q5-Q7不回退')
+  assert.deepEqual([out.q4.y,out.q5.y,out.q6.y,out.q6.y+out.q6.height],[682,738,800,868],'Q5-Q7不回退(Q7下沿扩868)')
   assert.deepEqual([out.q7.y,out.q7.y+out.q7.height],[880,962],'Q8顶880离C/D带21含选项959')
   // 期末复习3 Q7 660..686收20成细线压标题行，单行保26；Q9过高仍收20
   ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
@@ -2514,7 +2514,7 @@ test('05:18点验续修：贴页底高框Q8间隙18顶880，过项不回退', as
   // health实数05:03：Q8展示870..962离C/D带835..859共11画面仍含C/D
   let [l,b]=mk([[447,498],[504,555],[564,617],[622,682],[682,738],[738,800],[800,862],[870,962]],Array.from({length:8},()=>'choose ______ word'))
   let out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.deepEqual([out.q4.y,out.q5.y,out.q6.y,out.q6.y+out.q6.height],[682,738,800,862],'Q5-Q7不回退')
+  assert.deepEqual([out.q4.y,out.q5.y,out.q6.y,out.q6.y+out.q6.height],[682,738,800,868],'Q5-Q7不回退(Q7下沿扩868)')
   assert.deepEqual([out.q7.y,out.q7.y+out.q7.height],[880,962],'Q8顶880离C/D带21含选项959')
   const again=applyPassageBoxPolicy(structuredClone(out),l)
   assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'二次不漂移')
@@ -2629,4 +2629,26 @@ test('08:47点验续修：完形篇内122不切/并排行高/单选Q7下沿/降�
   // 降级历史框页眉闸豁免、塌缩仍拦
   assert.equal(validateFinalBoxes({a:{x:60,y:38,width:900,height:77,left:60,right:960}},[{id:'a',question_number:10}],{allowHeaderRightHalf:true}).ok,true)
   assert.equal(validateFinalBoxes({a:{x:60,y:38,width:900,height:10,left:60,right:960}},[{id:'a',question_number:10}],{allowHeaderRightHalf:true}).ok,false)
+})
+
+test('09:10点验续修：陈完形顶含说明词框/单选Q7下沿扩868/前端二次秒出缓存', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const chenList=[14,15,16,17,18,19,20,21].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'complete sentence ______ word word word word'})))
+  const chenTops=[280,323,323,368,490,490,522,565,622,622,622,622,659,808,869]
+  const chenBoxes=Object.fromEntries(chenList.map((q,i)=>[q.id,{x:60,y:chenTops[i],width:900,height:30,left:60,right:960}]))
+  const cOut=applyPassageBoxPolicy(structuredClone(chenBoxes),chenList)
+  assert.ok(cOut.q14.y<=154,`IV顶须含说明/词框带154..235实得${cOut.q14.y}`)
+  assert.ok(cOut.q14.y+cOut.q14.height<622,'IV不罩V')
+  assert.ok(cOut.q22.y>=600,'V顶不被首段扩顶罩入')
+  const sList=[5,6,7,8].map(n=>({id:'s'+n,question_number:n,content:'choose ______ word A. one B. two C. three D. four'}))
+  const sBoxes={s5:{x:60,y:682,width:900,height:56,left:60,right:960},s6:{x:60,y:738,width:900,height:62,left:60,right:960},s7:{x:60,y:800,width:900,height:62,left:60,right:960},s8:{x:60,y:880,width:900,height:82,left:60,right:960}}
+  const sOut=applyPassageBoxPolicy(structuredClone(sBoxes),sList)
+  assert.equal(sOut.s7.y+sOut.s7.height,868,'Q7下沿扩868含稳C/D带859')
+  assert.equal(sOut.s8.y,880,'Q8顶880不动')
+  const again=applyPassageBoxPolicy(structuredClone(sOut),sList)
+  assert.deepEqual([again.s7.y+again.s7.height,again.s8.y],[868,880],'二次不漂移')
+  const fs=await import('node:fs')
+  const store=fs.readFileSync(new URL('../src/workbench/stores/reviewStore.js',import.meta.url),'utf8')
+  assert.ok(store.includes('refineBoxCache.has(key)'),'前端二次打开走同会话框缓存')
 })

@@ -1137,7 +1137,10 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       // 整段下界跟着截断漏尾）。
       const firstTop = sortedTops[0], lastTop = sortedTops[sortedTops.length - 1]
       const lastBottom = Math.max(...group.map(q => boxes[q.id].y + (boxes[q.id].height || spacing)))
-      let top = firstTop - Math.min(70, Math.max(24, spacing * 1.5))
+      const prevQ0 = list.slice(0, groupStart).reverse().find(q => boxes[q.id])
+      // 首段无前题钳制时上沿多扩含大题说明+词框（09:10陈IV顶232切说明/词框带154..235）；有前题仍1.5行距防罩上一大题
+      let top = firstTop - (prevQ0 ? Math.min(70, Math.max(24, spacing * 1.5)) : Math.min(135, Math.max(70, spacing * 4)))
+      if (!prevQ0) top = Math.max(top, 120) // 扩顶不罩页眉区
       // 下界再收（2026-12-27 19:47 点验整段仍罩下一大题）：2.2 倍行距
       // 估界在行距 25–30 时下探 55–66，下一大题标题就在这段里。下沿
       // 只认末空行本身+小空隙（语篇尾句漏一截可接受，大概位置口径），
@@ -1429,6 +1432,8 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       const pb = prev.y + prev.height
       if (!prev.passageBox && !cur.passageBox && prev.height > 150 && cur.height >= 55 && cur.y - pb >= -2 && cur.y - pb <= 18 && cur.y + cur.height >= 920) {
         const ext = pb < 830 ? 37 : 17, target = pb + (pb < 830 ? 72 : 35); prev.height += ext; cur.height -= (target - cur.y); cur.y = target // 上题下沿未含C/D（808）先扩37含带再离35
+      } else if (!prev.passageBox && !cur.passageBox && cur.y >= 860 && cur.y - pb > 12 && cur.y - pb <= 30 && cur.y + cur.height >= 920) {
+        prev.height += (cur.y - 12) - pb // e189 Q7下沿862离C/D带底859仅3画面读作截断，扩到868含稳；Q8顶880不动
       }
     }
   }

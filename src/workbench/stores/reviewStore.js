@@ -2311,6 +2311,7 @@ export const useReviewStore = defineStore('review', () => {
   let refineRefreshAt = 0 // 同页框静默刷新节流（见 ensureRefinedBoxes 同 key 分支）
   let refineResumeStartedAt = null // inflight轮询续等不重置已等秒数（旧卷后页计时反复归零实锤）
   const prefetchedRefineKeys = new Set() // 已预取过的下一页 key，只预取一页、不重试
+  const refineBoxCache = new Map() // 同会话已出框页缓存：二次打开先出框再静默刷新，不闪「生成中」（09:10期中复习7二次非即时）
 
   /** 组装某一页的量框请求参数；组不出来返回 null（clearBoxes=当前页应清框） */
   const buildRefineRequest = (pageIndex) => {
@@ -2404,7 +2405,7 @@ export const useReviewStore = defineStore('review', () => {
     if (prefetchedRefineKeys.has(next.key)) return
     prefetchedRefineKeys.add(next.key)
     refineQuestionBoxes(next.reqTaskId, next.pageNumber, next.opts)
-      .then(r => mergeRefinedBoxPages(next.reqTaskId, r?.boxPages)).catch(() => {})
+      .then(r => { mergeRefinedBoxPages(next.reqTaskId, r?.boxPages); if (r?.boxes && Object.keys(r.boxes).length) refineBoxCache.set(next.key, r.boxes) }).catch(() => {})
   }
 
   /** 取当前页的实测定位框；同一页只请求一次，失败按节奏自动重试并显示原因 */
@@ -2423,7 +2424,20 @@ export const useReviewStore = defineStore('review', () => {
       refineQuestionBoxes(req.reqTaskId, req.pageNumber, req.opts).then(r => {
         if (refinedPageKey.value !== key) return
         mergeRefinedBoxPages(req.reqTaskId, r?.boxPages)
-        if (r?.boxes && Object.keys(r.boxes).length) refinedBoxes.value = r.boxes
+        if (r?.boxes && Object.keys(r.boxes).length) { refinedBoxes.value = r.boxes; refineBoxCache.set(key, r.boxes) }
+      }).catch(() => {})
+      return
+    }
+    if (refineBoxCache.has(key) && !refineForceNext) {
+      refinedPageKey.value = key
+      refinedBoxes.value = refineBoxCache.get(key)
+      refineStatus.value = 'done'
+      refineError.value = null
+      refineRefreshAt = Date.now()
+      refineQuestionBoxes(req.reqTaskId, req.pageNumber, req.opts).then(r => {
+        if (refinedPageKey.value !== key) return
+        mergeRefinedBoxPages(req.reqTaskId, r?.boxPages)
+        if (r?.boxes && Object.keys(r.boxes).length) { refinedBoxes.value = r.boxes; refineBoxCache.set(key, r.boxes) }
       }).catch(() => {})
       return
     }
@@ -2487,6 +2501,7 @@ export const useReviewStore = defineStore('review', () => {
       return
     }
     refinedBoxes.value = boxes || {}
+    if (boxes && Object.keys(boxes).length) refineBoxCache.set(key, boxes)
     if (!error) {
       refineStatus.value = 'done'
       refineError.value = null
