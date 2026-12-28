@@ -169,6 +169,7 @@ import weekendHandoutRouter from './routes/weekendHandout.js'
 import teachingMarksRouter from './routes/teachingMarks.js'
 import curatedQuestionsRouter from './routes/curatedQuestions.js'
 import diagnosisRouter from './routes/diagnosis.js'
+import { seedDiagnosisPapers, getDiagnosisPaperSeedDiagnostics } from './services/diagnosisPaperSeed.js'
 import { isDailyReviewExamName } from './services/examDiagnosisService.js'
 import { runErrorDiagnosis } from './services/diagnosisService.js'
 import { cleanupStudentData } from './services/dataCleanupService.js'
@@ -377,6 +378,7 @@ app.get('/api/health', async (req, res) => {
     paperImageAudit: getPaperImageAuditDiagnostics(),
     lostPaperRecovery: getLostPaperRecoveryDiagnostics(),
     diagnosisSwitchPreview,
+    diagnosisPapers: getDiagnosisPaperSeedDiagnostics(),
     referenceAudit: getReferenceAuditDiagnostics(),
     referenceFragmentRepair: getReferenceFragmentRepairDiagnostics(),
     pageNumberAudit: getPageNumberAuditDiagnostics(),
@@ -6279,6 +6281,15 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
       ])
     } catch (err) {
       console.error('数据库迁移失败:', err.message)
+    }
+
+    // 真卷种子入库（杨浦六上/闵行八上期末真卷，幂等）：只备题集，
+    // 不给学生发卷、不执行三开关；建计划由老师在诊断页选学生。
+    try {
+      const seeded = await seedDiagnosisPapers()
+      console.log(`📚 诊断真卷种子：${seeded.papers.map(p => `${p.district}${p.grade} ${p.questionCount}题`).join('；')}`)
+    } catch (err) {
+      console.error('诊断真卷种子入库失败:', err.message)
     }
 
     // 启动清残：练习册答案解析寄生在本进程内，进程重启后状态会永远停在 'parsing'

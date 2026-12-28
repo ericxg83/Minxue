@@ -444,6 +444,8 @@ const segmentTone = (status) => {
 
 // 弱项排序：诊断卷丢分优先，其次已有错题频次；Top3 先攻，其余排队
 const weaknessSorted = computed(() => {
+  // 后端 ranking 含单证丢分考点；旧响应无 ranking 时退回旧字段合并
+  if (Array.isArray(redYellow.value?.ranking)) return redYellow.value.ranking
   const all = [...(redYellow.value?.red || []), ...(redYellow.value?.yellow || [])]
   const byPoint = new Map()
   for (const item of all) {
@@ -482,7 +484,9 @@ const loadStudentViews = async () => {
     redYellow.value = {
       red: Array.isArray(ry.value?.red) ? ry.value.red : [],
       yellow: Array.isArray(ry.value?.yellow) ? ry.value.yellow : [],
-      top2: Array.isArray(ry.value?.top2) ? ry.value.top2 : []
+      top2: Array.isArray(ry.value?.top2) ? ry.value.top2 : [],
+      ranking: Array.isArray(ry.value?.ranking) ? ry.value.ranking : null,
+      top3: Array.isArray(ry.value?.top3) ? ry.value.top3 : []
     }
   } else {
     redYellowError.value = `弱项没加载出来：${errText(ry.reason, '接口异常')}`

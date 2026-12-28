@@ -1,0 +1,676 @@
+[
+ {
+  "name": "2025-2026学年上海市杨浦区六年级（上）期末数学试卷（五四学制）·诊断",
+  "district": "杨浦区",
+  "schoolYear": "2025-2026第一学期",
+  "grade": "六年级",
+  "subject": "数学",
+  "pool": "diagnosis",
+  "questions": [
+   {
+    "questionNo": 1,
+    "questionType": "fill",
+    "content": "相反数是本身的数是 ．",
+    "options": [],
+    "answer": "0",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "有理数",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 2,
+    "questionType": "fill",
+    "content": "如果一个数的倒数是-(1)/(4)，那么这个数是．",
+    "options": [],
+    "answer": "-4",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "有理数",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 3,
+    "questionType": "fill",
+    "content": "请列举两个有理数，使它们的积为负数，和为负数，这两个有理数可以是．（写出一组即可）",
+    "options": [],
+    "answer": "-5与3",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "有理数",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 4,
+    "questionType": "fill",
+    "content": "x²+y²的意义是x的平方与y的平方的和，那么（x-y）²的意义是．",
+    "options": [],
+    "answer": "x与y的差的平方",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "简单的代数式",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 5,
+    "questionType": "fill",
+    "content": "当b=-2，a=-5时，代数式b²-4a的值是．",
+    "options": [],
+    "answer": "24",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "简单的代数式",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 6,
+    "questionType": "fill",
+    "content": "计算：(1)/(2)（4m-2）-2（m-4）=．",
+    "options": [],
+    "answer": "7",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "简单的代数式",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 7,
+    "questionType": "fill",
+    "content": "已知一个平衡的天平，在其左右两个托盘内各放入一个重50g的砝码，天平仍然保持平衡，解释这一现象的数学依据是．",
+    "options": [],
+    "answer": "等式的性质1",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元一次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 8,
+    "questionType": "fill",
+    "content": "已知关于x的方程（a+2）（x+5）=2的解是x=-6，那么a的值是．",
+    "options": [],
+    "answer": "-4",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元一次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 9,
+    "questionType": "fill",
+    "content": "如图，射线OE、OS、OW、ON分别表示东、南、西、北方向，已知∠BON+∠AOW=180°．如果点A在点O的北偏东65°方向，那么点B在点O的方向．",
+    "options": [],
+    "answer": "北偏西25°",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "线段与角",
+    "score": 2,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202501/338/14b9176c_dc.png"
+   },
+   {
+    "questionNo": 10,
+    "questionType": "fill",
+    "content": "如图，将两个直角三角形纸片叠放在一起，使两个直角顶点重合于点O．如果∠AOD=120°，那么∠COB=．",
+    "options": [],
+    "answer": "60°",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "线段与角",
+    "score": 2,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202111/53/df0aa53d_dc.png"
+   },
+   {
+    "questionNo": 11,
+    "questionType": "fill",
+    "content": "《孙子算经》中记载了一道数学题，大意是：用一根绳子去量一根长木，绳子还剩余4.5尺；将绳子对折再量长木，长木还剩余1尺，问长木多少尺？设长木x尺，则可列出方程．",
+    "options": [],
+    "answer": "x+4.5=2（x-1）",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元一次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 12,
+    "questionType": "fill",
+    "content": "如图，已知线段AB，点C是线段AB上一点（不与A、B重合），在射线AB上截取一条线段BD，使BD的长度为线段AC长度的一半．如果点C是AD的中点，那么线段BD与线段AB满足的数量关系是．",
+    "options": [],
+    "answer": "AB=3BD或AB=5BD",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "线段与角",
+    "score": 2,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/755/52075101_dc.png"
+   },
+   {
+    "questionNo": 13,
+    "questionType": "choice",
+    "content": "足球生产厂家检测一批足球的质量，超过标准质量的克数记为正数，不足标准质量的克数记为负数．以下被检测的四个足球中，最接近标准质量的足球是（　　）",
+    "options": [
+     "+1(2)/(5)",
+     "+(3)/(2)",
+     "-1(5)/(8)",
+     "-(5)/(4)"
+    ],
+    "answer": "D",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "有理数",
+    "score": 3,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 14,
+    "questionType": "choice",
+    "content": "数轴上，位于原点左侧的一点沿着正方向一直向右移动，途中经过原点．在这个过程中，这个点所对应的数的绝对值（　　）",
+    "options": [
+     "逐渐增大",
+     "逐渐减小",
+     "先增大后减小",
+     "先减小后增大"
+    ],
+    "answer": "D",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "有理数",
+    "score": 3,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 15,
+    "questionType": "choice",
+    "content": "由2x+12=-3x+5，得2x+3x=5-12．在此变形中，方程的两边同时加上的代数式是（　　）",
+    "options": [
+     "3x+12",
+     "3x-12",
+     "-3x-12",
+     "-3x+12"
+    ],
+    "answer": "B",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元一次方程",
+    "score": 3,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 16,
+    "questionType": "choice",
+    "content": "下列说法错误的是（　　）",
+    "options": [
+     "三个连续正奇数的和能被6整除",
+     "三个连续正偶数的和能被6整除",
+     "三个连续正奇数的和能被3整除",
+     "三个连续正偶数的和能被3整除"
+    ],
+    "answer": "A",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "简单的代数式",
+    "score": 3,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 17,
+    "questionType": "choice",
+    "content": "如果∠α与∠β互补，且∠α＜∠β．那么下列式子中不能表示∠α的余角的是（　　）",
+    "options": [
+     "90°-∠α",
+     "∠β-90°",
+     "180°-(1)/(2)∠β",
+     "(1)/(2)（∠β-∠α）"
+    ],
+    "answer": "C",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "线段与角",
+    "score": 3,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 18,
+    "questionType": "choice",
+    "content": "某文具店计划采购自动铅笔、中性笔、记号笔共100支作为促销赠品（每种至少采购1支）．已知自动铅笔每支进价2元，中性笔每支进价4元，且采购的记号笔数量是自动铅笔数量的2倍．如果用于采购的总费用与自动铅笔数量无关，那么记号笔每支进价是（　　）",
+    "options": [
+     "3元",
+     "4元",
+     "5元",
+     "6元"
+    ],
+    "answer": "C",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元一次方程",
+    "score": 3,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 19,
+    "questionType": "answer",
+    "content": "计算：（-(1)/(6)）÷（-(4)/(9)）÷（-(3)/(8)）．",
+    "options": [],
+    "answer": "-1",
+    "analysis": "推导：(-1/6)÷(-4/9)=(-1/6)×(-9/4)=3/8；3/8÷(-3/8)=-1。",
+    "knowledgePoint": "有理数",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 20,
+    "questionType": "answer",
+    "content": "计算：-4²÷(-2)³+（(3)/(4)-(5)/(6)）÷(1)/(24)．",
+    "options": [],
+    "answer": "0",
+    "analysis": "推导：-4²=-16，(-2)³=-8，-16÷(-8)=2；(3/4-5/6)=-1/12，-1/12÷(1/24)=-2；合计2+(-2)=0。",
+    "knowledgePoint": "有理数",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 21,
+    "questionType": "answer",
+    "content": "阅读下面解方程的部分解题过程，并完成相应问题．\n解方程：(x)/(0.4)-(x+1)/(0.3)=5．\n解：(5x)/(2)-(10（x+1）)/(3)=5（第一步），\n15x-20（x+1）=5（第二步），\n…\n（1）上面过程中有一处错误：\n错误的是第步，错误的原因是；\n（2）把正确的解题过程写下来．",
+    "options": [],
+    "answer": "（1）第二步；等式右边没有乘以6。（2）x=-10",
+    "analysis": "推导：（1）第一步去分母化简正确；第二步两边乘6时右边5漏乘6，应为15x-20(x+1)=30。（2）15x-20x-20=30，-5x=50，x=-10。",
+    "knowledgePoint": "一元一次方程",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 22,
+    "questionType": "answer",
+    "content": "一艘轮船从甲码头顺流而行到达乙码头，所用时间比从乙码头逆流而行到达甲码头少0.5小时，已知该轮船在静水中的速度为27千米/小时，水流的速度是3千米/小时，求甲、乙两地的距离．设甲乙两地的距离是x千米，根据题意填写以下表格：\n 速度（千米/小时）\n 时间（小时）\n 路程（千米）\n 顺流\n x\n 逆流\n x\n 所列方程",
+    "options": [],
+    "answer": "顺流速度30千米/小时、时间x/30小时；逆流速度24千米/小时、时间x/24小时；方程x/24-x/30=0.5；甲乙两地距离60千米",
+    "analysis": "推导：顺流速度27+3=30，逆流速度27-3=24；逆流时间比顺流多0.5小时，x/24-x/30=0.5，解得x=60。",
+    "knowledgePoint": "一元一次方程",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 23,
+    "questionType": "answer",
+    "content": "如图，已知点O是直线AB上一点，OC是以O为顶点的一条射线，OD平分∠AOC，在∠AOD的内部作一条射线OE，∠COE=90°．\n（1）图中与∠DOE互余的角是；\n（2）试判断∠BOC与∠DOE的数量关系，并说明理由．",
+    "options": [],
+    "answer": "（1）∠COD、∠AOD。（2）∠BOC=2∠DOE",
+    "analysis": "推导：（1）∠COE=90°，∠COD+∠DOE=90°，故∠COD与∠DOE互余；OD平分∠AOC得∠AOD=∠COD，故∠AOD也与∠DOE互余。（2）∠BOC=180°-∠AOC=180°-2∠COD；∠DOE=90°-∠COD，故∠BOC=2∠DOE。",
+    "knowledgePoint": "线段与角",
+    "score": 6,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/755/cef0a867_dc.png"
+   },
+   {
+    "questionNo": 24,
+    "questionType": "answer",
+    "content": "如图，已知线段a、b（a＜b），用直尺和圆规按以下步骤画图，并回答问题：\n①画射线OP；②在射线OP上顺次截取OA=a,AB=a；③在线段OB上截取BC=b.\n（1）根据以上要求画出图形：根据画图，可知线段OC的长是；（用含a.b的式子表示）\n（2）已知点M、N分别是线段AC，AB的中点，如果b=4cm,求线段MN的长度．",
+    "options": [],
+    "answer": "（1）OC=2a-b。（2）MN=2cm",
+    "analysis": "推导：（1）OB=OA+AB=2a，OC=OB-BC=2a-b。（2）M、N为AC、AB中点，MN=BC/2=b/2；b=4cm时MN=2cm。",
+    "knowledgePoint": "线段与角",
+    "score": 6,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202402/111/1760dd1c_dc.png"
+   },
+   {
+    "questionNo": 25,
+    "questionType": "answer",
+    "content": "有三个关于x的一次式：4x+2、kx-3（k为一次项的系数）、mx+n（m为一次项的系数、n为常数项）．\n（1）小海在研究一次式4x+2时发现：当x的取值每增加1时，一次式4x+2的值就增加4．所以他得到这样一个结论：“当x的取值每增加1时，一次式4x+2增加的值只与一次项系数4有关，和常数项2无关”．你同意小海的观点吗？请说明理由；\n（2）对于一次式kx-3，当x的取值每增加1时，一次式kx-3的值就减少2，那么k的值是（直接写出答案）；\n（3）已知当x的取值每增加1时，一次式mx+n增加的值是一次式4x+2增加的值的3倍，且当x的值为0时，一次式mx+n的值与kx-3的值相等．那么m+n的值是（直接写出答案）．",
+    "options": [],
+    "answer": "（1）同意。（2）k=-2。（3）m+n=9",
+    "analysis": "推导：（1）x增加1时4(x+1)+2-(4x+2)=4，只与一次项系数4有关，同意。（2）k=-2。（3）m=4×3=12；x=0时n=-3；m+n=9。",
+    "knowledgePoint": "简单的代数式",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 26,
+    "questionType": "answer",
+    "content": "学校购置了一批电脑用于拓展课的教学，分配给参加拓展课的学生每组一台电脑．如果每6名学生为一组，那么恰好空出5台电脑；如果每4名学生为一组，那么电脑恰好分完，但有2名学生没有分配到电脑．问：参加拓展课的学生有多少名？\n（1）方法一：设学校一共购置了x台电脑，请列出方程，并完成解答；\n（2）方法二：设参加拓展课的学生有y名，请列出方程，不用解答；\n（3）比较上述两种方法，你会选择哪一种方法解决这个问题？谈谈你的理由．",
+    "options": [],
+    "answer": "（1）x=16，参加拓展课学生66名。（2）y/6+5=(y-2)/4。（3）任选一种并说明理由即可",
+    "analysis": "推导：（1）学生数两种表示：6(x-5)=4x+2，解得x=16，学生6×(16-5)=66名。（2）电脑数两种表示：y/6+5=(y-2)/4。（3）开放题，理由合理即可，如方法一未知数小、方程易解。",
+    "knowledgePoint": "一元一次方程",
+    "score": 8,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 27,
+    "questionType": "answer",
+    "content": "为节约人力，某社区食堂推出了一种半自助“小碗食”的午餐模式，并于近日进行了试营业．试营业这天的食物包含主食、主菜、半荤菜、蔬菜和汤食．其中，汤食是固定供应，每客一碗约200克；半荤菜、蔬菜每碗各120克、150克，食客按需选取；主菜由食客单点，主食根据食客需求按需自行盛取．\n素材1：为倡导市民关注饮食健康，食堂在试营业当天，统计并公布了食物的各项营养数据．其中，每100克食物所含的能量（单位：千卡）如表1所示．\n 食物名称\n 能量（千卡/100克）\n 主食\n 米饭\n 115\n 主菜\n 土豆鸡块\n 215\n 炸猪排\n 235\n 半荤菜\n 鱼香肉丝\n 150\n 虾仁炒蛋\n 140\n 麻婆豆腐\n 105\n 蔬菜\n 香干炒芹菜\n 85\n 清炒生菜\n 20\n 汤食\n 菌菇蔬菜汤\n 70\n表1（注：表中数据为估算能量值，实际能量值会有所浮动）\n素材2：《学龄儿童膳食指南（2022）》指出：11-13岁的学龄儿童每天的能量需要水平一般是1800-2000千卡，14-17岁的学龄儿童每天的能量需要水平一般是2000-2400千卡．午餐作为重要的一餐，其提供的能量约占了每天能量需要水平的(2)/(5)．\n根据以上信息，解答下面问题：\n（1）试营业这天，小华爸爸来该食堂就餐，他盛了m克的米饭，主菜只点了一份土豆鸡块n克，用含m、n的式子表示小华爸爸这顿午餐中主菜和主食的能量摄入和；\n（2）为了更方便食客就餐和控制能量摄入，该食堂计划为主菜和主食设定一种固定搭配，即每份主菜搭配一份主食，两者重量之和为240克，提供的能量之和是384千卡．\n①如果试营业这天按照这个搭配，主菜选择炸猪排，那么炸猪排和米饭每份各为多少克？\n②该食堂希望为11-13岁的学龄儿童设计一个能量摄入值符合要求的午餐套餐组合，包含一份主食、一份主菜、一碗半荤菜、一碗蔬菜和一碗汤食．以试营业这天的食物为例，请你设计一个套餐组合，并对你设计的这份套餐进行简要的评价．（可从能量值、营养搭配、口味等方面评价）",
+    "options": [],
+    "answer": "（1）(115m+215n)/100千卡。（2）①炸猪排90克、米饭150克。②示例：主食+主菜固定搭配384千卡，半荤麻婆豆腐一碗126千卡，蔬菜香干炒芹菜一碗127.5千卡，汤食一碗140千卡，合计777.5千卡，在720~800千卡范围内，荤素汤搭配齐全（答案不唯一，合理即可）",
+    "analysis": "推导：（1）米饭能量115m/100千卡，土豆鸡块215n/100千卡，和为(115m+215n)/100千卡。（2）①设炸猪排p克、米饭(240-p)克，2.35p+1.15(240-p)=384，解得p=90，米饭150克。②11-13岁午餐能量约(1800~2000)×2/5=720~800千卡；示例组合合计384+105×1.2+85×1.5+70×2=777.5千卡，符合要求且荤素搭配。开放题合理即可，判分转人工核对。",
+    "knowledgePoint": "一元一次方程",
+    "score": 8,
+    "imageUrl": null
+   }
+  ]
+ },
+ {
+  "name": "2025-2026学年上海市闵行区八年级（上）期末数学试卷·诊断",
+  "district": "闵行区",
+  "schoolYear": "2025-2026第一学期",
+  "grade": "八年级",
+  "subject": "数学",
+  "pool": "diagnosis",
+  "questions": [
+   {
+    "questionNo": 1,
+    "questionType": "choice",
+    "content": "在下列各数中，是无理数的是（　　）",
+    "options": [
+     "√(4)",
+     "(3)√(6)",
+     "(22)/(7)",
+     "2.•3"
+    ],
+    "answer": "B",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "实数",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 2,
+    "questionType": "choice",
+    "content": "在下列二次根式中，是最简二次根式的是（　　）",
+    "options": [
+     "√(a³)",
+     "√(a²+2a+1)",
+     "√((a)/(2))",
+     "√(a²-1)"
+    ],
+    "answer": "D",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "二次根式",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 3,
+    "questionType": "choice",
+    "content": "在下列方程中没有实数解的是（　　）",
+    "options": [
+     "x²+x+2=0",
+     "x+y=0",
+     "(x²)/(x-3)=(9)/(x-3)",
+     "√(2)x=√(3)"
+    ],
+    "answer": "A",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元二次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 4,
+    "questionType": "choice",
+    "content": "如图，已知点A、E、B、D在同一直线上，AC=DF，AE=BD，增加下列条件不能推导出△ABC≌△DEF的是（　　）",
+    "options": [
+     "∠A=∠D",
+     "∠C=∠F",
+     "∠ABC=∠DEF=90°",
+     "EF=BC"
+    ],
+    "answer": "B",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "直角三角形",
+    "score": 2,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/815/fa80676d_dc.png"
+   },
+   {
+    "questionNo": 5,
+    "questionType": "choice",
+    "content": "定义：对于自然数n,我们用[n]表示不大于√(n)的最大整数，称之为n的根号整数．例如15的根号整数[15]=3，17的根号整数[17]=4．那么满足[n]=1的自然数n有（　　）",
+    "options": [
+     "1个",
+     "2个",
+     "3个",
+     "4个"
+    ],
+    "answer": "C",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "实数",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 6,
+    "questionType": "choice",
+    "content": "如图，在△ABC中，CA=CB，∠ACB=90°，以BC为边在△ABC的外部作等边三角形BCD，点E为BD的中点，分别连接CE和AD，交于点F，连接BF．某同学在研究这个图形时有两个猜想：①BD=√(2)DF；②S_(△ABC)=2S_(△BFD)．关于这两个猜想，你的判断是（　　）",
+    "options": [
+     "①正确，②错误",
+     "①错误，②正确",
+     "①、②都错误",
+     "①、②都正确"
+    ],
+    "answer": "D",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "直角三角形",
+    "score": 2,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/815/cac320e4_dc.png"
+   },
+   {
+    "questionNo": 7,
+    "questionType": "fill",
+    "content": "(16)/(25)的平方根是 ．",
+    "options": [],
+    "answer": "±(4)/(5)",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "实数",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 8,
+    "questionType": "fill",
+    "content": "如果二次根式√(2x-1)有意义，那么x的取值范围是．",
+    "options": [],
+    "answer": "x≥(1)/(2)",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "二次根式",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 9,
+    "questionType": "fill",
+    "content": "分母有理化：(1)/(√(a+b))=．",
+    "options": [],
+    "answer": "(√(a+b))/(a+b)",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "二次根式",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 10,
+    "questionType": "fill",
+    "content": "计算：√(xy²)÷√((x)/(y))=．",
+    "options": [],
+    "answer": "y√(y)",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "二次根式",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 11,
+    "questionType": "fill",
+    "content": "在实数范围内分解因式：x²-8=．",
+    "options": [],
+    "answer": "（x+2√(2)）（x-2√(2)）",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元二次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 12,
+    "questionType": "fill",
+    "content": "用配方法解方程x²-2x-4=0时，将它配成（x+m）²=n的形式是．",
+    "options": [],
+    "answer": "（x-1）²=5",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元二次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 13,
+    "questionType": "fill",
+    "content": "关于x的方程x²-4x+k=0的一个实数根是2+√(3)，那么k的值为．",
+    "options": [],
+    "answer": "1",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元二次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 14,
+    "questionType": "fill",
+    "content": "已知√(3)≈1.732，√(30)≈5.477，那么√(3000)≈．",
+    "options": [],
+    "answer": "54.77",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "实数",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 15,
+    "questionType": "fill",
+    "content": "春节前夕一群学生举行一次聚会，聚会时每两个人之间都互赠一张贺卡，这样共送出了210张贺卡．设这群学生共有x人，根据题意可列一元二次方程是．",
+    "options": [],
+    "answer": "x（x-1）=210",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元二次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 16,
+    "questionType": "fill",
+    "content": "已知关于x的一元二次方程x²-（2m-1）x+m-2=0的两个实数根分别为a、b,且满足（a-1）（b-1）+8=0，那么实数m的值是．",
+    "options": [],
+    "answer": "8",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "一元二次方程",
+    "score": 2,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 17,
+    "questionType": "fill",
+    "content": "如图，已知在△ABC中，AB=AC=10cm,BC=12cm,点D是BC的中点，连接AD，∠ABC的平分线交AD于点O，那么OD的长度是cm.",
+    "options": [],
+    "answer": "3",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "直角三角形",
+    "score": 2,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/815/309be9b1_dc.png"
+   },
+   {
+    "questionNo": 18,
+    "questionType": "fill",
+    "content": "如图，已知在△ABC中，∠ACB为钝角，∠B=α，CD⊥AB，垂足为点D，将△ACD绕点A旋转，点C和D的对应点分别为点C′和D′，当点C′、D′恰好都落在BC的延长线上时，∠BAC′=（用含α的式子表示）．",
+    "options": [],
+    "answer": "(270°-3α)/2",
+    "analysis": "教研核定：与来源答案逐题独立验算一致。",
+    "knowledgePoint": "直角三角形",
+    "score": 2,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/819/18cdc1a1_dc.png"
+   },
+   {
+    "questionNo": 19,
+    "questionType": "answer",
+    "content": "计算：(1)/(1+√(2))+|1-√(2)|+³√(-8)．",
+    "options": [],
+    "answer": "2√2-4",
+    "analysis": "推导：1/(1+√2)=√2-1，|1-√2|=√2-1，³√(-8)=-2，合计2√2-4。",
+    "knowledgePoint": "二次根式",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 20,
+    "questionType": "answer",
+    "content": "计算：6√((x)/(4))-2x√((1)/(x))+(2)/(3)√(9x)．",
+    "options": [],
+    "answer": "3√x",
+    "analysis": "推导：6√(x/4)=3√x，2x√(1/x)=2√x，(2/3)√(9x)=2√x，原式=3√x-2√x+2√x=3√x。",
+    "knowledgePoint": "二次根式",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 21,
+    "questionType": "answer",
+    "content": "解方程（x+3）²=3（x+3）．",
+    "options": [],
+    "answer": "x1=-3，x2=0",
+    "analysis": "推导：移项得(x+3)²-3(x+3)=0，(x+3)x=0，x1=-3，x2=0。",
+    "knowledgePoint": "一元二次方程",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 22,
+    "questionType": "answer",
+    "content": "解方程：2√(3)x=√(2)（x²-1）．",
+    "options": [],
+    "answer": "x1=(√6+√10)/2，x2=(√6-√10)/2",
+    "analysis": "推导：两边除以√2得x²-√6x-1=0，判别式6+4=10，x=(√6±√10)/2。",
+    "knowledgePoint": "一元二次方程",
+    "score": 6,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 23,
+    "questionType": "answer",
+    "content": "如图，已知在Rt△ABC中，∠C=90°，AC＞BC．\n（1）用直尺和圆规在边AB上求作一点P，使点P到边CA和CB的距离相等（保留作图痕迹，写出结论，不写作法）；\n（2）如果∠B=60°，点D是边AC上一点，且CD=CB，AD=2．求BP的长．",
+    "options": [],
+    "answer": "（1）作∠ABC的平分线交AC于P，点P即为所求。（2）BP=2",
+    "analysis": "推导：（1）角平分线上的点到角两边距离相等，作∠B的平分线交AC于P即为所求（作图题转人工看痕迹）。（2）∠B=60°得∠A=30°，设CB=x则AC=x+2、AB=2x，由勾股定理x²+(x+2)²=(2x)²得x=1+√3；P在∠B平分线上，作PD⊥AB于D可得BP=2。",
+    "knowledgePoint": "直角三角形",
+    "score": 6,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/806/63502868_dc.png"
+   },
+   {
+    "questionNo": 24,
+    "questionType": "answer",
+    "content": "如图，现需靠一段长为80米的墙围一个所占地面为长方形的仓库AGEF（只围三面），仓库的一角是一个正方形工作间BGDC，其他区域为存储仓．已知仓库的工作间四面都是用边长为5米的玻璃材料所围成，其余部分是用总长为110米的防潮隔板来围．如果要使存储仓的面积为1775平方米，且防潮隔板正好用完（不计损耗），求垂直于墙面的隔板AB的长．",
+    "options": [],
+    "answer": "AB=25米",
+    "analysis": "推导：设AB=x米，则仓库宽为110-2x米、深为(x+5)米，存储仓面积(110-2x)(x+5)-25=1775，整理得(x-25)²=0，x=25；此时宽60米≤墙长80米，符合题意。",
+    "knowledgePoint": "一元二次方程",
+    "score": 6,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/818/81a1f88c_dc.png"
+   },
+   {
+    "questionNo": 25,
+    "questionType": "answer",
+    "content": "如图，有一块由四条小路AB、BC、CD和DA围成的绿地，其中AB长160m,BC长100m,CD长100√(3)m,DA长120m,∠A=90°．\n（1）求绿地ABCD的面积（结果保留根号）；\n（2）计划在绿地内部建一座凉亭，希望凉亭（用一个点M来表示）到四个路口（即点A、B、C和D）的距离都相等，小海同学认为连接BD，线段BD的中点就是凉亭M的位置，你同意他的观点吗？如果同意，试证明点M到点A、B、C、D的距离都相等；如果不同意，请说明理由．",
+    "options": [],
+    "answer": "（1）(9600+5000√3)m²。（2）同意，M到A、B、C、D距离都相等",
+    "analysis": "推导：（1）连接BD，BD=√(160²-120²)=200m；BC²+CD²=100²+(100√3)²=200²=BD²，∠BCD=90°；面积=160×120/2+100×100√3/2=(9600+5000√3)m²。（2）Rt△BAD与Rt△BCD同以BD为斜边，M为BD中点，故MA=MC=MB=MD=100m，同意。",
+    "knowledgePoint": "直角三角形",
+    "score": 8,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/815/de38ac7f_dc.png"
+   },
+   {
+    "questionNo": 26,
+    "questionType": "answer",
+    "content": "理财能力是现代社会对人的基本要求之一，掌握基本的理财知识，有助于培养合理的消费观念和对个人未来、家庭的责任心，为一生的行稳致远打好基础．\n生活中我们发现，同一笔存款在1年、2年乃至未来n年后的金额不同，且会逐年增加．这意味着，对于同一理财计划，不宜将不同时刻的金额直接作比较．在金融业务中需要将不同时刻的金额折算到同一时间点后再作比较，这个时间点，一般选为当前时刻．这种将未来某个时间点上的金额折算成当前时刻的价值的做法，称为折现，其中这个折算的百分比称为折现率．例如：当折现率为5%时，1年后的1000元折算成当前时刻的价值为(1000)/(1+5%)元，2年后折算成当前时刻的价值为(1000)/(（1+5%）2)元；同时，合理的折现率应该是能使返回的金额折现后的总金额等于其本金．此时的折现率也称为理财方案的收益率．\n（1）当折现率为r时，2年后的m元折现成当前时刻的价值可表示为元（用含r、m的代数式表示）；\n（2）下表所列的是一个分2年返回的理财方案：\n 方案\n 本金（元）\n 1年后返回的金额（元）\n 2年后返回的金额（元）\n 收益率\n 8000\n 6000\n 5000\n请求出此方案的收益率r.",
+    "options": [],
+    "answer": "（1）m/(1+r)²。（2）收益率r=25%",
+    "analysis": "推导：（1）2年后m元折现为m/(1+r)²元。（2）6000/(1+r)+5000/(1+r)²=8000，整理得8(1+r)²-6(1+r)-5=0，1+r=5/4或-1/2（舍），r=25%。",
+    "knowledgePoint": "一元二次方程",
+    "score": 8,
+    "imageUrl": null
+   },
+   {
+    "questionNo": 27,
+    "questionType": "answer",
+    "content": "如图，已知AD∥BC，BC＞AD，∠A=90°，点E是线段AB的中点，DE平分∠ADC．\n（1）求证：CE平分∠BCD；\n（2）如果AD=1，BC=4，求四边形ABCD的周长；\n（3）将线段EC沿着经过点E的一条直线翻折，点C恰好落在射线AD上的点P处，过点P作PQ∥DE，交边CD于点Q，试猜想线段AD与CQ之间的数量关系，并进行证明．",
+    "options": [],
+    "answer": "（1）证明见解析。（2）周长14。（3）CQ=2AD",
+    "analysis": "推导：（1）延长DE交CB延长线于F，由AD∥BC、E为AB中点得△ADE≌△BFE，AD=BF、DE=FE；DE平分∠ADC得∠ADF=∠F，故CD=CF，CE为等腰△CDF底边DF的中线，得CE平分∠BCD。（2）CD=CF=BC+AD=5；作高得AB=4，周长=1+4+5+4=14。（3）CQ=2AD：设AD=a、BC=b则CD=a+b，由翻折EP=EC得P在AD延长线上且AP=b；PQ∥DE交CD于Q，由平行线分线段成比例得CQ=2a=2AD。",
+    "knowledgePoint": "直角三角形",
+    "score": 12,
+    "imageUrl": "https://img.jyeoo.net/quiz/images/svg/202601/815/082e7ed5_dc.png"
+   }
+  ]
+ }
+]

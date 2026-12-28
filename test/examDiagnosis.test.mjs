@@ -20,6 +20,18 @@ test('拆段：段1选择+前填空约10题，段2剩余填空+前2解答，段3
   assert.deepEqual(s3.map(q => q.question_no), [21, 22, 23, 24, 25])
 })
 
+test('拆段：填空在前的27题卷按原卷顺序连续拆10/10/7，不按题型重组', () => {
+  const yangpu = [
+    ...Array.from({ length: 12 }, (_, i) => ({ question_no: i + 1, question_type: 'fill' })),
+    ...Array.from({ length: 6 }, (_, i) => ({ question_no: i + 13, question_type: 'choice' })),
+    ...Array.from({ length: 9 }, (_, i) => ({ question_no: i + 19, question_type: 'answer' })),
+  ]
+  const segs = splitIntoSegments(yangpu)
+  assert.deepEqual(segs.map(s => s.length), [10, 10, 7])
+  assert.deepEqual(segs[0].map(q => q.question_no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  assert.deepEqual(segs[2].map(q => q.question_no), [21, 22, 23, 24, 25, 26, 27])
+})
+
 test('拆段：题型异常时三等分兜底，每段非空', () => {
   const qs = Array.from({ length: 9 }, (_, i) => ({ question_no: i + 1, question_type: 'answer' }))
   const segs = splitIntoSegments(qs)

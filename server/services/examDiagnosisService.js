@@ -36,24 +36,13 @@ const byOrder = (x, y) => { const [xn, xs] = orderOf(x); const [yn, ys] = orderO
  */
 export function splitIntoSegments(questions) {
   const sorted = [...(questions || [])].sort(byOrder)
-  if (sorted.length === 0) return [[], [], []]
-  const choice = sorted.filter(q => typeOf(q) === 'choice')
-  const fill = sorted.filter(q => typeOf(q) === 'fill' || typeOf(q) === 'judge')
-  const answer = sorted.filter(q => !['choice', 'fill', 'judge'].includes(typeOf(q)))
-  let seg1, seg2, seg3
-  if (choice.length + fill.length >= 4 && answer.length >= 3) {
-    const fillInSeg1 = Math.max(0, Math.min(fill.length, 10 - choice.length))
-    seg1 = [...choice, ...fill.slice(0, fillInSeg1)]
-    seg2 = [...fill.slice(fillInSeg1), ...answer.slice(0, 2)]
-    seg3 = answer.slice(2)
-    if (seg2.length === 0 && seg3.length > 1) seg2 = [seg3.shift()]
-    if (seg3.length === 0 && seg2.length > 1) seg3 = [seg2.pop()]
-  } else {
-    const n = sorted.length
-    const a = Math.ceil(n / 3), b = Math.ceil((n - a) / 2)
-    seg1 = sorted.slice(0, a); seg2 = sorted.slice(a, a + b); seg3 = sorted.slice(a + b)
-  }
-  return [seg1.sort(byOrder), seg2.sort(byOrder), seg3.sort(byOrder)]
+  const n = sorted.length
+  if (n === 0) return [[], [], []]
+  // 按原卷顺序连续拆：段1约前10题、段2中间约10题、段3剩余（解答/几何）。
+  // 杨浦六上填空在前、闵行八上选择在前，都不按题型重组题序。
+  if (n >= 21) return [sorted.slice(0, 10), sorted.slice(10, 20), sorted.slice(20)]
+  const a = Math.ceil(n / 3), b = Math.ceil((n - a) / 2)
+  return [sorted.slice(0, a), sorted.slice(a, a + b), sorted.slice(a + b)]
 }
 
 /**
@@ -88,6 +77,27 @@ export function computeRedYellow(diagResults, oldFreq = {}) {
     }
   }
   return { red, yellow, top2 }
+}
+
+/**
+ * 弱项排序（简单路线）：诊断卷丢分优先、已有错题频次其次，
+ * 全部考点入列（单证丢分也排，不只红黄双证），Top3 先攻其余排队。
+ */
+export function computeWeaknessRanking(diagResults, oldFreq = {}) {
+  const byKp = new Map()
+  for (const r of diagResults || []) {
+    const kp = String(r?.knowledgePoint || '').trim()
+    if (!kp || r.correct == null) continue
+    const cur = byKp.get(kp) || { knowledgePoint: kp, total: 0, lostCount: 0, correctCount: 0 }
+    cur.total++
+    if (r.correct) cur.correctCount++; else cur.lostCount++
+    byKp.set(kp, cur)
+  }
+  const ranking = [...byKp.values()]
+    .map(r => ({ ...r, oldFreq: Number(oldFreq[r.knowledgePoint] || 0) }))
+    .filter(r => r.lostCount > 0 || r.oldFreq >= OLD_POOL_HIGH_FREQ)
+    .sort((a, b) => b.lostCount - a.lostCount || b.oldFreq - a.oldFreq)
+  return { ranking, top3: ranking.slice(0, 3) }
 }
 
 /**

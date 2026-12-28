@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { query, TABLES } from '../config/neon.js'
 import {
   ERROR_CODES, SEGMENT_MINUTES, POOLS, EXAM_KINDS,
-  splitIntoSegments, computeRedYellow, masteryIndicators,
+  splitIntoSegments, computeRedYellow, computeWeaknessRanking, masteryIndicators,
   poolConflicts, validateImportPaper, isDailyReviewExamName,
 } from '../services/examDiagnosisService.js'
 import { checkReferenceDerivation } from '../utils/referenceDerivation.js'
@@ -385,7 +385,8 @@ router.get('/red-yellow/:studentId', async (req, res) => {
     })
     const freq = await oldPoolFreq(studentId)
     const { red, yellow, top2 } = computeRedYellow(results, freq)
-    res.json({ success: true, red, yellow, top2, diagQuestionCount: diagQs.length, judgedCount: results.filter(r => r.correct != null).length })
+    const { ranking, top3 } = computeWeaknessRanking(results, freq)
+    res.json({ success: true, red, yellow, top2, ranking, top3, diagQuestionCount: diagQs.length, judgedCount: results.filter(r => r.correct != null).length })
   } catch (e) { bad(res, e.message, 500) }
 })
 
