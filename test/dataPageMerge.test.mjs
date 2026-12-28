@@ -86,7 +86,7 @@ test('⛔ 家长成长卡必须搬到学习诊断（成长中心下线不能带�
 
 test('学习诊断的输出能力只剩家长侧产出（r137：备课输出条已随「班级备课」下线）', () => {
   for (const label of ['导出家长报告']) {
-    assert.ok(DIAG_SRC.includes(label), `学习诊断页头少了「${label}」`)
+    assert.ok(DIAG_SRC.includes(label), `学习诊断底部发家长条少了「${label}」`)
   }
   assert.ok(/<GrowthCardButton/.test(DIAG_SRC), '家长成长卡是页面上唯一的图片产出入口，不能丢')
   // r137（负责人裁决）：班级备课 / 我的讲义 属伪需求，以下入口不得再回到本页

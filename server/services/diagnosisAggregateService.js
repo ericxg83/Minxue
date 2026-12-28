@@ -33,7 +33,7 @@ export function kpOfWrongRow(r) {
  * wrongRows: [{kp, questionId, lifecycle, isBlank, errorType, at}]
  * diagResults: [{knowledgePoint, correct, score, at}]
  */
-export function buildUnifiedWeakness({ diagResults = [], wrongRows = [], scope = null, confirmedKps = [] } = {}) {
+export function buildUnifiedWeakness({ diagResults = [], wrongRows = [], scope = null, confirmedKps = [], explainedAtByKp = {} } = {}) {
   const foundationRank = (kp) => {
     const i = (scope || []).findIndex(e => scopeKeywords(e).some(w => w && String(kp).includes(w)))
     return i < 0 ? 99 : i
@@ -87,6 +87,7 @@ export function buildUnifiedWeakness({ diagResults = [], wrongRows = [], scope =
         source: r.lostCount > 0 && pendingCount > 0 ? '诊断卷+已有错题'
           : r.lostCount > 0 ? '诊断卷' : '已有错题',
         confirmedMastered: confirmed.has(r.knowledgePoint),
+        explainedAt: explainedAtByKp[r.knowledgePoint] || null,
       }
     })
     .filter(r => !r.confirmedMastered && (r.lostCount > 0 || r.pendingCount >= OLD_POOL_HIGH_FREQ))
@@ -167,8 +168,8 @@ export async function fetchUnifiedWeakness(studentId) {
         ORDER BY w.added_at, w.id`,
       [studentId]).catch(() => ({ rows: [] })),
     query(
-      `SELECT knowledge_point FROM diag_weakness
-        WHERE student_id = $1 AND COALESCE(evidence->>'tier','') = 'confirmed'`,
+      `SELECT knowledge_point, evidence->>'tier' AS tier, evidence->>'explainedAt' AS explained_at
+         FROM diag_weakness WHERE student_id = $1`,
       [studentId]).catch(() => ({ rows: [] })),
   ])
   const diagResults = diagQs.map(q => {
@@ -182,7 +183,8 @@ export async function fetchUnifiedWeakness(studentId) {
       isBlank: w.is_blank === true, errorType: w.error_type, at: w.added_at,
     })),
     scope,
-    confirmedKps: confirmedRows.map(r => r.knowledge_point),
+    confirmedKps: confirmedRows.filter(r => r.tier === 'confirmed').map(r => r.knowledge_point),
+    explainedAtByKp: Object.fromEntries(confirmedRows.filter(r => r.explained_at).map(r => [r.knowledge_point, r.explained_at])),
   })
   return { ...unified, scopeKnown: !!scope, diagQuestionCount: diagQs.length,
     judgedCount: diagResults.filter(r => r.correct != null).length }

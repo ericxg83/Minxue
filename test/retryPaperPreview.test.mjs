@@ -26,7 +26,7 @@ import assert from 'node:assert/strict'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIALOG = 'src/workbench/components/diagnosis/RetryPaperPreviewDialog.vue'
-const NEXT_ACTIONS = 'src/workbench/components/diagnosis/NextActions.vue'
+const NEXT_ACTIONS = 'src/workbench/views/WeeklyReportWorkbench.vue' // NextActions 已删，Top3 卡组同类卷为新出口
 const SCOPE = 'src/workbench/components/diagnosis/retryPaperScope.js'
 
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
@@ -38,7 +38,7 @@ const strip = (src) => String(src)
 test('⛔ 专项重练卷预览弹窗必须存在，且是唯一的新出口（不许只有跳转）', () => {
   const next = strip(read(NEXT_ACTIONS))
   assert.ok(next.includes('RetryPaperPreviewDialog'), '动作清单没有挂重练卷预览弹窗')
-  assert.match(next, /import RetryPaperPreviewDialog from '\.\/RetryPaperPreviewDialog\.vue'/,
+  assert.match(next, /import RetryPaperPreviewDialog from '\.\.\/components\/diagnosis\/RetryPaperPreviewDialog\.vue'/,
     '弹窗组件没有相对引入（换目录就断链）')
   // 反向自检：只跳转不挂弹窗的旧版必须被判红
   const badSample = `import { computed } from 'vue'
@@ -48,28 +48,11 @@ test('⛔ 专项重练卷预览弹窗必须存在，且是唯一的新出口（�
     '反向自检失效：只跳转的旧版样本没被抓住，本锁已退化为空锁')
 })
 
-test('⛔ 三条能组卷的动作都必须走 scope 就地预览，不许再跳档案页让老师自己重筛', () => {
+test('⛔ 组卷动作必须走 scope 就地预览，不许再跳档案页让老师自己重筛', () => {
   const next = strip(read(NEXT_ACTIONS))
-  // 动作对象里必须带 scope（预筛条件），而不是只有 to
-  const blocks = [...next.matchAll(/list\.push\(\{([\s\S]*?)\}\)/g)].map((m) => m[1])
-  const paperActions = blocks.filter((b) => /id:\s*'(error-cause|repeat|basic)'/.test(b))
-  assert.equal(paperActions.length, 3, `只抠出 ${paperActions.length} 条组卷动作，提取器疑似失效`)
-
-  // 反向自检坏样本：三条动作都只有 to（= r141 的旧版）
-  const legacy = blocks.map((b) => b.replace(/\bscope:[\s\S]*?\n/, '').replace(/\n\s*\n/g, '\n'))
-  assert.ok(legacy.every((b) => !/\bscope:/.test(b)), '反向自检失效：剥掉 scope 后样本仍被判有 scope')
-
-  for (const b of paperActions) {
-    const id = (b.match(/id:\s*'([^']+)'/) || [])[1]
-    assert.match(b, /\bscope:/, `动作 ${id} 没有 scope —— 点开不知道要筛哪一类`)
-    assert.ok(!/cta:\s*'去错题清单'/.test(b), `动作 ${id} 的 CTA 还是「去错题清单」——那正是负责人说体验差的落点`)
-  }
-  // 三种预筛条件各就各位
-  assert.match(next, /kind:\s*'error-cause'/, '缺按错因预筛')
-  assert.match(next, /kind:\s*'repeat'/, '缺按反复错预筛')
-  assert.match(next, /kind:\s*'basic'/, '缺按基本掌握预筛')
-  // 跳转降级为次级出口（可留，但不能是主路径）
-  assert.match(next, /nextlist__more/, '完整错题清单的次级出口不见了 —— 想看全部题时无路可走')
+  assert.match(next, /kind: 'weak-point', kpName: item\.knowledgePoint, questionIds: ids/, 'Top3 组同类卷没带考点 scope')
+  assert.match(next, /filterKpPendingWrong/, '组卷题单须与看错题抽屉同口径')
+  assert.ok(!/openWrongBook/.test(next), '看错题不应再跳档案页')
 })
 
 test('⛔ 弹窗内必须复用既有组卷与出纸管线，不许另写一份', () => {
@@ -167,6 +150,6 @@ test('⛔ 父组件必须把学生上下文与回调接住（prop 声明了但�
   const caller = strip(read('src/workbench/views/WeeklyReportWorkbench.vue'))
   assert.match(caller, /:student-id="selectedStudentId"/, '没传 studentId')
   assert.match(caller, /:student-name="currentStudentName/, '没传 studentName —— 卷面标题与 PDF 文件名会退化成「学生」')
-  assert.match(caller, /@exam-created="onRetryExamCreated"/, '没接 exam-created —— 组完卷本页状态不刷新')
+  assert.match(caller, /@created="onRetryExamCreated"/, '没接 created —— 组完卷本页状态不刷新')
   assert.match(caller, /function onRetryExamCreated/, '声明了回调但没有实现')
 })

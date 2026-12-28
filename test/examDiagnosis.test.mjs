@@ -192,10 +192,13 @@ test('学生诊断页三层UI：Top3真卡+挂起灰条+已攻克折叠，其余
   assert.match(weekly, /dx-cards/) // Top3 三张真卡
   assert.match(weekly, /padStart\(2, '0'\)/) // 编号 01/02/03
   assert.match(weekly, /看错题/)
-  assert.match(weekly, /继续攻克/)
+  assert.match(weekly, /继续攻克 = 三个真动作直达/) // 继续攻克改真动作：抽屉/组卷/标已讲解
+  assert.match(weekly, /openKpDrawer\(item\)/)
+  assert.match(weekly, /openKpRetry\(item\)/)
+  assert.match(weekly, /toggleExplained\(item\)/)
   assert.match(weekly, /dx-suspended__row/) // 挂起灰底紧凑条
   assert.match(weekly, /本周期错题去向/) // 已攻克折叠底部（题数口径改名）
-  assert.match(weekly, /更多诊断（走势 · 错因 · 知识点 · 备课建议 · 重练）/) // 其余折叠
+  assert.match(weekly, /更多诊断（走势 · 错因 · 知识点 · 重练）/) // 其余折叠
   // Top3 在折叠区之前（不与走势/错因抢首屏）
   assert.ok(weekly.indexOf('dx-top3') < weekly.indexOf('dx-more'))
   assert.match(weekly, /min-height:44px/) // 手机按钮触控高度
@@ -205,8 +208,8 @@ test('诊断页点验五修：范围过滤/排序稳定/看错题带考点/返�
   const { readFileSync } = await import('node:fs')
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
   const weekly = read('src/workbench/views/WeeklyReportWorkbench.vue')
-  assert.match(weekly, /openWrongBook\(item\)/) // 看错题带考点
-  assert.match(weekly, /query: kp \? \{ kp \} : \{\}/)
+  assert.match(weekly, /openKpDrawer\(item\)/) // 看错题抽屉带考点，不跳档案页
+  assert.match(weekly, /filterKpPendingWrong/) // 与卡上待处理同口径
   assert.match(weekly, /q\.studentId = id/) // 选人写回地址栏，返回不丢
   assert.match(weekly, /每轮只攻 Top3（排序：地基＞考频＞丢分＞可修复）/) // ? 提示确认版
   assert.doesNotMatch(weekly, /待复查|间隔复查/)

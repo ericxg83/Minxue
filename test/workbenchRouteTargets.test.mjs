@@ -156,7 +156,7 @@ test('学生档案页「还没有作业记录」时不再给会白屏的按钮�
 // ⇒本组判据：**动作的跳转目标不得是它自己所在的那一页**（点了等于没点）。
 //   反向自检内联在下面，每条都在坏样本上验证过会红。
 
-const NEXT_ACTIONS = 'src/workbench/components/diagnosis/NextActions.vue'
+const NEXT_ACTIONS = 'src/workbench/views/WeeklyReportWorkbench.vue' // NextActions 已删（与 Top3 动作重叠），锁改查诊断页自身
 
 /** 诊断页（/weekly-report）里出现的、指向诊断页自身的跳转目标 */
 function selfJumpTargets(src) {
@@ -190,30 +190,13 @@ test('⛔ 动作不得跳回它自己所在的那一页（点了等于没点，�
 
 test('⛔ 带 cta 的动作要么能干活、要么显式禁用，不许「有 CTA 却哪也去不了」', () => {
   const code = stripComments(readFileSync(join(ROOT, NEXT_ACTIONS), 'utf8'))
-  // 动作对象里必须出现 to（去某个具体地方）、scope（就地开预览弹窗）或 disabled: true（明说现在点不了）
-  // r142：三条组卷动作的落点从 `to`（跳档案页）改成 `scope`（就地弹窗）——
-  //      跳档案页不算做完，老师得自己在长列表里重筛一遍 49 道题。
-  const actionBlocks = [...code.matchAll(/list\.push\(\{([\s\S]*?)\}\)/g)].map((m) => m[1])
-  assert.ok(actionBlocks.length >= 3, `只抠出 ${actionBlocks.length} 个动作，提取器疑似失效`)
-
-  const orphans = actionBlocks.filter(
-    (b) => !/\bto:/.test(b) && !/\bscope:/.test(b) && !/disabled:\s*true/.test(b)
-  )
-  assert.deepEqual(
-    orphans.map((b) => (b.match(/id:\s*'([^']+)'/) || [])[1] || b.slice(0, 40)), [],
-    '这些动作既没有 to（跳去哪儿）、没有 scope（就地预览）、也没有 disabled: true（明说不可点）—— 属于点了没反应的坏按钮'
-  )
+  for (const fn of ['openKpDrawer(item)', 'openKpRetry(item)', 'toggleExplained(item)']) {
+    assert.ok(code.includes(fn), `Top3 动作 ${fn} 无落点`)
+  }
 })
 
-test('⛔ 诊断动作清单必须接住学生上下文，否则跳过去落不到人身上', () => {
+test('⛔ 诊断动作必须接住学生上下文，否则落不到人身上', () => {
   const code = stripComments(readFileSync(join(ROOT, NEXT_ACTIONS), 'utf8'))
-  // r141：三条动作全push('/students')（学生列表页）而不是这名学生的档案页。
-  // 判据：组件必须声明 studentId prop，且落点由它拼出（而不是硬编码列表路径）。
-  assert.match(code, /studentId:\s*\{\s*type:\s*String/, '组件没有接 studentId，无法定位到具体学生')
-  assert.match(code, /\/students\/\$\{/, '落点应由 studentId 拼出（/students/:id），不能硬编码学生列表页')
-
-  // 调用方必须真的把它传下来 —— prop 声明了但父组件没传，等于仍然落不到人身上
-  const caller = stripComments(readFileSync(join(ROOT, 'src/workbench/views/WeeklyReportWorkbench.vue'), 'utf8'))
-  assert.match(caller, /:student-id="selectedStudentId"/,
-    '学习诊断页没把 selectedStudentId 传给动作清单 —— prop 声明了但没传，落点仍会丢学生')
+  assert.match(code, /:student-id="selectedStudentId"/, '组卷弹窗没接 selectedStudentId')
+  assert.match(code, /studentId: selectedStudentId\.value/, '标已讲解没带学生')
 })

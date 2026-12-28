@@ -75,7 +75,10 @@ installFetchAuth()
   const reloadForStaleChunk = (msg) => {
     if (!/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(String(msg || ''))) return
     try {
-      if (sessionStorage.getItem('wb-chunk-reload')) return
+      // 时间窗而非 session 一次性：发版窗口刷新后仍可能拿到旧入口，
+      // 一次性耗尽会让主区永久空白（2026-12-28 事故）。10 秒内不重复即可。
+      const last = Number(sessionStorage.getItem('wb-chunk-reload') || 0)
+      if (Date.now() - last < 10000) return
       sessionStorage.setItem('wb-chunk-reload', String(Date.now()))
     } catch { /* ignore */ }
     window.location.reload()

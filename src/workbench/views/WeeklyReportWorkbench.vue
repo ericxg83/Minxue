@@ -1,28 +1,13 @@
 <template>
   <div class="diagnosis-page wb-page">
     <div class="wb-page__inner">
+      <!-- 页头压缩：家长产出只留底部固定条一个入口区（2026-12-28 UI 精修），
+           页头不再与底部/折叠区三处重复。 -->
       <PageHeader
         eyebrow="教学工作 / 学习诊断"
         title="学习诊断"
-        description="发现学生学习问题，判断优先级，并直接安排下一步教学。"
-      >
-        <template #actions>
-          <ActionButton
-            :disabled="!selectedStudentId"
-            :loading="generating"
-            @click="handleGenerateCurrent"
-          >导出家长报告</ActionButton>
-          <!-- 家长成长卡：第 91 轮从「成长中心」搬来，成长中心下线后它是老师转发给家长的
-               唯一图片产出物，r139 再从底部输出条提到页头（与「导出家长报告」并列）。
-               ⛔ class 必须挂外层 span：GrowthCardButton 是「按钮 + 弹窗 + Teleport」
-                 多根节点组件，Vue 无法透传 class（只在控制台留一条
-                 Extraneous non-props attributes 告警），定位样式会静默失效。
-                 dataPageMerge.test.mjs 对这两点都有回归锁。 -->
-          <span class="header-share-card">
-            <GrowthCardButton :student-id="selectedStudentId || ''" :student-name="currentStudentName || ''" :mode="periodMode" :offset="periodOffset" />
-          </span>
-        </template>
-      </PageHeader>
+        description="先看要关注的学生，再按 Top3 安排讲解与重练。"
+      />
 
       <FilterBar class="diagnosis-filter">
         <WorkbenchSelect v-model="selectedStudentId" :options="studentOptions" width="180px" aria-label="选择学生" placeholder="选择学生" />
@@ -60,32 +45,13 @@
             <div class="hero-kpi"><b>{{ aggregateStats.studentCount }}</b><span>有数据学生</span></div>
             <div class="hero-kpi"><b>{{ aggregateStats.totalQuestions }}</b><span>批改题量</span></div>
             <div class="hero-kpi"><b class="warn">{{ aggregateStats.newWrongCount }}</b><span>新增错题</span></div>
-            <div class="hero-kpi"><b class="good">{{ aggregateStats.securedCount }}</b><span>本周期新增错题已记住（题）</span></div>
-            <div class="hero-kpi"><b>{{ aggregateStats.notStartedCount }}</b><span>本周期新增待练（题）</span></div>
-          </div>
-          <TrophyBar
-            :mastered="aggregateStats.masteredCount"
-            :basic="aggregateStats.basicMasteredCount"
-            :todo="aggregateStats.notStartedCount"
-            :practiced="aggregateStats.practicedCount"
-          />
-        </div>
-      </section>
-
-      <section v-if="!selectedStudentId && classWeakness.length" class="dx-class-weak" aria-label="全班高频弱项">
-        <header><h2>全班高频弱项</h2><span>数学 · 本学期范围 · 全时段 · 按受影响人数排序</span></header>
-        <div class="dx-class-weak__rows">
-          <div v-for="w in classWeakness.slice(0, 8)" :key="w.knowledgePoint" class="dx-class-weak__row">
-            <strong>{{ w.knowledgePoint }}</strong>
-            <span>{{ w.students }} 名学生受影响<template v-if="w.grades?.length">（{{ w.grades.join('/') }}）</template> · 待处理错题 {{ w.pendingCount }} 道<template v-if="w.scoreLost"> · 诊断卷丢 {{ w.scoreLost }} 分</template></span>
+            <div class="hero-kpi"><b class="good">{{ aggregateStats.securedCount }}</b><span>本周期已记住（题）</span></div>
           </div>
         </div>
-        <p class="dx-class-weak__note">本周动作：先看下方「发现问题」里重点关注的学生，点进单学生诊断按 Top3 安排讲解与重练；家长报告在选中学生后于页头导出。</p>
       </section>
 
       <section v-if="!selectedStudentId" class="diagnosis-layout">
         <ContentCard class="student-attention" title="发现问题" description="按真实正确率、错题与待重练数量排列需要关注的学生" flush>
-          <template #actions><el-checkbox :model-value="allChecked" :indeterminate="isIndeterminate" @change="toggleCheckAll">全选</el-checkbox></template>
           <div v-if="loadingSummary" class="loading-stack"><el-skeleton v-for="index in 5" :key="index" :rows="2" animated /></div>
           <EmptyState
             v-else-if="summaryError"
@@ -100,7 +66,6 @@
           <EmptyState v-else-if="!attentionReports.length" title="暂无可诊断的学生数据" description="当前周期还没有已完成的批改数据，可以切换时间范围后重试。" />
           <div v-else class="student-diagnosis-list">
             <article v-for="report in attentionReports" :key="report.student.id" class="student-diagnosis-row" tabindex="0" role="button" :aria-label="`查看${report.student.name}的学习诊断，正确率${hasStats(report) ? `${report.stats.accuracy}%` : '暂无数据'}，${hasStats(report) ? report.stats.newWrongCount : '—'} 道新增错题`" @click="focusStudent(report)" @keydown.enter.prevent="focusStudent(report)" @keydown.space.prevent="focusStudent(report)">
-              <el-checkbox :model-value="checkedIds.includes(report.student.id)" @click.stop @change="value => toggleCheck(report.student.id, value)" />
               <el-avatar :size="34">{{ report.student.name?.slice(0, 1) }}</el-avatar>
               <div class="student-identity"><strong>{{ report.student.name }}</strong><small>{{ report.student.grade || '暂无年级' }}</small></div>
               <StatusTag :tone="studentRiskLevel(report).key === 'critical' ? 'danger' : studentRiskLevel(report).key === 'attention' ? 'warning' : studentRiskLevel(report).key === 'error' ? 'danger' : 'success'">{{ studentRiskLevel(report).label }}</StatusTag>
@@ -112,7 +77,24 @@
         </ContentCard>
       </section>
 
+      <section v-if="!selectedStudentId && classWeakness.length" class="dx-class-weak" aria-label="全班高频弱项">
+        <header><h2>全班高频弱项</h2><span>数学 · 本学期范围 · 全时段 · 按受影响人数排序</span></header>
+        <div class="dx-class-weak__rows">
+          <div v-for="w in classWeakness.slice(0, 8)" :key="w.knowledgePoint" class="dx-class-weak__row">
+            <strong>{{ w.knowledgePoint }}</strong>
+            <span>{{ w.students }} 名学生受影响<template v-if="w.grades?.length">（{{ w.grades.join('/') }}）</template> · 待处理错题 {{ w.pendingCount }} 道<template v-if="w.scoreLost"> · 诊断卷丢 {{ w.scoreLost }} 分</template></span>
+          </div>
+        </div>
+        <p class="dx-class-weak__note">本周动作：先看上方「发现问题」里重点关注的学生，点进单学生诊断按 Top3 安排讲解与重练；家长报告在选中学生后于底部固定条导出。</p>
+      </section>
+
+
       <template v-else>
+        <div class="dx-stickybar">
+          <button type="button" class="dx-stickybar__back" @click="backToClass">‹ 全班</button>
+          <strong>{{ currentStudentName }}</strong>
+          <span>弱项 Top3</span>
+        </div>
         <!-- r134 布局骨架（按 03-mockup-v2 重做）：左主栏 + 右侧操作栏。
              r133 我把内容全铺成了通栏长条 —— 视觉上像一张Excel 表，
              信息密度上去了但**没有视线的落点**。mockup 的核心是那条竖直分界：
@@ -131,7 +113,8 @@
             <h2>弱项 Top3：先攻这三个</h2>
             <span>本轮只攻这三个，攻完再补位 · 全时段口径（数学·本学期范围）</span>
           </header>
-          <div v-if="weaknessTop3.length" class="dx-cards">
+          <div v-if="weaknessLoading" class="dx-cards" aria-busy="true"><el-skeleton v-for="i in 3" :key="i" :rows="4" animated /></div>
+          <div v-else-if="weaknessTop3.length" class="dx-cards">
             <article v-for="(item, i) in weaknessTop3" :key="item.knowledgePoint" class="dx-card" :class="{ 'is-first': i === 0 }">
               <div class="dx-card__top">
                 <span class="dx-card__no">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -144,14 +127,16 @@
                 <span v-else><b>—</b>诊断卷暂未丢分</span>
               </div>
               <p class="dx-card__meta">来源：{{ item.source }} · 原始错题行 {{ item.rawCount ?? item.oldFreq }}（含已掌握/重复）</p>
-              <p v-if="item.lastWrongAt || item.oldLastWrongAt" class="dx-card__meta">最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}</p>
+              <p v-if="item.lastWrongAt || item.oldLastWrongAt" class="dx-card__meta">最近一次错 {{ String(item.lastWrongAt || item.oldLastWrongAt).slice(0, 10) }}<template v-if="item.explainedAt"> · 已讲解 {{ String(item.explainedAt).slice(0, 10) }}</template></p>
+              <!-- 继续攻克 = 三个真动作直达，不跳页：看错题抽屉 / 组同类卷 / 标已讲解 -->
               <div class="dx-card__actions">
-                <button type="button" class="dx-btn" @click="openWrongBook(item)">看错题</button>
-                <button type="button" class="dx-btn is-primary" @click="openMoreDiagnosis">继续攻克</button>
+                <button type="button" class="dx-btn" @click="openKpDrawer(item)">看错题</button>
+                <button type="button" class="dx-btn is-primary" @click="openKpRetry(item)">组同类卷</button>
+                <button type="button" class="dx-btn" :class="{ 'is-done': item.explainedAt }" @click="toggleExplained(item)">{{ item.explainedAt ? '已讲解 ✓' : '标已讲解' }}</button>
               </div>
             </article>
           </div>
-          <p v-else class="dx-empty">暂无弱项数据：整卷 3 段做完、批改后这里会出现 Top3；已有错题高频考点也会先列出。</p>
+          <div v-else class="dx-empty"><p>暂无弱项数据：整卷 3 段做完、批改后这里会出现 Top3。</p><button type="button" class="dx-btn" @click="backToClass">返回全班看其他学生</button></div>
           <div v-if="weaknessSuspended.length" class="dx-suspended">
             <p class="dx-suspended__title">挂起区（不进本轮排期）</p>
             <div v-for="item in weaknessSuspended" :key="item.knowledgePoint" class="dx-suspended__row">
@@ -168,7 +153,7 @@
 
 
         <details ref="moreDiagnosisRef" class="dx-more">
-          <summary>更多诊断（走势 · 错因 · 知识点 · 备课建议 · 重练）</summary>
+          <summary>更多诊断（走势 · 错因 · 知识点 · 重练）</summary>
           <div class="dx-more__body">
         <!-- 单生学习概览 hero：选中学生后的第一眼数字（与分享卡 hero 同构） -->
         <section v-if="singleHero" class="hero-strip" aria-label="学生学习概览">
@@ -177,13 +162,11 @@
             <span class="hero-ring-label">整体正确率</span>
           </div>
           <div class="hero-main">
-            <div class="hero-caption"><strong>{{ currentStudentName }}</strong><span>{{ periodLabel }} · {{ singleHero.correctLine }}</span></div>
+            <div class="hero-caption"><strong>{{ currentStudentName }}</strong><span>{{ periodLabel }} · {{ singleHero.correctLine }} · 本周期新增待练 {{ singleHero.notStartedCount }} 题</span></div>
             <div class="hero-kpis">
               <div class="hero-kpi"><b>{{ singleHero.completedTasks }}<small v-if="singleHero.totalTasks">/{{ singleHero.totalTasks }}</small></b><span>完成作业</span></div>
               <div class="hero-kpi"><b>{{ singleHero.totalQuestions }}</b><span>批改题量</span></div>
               <div class="hero-kpi"><b class="warn">{{ singleHero.newWrongCount }}</b><span>新增错题</span></div>
-              <div class="hero-kpi"><b class="good">{{ singleHero.securedCount }}</b><span>本周期已记住（题）</span></div>
-              <div class="hero-kpi"><b>{{ singleHero.notStartedCount }}</b><span>本周期新增待练（题）</span></div>
             </div>
             <TrophyBar
               :mastered="singleHero.masteredCount"
@@ -327,84 +310,55 @@
             <el-table-column label="待处理错题" width="120"><template #default="{ row }"><strong :class="{ 'danger-text': row.wrongCount >= 3 }">{{ row.wrongCount }} 道</strong><small class="table-sub">原始行 {{ row.rawCount }}（含已掌握/重复）</small></template></el-table-column>
             <el-table-column label="空题" width="80"><template #default="{ row }">{{ row.blankCount || 0 }} 道</template></el-table-column>
             <el-table-column label="诊断卷丢分" width="110"><template #default="{ row }">{{ row.lostCount ? `${row.lostCount} 道 · ${row.scoreLost} 分` : '暂未丢分' }}</template></el-table-column>
-            <el-table-column label="建议动作" min-width="200"><template #default="{ row }"><div class="table-action"><span>{{ getDiagnosisAction(row) }}</span><el-button text type="primary" @click.stop="openWrongBook({ knowledgePoint: row.tag })">看错题</el-button></div></template></el-table-column>
+            <el-table-column label="建议动作" min-width="200"><template #default="{ row }"><div class="table-action"><span>{{ getDiagnosisAction(row) }}</span><el-button text type="primary" @click.stop="openKpDrawer({ knowledgePoint: row.tag })">看错题</el-button></div></template></el-table-column>
           </DataTable>
-        </ContentCard>
-
-        <ContentCard v-if="studentSuggestions.length" class="student-suggestions" title="备课建议（与 Top3 同口径）" :description="`${currentStudentName} · 全时段弱项排名前 5`" flush>
-          <div class="student-suggestion-list">
-            <article v-for="(s, idx) in studentSuggestions" :key="s.kpName" class="student-suggestion-card">
-              <header>
-                <div class="rank-pill small">{{ idx + 1 }}</div>
-                <strong>{{ s.kpName }}</strong>
-                <span class="meta-inline">待处理错题 {{ s.wrongCount }} 道 · 其中空题 {{ s.blankCount }} 道</span>
-              </header>
-              <div v-if="s.errorDistribution?.length" class="mini-error-dist">
-                <div v-for="e in s.errorDistribution.slice(0, 3)" :key="e.errorType" class="mini-error-row">
-                  <span :style="{ color: errorTypeColor(e.errorType) }">{{ e.errorType }}</span>
-                  <span class="mini-error-count">{{ e.count }}次 · {{ e.ratio }}%</span>
-                </div>
-              </div>
-              <footer v-if="s.teachingAdvice">
-                <span class="advice-label">辅导建议：</span>
-                <strong>{{ s.teachingAdvice }}</strong>
-              </footer>
+          <div class="kp-cards">
+            <article v-for="row in knowledgeRows" :key="row.tag" class="kp-card">
+              <div class="kp-card__head"><span class="kp-card__rank">{{ row.rank }}</span><strong>{{ row.tag }}</strong></div>
+              <p>待处理错题 <b>{{ row.wrongCount }} 道</b> · 空题 {{ row.blankCount || 0 }} 道 · {{ row.lostCount ? `诊断卷丢 ${row.scoreLost} 分` : '暂未丢分' }}</p>
+              <p class="kp-card__action">{{ getDiagnosisAction(row) }}</p>
+              <button type="button" class="dx-btn" @click="openKpDrawer({ knowledgePoint: row.tag })">看错题</button>
             </article>
           </div>
         </ContentCard>
-        <EmptyState v-else-if="!generating && currentStudentDetail" title="该学生当前周期暂无知识点诊断" description="可以切换周期，或等待新的批改数据进入诊断。" />
-          <!-- 行动 + 战绩 + 产出（折叠区内） -->
-          <div class="dx-more__rail">
-            <ContentCard title="下一步做什么" description="按见效快慢排序 · 点开就能干" flush>
-              <div class="dx__rail-body">
-                <NextActions
-                  :error-causes="currentStudentDetail?.errorDistribution || []"
-                  :repeat-wrong-count="singleHero?.repeatWrongCount || 0"
-                  :basic-count="singleHero?.basicMasteredCount || 0"
-                  :todo-count="singleHero?.notStartedCount || 0"
-                  :zero-accuracy-tags="zeroAccuracyTags"
-                  :student-id="selectedStudentId"
-                  :student-name="currentStudentName || ''"
-                  @exam-created="onRetryExamCreated"
-                />
-              </div>
-            </ContentCard>
 
-            <ContentCard title="发给家长" description="老师转发用，家长只看产出物" flush>
-              <div class="dx__rail-body">
-                <ParentOutputCard
-                  :student-name="currentStudentName"
-                  :total-questions="singleHero?.totalQuestions || 0"
-                  :correct-count="currentStudentDetail?.stats?.correctCount || 0"
-                  :accuracy="singleHero?.acc"
-                  :secured="singleHero?.securedCount || 0"
-                  :mastered="singleHero?.masteredCount || 0"
-                  :new-wrong="singleHero?.newWrongCount || 0"
-                />
-              </div>
-            </ContentCard>
-          </div>
+        <EmptyState v-else-if="!generating && currentStudentDetail && !currentStudentDetail?.knowledgeDiagnosis?.length" title="暂无知识点诊断" description="切换周期，或等新的批改数据进入诊断。" />
           </div>
         </details>
           </div>
         </div>
       </template>
 
-      <!-- 底部输出条：只保留家长侧报告（成长卡已搬到页头，见 PageHeader actions）。
-           ⛔ r137 裁决：讲义 / 错题卷 / 发重练卷属被下线的功能，已移除
-             （后端 /teaching/wrong-paper 等路由同批删除，调用代码曾残留导致
-              Vite import 解析失败、整页打不开，r139 已一并清除）。 -->
-      <section class="output-bar" aria-label="诊断输出">
-        <span class="output-bar__label">输出</span>
-        <ActionButton :disabled="!selectedStudentId" :loading="generating" @click="generatePeriodReport('week')">生成本周报告</ActionButton>
-        <ActionButton :disabled="!selectedStudentId" :loading="generating" @click="generatePeriodReport('month')">生成本月报告</ActionButton>
+      <!-- 发家长：全页唯一入口区，底部固定（安全区适配见 CSS）。
+           GrowthCardButton 多根节点，class 必须挂外层 span（dataPageMerge 锁）。 -->
+      <section v-if="selectedStudentId" class="dx-parent-bar" aria-label="发给家长">
+        <span class="dx-parent-bar__label">发给家长</span>
+        <ActionButton :loading="generating" @click="handleGenerateCurrent">导出家长报告</ActionButton>
+        <span class="header-share-card">
+          <GrowthCardButton :student-id="selectedStudentId || ''" :student-name="currentStudentName || ''" :mode="periodMode" :offset="periodOffset" />
+        </span>
       </section>
+
+      <!-- 看错题抽屉：不跳档案页，条数与卡上待处理同口径 -->
+      <el-drawer v-model="kpDrawerVisible" :title="kpDrawerTitle" :size="drawerSize" direction="rtl">
+        <p class="kp-drawer__note">待处理错题 {{ kpDrawerItems.length }} 道 · 与诊断卡同一口径（数学 · 非诊断卷 · 未掌握 · 去重）</p>
+        <el-skeleton v-if="kpDrawerLoading" :rows="5" animated />
+        <p v-else-if="!kpDrawerItems.length" class="dx-empty">这个考点暂无待处理错题。</p>
+        <article v-for="wq in kpDrawerItems" :key="wq.id || wq.question_id" class="kp-drawer__item">
+          <p class="kp-drawer__stem">{{ stemOf(wq) }}</p>
+          <p class="kp-drawer__meta">{{ wq.error_type || '未分析' }} · 错 {{ wq.error_count || 1 }} 次<template v-if="wq.added_at || wq.created_at"> · {{ String(wq.added_at || wq.created_at).slice(0, 10) }}</template></p>
+        </article>
+        <template #footer>
+          <button type="button" class="dx-btn is-primary kp-drawer__cta" @click="openKpRetry(kpDrawerItem)">按这批题组同类卷</button>
+        </template>
+      </el-drawer>
+      <RetryPaperPreviewDialog v-model="retryVisible" :student-id="selectedStudentId" :student-name="currentStudentName || ''" :scope="retryScope" @created="onRetryExamCreated" />
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 // r141：图标随「按年级」视图与知识点下钻抽屉一并精简。
@@ -422,9 +376,9 @@ import WorkbenchSelect from '../components/ui/WorkbenchSelect.vue'
 import TrophyBar from '../components/diagnosis/TrophyBar.vue'
 import TrendLineChart from '../components/diagnosis/TrendLineChart.vue'
 import ErrorCauseBars from '../components/diagnosis/ErrorCauseBars.vue'
-import NextActions from '../components/diagnosis/NextActions.vue'
-import ParentOutputCard from '../components/diagnosis/ParentOutputCard.vue'
-import { apiRequest, getStudents, getAllWeeklyReports, getWeeklyReport } from '../../services/apiService'
+import RetryPaperPreviewDialog from '../components/diagnosis/RetryPaperPreviewDialog.vue'
+import { filterKpPendingWrong } from '../components/diagnosis/kpWrongFilter.js'
+import { apiRequest, getStudents, getAllWeeklyReports, getWeeklyReport, getWrongQuestionsByStudent } from '../../services/apiService'
 
 /**
  * ⛔ r137 已下线、r138 收尾清理、r141 彻底清除：以下 4 个 API 在「班级备课」下线时
@@ -462,38 +416,17 @@ const loadingSummary = ref(false)
 const summaryError = ref('')
 const generating = ref(false)
 const currentStudentDetail = ref(null)
-const checkedIds = ref([])
-
-// ── 单生备课建议 State ──
-const studentSuggestions = ref([])
-const loadingStudentSuggestions = ref(false)
-
-const allChecked = computed(() =>
-  summaryData.value?.reports?.length > 0 &&
-  checkedIds.value.length === summaryData.value.reports.length
-)
-const isIndeterminate = computed(() =>
-  checkedIds.value.length > 0 &&
-  checkedIds.value.length < (summaryData.value?.reports?.length || 0)
-)
-
-function toggleCheck(id, checked) {
-  if (checked) {
-    if (!checkedIds.value.includes(id)) checkedIds.value.push(id)
-  } else {
-    checkedIds.value = checkedIds.value.filter(x => x !== id)
-  }
+// ── Period State ──（返回不丢位置：周期/展开态/班级滚动存 sessionStorage）
+const UI_STATE_KEY = 'dx-ui-state-v1'
+const savedUi = (() => { try { return JSON.parse(sessionStorage.getItem(UI_STATE_KEY) || '{}') } catch { return {} } })()
+const periodMode = ref(savedUi.periodMode || 'week')
+const periodOffset = ref(Number(savedUi.periodOffset) || 0)
+function saveUiState(patch = {}) {
+  try {
+    const cur = JSON.parse(sessionStorage.getItem(UI_STATE_KEY) || '{}')
+    sessionStorage.setItem(UI_STATE_KEY, JSON.stringify({ ...cur, periodMode: periodMode.value, periodOffset: periodOffset.value, ...patch }))
+  } catch { /* 隐私模式下静默 */ }
 }
-
-function toggleCheckAll(checked) {
-  checkedIds.value = checked
-    ? (summaryData.value?.reports || []).map(r => r.student.id)
-    : []
-}
-
-// ── Period State ──
-const periodMode = ref('week')
-const periodOffset = ref(0)
 
 const periodModeOptions = [
   { label: '周', value: 'week' },
@@ -561,15 +494,30 @@ const filterNoteText = computed(() =>
 // ── Watch period changes to refresh data ──
 
 watch([periodMode, periodOffset], () => {
+  saveUiState()
   loadSummary()
   if (selectedStudentId.value) { handleStudentChange(selectedStudentId.value); loadWeaknessTop3(selectedStudentId.value) }
 })
 
 const moreDiagnosisRef = ref(null)
-function openMoreDiagnosis() {
+function bindMoreDiagnosisState() {
   const el = moreDiagnosisRef.value
-  if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  if (!el || el.dataset.bound) return
+  el.dataset.bound = '1'
+  el.open = !!(savedUi.moreOpenByStudent || {})[selectedStudentId.value]
+  el.addEventListener('toggle', () => {
+    const map = { ...(savedUi.moreOpenByStudent || {}), [selectedStudentId.value]: el.open }
+    savedUi.moreOpenByStudent = map
+    saveUiState({ moreOpenByStudent: map })
+  })
 }
+let scrollSaveTimer = null
+function onWindowScroll() {
+  if (selectedStudentId.value) return
+  clearTimeout(scrollSaveTimer)
+  scrollSaveTimer = setTimeout(() => saveUiState({ classScrollY: window.scrollY }), 200)
+}
+const weaknessLoading = ref(false)
 const weaknessTop3 = ref([])
 const weaknessSuspended = ref([])
 const weaknessCounts = ref({})
@@ -581,6 +529,7 @@ async function loadWeaknessTop3(id) {
   weaknessTop3.value = []
   weaknessSuspended.value = []
   if (!id) return
+  weaknessLoading.value = true
   try {
     const data = await apiRequest(`/diagnosis/red-yellow/${id}`)
     if (String(selectedStudentId.value) !== String(id)) return
@@ -588,10 +537,72 @@ async function loadWeaknessTop3(id) {
     weaknessSuspended.value = Array.isArray(data?.suspended) ? data.suspended.slice(0, 2) : []
     weaknessCounts.value = data?.counts || {}
   } catch { weaknessTop3.value = []; weaknessSuspended.value = [] }
+  finally { weaknessLoading.value = false }
+}
+
+// ── Top3 真动作：看错题抽屉 / 组同类卷 / 标已讲解（不跳页）──
+const kpDrawerVisible = ref(false)
+const kpDrawerLoading = ref(false)
+const kpDrawerItem = ref(null)
+const kpDrawerItems = ref([])
+const kpDrawerTitle = computed(() => kpDrawerItem.value ? `${currentStudentName.value} · ${kpDrawerItem.value.knowledgePoint} 错题` : '错题')
+const drawerSize = computed(() => (typeof window !== 'undefined' && window.innerWidth <= 760 ? '100%' : '480px'))
+const retryVisible = ref(false)
+const retryScope = ref(null)
+let wrongCacheFor = ''
+let wrongCacheRows = []
+async function kpPendingRows(item) {
+  if (wrongCacheFor !== selectedStudentId.value) {
+    wrongCacheRows = await getWrongQuestionsByStudent(selectedStudentId.value)
+    wrongCacheFor = selectedStudentId.value
+  }
+  return filterKpPendingWrong(wrongCacheRows, item?.knowledgePoint)
+}
+async function openKpDrawer(item) {
+  if (!item?.knowledgePoint) return
+  kpDrawerItem.value = item
+  kpDrawerVisible.value = true
+  kpDrawerLoading.value = true
+  try { kpDrawerItems.value = await kpPendingRows(item) }
+  catch { kpDrawerItems.value = []; ElMessage.error('错题加载失败，请重试') }
+  finally { kpDrawerLoading.value = false }
+}
+async function openKpRetry(item) {
+  if (!item?.knowledgePoint) return
+  try {
+    const rows = kpDrawerVisible.value && kpDrawerItem.value?.knowledgePoint === item.knowledgePoint
+      ? kpDrawerItems.value : await kpPendingRows(item)
+    const ids = rows.map(wq => wq.question_id).filter(Boolean)
+    if (!ids.length) return ElMessage.warning('该考点暂无可组卷的待处理错题')
+    retryScope.value = { kind: 'weak-point', kpName: item.knowledgePoint, questionIds: ids, prerequisiteQuestionIds: [], prerequisites: [] }
+    kpDrawerVisible.value = false
+    retryVisible.value = true
+  } catch { ElMessage.error('组卷题单加载失败，请重试') }
+}
+async function toggleExplained(item) {
+  const next = !item.explainedAt
+  try {
+    const d = await apiRequest('/diagnosis/explained', {
+      method: 'POST',
+      body: JSON.stringify({ studentId: selectedStudentId.value, knowledgePoint: item.knowledgePoint, explained: next })
+    })
+    item.explainedAt = d?.explainedAt || null
+    ElMessage.success(next ? `「${item.knowledgePoint}」已标记讲解，接下来组同类新题验证` : '已取消讲解标记')
+  } catch { ElMessage.error('标记失败，请重试') }
+}
+function stemOf(wq) {
+  const q = wq?.question || wq || {}
+  const stem = String(q.content || wq?.content || '').replace(/\s+/g, ' ').trim()
+  return stem ? (stem.length > 160 ? `${stem.slice(0, 160)}…` : stem) : '（题干缺失）'
+}
+function backToClass() {
+  selectedStudentId.value = ''
+  currentStudentDetail.value = null
+  nextTick(() => window.scrollTo({ top: savedUi.classScrollY || 0 }))
 }
 
 watch(selectedStudentId, (id) => {
-  if (id) loadStudentSuggestions()
+  nextTick(bindMoreDiagnosisState)
   loadWeaknessTop3(id)
   // 选人写回地址栏：进档案看错题再返回，仍停在这名学生（点验：返回丢选择）
   const q = { ...route.query }
@@ -602,7 +613,9 @@ watch(selectedStudentId, (id) => {
 })
 
 // ── Lifecycle ──
+onBeforeUnmount(() => { window.removeEventListener('scroll', onWindowScroll) })
 onMounted(async () => {
+  window.addEventListener('scroll', onWindowScroll, { passive: true })
   // 学生名单与全班统计互不依赖（统计只看周期），并行发省一个往返；
   // 下方 ?studentId= 处理仍等两者都回来再跑。
   await Promise.all([loadStudents(), loadSummary(), loadClassWeakness()])
@@ -612,7 +625,10 @@ onMounted(async () => {
   if (requestedStudentId && studentList.value.some(s => String(s.id) === requestedStudentId)) {
     selectedStudentId.value = requestedStudentId
     await handleStudentChange(requestedStudentId)
+  } else if (savedUi.classScrollY) {
+    nextTick(() => window.scrollTo({ top: savedUi.classScrollY }))
   }
+  bindMoreDiagnosisState()
 })
 
 // ── Methods ──
@@ -663,39 +679,11 @@ async function handleStudentChange(id) {
   }
 }
 
-async function loadStudentSuggestions() {
-  if (!selectedStudentId.value) return
-  loadingStudentSuggestions.value = true
-  try {
-    const API_BASE = import.meta.env.VITE_API_URL || '/api'
-    const url = new URL(`${API_BASE}/teaching/student-suggestions`, window.location.origin)
-    url.searchParams.set('studentId', selectedStudentId.value)
-    url.searchParams.set('mode', periodMode.value)
-    url.searchParams.set('offset', String(periodOffset.value))
-    const resp = await fetch(url.toString().replace(window.location.origin, ''))
-    const data = await resp.json()
-    if (data.success) {
-      studentSuggestions.value = data.suggestions || []
-    }
-  } catch (e) {
-    console.warn('加载单生备课建议失败:', e)
-  } finally {
-    loadingStudentSuggestions.value = false
-  }
-}
-
 function diagRowClass({ row }) {
   return row.blankCount > 0 ? 'diag-row--blank' : ''
 }
 
 
-
-function generatePeriodReport(mode) {
-  if (!selectedStudentId.value) return ElMessage.info('请先选择学生')
-  periodMode.value = mode
-  periodOffset.value = 0
-  nextTick(() => handleGenerateCurrent())
-}
 
 function subjectTagType(subject) {
   if (subject === '数学') return 'danger'
@@ -997,8 +985,8 @@ const zeroAccuracyTags = computed(() => {
 //    真正能筛出这一类的是档案页里的错题清单（每行带错因标签）。
 function onErrorCauseClick(row) {
   if (!selectedStudentId.value) return ElMessage.info('请先选择学生')
-  ElMessage.info(`「${row.errorType}」${row.count} 道都在错题清单里，可按标签逐题核对后勾选发卷`)
-  router.push({ path: `/students/${selectedStudentId.value}` })
+  ElMessage.info(`「${row.errorType}」${row.count} 道：回到上方 Top3 卡点「看错题」逐题核对，或「组同类卷」直接练`)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 // 3b) r142：动作清单里就地组卷成功后 —— 重拉一次本页诊断数据。
@@ -1033,13 +1021,6 @@ function focusStudent(report) {
   selectedStudentId.value = report.student.id
   handleStudentChange(report.student.id)
 }
-// 第 91 轮：错题中心页面已下线，错题清单并入学生档案页 ⇒ 这里改指学生档案。
-function openWrongBook(item) {
-  if (!selectedStudentId.value) return ElMessage.info('请先选择学生')
-  // 带考点进档案错题清单过滤（点验：不带过滤会看到全部错题，定位不到这一类）
-  const kp = item && typeof item === 'object' ? String(item.knowledgePoint || '') : ''
-  router.push({ path: `/students/${selectedStudentId.value}`, query: kp ? { kp } : {} })
-}
 function knowledgeLevel(row) {
   if ((row.rank || 99) <= 3) return { key: 'critical', label: '本轮攻克' }
   if ((row.rank || 99) <= 5) return { key: 'attention', label: '挂起' }
@@ -1048,7 +1029,7 @@ function knowledgeLevel(row) {
 </script>
 
 <style scoped>
-.diagnosis-page{color:var(--wb-text)}.diagnosis-filter{margin-bottom:16px}.filter-note{color:var(--wb-text-tertiary);font-size:11px;white-space:nowrap}.diagnosis-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,.75fr);align-items:start;gap:16px;margin-bottom:16px}.loading-stack{display:grid;gap:18px;padding:20px}.student-diagnosis-list{min-height:360px}.student-diagnosis-row{display:flex;align-items:center;gap:12px;min-height:82px;padding:12px 16px;box-sizing:border-box;border-bottom:1px solid var(--wb-border-light);cursor:pointer}.student-diagnosis-row:last-child{border-bottom:0}.student-diagnosis-row:hover{background:var(--wb-bg-elevated)}.student-identity{display:flex;width:110px;min-width:0;flex-direction:column;gap:3px}.student-identity strong{font-size:13px}.student-identity small{color:var(--wb-text-tertiary);font-size:10px}.student-metrics{display:grid;grid-template-columns:repeat(3,84px);gap:6px}.student-metrics span{display:flex;color:var(--wb-text-tertiary);font-size:10px;flex-direction:column;gap:3px}.student-metrics b{color:var(--wb-text);font-size:17px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums}.student-next{display:flex;min-width:170px;flex:1;flex-direction:column;gap:4px}.student-next span{color:var(--wb-text-tertiary);font-size:9px}.student-next strong{font-size:11px;font-weight:550}.row-arrow{color:var(--wb-text-tertiary)}.student-detail-layout{grid-template-columns:minmax(0,1.35fr) minmax(330px,.65fr)}.knowledge-diagnosis{margin-bottom:16px}.knowledge-name{display:flex;flex-direction:column;gap:3px}.knowledge-name strong{font-size:12px}.knowledge-name small,.table-sub{display:block;color:var(--wb-text-tertiary);font-size:9px}.danger-text{color:var(--wb-danger)}.no-comparison{font-size:11px;color:var(--wb-text-secondary)}.table-action{display:flex;align-items:center;justify-content:space-between;gap:10px}.diagnosis-page :deep(.el-input__wrapper),.diagnosis-page :deep(.el-select__wrapper){min-height:34px;border-radius:8px;box-shadow:0 0 0 1px var(--wb-border) inset}.diagnosis-page :deep(.el-segmented){--el-segmented-item-selected-bg-color:#fff;--el-segmented-item-selected-color:var(--wb-primary)}.diagnosis-page :deep(.diag-row--blank td){background:#fffaf2!important}.diagnosis-page :deep(button:focus-visible){outline:2px solid var(--wb-primary);outline-offset:2px}.output-bar{display:flex;align-items:center;gap:var(--wb-space-3);margin-top:var(--wb-space-4);padding:var(--wb-space-3) var(--wb-space-4);border:1px solid var(--wb-border-light);border-radius:var(--wb-radius-md);background:var(--wb-bg-card)}.output-bar__label{color:var(--wb-text-tertiary);font-size:var(--wb-fs-meta);font-weight:var(--wb-fw-semibold)}.header-share-card{display:inline-flex;align-items:center}@media(max-width:1180px){.diagnosis-layout,.student-detail-layout{grid-template-columns:1fr}.student-next{display:none}}@media(max-width:760px){.student-select,.offset-select{width:100%}.student-diagnosis-row{align-items:flex-start;flex-wrap:wrap}.student-metrics{width:100%;padding-left:58px}.output-bar{flex-wrap:wrap}}
+.diagnosis-page{color:var(--wb-text)}.diagnosis-filter{margin-bottom:16px}.filter-note{color:var(--wb-text-tertiary);font-size:11px;white-space:nowrap}.diagnosis-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,.75fr);align-items:start;gap:16px;margin-bottom:16px}.loading-stack{display:grid;gap:18px;padding:20px}.student-diagnosis-list{min-height:360px}.student-diagnosis-row{display:flex;align-items:center;gap:12px;min-height:82px;padding:12px 16px;box-sizing:border-box;border-bottom:1px solid var(--wb-border-light);cursor:pointer}.student-diagnosis-row:last-child{border-bottom:0}.student-diagnosis-row:hover{background:var(--wb-bg-elevated)}.student-identity{display:flex;width:110px;min-width:0;flex-direction:column;gap:3px}.student-identity strong{font-size:13px}.student-identity small{color:var(--wb-text-tertiary);font-size:10px}.student-metrics{display:grid;grid-template-columns:repeat(3,84px);gap:6px}.student-metrics span{display:flex;color:var(--wb-text-tertiary);font-size:10px;flex-direction:column;gap:3px}.student-metrics b{color:var(--wb-text);font-size:17px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums}.student-next{display:flex;min-width:170px;flex:1;flex-direction:column;gap:4px}.student-next span{color:var(--wb-text-tertiary);font-size:9px}.student-next strong{font-size:11px;font-weight:550}.row-arrow{color:var(--wb-text-tertiary)}.student-detail-layout{grid-template-columns:minmax(0,1.35fr) minmax(330px,.65fr)}.knowledge-diagnosis{margin-bottom:16px}.knowledge-name{display:flex;flex-direction:column;gap:3px}.knowledge-name strong{font-size:12px}.knowledge-name small,.table-sub{display:block;color:var(--wb-text-tertiary);font-size:9px}.danger-text{color:var(--wb-danger)}.no-comparison{font-size:11px;color:var(--wb-text-secondary)}.table-action{display:flex;align-items:center;justify-content:space-between;gap:10px}.diagnosis-page :deep(.el-input__wrapper),.diagnosis-page :deep(.el-select__wrapper){min-height:34px;border-radius:8px;box-shadow:0 0 0 1px var(--wb-border) inset}.diagnosis-page :deep(.el-segmented){--el-segmented-item-selected-bg-color:#fff;--el-segmented-item-selected-color:var(--wb-primary)}.diagnosis-page :deep(.diag-row--blank td){background:#fffaf2!important}.diagnosis-page :deep(button:focus-visible){outline:2px solid var(--wb-primary);outline-offset:2px}.header-share-card{display:inline-flex;align-items:center}@media(max-width:1180px){.diagnosis-layout,.student-detail-layout{grid-template-columns:1fr}.student-next{display:none}}@media(max-width:760px){.student-select,.offset-select{width:100%}.student-diagnosis-row{align-items:flex-start;flex-wrap:wrap}.student-metrics{width:100%;padding-left:58px}}
 
 /* ── r135：.picker-row 样式随学生横排选择器删除 ── */
 /* ── r134 诊断页两列骨架（按 03-mockup-v2）──
@@ -1203,4 +1184,65 @@ function knowledgeLevel(row) {
 .dx-class-weak__row{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:10px;background:var(--wb-bg-elevated)}
 .dx-class-weak__row span{color:var(--wb-text-secondary);font-size:11px}.dx-class-weak__note{margin:12px 0 0;color:var(--wb-text-secondary);font-size:12px}
 @media(max-width:760px){.dx-class-weak__rows{grid-template-columns:1fr}}
+
+/* ── UI 精修（2026-12-28）：小而美 / 手机 390 / 底部固定发家长 ── */
+.diagnosis-page{font-variant-numeric:tabular-nums}
+.diagnosis-layout{grid-template-columns:minmax(0,1fr)}
+.hero-strip{padding:12px 16px;gap:16px}
+.hero-ring{width:64px;height:64px}.hero-ring::before{width:46px;height:46px}.hero-ring b{font-size:15px}
+.hero-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dx-stickybar{display:none}
+.dx-parent-bar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:12px;margin-top:16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border:1px solid var(--wb-border-light);border-radius:var(--wb-radius-md);background:var(--wb-bg-card);box-shadow:0 -4px 18px rgba(16,24,40,.08)}
+.dx-parent-bar__label{font-size:13px;font-weight:700;color:var(--wb-text-secondary)}
+.dx-parent-bar :deep(button){min-height:44px}
+.dx-btn.is-done{border-color:var(--wb-success);color:var(--wb-success)}
+.dx-card__actions{flex-wrap:wrap}.dx-card__actions .dx-btn{flex:1 1 30%;white-space:nowrap}
+.kp-cards{display:none}
+.kp-drawer__note{margin:0 0 12px;font-size:12px;color:var(--wb-text-secondary)}
+.kp-drawer__item{padding:12px 0;border-bottom:1px solid var(--wb-border-light)}
+.kp-drawer__stem{margin:0;font-size:14px;line-height:1.7;color:var(--wb-text)}
+.kp-drawer__meta{margin:6px 0 0;font-size:12px;color:var(--wb-text-secondary)}
+.kp-drawer__cta{width:100%}
+.dx-empty p{margin:0 0 12px}
+/* 小字下限 12px（本页） */
+.filter-note,.student-identity small,.student-metrics span,.student-next span,.student-next strong,
+.knowledge-name small,.table-sub,.hero-ring-label,.hero-caption span,.hero-kpi span,
+.compare-item__label,.compare-item__prev,.retry-item__label,.meta-inline,.mini-error-count,
+.dx-class-weak header span,.dx-class-weak__row span,.dx-suspended__title{font-size:12px}
+@media(max-width:760px){
+  .diagnosis-page{padding:0}
+  .wb-page__inner{padding:0 16px 96px;box-sizing:border-box}
+  .diagnosis-filter{padding:12px}
+  .diagnosis-filter :deep(.filters){display:grid;grid-template-columns:1fr;gap:8px}
+  .diagnosis-filter :deep(.el-select),.diagnosis-filter :deep(.el-segmented){width:100%}
+  .diagnosis-page :deep(.el-input__wrapper),.diagnosis-page :deep(.el-select__wrapper){min-height:44px}
+  .diagnosis-page :deep(.el-segmented__item){min-height:44px;display:flex;align-items:center;justify-content:center}
+  .dx-counts{flex-wrap:wrap;white-space:normal;gap:8px 12px;font-size:12px;width:100%}
+  .dx-help{width:44px;height:44px}
+  .dx-rule-tip{max-width:calc(100vw - 48px)}
+  .dx-stickybar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;margin:0 -16px 12px;padding:8px 16px;background:var(--wb-bg-card);border-bottom:1px solid var(--wb-border-light)}
+  .dx-stickybar__back{min-height:44px;padding:0 12px;border:1px solid var(--wb-border);border-radius:8px;background:var(--wb-bg-card);font-size:14px;font-weight:650;cursor:pointer}
+  .dx-stickybar strong{font-size:16px}.dx-stickybar span{font-size:12px;color:var(--wb-text-secondary)}
+  .hero-strip{flex-direction:row;align-items:center;padding:12px}
+  .hero-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .hero-kpi{border-left:0;padding:0}
+  .student-diagnosis-row{padding:12px;gap:8px}
+  .student-identity{width:auto;flex:1}
+  .student-metrics{width:100%;padding-left:0;box-sizing:border-box;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dx-cards{grid-template-columns:1fr}
+  .dx-card:not(.is-first) .dx-card__meta{display:block}
+  .knowledge-diagnosis :deep(.el-table){display:none}
+  .kp-cards{display:flex;flex-direction:column;gap:12px;padding:12px 16px 16px}
+  .kp-card{border:1px solid var(--wb-border-light);border-radius:8px;padding:12px}
+  .kp-card__head{display:flex;align-items:center;gap:8px}
+  .kp-card__rank{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--wb-primary-soft);color:var(--wb-primary);font-weight:700;font-size:12px}
+  .kp-card p{margin:8px 0;font-size:13px;color:var(--wb-text-secondary)}
+  .kp-card .dx-btn{width:100%}
+  .kp-toggle,.trend-switch__btn{min-height:44px}
+  .compare-grid,.retry-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dx-parent-bar{position:fixed;left:0;right:0;bottom:0;margin:0;border-radius:0;border-left:0;border-right:0}
+  .dx-parent-bar__label{display:none}
+  .dx-parent-bar>*{flex:1}
+  .dx-parent-bar :deep(button){width:100%}
+}
 </style>

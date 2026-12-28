@@ -1,16 +1,48 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { defineAsyncComponent, h } from 'vue'
+
+// 懒加载兜底（2026-12-28 诊断页主区空白事故）：发版窗口旧入口引已删 chunk，
+// import 失败后主区只剩侧栏、刷新守卫一次性耗尽便永久空白。
+// 现在：import 失败自动重试 2 次；加载中显骨架；最终失败显错误卡+重试按钮，
+// 主区永不空白。重试按钮整页刷新拿新入口。
+const RouteLoading = { render: () => h('div', { style: 'padding:32px 24px;color:#667085;font-size:14px' }, '页面加载中…') }
+const RouteError = {
+  render: () => h('div', { style: 'padding:32px 24px;color:#344054;font-size:14px;line-height:1.8' }, [
+    h('p', { style: 'margin:0 0 12px;font-weight:700;font-size:16px' }, '页面加载失败（可能是刚发版，旧页面拿不到新文件）'),
+    h('button', {
+      style: 'min-height:44px;padding:0 20px;border:0;border-radius:8px;background:#175cd3;color:#fff;font-size:14px;font-weight:650;cursor:pointer',
+      onClick: () => window.location.reload()
+    }, '刷新重试')
+  ])
+}
+const lazyView = (loader) => defineAsyncComponent({
+  loader: async () => {
+    let lastErr
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await loader() } catch (e) {
+        lastErr = e
+        await new Promise(r => setTimeout(r, 600 * (attempt + 1)))
+      }
+    }
+    throw lastErr
+  },
+  loadingComponent: RouteLoading,
+  errorComponent: RouteError,
+  delay: 200,
+  timeout: 30000
+})
 
 const routes = [
   {
     path: '/',
     name: 'Dashboard',
-    component: () => import('../views/DashboardWorkbench.vue'),
+    component: lazyView(() => import('../views/DashboardWorkbench.vue')),
     meta: { requiresPC: true }
   },
   {
     path: '/grade',
     name: 'GradeCenter',
-    component: () => import('../views/GradeCenterWorkbench.vue'),
+    component: lazyView(() => import('../views/GradeCenterWorkbench.vue')),
     meta: { requiresPC: true }
   },
   {
@@ -32,7 +64,7 @@ const routes = [
   {
     path: '/wrongbook',
     name: 'WrongBookSearch',
-    component: () => import('../views/WrongBookSearch.vue'),
+    component: lazyView(() => import('../views/WrongBookSearch.vue')),
     beforeEnter: (to) => (to.query.studentId ? { path: `/students/${to.query.studentId}` } : true),
     meta: { requiresPC: true }
   },
@@ -46,13 +78,13 @@ const routes = [
   {
     path: '/students',
     name: 'Students',
-    component: () => import('../views/StudentsWorkbench.vue'),
+    component: lazyView(() => import('../views/StudentsWorkbench.vue')),
     meta: { requiresPC: true }
   },
   {
     path: '/students/:id',
     name: 'StudentDetail',
-    component: () => import('../views/StudentDetailWorkbench.vue'),
+    component: lazyView(() => import('../views/StudentDetailWorkbench.vue')),
     meta: { requiresPC: true }
   },
   // 第 91 轮：「成长中心」下线（它展示的每一块在学习诊断里都有对应物，唯一独有的
@@ -73,13 +105,13 @@ const routes = [
   {
     path: '/grade/task',
     name: 'GradeTaskReview',
-    component: () => import('../views/UnifiedReviewWorkbench.vue'),
+    component: lazyView(() => import('../views/UnifiedReviewWorkbench.vue')),
     meta: { requiresPC: true }
   },
   {
     path: '/question-bank',
     name: 'QuestionBank',
-    component: () => import('../views/QuestionBankWorkbench.vue'),
+    component: lazyView(() => import('../views/QuestionBankWorkbench.vue')),
     meta: { requiresPC: true }
   },
   {
@@ -89,14 +121,14 @@ const routes = [
     // 讲题素材与批改答案分家的设计让本入口不受影响（幸存活功能）。
     path: '/paper-bank',
     name: 'PaperBank',
-    component: () => import('../views/PaperBankWorkbench.vue'),
+    component: lazyView(() => import('../views/PaperBankWorkbench.vue')),
     meta: { requiresPC: true }
   },
   {
     // 好题甄选（2026-11-17）：跨来源收藏（错题+试卷题）→ 按标签筛选 → 导出 PDF
     path: '/curated',
     name: 'CuratedQuestions',
-    component: () => import('../views/CuratedQuestionsWorkbench.vue'),
+    component: lazyView(() => import('../views/CuratedQuestionsWorkbench.vue')),
     meta: { requiresPC: true }
   },
   {
@@ -108,25 +140,25 @@ const routes = [
   {
     path: '/weekly-report',
     name: 'WeeklyReport',
-    component: () => import('../views/WeeklyReportWorkbench.vue'),
+    component: lazyView(() => import('../views/WeeklyReportWorkbench.vue')),
     meta: { requiresPC: false }
   },
   {
     path: '/worksheets',
     name: 'WorksheetMgr',
-    component: () => import('../views/WorksheetManagement.vue'),
+    component: lazyView(() => import('../views/WorksheetManagement.vue')),
     meta: { requiresPC: true }
   },
   {
     path: '/worksheets/:id/review',
     name: 'WorksheetReview',
-    component: () => import('../views/WorksheetReview.vue'),
+    component: lazyView(() => import('../views/WorksheetReview.vue')),
     meta: { requiresPC: true }
   },
   {
     path: '/weekend-ppt',
     name: 'WeekendHandout',
-    component: () => import('../views/WeekendHandout.vue'),
+    component: lazyView(() => import('../views/WeekendHandout.vue')),
     meta: { requiresPC: false }
   },
   // 第 137 轮（负责人裁决）：「我的讲义」页面（/handouts 列表 + /handout 编辑）属伪需求，
@@ -147,7 +179,7 @@ const routes = [
   {
     path: '/weekend-ppt/board',
     name: 'WeekendBoard',
-    component: () => import('../views/WeekendBoard.vue'),
+    component: lazyView(() => import('../views/WeekendBoard.vue')),
     meta: { requiresPC: false }
   }
 ]
@@ -159,13 +191,13 @@ const router = createRouter({
 
 // 发版后旧页面点新路由：懒加载 chunk 已换名，旧入口引用的旧 chunk 被删，
 // 点击（如「开始批改」）会报动态导入失败。自动整页刷新一次拿新入口，
-// 同一路径 30 秒内只刷一次，防死循环。
+// 同一路径 10 秒内只刷一次防死循环，之后仍可再刷自愈。
 const isChunkLoadError = (err) => /dynamically imported module|ChunkLoadError|Loading chunk|Failed to fetch/i.test(String(err?.message || err || ''))
 const reloadOnceForChunk = (path) => {
   try {
     const key = `wb-chunk-reload:${path}`
     const last = Number(sessionStorage.getItem(key) || 0)
-    if (Date.now() - last < 30000) return false
+    if (Date.now() - last < 10000) return false
     sessionStorage.setItem(key, String(Date.now()))
   } catch { /* sessionStorage 不可用也照常刷新 */ }
   window.location.reload()

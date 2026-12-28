@@ -410,7 +410,7 @@ router.post('/weakness', async (req, res) => {
         `INSERT INTO diag_weakness (student_id, knowledge_point, light, rank, evidence)
          VALUES ($1,$2,$3,$4,$5)
          ON CONFLICT (student_id, knowledge_point, light) DO UPDATE SET
-           rank=EXCLUDED.rank, evidence=EXCLUDED.evidence, status='confirmed', updated_at=NOW()
+           rank=EXCLUDED.rank, evidence=COALESCE(diag_weakness.evidence,'{}'::jsonb) || EXCLUDED.evidence, status='confirmed', updated_at=NOW()
          RETURNING *`,
         [studentId, it.knowledgePoint, it.light === 'yellow' ? 'yellow' : 'red', it.rank ?? i + 1,
          JSON.stringify({ lostCount: it.lostCount ?? null, oldFreq: it.oldFreq ?? null, dual: it.dual ?? null })]
@@ -418,6 +418,27 @@ router.post('/weakness', async (req, res) => {
       saved.push(rows[0])
     }
     res.status(201).json({ success: true, weakness: saved })
+  } catch (e) { bad(res, e.message, 500) }
+})
+
+/** 标已讲解（Top3 卡真动作）：只合并 evidence.explainedAt，不动 tier/排序口径 */
+router.post('/explained', async (req, res) => {
+  try {
+    const { studentId, knowledgePoint, explained } = req.body || {}
+    if (!UUID_RE.test(String(studentId || ''))) return bad(res, 'studentId 不是合法 uuid')
+    const kp = String(knowledgePoint || '').trim()
+    if (!kp) return bad(res, '没有考点')
+    const evidence = JSON.stringify(explained === false ? {} : { explainedAt: new Date().toISOString() })
+    const { rows } = await query(
+      `INSERT INTO diag_weakness (student_id, knowledge_point, light, rank, evidence)
+       VALUES ($1,$2,'red',0,$3::jsonb)
+       ON CONFLICT (student_id, knowledge_point, light) DO UPDATE SET
+         evidence = (COALESCE(diag_weakness.evidence,'{}'::jsonb) - 'explainedAt') || EXCLUDED.evidence,
+         updated_at = NOW()
+       RETURNING knowledge_point, evidence->>'explainedAt' AS explained_at`,
+      [studentId, kp, evidence]
+    )
+    res.json({ success: true, knowledgePoint: kp, explainedAt: rows[0]?.explained_at || null })
   } catch (e) { bad(res, e.message, 500) }
 })
 
