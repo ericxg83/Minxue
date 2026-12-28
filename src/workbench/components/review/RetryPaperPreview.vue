@@ -32,7 +32,6 @@
           <span>班级：<i class="rpp-blank"></i></span>
           <span>得分：<i class="rpp-blank"></i></span>
         </div>
-        <p class="rpp-total">{{ countText }} · 卷面预览（与打印版同口径，未含判定结果）</p>
       </header>
 
       <section
@@ -60,7 +59,6 @@
           <div class="rpp-q-head">
             <span v-if="row.isGroupedSub" class="rpp-q-num">（{{ row.subNo }}）</span>
             <span v-else class="rpp-q-num">{{ row.label }}.</span>
-            <span v-if="row.stars" class="rpp-q-diff">{{ row.stars }}</span>
             <MathRender class="rpp-q-text" :content="row.content" autoDetect />
           </div>
           <div v-if="row.illustration" class="rpp-q-image">
@@ -202,8 +200,10 @@ const blocks = computed(() => {
 
   const paperOrder = buildRetryPaperOrder(base)
 
-  return RETRY_PAPER_BLOCKS
-    .map((def) => {
+  const present = RETRY_PAPER_BLOCKS.filter((def) => paperOrder.some((it) => it.blockKey === def.key))
+  const numerals = ['一', '二', '三', '四', '五']
+  return present
+    .map((def, bi) => {
       const items = paperOrder.filter((it) => it.blockKey === def.key)
       if (items.length === 0) return null
 
@@ -230,7 +230,7 @@ const blocks = computed(() => {
           stars: difficultyStars(q?.difficulty),
         }
       })
-      return { ...def, rows }
+      return { ...def, label: `${numerals[bi]}、${def.label.replace(/^[一二三四五]、/, '')}`, rows }
     })
     .filter(Boolean)
 })
@@ -302,15 +302,12 @@ watch(() => props.questionIds, load, { deep: true })
 }
 .rpp-total { margin: 6px 0 0; color: #666; font-size: 12px; }
 
-.rpp-block { margin-top: 12px; }
+.rpp-block { margin-top: 12px; font-family: 'SimSun','Songti SC','STSong',serif; font-size: 13.5px; line-height: 1.8; }
 .rpp-block__title {
   font-size: 14px;
   font-weight: var(--wb-fw-bold);
   margin: 0 0 8px;
-  padding: 4px 0 4px 10px;
-  border-left: 4px solid var(--wb-primary);
-  background: var(--wb-primary-soft);
-  color: var(--wb-text);
+  color: #000;
 }
 
 .rpp-q { margin-bottom: 12px; page-break-inside: avoid; }

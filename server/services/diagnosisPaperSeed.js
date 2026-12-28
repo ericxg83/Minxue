@@ -84,12 +84,18 @@ async function seedInner() {
         if (existA.length) { examsExisted++; continue }
         const questionIds = []
         for (const q of segments[i]) {
+          // ⛔ 配图必须写 geometry_image_url（预览/打印只读它；image_url 是整页扫描图口径，
+          //    只写 image_url 会让「如图」题卷上没图，2026-12-28 杨浦第3段实证）。
+          // ⛔ is_correct/answer_source/student_answer 显式置空：表默认值会把未作答段题
+          //    算成已判错，弱项 Top3 未开考先丢分。
           const { rows } = await query(
             `INSERT INTO ${TABLES.QUESTIONS}
                (task_id, student_id, content, options, answer, status, question_type, subject,
-                analysis, parent_stem, image_url, question_number, ai_tags,
-                source_kind, source_resource_question_id, knowledge_point)
-             VALUES (NULL,$1,$2,$3,$4,'pending',$5,$6,$7,$8,$9,$10,$11,'diagnosis',$12,$13) RETURNING id`,
+                analysis, parent_stem, image_url, geometry_image_url, question_number, ai_tags,
+                source_kind, source_resource_question_id, knowledge_point,
+                is_correct, answer_source, student_answer, review_status)
+             VALUES (NULL,$1,$2,$3,$4,'pending',$5,$6,$7,$8,$9,$9,$10,$11,'diagnosis',$12,$13,
+                NULL,NULL,NULL,NULL) RETURNING id`,
             [st.id, q.content, JSON.stringify(Array.isArray(q.options) ? q.options : []),
              String(q.answer ?? ''), ['choice', 'fill', 'answer', 'judge'].includes(q.question_type) ? q.question_type : 'answer',
              p.subject, q.analysis || '', q.parent_stem || null, q.image_url || null,
@@ -114,6 +120,47 @@ async function seedInner() {
     result.push({ name: p.name, grade: p.grade, district: p.district, questionCount: p.questions.length, inserted, updated,
       segmentCounts: segments.map(s => s.length), studentCount: students.length, examsCreated, examsExisted })
   }
-  diagnostics = { at: new Date().toISOString(), papers: result }
+  // 存量自愈（幂等）：已建段题补配图字段；未交卷段卷的题判定置空
+  // （只动 source_kind='diagnosis' 且无学生答案、无答卷 task 的题，不碰真实作答）。
+  const repair = {}
+  try {
+    const fig = await query(
+      `UPDATE ${TABLES.QUESTIONS} SET geometry_image_url = image_url
+        WHERE source_kind='diagnosis' AND image_url IS NOT NULL
+          AND (geometry_image_url IS NULL OR geometry_image_url='')`)
+    repair.figureFixed = fig.rowCount
+    const verdict = await query(
+      `UPDATE ${TABLES.QUESTIONS} q SET is_correct=NULL, answer_source=NULL
+        WHERE q.source_kind='diagnosis' AND q.student_answer IS NULL
+          AND q.review_status IS NULL
+          AND (q.is_correct IS NOT NULL OR q.answer_source IS NOT NULL)
+          AND NOT EXISTS (
+            SELECT 1 FROM diag_assignments a
+            JOIN ${TABLES.TASKS} t ON t.generated_exam_id = a.generated_exam_id
+            WHERE a.student_id = q.student_id)`)
+    repair.verdictReset = verdict.rowCount
+  } catch (e) { repair.error = String(e?.message || e).slice(0, 200) }
+  // 段卷实证探针（health 可见）：每段卷任务ID/创建时间/状态/题数/答卷数/已判数/带图数
+  let segmentExams = []
+  try {
+    const { rows } = await query(
+      `SELECT a.student_id, s.name AS student_name, s.grade, a.segment_no,
+              e.id AS exam_id, e.name AS exam_name, e.status AS exam_status, e.created_at,
+              jsonb_array_length(COALESCE(e.question_ids,'[]'::jsonb)) AS question_count,
+              (SELECT COUNT(*)::int FROM ${TABLES.TASKS} t WHERE t.generated_exam_id=e.id) AS sheet_count,
+              (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
+                WHERE q.id = ANY(SELECT jsonb_array_elements_text(COALESCE(e.question_ids,'[]'::jsonb))::uuid)
+                  AND (q.is_correct IS NOT NULL OR q.review_status IS NOT NULL)) AS judged_count,
+              (SELECT COUNT(*)::int FROM ${TABLES.QUESTIONS} q
+                WHERE q.id = ANY(SELECT jsonb_array_elements_text(COALESCE(e.question_ids,'[]'::jsonb))::uuid)
+                  AND COALESCE(q.geometry_image_url,'') <> '') AS figure_count
+         FROM diag_assignments a
+         JOIN ${TABLES.GENERATED_EXAMS} e ON e.id=a.generated_exam_id
+         JOIN ${TABLES.STUDENTS} s ON s.id=a.student_id
+        WHERE a.phase='diagnosis'
+        ORDER BY s.grade, s.name, a.segment_no`)
+    segmentExams = rows
+  } catch (e) { repair.probeError = String(e?.message || e).slice(0, 200) }
+  diagnostics = { at: new Date().toISOString(), papers: result, repair, segmentExams }
   return diagnostics
 }

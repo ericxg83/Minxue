@@ -188,15 +188,15 @@ ${s}.info{display:flex;gap:40px;font-size:14px;margin-bottom:4px}
 ${s}.info span{display:inline-block}
 ${s}.info .blank{display:inline-block;width:100px;border-bottom:1px solid #333;margin-left:4px}
 ${s}.divider{border-top:2px solid #333;margin:4px 0 8px}
-${s}.total-info{font-size:13px;color:#666;margin-bottom:8px}
-${s}.section-header{font-size:15px;font-weight:bold;margin:8px 0 6px;padding:4px 0 4px 10px;border-left:4px solid #4F46E5;background:#F5F6FF}
-${s}.question{margin-bottom:6px;page-break-inside:avoid}
+${s}.total-info{display:none}
+${s}.section-header{font-family:'SimSun','Songti SC','STSong','MinxueCJK',serif;font-size:14.5px;font-weight:bold;margin:14px 0 8px}
+${s}.question{font-family:'SimSun','Songti SC','STSong','MinxueCJK',serif;margin-bottom:8px;page-break-inside:avoid}
 ${s}.q-choice{margin-bottom:6px}
 ${s}.q-fill{margin-bottom:10px}
 ${s}.q-answer{margin-bottom:14px}
-${s}.q-head{display:flex;gap:6px;font-size:13px;line-height:1.7;margin-bottom:2px}
+${s}.q-head{display:flex;gap:4px;font-size:13.5px;line-height:1.8;margin-bottom:2px}
 ${s}.q-num{font-weight:bold;white-space:nowrap;min-width:26px}
-${s}.q-diff{color:#F59E0B;font-size:12px;letter-spacing:1px;white-space:nowrap;flex-shrink:0}
+${s}.q-diff{display:none}
 ${s}.q-text{flex:1;word-break:break-word}
 ${s}.q-stem{font-size:13px;line-height:1.7;margin:0 0 2px 32px;word-break:break-word}
 ${s}.q-prereq{font-size:12px;line-height:1.7;color:#0B7285;margin:0 0 2px 32px;word-break:break-word}
@@ -206,16 +206,16 @@ ${s}.opts{display:grid;gap:4px 14px;padding-left:32px;margin-bottom:2px}
 ${s}.opts-1{grid-template-columns:1fr}
 ${s}.opts-2{grid-template-columns:1fr 1fr}
 ${s}.opts-4{grid-template-columns:repeat(4,1fr)}
-${s}.opt{font-size:12px;line-height:1.5;word-break:break-word}
+${s}.opt{font-size:13px;line-height:1.7;word-break:break-word}
 ${s}.fill-line{width:200px;border-bottom:1.5px solid #333;margin:5px 0 2px 32px;height:26px}
 ${s}.ans-area{margin:4px 0 2px 32px}
-${s}.ans-line{border-bottom:1px solid #d0d0d0;height:28px;margin-bottom:3px}
+${s}.ans-line{height:30px;margin-bottom:2px}
 ${s}.answer-key{font-size:12px;color:#4F46E5;margin-top:3px;padding-left:32px}
 ${s}.answer-key.is-missing{color:#999}
 ${s}.answer-note{font-size:11px;color:#8A8A8A;margin-top:1px;padding-left:32px}
 ${s}.answer-analysis{font-size:12px;color:#0B7285;margin-top:2px;padding-left:32px;line-height:1.7}
 ${s}.answer-analysis.is-empty{color:#999}
-${s}.footer{text-align:center;font-size:11px;color:#999;margin-top:16px;padding-top:6px;border-top:1px solid #ddd}
+${s}.footer{display:none}
 ${s}.qr-container{position:absolute;top:20px;right:32px;text-align:center;background:#fff;padding:4px}
 ${s}.qr-canvas{width:130px;height:130px;display:block}
 ${s}.qr-text{font-size:10px;color:#333;margin-top:3px;font-weight:bold;letter-spacing:1px}
@@ -397,13 +397,17 @@ export function buildPaperBody({ title, studentName, questions, showAnswers, sho
         <span>得分：<span class="blank"></span></span>
       </div>
       <div class="divider"></div>
-      <div class="total-info">${countText}</div>
     </div>
-    ${RETRY_PAPER_BLOCKS
-      .map(b => renderSection(paperOrder.filter(it => it.blockKey === b.key), b.label))
-      .join('')}
-  </div>
-  <div class="footer">敏学错题本 · 智能学习助手</div>`
+    ${(() => {
+      // 大题标题按本卷实际出现的题型重编（段卷只有解答题时是「一、解答题」，
+      // 不印「三、解答题」；只改标题文字，不动排卷/编号口径）
+      const present = RETRY_PAPER_BLOCKS.filter(b => paperOrder.some(it => it.blockKey === b.key))
+      const numerals = ['一', '二', '三', '四', '五']
+      return present.map((b, i) => renderSection(
+        paperOrder.filter(it => it.blockKey === b.key),
+        `${numerals[i]}、${b.label.replace(/^[一二三四五]、/, '')}`)).join('')
+    })()}
+  </div>`
 }
 
 /** 生成完整 HTML 文档（PDF 光栅化用）

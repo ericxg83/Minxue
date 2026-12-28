@@ -387,8 +387,14 @@ router.get('/red-yellow/:studentId', async (req, res) => {
     const { rows: stuRows } = await query(`SELECT grade FROM ${TABLES.STUDENTS} WHERE id = $1`, [studentId]).catch(() => ({ rows: [] }))
     const scope = SEMESTER_SCOPE[stuRows[0]?.grade] || null
     const { rows: diagQs } = await query(
-      `SELECT q.id, q.is_correct, q.review_status, q.answer_source, q.updated_at,
-              COALESCE(m.knowledge_point, q.knowledge_point) AS kp, m.error_code, rq.score
+      `SELECT q.id, q.is_correct, q.review_status, q.answer_source, q.updated_at, q.student_answer,
+              COALESCE(m.knowledge_point, q.knowledge_point) AS kp, m.error_code, rq.score,
+              EXISTS (SELECT 1 FROM diag_assignments a
+                      JOIN ${TABLES.TASKS} t ON t.generated_exam_id = a.generated_exam_id
+                      WHERE a.student_id = q.student_id
+                        AND EXISTS (SELECT 1 FROM ${TABLES.GENERATED_EXAMS} e
+                                     WHERE e.id = a.generated_exam_id
+                                       AND e.question_ids @> jsonb_build_array(q.id::text))) AS has_sheet
          FROM ${TABLES.QUESTIONS} q
          LEFT JOIN diag_marks m ON m.question_id = q.id
          LEFT JOIN resource_questions rq ON rq.id = q.source_resource_question_id
@@ -396,7 +402,8 @@ router.get('/red-yellow/:studentId', async (req, res) => {
       [studentId]
     )
     const results = diagQs.map(q => {
-      const bucket = classifyQuestionResult(q)
+      // ⛔ 未交卷段题不算判定（表默认值/旧判定不得冒充诊断丢分，2026-12-28 实证）
+      const bucket = q.has_sheet ? classifyQuestionResult(q) : 'unjudged'
       return { knowledgePoint: q.kp, correct: bucket === 'correct' ? true : bucket === 'wrong' ? false : null,
         errorCode: q.error_code, score: q.score, at: q.updated_at }
     }).filter(r => !scope || scope.some(s => String(r.knowledgePoint || '').startsWith(s)))
@@ -437,13 +444,15 @@ router.get('/mastery/:studentId', async (req, res) => {
     const { studentId } = req.params
     if (!UUID_RE.test(studentId)) return bad(res, 'studentId 不是合法 uuid')
     const { rows } = await query(
-      `SELECT source_kind, knowledge_point, is_correct, review_status, answer_source
+      `SELECT source_kind, knowledge_point, is_correct, review_status, answer_source, student_answer
          FROM ${TABLES.QUESTIONS}
         WHERE student_id = $1 AND (source_kind IS NOT NULL OR task_id IS NOT NULL)`,
       [studentId]
     )
     const events = rows.map(q => {
-      const bucket = classifyQuestionResult(q)
+      // 诊断段题未作答不进掌握度（同 red-yellow 口径）
+      const bucket = (q.source_kind === 'diagnosis' && q.student_answer == null && !q.review_status)
+        ? 'unjudged' : classifyQuestionResult(q)
       return {
         sourceKind: q.source_kind || 'homework',
         knowledgePoint: q.knowledge_point,

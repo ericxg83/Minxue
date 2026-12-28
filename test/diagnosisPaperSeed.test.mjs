@@ -35,3 +35,17 @@ test('真卷种子：两卷拆段均为原卷顺序10/10/7', () => {
     assert.deepEqual(segs.map(s => s.length), [10, 10, 7], p.name)
   }
 })
+
+test('真卷种子：带图题图址齐全（杨浦5+闵行8），种子写 geometry_image_url 且判定置空', () => {
+  const fig = papers.flatMap(p => p.questions.filter(q => q.imageUrl).map(q => `${p.district}${q.questionNo}`))
+  assert.equal(fig.length, 13, fig.join(','))
+  for (const p of papers) for (const q of p.questions) {
+    if (/如图/.test(q.content)) assert.ok(q.imageUrl, `${p.name} 第${q.questionNo}题如图无图`)
+  }
+  const seed = readFileSync(new URL('../server/services/diagnosisPaperSeed.js', import.meta.url), 'utf8')
+  assert.match(seed, /geometry_image_url/)
+  assert.match(seed, /is_correct, answer_source, student_answer, review_status/)
+  assert.match(seed, /NULL,NULL,NULL,NULL/)
+  const route = readFileSync(new URL('../server/routes/diagnosis.js', import.meta.url), 'utf8')
+  assert.match(route, /has_sheet \? classifyQuestionResult/)
+})
