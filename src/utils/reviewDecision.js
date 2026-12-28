@@ -196,9 +196,22 @@ export const getUnjudgedReasonText = (question, threshold = DEFAULT_CONFIDENCE_T
 
   // 自愈①：缺图类标注，且配图现已存在 —— 原文已与事实不符，改为可行动提示
   if (text.includes('未采集到配图')) {
-    const hasFigure = !!(question?.geometry_image_url && String(question.geometry_image_url).trim())
+    // 2026-12-28 点验实锤：geometry_image_url 还在、但指向已放弃的旧
+    // 阿里存储（aliyuncs），图实际加载失败，页面却报「配图已补齐」误导
+    // 老师点重解析。旧存储图址不算有图；有可用新图（R2/外链/矢量）才算补齐。
+    const isLegacyFigureUrl = (url) => {
+      const raw = String(url || '').trim()
+      if (!raw) return false
+      try { return new URL(raw).hostname.toLowerCase().endsWith('.aliyuncs.com') } catch { return raw.includes('.aliyuncs.com') }
+    }
+    const usableFigureUrl = [question?.geometry_image_url, question?.clean_geometry_image_url]
+      .some((url) => url && String(url).trim() && !isLegacyFigureUrl(url))
+    const hasFigure = usableFigureUrl || !!(question?.clean_geometry_svg && String(question.clean_geometry_svg).trim())
     if (hasFigure) {
       return '配图已补齐，可点「AI 重解析」重新计算答案'
+    }
+    if (isLegacyFigureUrl(question?.geometry_image_url)) {
+      return '配图在旧存储、原图已不可用（旧存储已放弃），需补拍原图或人工填写参考答案'
     }
   }
 

@@ -107,3 +107,23 @@ test('无 reason 时明示未记录原因，不让老师对着空白猜', () => 
   // 人工已下结论（含排除）不挂红条
   assert.equal(getUnjudgedReasonText(excQ({ review_status: REVIEW_STATUS.EXCLUDE })), '')
 })
+
+test('①-4 配图指向已放弃的旧阿里存储 → 不报已补齐，明示原图不可用', () => {
+  // 2026-12-28 20:00 轮云浏览器点验：勾股定理卷第9/10题 geometry_image_url
+  // 还在但图加载失败（旧存储已放弃整桶），页面却写「配图已补齐，可点
+  // AI 重解析」，老师点了也算不出来。旧存储图址不算有图。
+  const q = excQ({
+    answer_exception_reason: MISSING_FIG_REASON,
+    geometry_image_url: 'https://minxue-app-oss.oss-cn-shanghai.aliyuncs.com/images/fig.png'
+  })
+  const text = getUnjudgedReasonText(q)
+  assert.ok(!text.includes('配图已补齐'), `旧存储图不得报已补齐，实际：${text}`)
+  assert.ok(text.includes('原图已不可用'), `应明示原图不可用，实际：${text}`)
+  // 有可用新图（R2）时仍报已补齐，不误伤
+  const q2 = excQ({
+    answer_exception_reason: MISSING_FIG_REASON,
+    geometry_image_url: 'https://minxue-app-oss.oss-cn-shanghai.aliyuncs.com/images/fig.png',
+    clean_geometry_image_url: 'https://acct.r2.cloudflarestorage.com/minxue/fig.png'
+  })
+  assert.ok(getUnjudgedReasonText(q2).includes('配图已补齐'))
+})
