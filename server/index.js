@@ -9,6 +9,7 @@ import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 // P15 修复（2026-10-12 R55）：/api/admin/* 鉴权中间件，防止公网无门槛调用 data-cleanup 全表删除
 import { adminAuth } from './middleware/adminAuth.js'
+import { gzipText } from './middleware/gzipText.js'
 import { createAppAuth } from './routes/auth.js'
 import {
   pendingTaskRecovery,
@@ -304,6 +305,8 @@ app.use(cors({
   },
   credentials: true
 }))
+// 文本响应 gzip：全部 /api 出站计 Render 带宽（2026-12-28 免费带宽用满暂停后补，见 middleware/gzipText.js）
+app.use(gzipText)
 app.use(express.json({ limit: '500mb' }))
 app.use(express.urlencoded({ limit: '500mb', extended: true }))
 
