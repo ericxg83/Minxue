@@ -55,3 +55,13 @@ test('手机批改判定区吸底常驻', () => {
   assert.match(detail, /\.ops-panel \{ display: contents; \}/)
   assert.match(detail, /\.ops-actions \{ order: 5; position: sticky; bottom: 0;/)
 })
+
+test('长列表预览弹窗限高滚动、按钮常驻（诊断三开关）', () => {
+  const theme = read('src/workbench/styles/workbench-theme.css')
+  assert.match(theme, /\.el-message-box \{ display: flex; flex-direction: column; max-height: calc\(100vh - 48px\)/)
+  assert.match(theme, /\.el-message-box__content \{ flex: 1 1 auto; min-height: 0; overflow-y: auto; \}/)
+  assert.match(theme, /\.el-message-box__btns \{ flex: none; \}/)
+  assert.match(theme, /\.el-dialog \{ display: flex; flex-direction: column; max-height: calc\(100vh - 48px\)/)
+  assert.match(theme, /\.el-dialog__body \{ flex: 1 1 auto; min-height: 0; overflow-y: auto;/)
+  assert.match(read('src/workbench/views/DiagnosisWorkbench.vue'), /customClass: 'diag-switch-preview'/)
+})

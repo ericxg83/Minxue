@@ -301,12 +301,18 @@ body {
 .workbench-content .el-loading-mask { background-color: rgba(248, 250, 252, 0.82); backdrop-filter: blur(2px); }
 .workbench-content .el-empty { min-height: 240px; padding: 28px; box-sizing: border-box; }
 .workbench-content .el-empty__description p { color: var(--wb-text-secondary); font-size: 12px; }
-.el-dialog { overflow: hidden; border: 1px solid var(--wb-border); border-radius: var(--wb-radius-lg); box-shadow: var(--wb-shadow-lg); }
-.el-dialog__header { margin: 0; padding: 20px 22px 16px; border-bottom: 1px solid var(--wb-border-light); }
+.el-dialog { display: flex; flex-direction: column; max-height: calc(100vh - 48px); overflow: hidden; border: 1px solid var(--wb-border); border-radius: var(--wb-radius-lg); box-shadow: var(--wb-shadow-lg); }
+.el-dialog__header { flex: none; margin: 0; padding: 20px 22px 16px; border-bottom: 1px solid var(--wb-border-light); }
 .el-dialog__title { color: var(--wb-text); font-size: 16px; font-weight: 650; }
-.el-dialog__body { padding: 20px 22px; color: var(--wb-text-secondary); }
-.el-dialog__footer { padding: 14px 22px 18px; border-top: 1px solid var(--wb-border-light); }
-.el-message-box { border: 1px solid var(--wb-border); border-radius: var(--wb-radius-lg); box-shadow: var(--wb-shadow-lg); }
+.el-dialog__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px 22px; color: var(--wb-text-secondary); }
+.el-dialog__footer { flex: none; padding: 14px 22px 18px; border-top: 1px solid var(--wb-border-light); }
+/* 长列表预览弹窗（诊断三开关等）：整体限高，列表区滚动，底部按钮常驻可见 */
+.el-message-box { display: flex; flex-direction: column; max-height: calc(100vh - 48px); border: 1px solid var(--wb-border); border-radius: var(--wb-radius-lg); box-shadow: var(--wb-shadow-lg); }
+.el-message-box__header { flex: none; }
+.el-message-box__content { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.el-message-box__message { white-space: pre-wrap; word-break: break-word; }
+.el-message-box__btns { flex: none; }
+.el-message-box.diag-switch-preview { width: min(560px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
 
 /* ── Card 基础样式 ── */
 .wb-card {

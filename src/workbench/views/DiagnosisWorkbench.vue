@@ -4,7 +4,7 @@
       <PageHeader
         eyebrow="整卷拆段诊断"
         title="诊断工作台"
-        description="真卷拆 3 段做完找弱项：段间不讲评，只看进度；做完一段整卷再看红黄灯定强攻。"
+        description="期末真卷拆 3 天做：每天批改、错题进错题本，次日讲解错题；三天做完看弱项 Top3，第 4 天起强攻。"
       >
         <template #actions>
           <ActionButton variant="secondary" :loading="loadingBase" @click="loadAll">刷新</ActionButton>
@@ -47,7 +47,7 @@
                 {{ switches.oldPoolFrozen ? '已冻结' : '还没冻结' }}
               </StatusTag>
             </div>
-            <p>冻结后旧错题只作后台对照（算红黄灯频次），不再拿来出每日卷。</p>
+            <p>冻结后旧错题只作后台对照找弱项，不再拿来出每日卷。</p>
             <ActionButton
               variant="danger"
               :disabled="switches.oldPoolFrozen"
@@ -174,7 +174,7 @@
       <ContentCard
         class="diag-card"
         title="看一个学生"
-        description="选学生后，下面进度、红黄灯、掌握度一起刷新。"
+        description="选学生后，下面进度和弱项 Top3 一起刷新。"
       >
         <label class="field field--student">
           <span>学生</span>
@@ -196,11 +196,11 @@
         </label>
       </ContentCard>
 
-      <!-- 3. 进度区：只显示进度，不讲评、不显示对错明细 -->
+      <!-- 3. 进度区 -->
       <ContentCard
         class="diag-card"
         title="诊断进度"
-        description="段间不讲评，这里只看做到哪一段，不显示答案对错。"
+        description="每天做一段、批改后错题进错题本，次日讲解错题；这里看做到哪一段。"
       >
         <EmptyState v-if="!viewStudentId" compact title="先选一名学生" description="选好后显示他的 3 段进度。" />
         <template v-else>
@@ -227,132 +227,36 @@
         </template>
       </ContentCard>
 
-      <!-- 4. 红黄灯区 -->
+      <!-- 4. 弱项 Top3：诊断卷错题 + 系统已有错题频次排序，老师定强攻顺序 -->
       <ContentCard
         class="diag-card"
-        title="红黄灯：先攻哪两个弱项"
-        description="红灯＝新卷丢分多、旧错题池里也高频，必须强攻；黄灯＝新卷没丢分但旧池高频，先冷测验证。"
+        title="弱项 Top3：先攻这三个"
+        description="三天整卷做完后，结合诊断卷丢分和系统已有错题频次排序；攻完一个再排查攻下一个，顺序老师定。"
       >
-        <EmptyState v-if="!viewStudentId" compact title="先选一名学生" description="整卷 3 段做完后，这里给出红黄灯。" />
+        <EmptyState v-if="!viewStudentId" compact title="先选一名学生" description="整卷 3 段做完后，这里给出弱项 Top3。" />
         <template v-else>
           <el-alert v-if="redYellowError" type="warning" :closable="false" show-icon :title="redYellowError" />
           <template v-else-if="redYellow">
-            <h3 class="section-subtitle">红灯 Top2（先攻这两个）</h3>
-            <div v-if="redYellow.top2.length" class="top2-grid">
-              <div v-for="(item, i) in redYellow.top2" :key="i" class="top2-item">
-                <StatusTag tone="danger">红灯 {{ i + 1 }}</StatusTag>
+            <div v-if="weaknessTop3.length" class="top2-grid">
+              <div v-for="(item, i) in weaknessTop3" :key="i" class="top2-item">
+                <StatusTag tone="danger">弱项 {{ i + 1 }}</StatusTag>
                 <strong>{{ item.knowledgePoint }}</strong>
-                <span class="diag-note">新卷丢分 {{ item.lostCount }} 题 · 旧池出现 {{ item.oldFreq }} 次</span>
+                <span class="diag-note">诊断卷丢分 {{ item.lostCount }} 题 · 已有错题出现 {{ item.oldFreq }} 次</span>
               </div>
             </div>
-            <p v-else class="diag-note">还没有红灯弱项（可能整卷还没做完）。</p>
-            <ActionButton v-if="redYellow.top2.length" :loading="confirmingWeakness" @click="confirmWeakness">确认 Top2 弱项（老师拍板后生效）</ActionButton>
-
-            <h3 class="section-subtitle">全部红灯</h3>
-            <div v-if="redYellow.red.length" class="row-list">
-              <div v-for="(item, i) in redYellow.red" :key="i" class="row-item">
-                <StatusTag tone="danger">红灯</StatusTag>
-                <strong class="row-item__main">{{ item.knowledgePoint }}</strong>
-                <span class="diag-note">新卷丢分 {{ item.lostCount }} 题 · 旧池 {{ item.oldFreq }} 次</span>
-              </div>
-            </div>
-            <p v-else class="diag-note">无。</p>
-
-            <h3 class="section-subtitle">黄灯（先冷测验证）</h3>
-            <div v-if="redYellow.yellow.length" class="row-list">
-              <div v-for="(item, i) in redYellow.yellow" :key="i" class="row-item">
-                <StatusTag tone="warning">黄灯</StatusTag>
-                <strong class="row-item__main">{{ item.knowledgePoint }}</strong>
-                <span class="diag-note">新卷丢分 {{ item.lostCount }} 题 · 旧池 {{ item.oldFreq }} 次</span>
-              </div>
-            </div>
-            <p v-else class="diag-note">无。</p>
-          </template>
-          <EmptyState v-else compact title="加载中…" />
-        </template>
-      </ContentCard>
-
-      <!-- 5. 掌握度区：三指标分开，样本不足不装结论 -->
-      <ContentCard
-        class="diag-card"
-        title="掌握度：三个指标分开看"
-        description="日常、考试、迁移分开算，不混成一个数。样本太少就明说样本不足，不拿百分比装结论。"
-      >
-        <EmptyState v-if="!viewStudentId" compact title="先选一名学生" />
-        <template v-else>
-          <el-alert v-if="masteryError" type="warning" :closable="false" show-icon :title="masteryError" />
-          <template v-else-if="mastery">
-            <div class="mastery-grid">
-              <div v-for="ind in indicatorCards" :key="ind.key" class="mastery-item">
-                <span class="mastery-item__label">{{ ind.label }}</span>
-                <template v-if="ind.data && ind.data.sampleEnough">
-                  <strong class="mastery-item__rate">{{ rateText(ind.data.rate) }}</strong>
-                  <span class="diag-note">对 {{ ind.data.correct }} / 共 {{ ind.data.total }} 题</span>
-                </template>
-                <template v-else>
-                  <strong class="mastery-item__rate is-muted">样本不足</strong>
-                  <span class="diag-note">
-                    目前对 {{ ind.data?.correct ?? 0 }} / 共 {{ ind.data?.total ?? 0 }} 题，题量不够，先不下结论
-                  </span>
-                </template>
-              </div>
-            </div>
-
-            <template v-if="mastery.byKnowledgePoint.length">
-              <h3 class="section-subtitle">按考点</h3>
+            <p v-else class="diag-note">还没有排得出的弱项（可能整卷还没做完）。</p>
+            <template v-if="weaknessRest.length">
+              <h3 class="section-subtitle">其余弱项（攻完 Top3 再排）</h3>
               <div class="row-list">
-                <div v-for="(item, i) in mastery.byKnowledgePoint" :key="i" class="row-item">
-                  <strong class="row-item__main">{{ item.knowledgePoint || item.name || '未标考点' }}</strong>
-                  <span v-if="item.sampleEnough" class="diag-note">
-                    {{ rateText(item.rate) }}（对 {{ item.correct }} / 共 {{ item.total }} 题）
-                  </span>
-                  <span v-else class="diag-note">
-                    样本不足（对 {{ item.correct ?? 0 }} / 共 {{ item.total ?? 0 }} 题）
-                  </span>
+                <div v-for="(item, i) in weaknessRest" :key="i" class="row-item">
+                  <strong class="row-item__main">{{ item.knowledgePoint }}</strong>
+                  <span class="diag-note">诊断卷丢分 {{ item.lostCount }} 题 · 已有错题 {{ item.oldFreq }} 次</span>
                 </div>
               </div>
             </template>
           </template>
           <EmptyState v-else compact title="加载中…" />
         </template>
-      </ContentCard>
-
-      <!-- 6. 错因快码 -->
-      <ContentCard
-        class="diag-card"
-        title="错因快码"
-        description="批改时顺手给错题打一个错因码：填卷号、题号、考点，点下面任意一个按钮就提交。"
-      >
-        <div class="form-grid">
-          <label class="field">
-            <span>卷号 examId</span>
-            <el-input v-model="markForm.examId" placeholder="段卷的 examId" class="field__control" />
-          </label>
-          <label class="field">
-            <span>题号 questionId</span>
-            <el-input v-model="markForm.questionId" placeholder="题目的 questionId" class="field__control" />
-          </label>
-          <label class="field">
-            <span>考点</span>
-            <el-input v-model="markForm.knowledgePoint" placeholder="如：一元二次方程" class="field__control" />
-          </label>
-        </div>
-        <div class="mark-buttons">
-          <ActionButton
-            v-for="code in errorCodes"
-            :key="code"
-            variant="secondary"
-            :loading="markBusy === code"
-            @click="submitMark(code)"
-          >{{ code }}</ActionButton>
-        </div>
-        <div v-if="recentMarks.length" class="row-list mark-recent">
-          <div v-for="(m, i) in recentMarks" :key="i" class="row-item">
-            <StatusTag tone="success">已记</StatusTag>
-            <span class="row-item__main">{{ m.knowledgePoint || '未填考点' }} · {{ m.errorCode }}</span>
-            <span class="diag-note">卷 {{ m.examId }} · 题 {{ m.questionId }}</span>
-          </div>
-        </div>
       </ContentCard>
     </div>
   </div>
@@ -412,7 +316,7 @@ const runSwitch = async (action, label) => {
     await ElMessageBox.confirm(
       `「${label}」会影响 ${affected} 项。${detail}\n确认执行吗？`,
       '先看影响，再确认',
-      { confirmButtonText: '确认执行', cancelButtonText: '先不执行', type: 'warning' }
+      { confirmButtonText: '确认执行', cancelButtonText: '先不执行', type: 'warning', customClass: 'diag-switch-preview' }
     )
     const result = await apiRequest('/diagnosis/switches', {
       method: 'POST',
@@ -509,14 +413,12 @@ const createPlan = async () => {
   }
 }
 
-// ── 3/4/5. 看一个学生 ──
+// ── 3/4. 看一个学生 ──
 const viewStudentId = ref('')
 const progress = ref(null)
 const progressError = ref('')
 const redYellow = ref(null)
 const redYellowError = ref('')
-const mastery = ref(null)
-const masteryError = ref('')
 
 const progressPercent = computed(() => {
   if (!progress.value?.totalSegments) return 0
@@ -540,32 +442,30 @@ const segmentTone = (status) => {
   return 'neutral'
 }
 
-const indicatorCards = computed(() => [
-  { key: 'daily', label: '日常', data: mastery.value?.indicators?.daily },
-  { key: 'exam', label: '考试', data: mastery.value?.indicators?.exam },
-  { key: 'transfer', label: '迁移', data: mastery.value?.indicators?.transfer }
-])
-
-// rate 可能是 0~1 也可能是 0~100，统一成百分比显示
-const rateText = (rate) => {
-  const n = Number(rate)
-  if (!Number.isFinite(n)) return '—'
-  return `${Math.round(n <= 1 ? n * 100 : n)}%`
-}
+// 弱项排序：诊断卷丢分优先，其次已有错题频次；Top3 先攻，其余排队
+const weaknessSorted = computed(() => {
+  const all = [...(redYellow.value?.red || []), ...(redYellow.value?.yellow || [])]
+  const byPoint = new Map()
+  for (const item of all) {
+    const prev = byPoint.get(item.knowledgePoint)
+    if (!prev || (item.lostCount || 0) > (prev.lostCount || 0)) byPoint.set(item.knowledgePoint, item)
+  }
+  return [...byPoint.values()].sort((a, b) =>
+    (b.lostCount || 0) - (a.lostCount || 0) || (b.oldFreq || 0) - (a.oldFreq || 0))
+})
+const weaknessTop3 = computed(() => weaknessSorted.value.slice(0, 3))
+const weaknessRest = computed(() => weaknessSorted.value.slice(3))
 
 const loadStudentViews = async () => {
   const id = viewStudentId.value
   progress.value = null
   redYellow.value = null
-  mastery.value = null
   progressError.value = ''
   redYellowError.value = ''
-  masteryError.value = ''
   if (!id) return
-  const [p, ry, m] = await Promise.allSettled([
+  const [p, ry] = await Promise.allSettled([
     apiRequest(`/diagnosis/progress/${id}`),
-    apiRequest(`/diagnosis/red-yellow/${id}`),
-    apiRequest(`/diagnosis/mastery/${id}`)
+    apiRequest(`/diagnosis/red-yellow/${id}`)
   ])
   // 切换学生后旧请求晚回来不许覆盖新学生的结果
   if (String(viewStudentId.value) !== String(id)) return
@@ -585,65 +485,7 @@ const loadStudentViews = async () => {
       top2: Array.isArray(ry.value?.top2) ? ry.value.top2 : []
     }
   } else {
-    redYellowError.value = `红黄灯没加载出来：${errText(ry.reason, '接口异常')}`
-  }
-  if (m.status === 'fulfilled') {
-    mastery.value = {
-      indicators: m.value?.indicators || {},
-      byKnowledgePoint: Array.isArray(m.value?.byKnowledgePoint) ? m.value.byKnowledgePoint : []
-    }
-  } else {
-    masteryError.value = `掌握度没加载出来：${errText(m.reason, '接口异常')}`
-  }
-}
-
-const confirmingWeakness = ref(false)
-const confirmWeakness = async () => {
-  if (!viewStudentId.value || !redYellow.value?.top2?.length) return
-  confirmingWeakness.value = true
-  try {
-    await apiRequest('/diagnosis/weakness', {
-      method: 'POST',
-      body: JSON.stringify({ studentId: viewStudentId.value, items: redYellow.value.top2 })
-    }, 1)
-    ElMessage.success('Top2 弱项已确认')
-  } catch (e) {
-    ElMessage.error(errText(e, '确认失败'))
-  } finally {
-    confirmingWeakness.value = false
-  }
-}
-
-// ── 6. 错因快码 ──
-const errorCodes = ['计算', '概念', '模型审题', '推理漏解']
-const markForm = ref({ examId: '', questionId: '', knowledgePoint: '' })
-const markBusy = ref('')
-const recentMarks = ref([])
-
-const submitMark = async (errorCode) => {
-  const f = markForm.value
-  if (!String(f.examId).trim()) return ElMessage.warning('先填卷号 examId')
-  if (!String(f.questionId).trim()) return ElMessage.warning('先填题号 questionId')
-  markBusy.value = errorCode
-  try {
-    await apiRequest('/diagnosis/marks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        examId: f.examId,
-        questionId: f.questionId,
-        errorCode,
-        knowledgePoint: f.knowledgePoint.trim()
-      })
-    }, 1)
-    recentMarks.value.unshift({ ...f, knowledgePoint: f.knowledgePoint.trim(), errorCode })
-    ElMessage.success(`已记错因：${errorCode}`)
-    // 题号清空方便接着记下一题，卷号和考点留着
-    markForm.value.questionId = ''
-  } catch (e) {
-    ElMessage.error(errText(e, '错因没记上'))
-  } finally {
-    markBusy.value = ''
+    redYellowError.value = `弱项没加载出来：${errText(ry.reason, '接口异常')}`
   }
 }
 
@@ -780,10 +622,10 @@ onMounted(loadAll)
 .row-item:first-child { border-top: 0; }
 .row-item__main { flex: 1 1 auto; min-width: 0; color: var(--wb-text); word-break: break-word; }
 
-/* 红灯 Top2 */
+/* 弱项 Top3 */
 .top2-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--wb-space-4);
 }
 .top2-item {
@@ -799,43 +641,12 @@ onMounted(loadAll)
 }
 .top2-item strong { color: var(--wb-text); font-size: var(--wb-fs-card-title); word-break: break-word; }
 
-/* 掌握度三指标 */
-.mastery-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--wb-space-4);
-}
-.mastery-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wb-space-1);
-  min-width: 0;
-  padding: var(--wb-space-4);
-  background: var(--wb-bg-subtle);
-  border: 1px solid var(--wb-border-light);
-  border-radius: var(--wb-radius-md);
-}
-.mastery-item__label { color: var(--wb-text-secondary); font-size: var(--wb-fs-meta); }
-.mastery-item__rate { color: var(--wb-text); font-size: var(--wb-fs-stat); }
-.mastery-item__rate.is-muted { color: var(--wb-text-tertiary); font-size: var(--wb-fs-card-title); }
-
-/* 错因快码 */
-.mark-buttons {
-  display: flex;
-  gap: var(--wb-space-3);
-  flex-wrap: wrap;
-  margin-top: var(--wb-space-4);
-}
-.mark-recent { margin-top: var(--wb-space-3); }
-
 /* 手机 390px：全部单列，不横向溢出 */
 @media (max-width: 720px) {
   .switch-grid,
   .form-grid,
-  .top2-grid,
-  .mastery-grid { grid-template-columns: minmax(0, 1fr); }
+  .top2-grid { grid-template-columns: minmax(0, 1fr); }
   .field--wide { grid-column: span 1; }
   .field--student { max-width: none; }
-  .mark-buttons > * { flex: 1 1 40%; }
 }
 </style>

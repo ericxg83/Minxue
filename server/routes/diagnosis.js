@@ -225,8 +225,7 @@ router.post('/exams/from-bank', async (req, res) => {
     if (!POOLS.includes(effPool)) return bad(res, `pool 必须是 ${POOLS.join('/')}`)
     const bankQuestions = await loadBankQuestions(resourceQuestionIds)
     if (!bankQuestions.length && !originalQuestionIds.length) return bad(res, '没有勾选题目')
-    const conflicts = poolConflicts(await usedPoolQuestions(studentId), bankQuestions.map(q => q.id), effPool)
-    if (conflicts.length) return bad(res, `三池隔离：${conflicts.length} 道题已被该生在其他池用过，不能跨池`, 409)
+    // 简单路线：三池只作后台标记，不拦组卷（老师定题优先）
     let originalQuestions = []
     if (originalQuestionIds.length) {
       const valid = originalQuestionIds.map(String).filter(id => UUID_RE.test(id))
@@ -258,8 +257,7 @@ router.post('/plan', async (req, res) => {
     const segments = splitIntoSegments(bankQuestions)
     const assignments = []
     for (const studentId of students) {
-      const conflicts = poolConflicts(await usedPoolQuestions(studentId), bankQuestions.map(q => q.id), 'diagnosis')
-      // 同一诊断卷重复建计划走幂等（下面查 assignment），冲突只拦跨池占用
+      // 简单路线：三池只作后台标记，不拦建计划；同一诊断卷重复建走幂等
       for (let i = 0; i < 3; i++) {
         const segmentNo = i + 1
         const { rows: exist } = await query(
@@ -270,7 +268,6 @@ router.post('/plan', async (req, res) => {
           assignments.push({ studentId, segmentNo, examId: exist[0].generated_exam_id, qrPath: qrPath(exist[0].generated_exam_id), questionCount: segments[i].length, minutes: SEGMENT_MINUTES[i], existed: true })
           continue
         }
-        if (conflicts.length) return bad(res, `三池隔离：该生已有 ${conflicts.length} 道本题在训练/复测池用过`, 409)
         const { exam } = await createExamFromBank({
           studentId, name: `${paperRows[0].name}·诊断第${segmentNo}段`,
           bankQuestions: segments[i], kind: 'diagnosis', pool: 'diagnosis', segmentNo, subject,

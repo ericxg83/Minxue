@@ -101,3 +101,14 @@ test('合并接入锁：组卷入口读停发开关、重练选题排除冻结�
   const weakness = await readFile(new URL('../server/services/weaknessService.js', import.meta.url), 'utf8')
   assert.ok(weakness.includes("COALESCE(wq.pool_status, 'active') <> 'frozen'"))
 })
+
+test('简单路线：诊断页无红黄灯/错因快码/掌握度区，弱项Top3，三池不拦组卷', async () => {
+  const { readFileSync } = await import('node:fs')
+  const vue = readFileSync(new URL('../src/workbench/views/DiagnosisWorkbench.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(vue, /红黄灯|错因快码|掌握度：|确认 Top2/)
+  assert.match(vue, /弱项 Top3/)
+  assert.match(vue, /weaknessTop3/)
+  assert.match(vue, /次日讲解错题/)
+  const route = readFileSync(new URL('../server/routes/diagnosis.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(route, /三池隔离：.*409/)
+})
