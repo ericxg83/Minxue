@@ -169,6 +169,7 @@ import weekendHandoutRouter from './routes/weekendHandout.js'
 import teachingMarksRouter from './routes/teachingMarks.js'
 import curatedQuestionsRouter from './routes/curatedQuestions.js'
 import diagnosisRouter from './routes/diagnosis.js'
+import { isDailyReviewExamName } from './services/examDiagnosisService.js'
 import { runErrorDiagnosis } from './services/diagnosisService.js'
 import { cleanupStudentData } from './services/dataCleanupService.js'
 import { getStudentMastery } from './services/knowledgeMasteryService.js'
@@ -5160,11 +5161,25 @@ app.post('/api/questions/expand-groups', async (req, res) => {
   }
 })
 
+// 整卷拆段诊断开关（2026-12-28）：老师确认停每日计划后，期末复习/Day 命名
+// 的每日卷在组卷入口直接拒发（生成脚本读开关的服务端落点）；开关未开或
+// 查询失败一律放行，绝不因诊断模块故障堵住正常组卷。
+async function dailyReviewStoppedGate(name) {
+  if (!isDailyReviewExamName(name)) return false
+  try {
+    const { rows } = await query(`SELECT value FROM diag_switches WHERE key = 'daily_review_stopped'`)
+    return !!rows[0]?.value?.stopped
+  } catch { return false }
+}
+
 app.post('/api/generated-exams', async (req, res) => {
   try {
     const { studentId, name, questionIds } = req.body
     if (!studentId || !name || !questionIds || !Array.isArray(questionIds)) {
       return res.status(400).json({ error: '缺少 studentId、name 或 questionIds' })
+    }
+    if (await dailyReviewStoppedGate(name)) {
+      return res.status(409).json({ error: '每日复习计划已停（整卷拆段诊断切换），不再生成期末复习卷', code: 'DAILY_REVIEW_STOPPED' })
     }
 
     // 整题入卷（兜底）：任何入口建卷都把「多小问大题」补全，question_ids 是判题
@@ -5205,6 +5220,9 @@ app.post('/api/generated-exams/with-questions', async (req, res) => {
     const { studentId, name, questions } = req.body
     if (!studentId || !name || !Array.isArray(questions) || questions.length === 0) {
       return res.status(400).json({ error: '缺少 studentId、name 或 questions' })
+    }
+    if (await dailyReviewStoppedGate(name)) {
+      return res.status(409).json({ error: '每日复习计划已停（整卷拆段诊断切换），不再生成期末复习卷', code: 'DAILY_REVIEW_STOPPED' })
     }
     for (const q of questions) {
       if (!q?.content || !String(q.answer ?? '').trim()) {

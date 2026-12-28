@@ -81,6 +81,8 @@ export async function getStudentWeakness(studentId, opts = {}) {
  *   - question_id 为空的练习册自包含错题取不到（没有 question_knowledge 关联），
  *     与组卷出口 toExamQuestionIds 的排除口径一致；
  *   - 排除 lifecycle_status='mastered'（已完全掌握的不再重练）；
+ *   - 排除 pool_status='frozen'（整卷拆段诊断冻结的旧错题池只作后台交叉验证，
+ *     不再进重练选题，2026-12-28）；
  *   - 子考点展开带 depth 上限，防止脏父子链导致查询不收敛。
  *   - 同一道题被记多条错题行时按 question_id 去重（否则卷面会出现重复题）。
  *
@@ -108,6 +110,7 @@ export async function getRetryQuestionIdsByKp(studentId, kpIds, opts = {}) {
       WHERE wq.student_id = $1
         AND wq.question_id IS NOT NULL
         AND COALESCE(wq.lifecycle_status, 'new') <> 'mastered'
+        AND COALESCE(wq.pool_status, 'active') <> 'frozen'
         AND EXISTS (
           SELECT 1 FROM ${TABLES.QUESTION_KNOWLEDGE} qk
            WHERE qk.question_id = wq.question_id

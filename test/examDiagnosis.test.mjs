@@ -92,3 +92,12 @@ test('每日复习卷命名与错因快码词表', () => {
   assert.ok(!isDailyReviewExamName('松江八上期末·诊断第1段'))
   assert.deepEqual(ERROR_CODES, ['计算', '概念', '模型审题', '推理漏解'])
 })
+
+test('合并接入锁：组卷入口读停发开关、重练选题排除冻结池', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const index = await readFile(new URL('../server/index.js', import.meta.url), 'utf8')
+  assert.ok(index.includes('dailyReviewStoppedGate'))
+  assert.equal((index.match(/DAILY_REVIEW_STOPPED/g) || []).length, 2)
+  const weakness = await readFile(new URL('../server/services/weaknessService.js', import.meta.url), 'utf8')
+  assert.ok(weakness.includes("COALESCE(wq.pool_status, 'active') <> 'frozen'"))
+})
