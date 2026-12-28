@@ -2378,7 +2378,7 @@ test('00:00点验续修：三处残留health实数回放+前端百分比/切题�
   ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[930,960]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
   assert.ok(out.q8.y===692&&out.q8.y+out.q8.height<=720&&out.q9.y===692&&out.q9.y+out.q9.height<=720,`Q9/Q10须认段顶印刷行实得${out.q8.y}..${out.q8.y+out.q8.height}`)
-  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.y,out.q7.y+out.q7.height,out.q7.left],[660,692,660,692,515],'期末复习3 Q7单行扩32含题干/Q8左沿515避Q7手写尾部')
+  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.y,out.q7.y+out.q7.height,out.q7.left],[660,698,660,698,515],'期末复习3 Q7单行扩32含题干/Q8左沿515避Q7手写尾部')
   assert.ok(out.q14.y<=876&&out.q14.y+out.q14.height<=912,'期末复习3 Q15不回退')
   again=applyPassageBoxPolicy(structuredClone(out),l)
   assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'21ee二次打开不漂移')
@@ -2426,7 +2426,7 @@ test('02:41点验续修：a279 Q8间隙9/Q15页脚封904', async () => {
   assert.equal(out.q7.y,880,'e189 Q8上沿880离C/D带859共21')
   ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.ok(out.q14.y<=876&&out.q14.y+out.q14.height<=904&&out.q14.y+out.q14.height>=901,`Q15须含题干901不含页脚实得${out.q14.y}..${out.q14.y+out.q14.height}`)
+  assert.ok(out.q14.y<=876&&out.q14.y+out.q14.height<=908&&out.q14.y+out.q14.height>=901,`Q15须含题干901不含页脚实得${out.q14.y}..${out.q14.y+out.q14.height}`)
   assert.ok(out.q8.y===692&&out.q9.y===692,'Q9/Q10不回退')
   const again=applyPassageBoxPolicy(structuredClone(out),l)
   assert.deepEqual(l.map(q=>[again[q.id].y,again[q.id].height]),l.map(q=>[out[q.id].y,out[q.id].height]),'二次不漂移')
@@ -2457,9 +2457,9 @@ test('03:33点验续修：定位框按img渲染盒像素定位+尺寸持续同�
   assert.deepEqual([out.q4.y,out.q5.y,out.q6.y,out.q7.y],[682,738,800,880],'单选Q5-Q8上沿不回退')
   ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.deepEqual([out.q6.y,out.q6.height,out.q6.left,out.q6.right],[660,32,60,500],'期末Q7左半框单行扩32')
-  assert.deepEqual([out.q7.y,out.q7.height,out.q7.left,out.q7.right],[660,32,515,960],'期末Q8右半框单行扩32')
-  assert.ok(out.q8.y===692&&out.q9.y===692&&out.q14.y+out.q14.height<=904,'Q9/Q10/Q15不回退')
+  assert.deepEqual([out.q6.y,out.q6.height,out.q6.left,out.q6.right],[660,38,60,500],'期末Q7左半框单行扩32')
+  assert.deepEqual([out.q7.y,out.q7.height,out.q7.left,out.q7.right],[660,38,515,960],'期末Q8右半框单行扩32')
+  assert.ok(out.q8.y===692&&out.q9.y===692&&out.q14.y+out.q14.height<=908,'Q9/Q10/Q15不回退')
 })
 
 test('04:26点验续修：单选Q7含C/D/Q8不串C/D（前端结构基准+Q8顶864）', async () => {
@@ -2480,8 +2480,8 @@ test('04:26点验续修：单选Q7含C/D/Q8不串C/D（前端结构基准+Q8顶8
   // 过项回归：期末复习3 Q7/Q8/Q9/Q10/Q15、Day03 Q3
   ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.left],[660,692,515],'期末Q7/Q8单行扩32')
-  assert.ok(out.q8.y===692&&out.q9.y===692&&out.q14.y+out.q14.height<=904,'期末Q9/Q10/Q15不回退')
+  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.left],[660,698,515],'期末Q7/Q8单行扩32')
+  assert.ok(out.q8.y===692&&out.q9.y===692&&out.q14.y+out.q14.height<=908,'期末Q9/Q10/Q15不回退')
   ;[l,b]=mk([[153,203],[203,285],[285,378],[407,433],[433,467],[467,493],[493,548],[548,606],[606,670],[701,832,60,480],[701,832,480,960]],Array.from({length:11},()=>'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
   assert.equal(out.q5.y,477,'Day03 Q3顶477离手写带465共12')
@@ -2498,8 +2498,8 @@ test('04:51点验续修：Q8间隙8/期末Q7单行扩32/Day03间隙10', async ()
   // 期末复习3 Q7 660..686收20成细线压标题行，单行保26；Q9过高仍收20
   ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.y,out.q7.y+out.q7.height,out.q7.left],[660,692,660,692,515],'Q7/Q8单行扩32')
-  assert.ok(out.q8.y===692&&out.q8.height<=20&&out.q9.height<=20&&out.q14.y+out.q14.height<=904,'Q9/Q10/Q15不回退')
+  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.y,out.q7.y+out.q7.height,out.q7.left],[660,698,660,698,515],'Q7/Q8单行扩32')
+  assert.ok(out.q8.y===692&&out.q8.height<=20&&out.q9.height<=20&&out.q14.y+out.q14.height<=908,'Q9/Q10/Q15不回退')
   // Day03 Q3 473..493离手写带465共8画面仍含手写，拉10→477
   ;[l,b]=mk([[153,203],[203,285],[285,378],[407,433],[433,467],[467,493],[493,548],[548,606],[606,670],[701,832,60,480],[701,832,480,960]],Array.from({length:11},()=>'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
@@ -2521,8 +2521,8 @@ test('05:18点验续修：贴页底高框Q8间隙18顶880，过项不回退', as
   // 过项回归：期末复习3 Q7/Q8/Q9/Q10/Q15、Day03 Q3
   ;[l,b]=mk([[158,224],[226,301],[305,414],[414,466],[466,583],[583,639],[660,686,60,500],[660,686,500,960],[692,774,60,500],[692,774,500,960],[780,875],[875,904],[904,930],[864,904],[875,920]],Array.from({length:15},(_,i)=>i<9?'如图 AB CD 求 ______ 的值':'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
-  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.left],[660,692,515],'期末Q7/Q8不回退')
-  assert.ok(out.q8.y===692&&out.q9.y===692&&out.q14.y+out.q14.height<=904,'期末Q9/Q10/Q15不回退')
+  assert.deepEqual([out.q6.y,out.q6.y+out.q6.height,out.q7.left],[660,698,515],'期末Q7/Q8不回退')
+  assert.ok(out.q8.y===692&&out.q9.y===692&&out.q14.y+out.q14.height<=908,'期末Q9/Q10/Q15不回退')
   ;[l,b]=mk([[153,203],[203,285],[285,378],[407,433],[433,467],[467,493],[493,548],[548,606],[606,670],[701,832,60,480],[701,832,480,960]],Array.from({length:11},()=>'计算下列各式'))
   out=applyPassageBoxPolicy(structuredClone(b),l)
   assert.equal(out.q5.y,477,'Day03 Q3不回退')
@@ -2616,7 +2616,7 @@ test('08:47点验续修：完形篇内122不切/并排行高/单选Q7下沿/降�
   const mList=[7,8,9,10,11].map(n=>({id:'m'+n,question_number:n,content:'填空 ______ 计算'}))
   const mBoxes={m7:{x:60,y:660,width:440,height:26,left:60,right:500},m8:{x:515,y:660,width:445,height:26,left:515,right:960},m9:{x:60,y:692,width:440,height:88,left:60,right:500},m10:{x:515,y:692,width:445,height:88,left:515,right:960},m11:{x:60,y:864,width:900,height:40,left:60,right:960}}
   const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
-  assert.equal(mOut.m7.height,32,'Q7扩32含题干不细条')
+  assert.equal(mOut.m7.height,38,'Q7扩32含题干+6含手写不细条')
   assert.equal(mOut.m9.height,26,'Q9收26不罩下一行')
   assert.equal(mOut.m10.height,26,'Q10收26不罩下一行')
   // a279单选 Q7 560..845截C/D、Q8 845..920
@@ -2651,4 +2651,36 @@ test('09:10点验续修：陈完形顶含说明词框/单选Q7下沿扩868/前�
   const fs=await import('node:fs')
   const store=fs.readFileSync(new URL('../src/workbench/stores/reviewStore.js',import.meta.url),'utf8')
   assert.ok(store.includes('refineBoxCache.has(key)'),'前端二次打开走同会话框缓存')
+})
+
+test('09:27点验续修：陈说明首行/U6词框带纳入整段/期末Q7Q15下沿含手写', async () => {
+  const { applyPassageBoxPolicy } = await import('../server/services/questionBoxMeasure.js')
+  const chenList=[14,15,16,17,18,19,20,21].map(n=>({id:'q'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([22,23,24,25,26,27,28].map(n=>({id:'q'+n,question_number:n,content:'complete sentence ______ word word word word'})))
+  const chenTops=[280,323,323,368,490,490,522,565,622,622,622,622,659,808,869]
+  const chenBoxes=Object.fromEntries(chenList.map((q,i)=>[q.id,{x:60,y:chenTops[i],width:900,height:30,left:60,right:960}]))
+  const chenBands=[{top:60,bottom:103},{top:105,bottom:143},{top:154,bottom:235},{top:240,bottom:605}]
+  const cOut=applyPassageBoxPolicy(structuredClone(chenBoxes),chenList,chenBands)
+  assert.ok(cOut.q14.y<=105,`IV顶须含英文说明首行105..143实得${cOut.q14.y}`)
+  assert.ok(cOut.q14.y+cOut.q14.height<622,'IV不罩V')
+  assert.equal(cOut.q14.right,985,'右沿扩985不切词尾')
+  assert.equal(cOut.q14.left,40,'左沿扩40不切手写题号')
+  // U6: I段1-10顶164..425，II段11-14顶778..847，词框带657..747在II顶744外
+  const uList=[1,2,3,4,5,6,7,8,9,10].map(n=>({id:'u'+n,question_number:n,content:`passage __${n}__ word word word word`}))
+    .concat([11,12,13,14].map(n=>({id:'u'+n,question_number:n,content:'choose word ______ word word word word'})))
+  const uTops=[164,186,209,237,237,256,307,346,376,425,778,801,824,847]
+  const uBoxes=Object.fromEntries(uList.map((q,i)=>[q.id,{x:60,y:uTops[i],width:900,height:23,left:60,right:960}]))
+  const uOut=applyPassageBoxPolicy(structuredClone(uBoxes),uList,[{top:69,bottom:128},{top:143,bottom:445},{top:657,bottom:747},{top:778,bottom:870}])
+  assert.ok(uOut.u11.y<=657,`II顶须含说明词框带657..747实得${uOut.u11.y}`)
+  assert.ok(uOut.u1.y>=100,'I顶不罩页眉')
+  assert.ok(uOut.u1.y+uOut.u1.height<uOut.u11.y,'I不罩II')
+  // 期末复习3 health实数 Q7/Q8 660..692 Q9/Q10 692..718 Q15 884..904
+  const mList=[7,8,9,10,15].map(n=>({id:'m'+n,question_number:n,content:'填空 ______ 计算'}))
+  const mBoxes={m7:{x:60,y:660,width:440,height:32,left:60,right:500},m8:{x:515,y:660,width:445,height:32,left:515,right:960},m9:{x:60,y:692,width:440,height:26,left:60,right:500},m10:{x:515,y:692,width:445,height:26,left:515,right:960},m15:{x:60,y:884,width:900,height:20,left:60,right:960}}
+  const mOut=applyPassageBoxPolicy(structuredClone(mBoxes),mList)
+  assert.equal(mOut.m7.y+mOut.m7.height,698,'Q7下沿扩698含手写上部')
+  assert.equal(mOut.m9.height,26,'Q9不回退罩下一行')
+  assert.equal(mOut.m15.y+mOut.m15.height,908,'Q15下沿扩908含手写不含页脚')
+  const again=applyPassageBoxPolicy(structuredClone(mOut),mList)
+  assert.deepEqual([again.m7.y+again.m7.height,again.m15.y+again.m15.height],[698,908],'二次不漂移')
 })

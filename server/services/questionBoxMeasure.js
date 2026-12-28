@@ -1150,6 +1150,11 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       const prevQ = list.slice(0, groupStart).reverse().find(q => boxes[q.id])
       const nextQ = list.slice(endIdx).find(q => boxes[q.id])
       if (prevQ) top = Math.max(top, boxes[prevQ.id].y + boxes[prevQ.id].height + 2)
+      // 说明/词框行带在估界顶上方被切（09:27陈英文说明首行105..143在顶152外、
+      // U6 II词框带657..747在顶744外）：贴顶的大行带整带纳入，带顶须≥100防罩页眉、
+      // 且在上一段下沿下方防罩上一大题。
+      const headBand = [...(bands || [])].filter(bd => bd.top >= 100 && bd.bottom - bd.top >= 30 && bd.top < top - 30 && bd.bottom >= top - 15 && (!prevQ || bd.top > boxes[prevQ.id].y + boxes[prevQ.id].height + 2)).sort((a, c) => c.top - a.top)[0]
+      if (headBand) top = Math.max(prevQ ? boxes[prevQ.id].y + boxes[prevQ.id].height + 2 : 100, headBand.top - 2)
       // 集中选项区纳入整段（2026-12-27 20:22点验U6漏(7)-(10)选项尾：
       // 末空顶498→II首空顶798空距300，中间是本大题集中选项区+II标题/
       // 篇首；空距>180才扩，下沿停在下一大题首空顶上方120含选项尾、
@@ -1161,8 +1166,8 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
       if (nextQ && boxes[nextQ.id].y > lastTop) bottom = Math.min(bottom, boxes[nextQ.id].y - 2)
       top = Math.round(Math.max(0, Math.min(top, firstTop)))
       bottom = Math.round(Math.max(bottom, top + spacing))
-      const left = Math.min(...group.map(q => boxes[q.id].left ?? boxes[q.id].x ?? 60))
-      const right = Math.max(...group.map(q => boxes[q.id].right ?? ((boxes[q.id].x ?? 60) + (boxes[q.id].width ?? 900))))
+      const left = Math.min(40, ...group.map(q => boxes[q.id].left ?? boxes[q.id].x ?? 60)) // 整段左右各扩：09:27陈右沿960切词尾、U6左沿60切手写题号
+      const right = Math.max(985, ...group.map(q => boxes[q.id].right ?? ((boxes[q.id].x ?? 60) + (boxes[q.id].width ?? 900))))
       const assignSeg = (q) => {
         const b = boxes[q.id]
         b.y = Math.round(top); b.height = Math.round(bottom - top)
@@ -1440,6 +1445,9 @@ export function applyPassageBoxPolicy (boxes, list, bands = []) {
   // 并排右栏左沿恰在分栏线500时含左栏手写尾部（04:00点验期末复习3 Q8
   // 左沿侵入Q7列）：右栏左沿内缩15。只认恰500，二次运行515不漂移。
   for (const q of present) { const b=boxes[q.id]; if (!b.passageBox && (b.left??b.x)===500 && present.some(oq=>oq!==q&&Math.abs(boxes[oq.id].y-b.y)<=10&&(boxes[oq.id].left??60)<500)) { b.left=515; if (b.x!=null) b.x=515; if (b.width!=null) b.width=Math.max(24,(b.right??960)-515) } }
+  // 并排数学框下沿切手写（09:27期末复习3 Q7 660..692过扁、Q15 884..904切手写图形）：
+  // 题干完整但下沿贴手写，末尾小扩6/4含手写上部，不罩下一行题干（下一行顶在692、扩6只到698手写区）。
+  for (const q of present) { const b=boxes[q.id]; if (b.passageBox || !hasSideBySide) continue; const bw3=(b.right??960)-(b.left??60); if (bw3<600 && b.height===32) b.height+=6; else if (b.y>=840 && b.height<=32 && b.y+b.height<=904) b.height+=4 }
   return boxes
 }
 
