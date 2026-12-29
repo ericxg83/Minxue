@@ -100,3 +100,11 @@ test('后端暂停时任务类轮询不空转，重解析续查停转圈明示',
   const ws = readFileSync(join(ROOT, 'src/workbench/views/WorksheetManagement.vue'), 'utf8')
   assert.match(ws, /j\?\.code === 'BACKEND_SUSPENDED'/)
 })
+
+test('周报直连请求暂停期明示后端暂停，不报笼统失败', () => {
+  const gen = readFileSync(join(ROOT, 'src/utils/weeklyReportGenerator.js'), 'utf8')
+  assert.match(gen, /err\?\.error \|\| '获取周统计数据失败'/)
+  assert.match(gen, /err\?\.error \|\| '获取学生周统计失败'/)
+  const view = readFileSync(join(ROOT, 'src/workbench/views/WeeklyReportWorkbench.vue'), 'utf8')
+  assert.match(view, /else ElMessage\.error\(data\.error \|\| '获取学生周统计失败'\)/)
+})

@@ -697,6 +697,7 @@ async function handleStudentChange(id) {
     const resp = await fetch(`${API_BASE}/weekly-report/${id}?mode=${periodMode.value}&offset=${periodOffset.value}`)
     const data = await resp.json()
     if (data.success) currentStudentDetail.value = data
+    else ElMessage.error(data.error || '获取学生周统计失败')
   } catch (e) {
     ElMessage.error('获取学生周统计失败')
   }

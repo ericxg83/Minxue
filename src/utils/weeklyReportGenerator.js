@@ -1392,7 +1392,10 @@ export async function generateWeeklyReport(studentId, { mode = 'week', offset = 
   // 1. 获取周期统计数据
   const API_BASE = import.meta.env.VITE_API_URL || '/api'
   const resp = await fetch(`${API_BASE}/weekly-report/${studentId}?mode=${mode}&offset=${offset}`)
-  if (!resp.ok) throw new Error('获取周统计数据失败')
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => null)
+    throw new Error(err?.error || '获取周统计数据失败')
+  }
   const reportData = await resp.json()
   if (!reportData.success) throw new Error(reportData.error || '获取周统计数据失败')
 
@@ -1480,7 +1483,10 @@ export async function generateAllWeeklyReports({ mode = 'week', offset = 0, onPr
 
   // 1. 获取所有学生的摘要
   const summaryResp = await fetch(`${API_BASE}/weekly-report?mode=${mode}&offset=${offset}`)
-  if (!summaryResp.ok) throw new Error('获取学生周统计失败')
+  if (!summaryResp.ok) {
+    const err = await summaryResp.json().catch(() => null)
+    throw new Error(err?.error || '获取学生周统计失败')
+  }
   const summaryData = await summaryResp.json()
 
   const results = []
