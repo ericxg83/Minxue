@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core'
 // 文案与成色判据统一走 domain：错/空/待复核三桶互斥，wrong=0 不再等于「全对」
 // （2026-09-23 事故：summary 接口取错字段，错题数恒 0，通知永远宣「全部做对」）。
 import { buildGradingDoneNotification } from '../domain/taskResultStats'
+import { isBackendSuspended } from './httpCore'
 
 const STORAGE_KEY = 'minxue_notified_task_ids'
 const STORAGE_FAILED_COUNT = 'minxue_notified_failed_count'
@@ -144,6 +145,7 @@ export function startNotificationPolling(onSummary) {
   if (pollTimer) return () => {}
 
   const tick = async () => {
+    if (isBackendSuspended()) return
     try {
       const mod = await import('./apiService')
       const data = await mod.getTasksSummary(false)

@@ -68,3 +68,16 @@ test('后端暂停时工作台常驻轮询退避5分钟，手动刷新不拦', (
   assert.match(banner, /document\.hidden \|\| Date\.now\(\) < suspendedUntil/)
   assert.match(banner, /e\.code === 'BACKEND_SUSPENDED'/)
 })
+
+test('后端暂停时学生端自动轮询统一退避，手动操作不拦', () => {
+  const core = readFileSync(join(ROOT, 'src/services/httpCore.js'), 'utf8')
+  assert.match(core, /BACKEND_SUSPENDED_BACKOFF_MS = 5 \* 60_000/)
+  assert.match(core, /export function isBackendSuspended\(\)/)
+  assert.match(core, /if \(suspended\) noteBackendSuspended\(\)/)
+  // 成功一次即清退避，恢复不被旧标记挡住
+  assert.match(core, /backendSuspendedUntil = 0/)
+  const polling = readFileSync(join(ROOT, 'src/hooks/usePolling.js'), 'utf8')
+  assert.match(polling, /!isBackendSuspended\(\)/)
+  const notif = readFileSync(join(ROOT, 'src/services/notificationService.js'), 'utf8')
+  assert.match(notif, /if \(isBackendSuspended\(\)\) return/)
+})

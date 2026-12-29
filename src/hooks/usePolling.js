@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isBackendSuspended } from '../services/httpCore'
 
 /**
  * 统一轮询 hook —— 集中管理页面级轮询：
@@ -19,7 +20,8 @@ export function usePolling(fn, interval, enabled = true, deps = []) {
     if (!enabled) return
 
     const tick = () => {
-      if (!document.hidden) fnRef.current()
+      // 后端暂停期自动轮询退避（httpCore 统一记 5 分钟），手动操作不走这里、不受影响
+      if (!document.hidden && !isBackendSuspended()) fnRef.current()
     }
 
     // 立即执行一次
@@ -29,7 +31,7 @@ export function usePolling(fn, interval, enabled = true, deps = []) {
 
     // 页面恢复可见时立即补一次，无需等下一个 interval
     const onVisibility = () => {
-      if (!document.hidden) fnRef.current()
+      if (!document.hidden && !isBackendSuspended()) fnRef.current()
     }
     document.addEventListener('visibilitychange', onVisibility)
 

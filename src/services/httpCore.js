@@ -71,6 +71,19 @@ const noteFailure = () => {
 const noteSuccess = () => {
   consecutiveFailures = 0
   lastServerAwakeAt = Date.now()
+  backendSuspendedUntil = 0
+}
+
+// 后端被托管方暂停（免费额度用完）：暂停期内所有自动轮询退避 5 分钟，
+// 不整天空转打接口；老师/学生手动操作不拦（手动请求照常发，恢复即通）。
+// 退避到期后下一次轮询自动续上，最迟 5 分钟发现恢复。
+const BACKEND_SUSPENDED_BACKOFF_MS = 5 * 60_000
+let backendSuspendedUntil = 0
+export function isBackendSuspended() {
+  return Date.now() < backendSuspendedUntil
+}
+const noteBackendSuspended = () => {
+  backendSuspendedUntil = Date.now() + BACKEND_SUSPENDED_BACKOFF_MS
 }
 
 // 最近一次确认后端醒着的时刻（任何 API 成功都算）。提前预热据此跳过无谓探测。
@@ -186,6 +199,7 @@ export async function requestJson(path, options = {}) {
         // 后端被托管方暂停（免费额度用完）：重试多少次都不会醒，
         // 立刻把大白话原因抛给页面，不让老师干等三轮退避。
         const suspended = errorBody?.code === 'BACKEND_SUSPENDED'
+        if (suspended) noteBackendSuspended()
         const retryable = !suspended && RETRYABLE_STATUS.has(response.status)
         const error = createApiError(
           serverMessage || `请求失败: ${response.status}`,
@@ -276,6 +290,7 @@ export async function requestBlob(path, options = {}) {
   })
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null)
+    if (errorBody?.code === 'BACKEND_SUSPENDED') noteBackendSuspended()
     const serverMessage = errorBody?.error || errorBody?.message || response.statusText
     const error = createApiError(serverMessage || `请求失败: ${response.status}`, {
       code: errorBody?.code === 'BACKEND_SUSPENDED' ? 'BACKEND_SUSPENDED' : `HTTP_${response.status}`,
@@ -335,6 +350,7 @@ export function warmUpConnection(timeout = 60_000, { onSlow, slowAfterMs = 2_500
  * 60s 内已确认后端醒着则跳过，避免空打。
  */
 export function warmUpInBackground() {
+  if (isBackendSuspended()) return
   if (Date.now() - lastServerAwakeAt < 60_000) return
   warmUpConnection().catch(() => false)
 }
