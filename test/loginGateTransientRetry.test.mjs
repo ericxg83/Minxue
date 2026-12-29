@@ -12,7 +12,18 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
 test('isTransientAuthError：无状态码与网关类状态码可重试，真错误不重试', () => {
   const s = read('src/services/authClient.js')
-  assert.match(s, /export const isTransientAuthError = \(err\) =>\s*!err\?\.status \|\| \[408, 429, 502, 503, 504\]\.includes\(err\.status\)/)
+  assert.match(s, /export const isTransientAuthError = \(err\) =>\s*err\?\.code !== 'BACKEND_SUSPENDED' &&\s*\(!err\?\.status \|\| \[408, 429, 502, 503, 504\]\.includes\(err\.status\)\)/)
+})
+
+test('后端暂停不是唤醒中：登录门不自动重试12次干等，立即明示', () => {
+  // 2026-12-29：暂停期 /auth/me 回 503+BACKEND_SUSPENDED，此前被当冷启动
+  // 每5秒重试12次并显示「系统正在唤醒」，误导且干等约1分钟。
+  const s = read('src/services/authClient.js')
+  assert.match(s, /err\?\.code !== 'BACKEND_SUSPENDED'/)
+  // 两端登录门共用同一判据，改一处两端生效；错误文案走 err.message 大白话
+  for (const p of ['src/workbench/components/LoginGate.vue', 'src/components/LoginGate.jsx']) {
+    assert.match(read(p), /isTransientAuthError\(err\) && attempt < 12/)
+  }
 })
 
 test('工作台登录门：暂态错误自动重试、手动按钮不把事件当 attempt', () => {

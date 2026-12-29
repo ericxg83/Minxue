@@ -86,9 +86,13 @@ export const fetchAuthMe = () => authRequest('/me')
  * （408/429/502/503/504，后端冷启动/重启/边缘限流期常见）都应自动重试，
  * 不让老师手动点「重新连接」；401 等真错误不重试。
  * 2026-12-23 实测：后端 14:03 重启期 health 返回 429、工作台落到手动按钮。
+ * 例外 BACKEND_SUSPENDED（2026-12-29）：后端暂停不是唤醒中，5 秒重试 12 次
+ * 只会让老师干等约 1 分钟还误读「系统正在唤醒」；认到暂停码立即明示大白话，
+ * 手动「重新连接」仍可点，恢复后点一次即进。
  */
 export const isTransientAuthError = (err) =>
-  !err?.status || [408, 429, 502, 503, 504].includes(err.status)
+  err?.code !== 'BACKEND_SUSPENDED' &&
+  (!err?.status || [408, 429, 502, 503, 504].includes(err.status))
 export const setupPassword = (setupCode, password, confirmPassword) =>
   authRequest('/setup', { setupCode, password, confirmPassword })
 export const loginWithPassword = (password) => authRequest('/login', { password })
