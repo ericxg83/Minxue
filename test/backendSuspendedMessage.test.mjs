@@ -81,3 +81,22 @@ test('后端暂停时学生端自动轮询统一退避，手动操作不拦', ()
   const notif = readFileSync(join(ROOT, 'src/services/notificationService.js'), 'utf8')
   assert.match(notif, /if \(isBackendSuspended\(\)\) return/)
 })
+
+test('后端暂停时任务类轮询不空转，重解析续查停转圈明示', () => {
+  const review = readFileSync(join(ROOT, 'src/workbench/stores/reviewStore.js'), 'utf8')
+  assert.match(review, /e\?\.code === 'BACKEND_SUSPENDED'/)
+  assert.match(review, /系统后端暂停中，AI 重算暂时查不到结果/)
+  assert.match(review, /keepInflight: true/)
+  for (const f of [
+    'src/workbench/views/CuratedQuestionsWorkbench.vue',
+    'src/workbench/views/PaperBankWorkbench.vue',
+    'src/workbench/views/WorksheetManagement.vue',
+  ]) {
+    const src = readFileSync(join(ROOT, f), 'utf8')
+    assert.match(src, /isBackendSuspended/, f)
+    assert.match(src, /if \(isBackendSuspended\(\)\) return/, f)
+  }
+  // 练习册修复轮询走原生 fetch 不经 httpCore，须认响应 code
+  const ws = readFileSync(join(ROOT, 'src/workbench/views/WorksheetManagement.vue'), 'utf8')
+  assert.match(ws, /j\?\.code === 'BACKEND_SUSPENDED'/)
+})

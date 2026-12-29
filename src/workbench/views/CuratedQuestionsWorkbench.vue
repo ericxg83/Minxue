@@ -224,6 +224,7 @@ import MathRender from '../components/MathRender.vue'
 import { bodyText } from '../utils/paperRowDisplay.js'
 import { listCuratedQuestions, removeCuratedQuestion, updateCuratedQuestion, autoTagCuratedChapters } from '../../services/apiService'
 import { uploadPaperClips, getPaperClipStatus, apiRequest } from '../../services/apiService'
+import { isBackendSuspended } from '../../services/httpCore'
 
 const router = useRouter()
 const RECOMMENDED_TAGS = ['易错', '高难', '典型', '好素材']
@@ -477,6 +478,7 @@ const startClipPolling = () => {
   stopClipPolling()
   clipRunning.value = true
   clipPollTimer = setInterval(async () => {
+    if (isBackendSuspended()) return // 后端暂停期不空转，恢复后自动续查
     try {
       const s = await getPaperClipStatus()
       if (s?.running) return

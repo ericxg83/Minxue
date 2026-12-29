@@ -817,6 +817,7 @@ import {
 import { renderCustomBodyToHTML, exportServerPDF, paintPreviewIntoIframe } from '../../utils/serverPdfExporter'
 import { curatedItemToBasketInput } from '../utils/curatedExport.js'
 import { showStem, bodyText, showFigure } from '../utils/paperRowDisplay.js'
+import { isBackendSuspended } from '../../services/httpCore'
 import { isSourceUrl, sourceHref } from '../utils/clipSource.js'
 
 const PAGE_SIZE = 200
@@ -1907,6 +1908,7 @@ const startPolling = () => {
   let parseDoneHandled = !anyParsing()
   let auditWasRunning = false
   pollTimer = setInterval(async () => {
+    if (isBackendSuspended()) return // 后端暂停期不空转，恢复后自动续查
     try {
       await loadPapers()
       if (anyParsing()) return

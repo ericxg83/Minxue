@@ -1717,6 +1717,16 @@ export const useReviewStore = defineStore('review', () => {
           // 老后端没有这个接口（404）：退回修复前的行为，别让按钮永远转圈。
           // 前后端不同步是常态（后端无热重载），这里必须自己兜住。
           if (e?.status === 404) { finishRecomputeJob(questionId, null); return }
+          // 后端暂停（免费额度用完）：别每4秒空转、按钮永远转圈。停轮询明示，
+          // 保留在途标记——恢复后刷新页面还能续查结果（6分钟窗口内）。
+          if (e?.code === 'BACKEND_SUSPENDED') {
+            finishRecomputeJob(questionId, {
+              type: 'warning',
+              text: '系统后端暂停中，AI 重算暂时查不到结果，数据没有丢。恢复后刷新页面可继续查看，或人工填写答案'
+            }, { keepInflight: true })
+            stopResumeTimer(questionId)
+            return
+          }
           return // 网络抖动：下一轮再试，绝不把「查不到」当成「算完了」
         }
         busy = false

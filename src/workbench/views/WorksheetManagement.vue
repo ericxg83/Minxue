@@ -238,7 +238,7 @@
 </template>
 
 <script setup>
-import { API_BASE } from '../../services/httpCore'
+import { API_BASE, isBackendSuspended } from '../../services/httpCore'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, UploadFilled, Loading, PictureFilled, Search, Document, ArrowRight } from '@element-plus/icons-vue'
@@ -557,6 +557,7 @@ const loadCoverage = async () => {
 
 const pollParseStatus = async () => {
   if (!currentWorksheetId.value) return
+  if (isBackendSuspended()) return // 后端暂停期不空转，恢复后自动续查
   // 后台解析进程若已中断（服务器重启/内存不足），parse_status 会一直停在 'parsing'，
   // 此前会无限转圈。超过上限则停止轮询并提示重新上传。
   if (pollStartedAt && Date.now() - pollStartedAt > POLL_MAX_MS) {
@@ -835,8 +836,10 @@ const stopPolling = () => {
 const startPolling = (jobId) => {
   stopPolling()
   pollTimer = setInterval(async () => {
+    if (isBackendSuspended()) return // 后端暂停期不空转，恢复后自动续查
     try {
       const j = await fixApi.pollJob(jobId)
+      if (j?.code === 'BACKEND_SUSPENDED') return // 原生fetch不经httpCore，暂停响应在此认
       if (j.success) {
         fixLogs.value = j.logs || []
         if (['completed', 'failed', 'cancelled'].includes(j.status)) {
