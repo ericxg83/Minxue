@@ -3,6 +3,7 @@ import { Bell, X, CheckCircle2, AlertCircle, Clock, Sparkles, Loader2, ChevronRi
 import { useNavigate } from 'react-router-dom'
 import EmptyState from './EmptyState'
 import { getTasksSummary, getInProgressTasks } from '../services/apiService'
+import { isBackendSuspended } from '../services/httpCore'
 import dayjs from 'dayjs'
 
 const statusCfg = {
@@ -74,7 +75,9 @@ export default function NotificationsPanel({ onClose, onOpenTask, onOpenTasksPag
     // active 标记用 ref 承接，卸载后不得再 setLoadError/setLoading。
     activeRef.current = true
     load()
-    const id = setInterval(load, 15000)
+    // 后端暂停期不空转轮询（首次打开与手动重试照常发，能明示暂停原因）；
+    // 退避到期后自动续查，最迟 5 分钟发现恢复。
+    const id = setInterval(() => { if (isBackendSuspended()) return; load() }, 15000)
     return () => { activeRef.current = false; clearInterval(id) }
   }, [load])
 

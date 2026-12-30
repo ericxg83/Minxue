@@ -108,3 +108,9 @@ test('周报直连请求暂停期明示后端暂停，不报笼统失败', () =>
   const view = readFileSync(join(ROOT, 'src/workbench/views/WeeklyReportWorkbench.vue'), 'utf8')
   assert.match(view, /else ElMessage\.error\(data\.error \|\| '获取学生周统计失败'\)/)
 })
+
+test('后端暂停时通知面板15秒轮询不空转，首次打开与手动重试不拦', () => {
+  const panel = readFileSync(join(ROOT, 'src/components/NotificationsPanel.jsx'), 'utf8')
+  assert.match(panel, /import \{ isBackendSuspended \} from '\.\.\/services\/httpCore'/)
+  assert.match(panel, /setInterval\(\(\) => \{ if \(isBackendSuspended\(\)\) return; load\(\) \}, 15000\)/)
+})
