@@ -18,6 +18,7 @@
  *   重算/视觉每轮限量防烧额度；诊断进 health.stemTruncationSweep。
  */
 import sharp from 'sharp'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { query, TABLES } from '../config/neon.js'
 import { callVisionCompletion } from '../config/ai.js'
 import { stitchPageBuffers } from '../worker.js'
@@ -789,7 +790,7 @@ export function scheduleStemTruncationSweep() {
     catch (e) { console.error(`[stem_truncation_sweep] (${trigger}) 异常:`, e.message) }
   }
   setTimeout(() => run('startup'), 25_000).unref?.()
-  setInterval(() => run('interval'), 10 * 60_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(10 * 60_000)).unref?.()
   console.log('✂️ 题干跨页截断清扫：已排程（启动后 25s 首扫，之后每 10min）')
 }
 

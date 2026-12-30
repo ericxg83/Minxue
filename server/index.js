@@ -413,14 +413,17 @@ app.get('/api/proxy-image', async (req, res) => {
     const { url } = req.query
     if (!url) return res.status(400).json({ error: 'Missing url param' })
     const decoded = decodeURIComponent(url)
-    // redirect=1：只签名跳转、图由浏览器直连 OSS 拉，不占 Render 带宽（2026-12-28 bucket 转私有）
-    if (req.query.redirect === '1') return res.redirect(302, signOwnOssUrl(decoded))
-    const resp = await fetch(signOwnOssUrl(decoded))
+    // redirect=1：只签名跳转、图由浏览器直连 R2 拉，不占 Render 带宽（2026-12-28 bucket 转私有）
+    // 签名 15 分钟有效（2026-12-30 降耗：试卷图是隐私，不发长效链接）
+    if (req.query.redirect === '1') return res.redirect(302, signOwnOssUrl(decoded, 900))
+    // 无 redirect 的字节转发只留给 canvas 裁剪等必须同源读像素的场景；
+    // 试卷图是隐私，禁止 public 缓存（2026-12-30 降耗+隐私修正）
+    const resp = await fetch(signOwnOssUrl(decoded, 900))
     if (!resp.ok) return res.status(resp.status).json({ error: 'Fetch failed' })
     const buffer = Buffer.from(await resp.arrayBuffer())
     const contentType = resp.headers.get('content-type') || 'image/jpeg'
     res.set('Content-Type', contentType)
-    res.set('Cache-Control', 'public, max-age=86400')
+    res.set('Cache-Control', 'private, max-age=3600')
     res.send(buffer)
   } catch (e) {
     // 旧阿里原图已放弃（切 R2 后）：明确降级，前端显示「原图不可用」，不当服务器故障重试
@@ -1032,9 +1035,12 @@ app.post('/api/tasks/create-by-url', async (req, res) => {
   }
 })
 
-// ── 通知摘要缓存（10 秒 TTL，减少轮询时的重复查询）──
+// ── 通知摘要缓存（30 秒 TTL，减少轮询时的重复查询）──
+// 2026-12-30 降耗：前端 summary 45s / in-progress 15s 轮询，10s TTL 时
+// 每次轮询几乎都打库；30s 后多标签页共享缓存、DB 查询减半以上，
+// 通知最多晚 30 秒刷新，批改主链路不受影响。
 let summaryCache = { data: null, timestamp: 0 }
-const SUMMARY_TTL = 10000
+const SUMMARY_TTL = 30000
 
 // ─────────────────────────────────────────────
 // 通知摘要（跨学生全局聚合）

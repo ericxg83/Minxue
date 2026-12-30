@@ -6,6 +6,7 @@
  * finalize 结算；判不出（null）留人工，不猜。人工结论不推翻。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { judgeAnswer, normalizeMathScripts, isDecisiveSolutionSetMismatch, detectUnverifiableReference, isPlaceholderReference, placeholderReferenceSql, isOpenEndedStem, OPEN_ENDED_STEM_PATTERN, isProofStem, PROOF_STEM_PATTERN, UNJUDGED_REASONS } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 import {
@@ -649,7 +650,7 @@ export function scheduleUnjudgedRejudgeSweep() {
     catch (e) { console.error(`[unjudged_rejudge] (${trigger}) 异常:`, e.message) }
   }
   setTimeout(() => run('startup'), 25_000).unref?.()
-  setInterval(() => run('interval'), 5 * 60_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(5 * 60_000)).unref?.()
   console.log('⚖️ 有答案未判定重判清扫：已排程（启动后 25s 首扫，之后每 5min）')
 }
 export default { sweepUnjudgedRejudge, scheduleUnjudgedRejudgeSweep, CANDIDATE_SQL }

@@ -26,6 +26,7 @@
  * 诊断经 getChoiceLetterSweepDiagnostics 进 health，清扫计数可核。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { judgeAnswer, classifyChoiceReference } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 import { recomputeQuestionAnswer } from './recomputeAnswerCore.js'
@@ -373,7 +374,7 @@ export function scheduleChoiceAnswerLetterSweep() {
     catch (e) { console.error(`[choice_letter_sweep] (${trigger}) 异常:`, e.message) }
   }
   setTimeout(() => run('startup'), 20_000).unref?.()
-  setInterval(() => run('interval'), 10 * 60_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(10 * 60_000)).unref?.()
   console.log('🔤 选择题参考答案字母化清扫：已排程（启动后 20s 首扫，之后每 10min）')
 }
 

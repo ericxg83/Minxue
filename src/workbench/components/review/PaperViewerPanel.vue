@@ -203,7 +203,8 @@ const imgVariant = ref(0)
 const imageUrlVariants = computed(() => {
   const raw = store.currentPageImage || ''
   if (!raw) return []
-  const variants = [ossPaperUrl(raw), raw, `/api/proxy-image?url=${encodeURIComponent(raw)}`]
+  // 第三址也走签名跳转直连 R2，不经后端转发整图字节吃 Render 带宽（2026-12-30 降耗）
+  const variants = [ossPaperUrl(raw), raw, `/api/proxy-image?redirect=1&url=${encodeURIComponent(raw)}`]
   return [...new Set(variants.filter(Boolean))]
 })
 const displayImageUrl = computed(() => imageUrlVariants.value[Math.min(imgVariant.value, Math.max(0, imageUrlVariants.value.length - 1))] || '')

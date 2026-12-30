@@ -1156,6 +1156,9 @@ const handleRecognizeQuestionFromPaper = () => {
 const generateCropPreview = () => {
   const sel = cropSelection.value
   if (!sel || sel.w < 5 || sel.h < 5) return
+  // 先试签名跳转直连 R2（不占 Render 带宽，2026-12-30 降耗）；R2 CORS 已只放行
+  // 本站域名，canvas 读像素应可直连。直连失败再回退后端字节转发保功能。
+  const directUrl = `/api/proxy-image?redirect=1&url=${encodeURIComponent(cropImageSource.value)}`
   const proxyUrl = `/api/proxy-image?url=${encodeURIComponent(cropImageSource.value)}`
   const loadImg = new Image()
   loadImg.crossOrigin = 'anonymous'
@@ -1173,10 +1176,14 @@ const generateCropPreview = () => {
     cropPreviewUrl.value = canvas.toDataURL('image/png')
   }
   loadImg.onerror = () => {
+    if (loadImg.src !== new URL(proxyUrl, window.location.href).href) {
+      loadImg.src = proxyUrl
+      return
+    }
     console.error('代理加载原图失败')
     ElMessage.warning('裁剪预览生成失败（原图加载异常）')
   }
-  loadImg.src = proxyUrl
+  loadImg.src = directUrl
 }
 
 const cropImageLoaded = () => {
