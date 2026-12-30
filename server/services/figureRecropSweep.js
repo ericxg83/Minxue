@@ -20,6 +20,7 @@
  * 幂等：geometry_image_url 已有值的题一律跳过，绝不覆盖既有配图（含老师手补/重绘产物）。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import sharp from 'sharp'
 import { cropAndUploadGeometryImage, isDegenerateFigureBox, clampImageBboxToBlock } from '../worker.js'
@@ -219,7 +220,7 @@ export function scheduleFigureRecropSweep() {
   }
   // 启动后延迟 3 分钟首扫（比补入清扫更晚，错开启动 I/O 高峰），随后周期化
   setTimeout(() => run('startup'), 180_000).unref?.()
-  setInterval(() => run('interval'), hours * 3600_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(hours * 3600_000)).unref?.()
   console.log(`✂️ 配图补裁清扫：已排程（启动后 3min 首扫，之后每 ${hours}h，每次上限 ${limit} 题）`)
 }
 

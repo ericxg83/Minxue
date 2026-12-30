@@ -42,7 +42,7 @@ test('点开另一份卷进门先清旧卷，不串显上一份整屏内容', ()
 
 test('首开图 OSS w1280 webp + 当前页优先 + 20秒看门狗不打断在途下载', () => {
   const s = read('src/workbench/components/review/PaperViewerPanel.vue')
-  assert.match(s, /const variants = \[ossPaperUrl\(raw\), raw, `\/api\/proxy-image\?url=\$\{encodeURIComponent\(raw\)\}`\]/)
+  assert.match(s, /const variants = \[ossPaperUrl\(raw\), raw, `\/api\/proxy-image\?redirect=1&url=\$\{encodeURIComponent\(raw\)\}`\]/) // 第三址签名跳转直连不转发字节（2026-12-30 降耗）
   assert.match(s, /fetchpriority="high"/)
   assert.match(s, /\}, 20000\)/)
   // 缩略图走小图不下原图抢首图带宽

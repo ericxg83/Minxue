@@ -19,6 +19,7 @@
  * 幂等：answer 已是完整结论 ⇒ alreadyDone，不重复结算。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
 import { createJudgement } from './neonService.js'
 import { answersEquivalent } from '../utils/answerConsensus.js'
@@ -223,7 +224,7 @@ export function scheduleReferenceFragmentRepairSweep() {
     catch (e) { console.error(`[reference_fragment_repair] (${trigger}) 异常:`, e.message) }
   }
   setTimeout(() => run('startup'), 25_000).unref?.()
-  setInterval(() => run('interval'), 10 * 60_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(10 * 60_000)).unref?.()
   console.log('🧹 存量残缺参考修复：已排程（启动后 25s 首扫，之后每 10min，幂等）')
 }
 

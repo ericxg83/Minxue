@@ -12,6 +12,7 @@
  * 探活走 GET 读到响应头即取消 body，不拉整图烧流量；并发限 4。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 
 let _running = false
@@ -238,6 +239,6 @@ export function schedulePaperImageAuditSweep() {
     catch (e) { console.error(`[paper_image_audit] (${trigger}) 异常:`, e.message) }
   }
   setTimeout(() => run('startup'), 20_000).unref?.()
-  setInterval(() => run('interval'), 30 * 60_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(30 * 60_000)).unref?.()
   console.log('🖼️ 试卷图探活诊断：已排程（启动后 20s 首扫，之后每 30min）')
 }

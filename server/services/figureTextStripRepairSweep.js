@@ -18,6 +18,7 @@
  * 幂等：真图裁片判据不过 ⇒ 不写库；每轮上限小，付费视觉只花在实锤错图上。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import { isTextOnlyFigureCrop } from '../utils/figureRegionRefiner.js'
 import { relocateOneFigure } from './figureRelocateSweep.js'
@@ -124,7 +125,7 @@ export function scheduleFigureTextStripRepairSweep() {
     catch (e) { console.error(`[figure_textstrip_repair] (${trigger}) 异常:`, e.message) }
   }
   setTimeout(() => run('startup'), 30_000).unref?.()
-  setInterval(() => run('interval'), 10 * 60_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(10 * 60_000)).unref?.()
   console.log('🧹 文字条配图修复清扫：已排程（启动后 30s 首扫，之后每 10min）')
 }
 

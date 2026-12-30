@@ -16,6 +16,7 @@
  * 逐卷点验与部分缺失处理都以此为据，不靠个案记忆。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 
 let _diag = null
 export const getPageNumberAuditDiagnostics = () => _diag
@@ -124,5 +125,5 @@ export const sweepPageNumberAudit = async () => {
 
 export const schedulePageNumberAuditSweep = () => {
   setTimeout(() => { sweepPageNumberAudit().catch(() => {}) }, 20000).unref?.()
-  setInterval(() => { sweepPageNumberAudit().catch(() => {}) }, 6 * 3600 * 1000).unref?.()
+  setInterval(() => { sweepPageNumberAudit().catch(() => {}) }, sweepIntervalMs(6 * 3600 * 1000)).unref?.()
 }

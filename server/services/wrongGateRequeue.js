@@ -15,6 +15,7 @@
  *   · 写库失败上抛（铁律 #11），绝不 .catch(console.error) 静默。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { addWrongQuestions } from './neonService.js'
 import { checkQuestionCompleteness } from '../utils/questionCompleteness.js'
 import {
@@ -242,7 +243,7 @@ export function scheduleGateRequeueSweep() {
   }
   // 启动后延迟 90s 扫一次（避开启动迁移/健康检查高峰），随后周期化
   setTimeout(() => run('startup'), 90_000).unref?.()
-  const timer = setInterval(() => run('interval'), hours * 3600_000)
+  const timer = setInterval(() => run('interval'), sweepIntervalMs(hours * 3600_000))
   timer.unref?.()
   console.log(`♻️ 补入兜底清扫：已排程（启动后 90s 首扫，之后每 ${hours}h）`)
 }

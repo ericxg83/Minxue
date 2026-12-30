@@ -15,6 +15,7 @@
  * 幂等：geometry_image_url 已有值不覆盖。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 import sharp from 'sharp'
 import { callVisionCompletion } from '../config/ai.js'
@@ -522,7 +523,7 @@ export function scheduleFigureRelocateSweep() {
   const run = (trigger) => runRelocateOnce(trigger)
   // 启动后 8 分钟首扫（晚于补裁/继承/补入，错开启动 I/O），随后周期化
   setTimeout(() => run('startup'), 480_000).unref?.()
-  setInterval(() => run('interval'), hours * 3600_000).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(hours * 3600_000)).unref?.()
   console.log(`👁 配图视觉重定位清扫：已排程（启动后 8min 首扫，之后每 ${hours}h，上限 ${limit} 题/次，付费强视觉）`)
 }
 

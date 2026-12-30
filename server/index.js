@@ -148,6 +148,7 @@ import { uploadImage, deleteFile, ensureDirectUploadCors, signDirectPostUpload, 
 import { generateOSSPath } from './config/oss.js'
 import { storageObjectUrl, storageKeyFromUrl, getStorageDiagnostics, scheduleStorageMaintenance } from './services/objectStorage.js'
 import { signOwnOssUrl } from './utils/ossSignedUrl.js'
+import { sweepIntervalMs } from './utils/sweepInterval.js'
 import { validateDirectUploadFiles, isDirectUploadKey, summarizeTaskResult, DIRECT_UPLOAD_LIMITS } from './services/directUploadService.js'
 import { getTaskQueue, getGeometryQueue, getQueueStats, taskWorker } from './queue.js'
 import { redisManager } from './redisManager.js'
@@ -6348,7 +6349,7 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
     // 启动 2 分钟后先跑一次，之后每 BACKFILL_INTERVAL_HOURS 小时（默认 6h）跑一次。
     try {
       const intervalHours = Number(process.env.BACKFILL_INTERVAL_HOURS) || 6
-      const intervalMs = intervalHours * 60 * 60 * 1000
+      const intervalMs = sweepIntervalMs(intervalHours * 60 * 60 * 1000) // 带宽降级时拉长，保批改主链路
       setTimeout(() => {
         runBackfillTags({ trigger: 'auto', chain: true }).catch(e => console.error('[BackfillTags] 定时回填异常:', e.message))
       }, 2 * 60 * 1000)
@@ -6363,7 +6364,7 @@ if (process.argv[1] === __filename || process.argv[1]?.endsWith('server/index.js
     // 定时错因/空题诊断回填（与知识点回填同节奏，异步小批量）
     try {
       const intervalHours = Number(process.env.BACKFILL_INTERVAL_HOURS) || 6
-      const intervalMs = intervalHours * 60 * 60 * 1000
+      const intervalMs = sweepIntervalMs(intervalHours * 60 * 60 * 1000) // 带宽降级时拉长，保批改主链路
       setTimeout(() => {
         runDiagnosisBackfill({ trigger: 'auto', chain: true }).catch(e => console.error('[DiagnosisBackfill] 定时回填异常:', e.message))
       }, 3 * 60 * 1000)

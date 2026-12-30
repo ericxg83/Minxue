@@ -20,6 +20,7 @@
  * 诊断只进 health 计数（不带学生名/题干/答案），守 health 口径。
  */
 import { query, TABLES } from '../config/neon.js'
+import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { detectTruncatedStem } from '../utils/stemCompleteness.js'
 import { judgeAnswer } from './judgeService.js'
 import { finalizeRejudgeResult } from './gradingFinalizer.js'
@@ -297,5 +298,5 @@ export function scheduleLostPaperRecoverySweep() {
   const run = () => sweepLostPaperRecovery().catch(e =>
     console.error('[lost_paper_recovery] 定时清扫失败:', e.message))
   setTimeout(run, 45_000)
-  setInterval(run, 30 * 60_000)
+  setInterval(run, sweepIntervalMs(30 * 60_000))
 }
