@@ -114,3 +114,12 @@ test('后端暂停时通知面板15秒轮询不空转，首次打开与手动重
   assert.match(panel, /import \{ isBackendSuspended \} from '\.\.\/services\/httpCore'/)
   assert.match(panel, /setInterval\(\(\) => \{ if \(isBackendSuspended\(\)\) return; load\(\) \}, 15000\)/)
 })
+
+test('后端暂停时学生任务轮询与批改详情量框重试不空转、不烧次数', () => {
+  const task = readFileSync(join(ROOT, 'src/services/taskService.js'), 'utf8')
+  assert.match(task, /isBackendSuspended/)
+  assert.match(task, /if \(isBackendSuspended\(\)\) \{\s*\n\s*timerId = setTimeout\(poll, 60_000\)/)
+  const sheet = readFileSync(join(ROOT, 'src/components/GradingDetailSheet.jsx'), 'utf8')
+  assert.match(sheet, /import \{ isBackendSuspended \} from '\.\.\/services\/httpCore'/)
+  assert.match(sheet, /if \(isBackendSuspended\(\)\) \{\s*\n\s*timer = setTimeout\(\(\) => attempt\(tries\), 60_000\)/)
+})

@@ -4,6 +4,7 @@ import BottomSheet from './BottomSheet'
 import MathText from './MathText'
 import ImagePreview from './ImagePreview'
 import { getExamGradingDetail, refineQuestionBoxes } from '../services/apiService'
+import { isBackendSuspended } from '../services/httpCore'
 import { normalizeOptions } from '../utils/optionText'
 import { hasUsableAnalysis } from '../utils/reviewDecision'
 
@@ -412,6 +413,12 @@ export default function GradingDetailSheet({ exam, onClose }) {
     let cancelled = false
     let timer = null
     const attempt = async (tries) => {
+      // 后端暂停期不打量框接口、也不烧重试次数：本地每分钟看一眼，
+      // 恢复后自动继续量框，不用老师关掉重开。
+      if (isBackendSuspended()) {
+        timer = setTimeout(() => attempt(tries), 60_000)
+        return
+      }
       let anyError = false
       let waitMs = 15000
       for (const pg of detail.pages) {

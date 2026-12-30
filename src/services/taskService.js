@@ -1,4 +1,4 @@
-import { requestJson, TIMEOUT, warmUpConnection } from './httpCore'
+import { requestJson, TIMEOUT, warmUpConnection, isBackendSuspended } from './httpCore'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
@@ -244,6 +244,12 @@ export const startTaskPolling = (studentId, onUpdate, intervalMs = 5000) => {
 
   const poll = async () => {
     if (!polling) return
+    // 后端暂停（免费额度用完）：不打接口空转，本地每分钟看一眼退避是否到期，
+    // 到期后下一次轮询自动续上；不计失败次数，恢复后节奏不变。
+    if (isBackendSuspended()) {
+      timerId = setTimeout(poll, 60_000)
+      return
+    }
 
     try {
       const result = await taskService.getTasksByStudent(studentId)
