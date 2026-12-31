@@ -233,12 +233,21 @@ export async function sweepPaperImageAudit() {
   } finally { _running = false }
 }
 
-export function schedulePaperImageAuditSweep() {
+export function schedulePaperImageAuditSweep(env = process.env) {
+  // 一次性事故诊断（2026-12-28）已结案：旧存储整桶按负责人拍板放弃，
+  // 每 30 分钟再探一遍近 30 天页图（原址+签名址各一轮 GET）只烧
+  // Render 带宽与 Neon 传输，不再产生新结论。默认停排程；再遇同类
+  // 事故设 PAPER_IMAGE_AUDIT=1 重启即可恢复探活，代码与 health 计数保留。
+  if (env.PAPER_IMAGE_AUDIT !== '1') {
+    console.log('🖼️ 试卷图探活诊断：已停排程（事故已结案，需要时设 PAPER_IMAGE_AUDIT=1）')
+    return false
+  }
   const run = async (trigger) => {
     try { await sweepPaperImageAudit() }
     catch (e) { console.error(`[paper_image_audit] (${trigger}) 异常:`, e.message) }
   }
   setTimeout(() => run('startup'), 20_000).unref?.()
-  setInterval(() => run('interval'), sweepIntervalMs(30 * 60_000)).unref?.()
+  setInterval(() => run('interval'), sweepIntervalMs(30 * 60_000, env)).unref?.()
   console.log('🖼️ 试卷图探活诊断：已排程（启动后 20s 首扫，之后每 30min）')
+  return true
 }
