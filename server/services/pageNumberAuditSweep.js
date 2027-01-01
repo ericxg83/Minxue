@@ -21,7 +21,21 @@ import { sweepIntervalMs } from '../utils/sweepInterval.js'
 let _diag = null
 export const getPageNumberAuditDiagnostics = () => _diag
 
+// pg 连接失败常抛 AggregateError，message 只有「AggregateError」四个字，
+// 真因在 e.errors 里（2027-01-01 开机审计失败 health 只报 AggregateError
+// 无从判断）。展开内层错误码/信息，截断防 health 膨胀。
+export const formatAuditError = (e) => {
+  const inner = Array.isArray(e?.errors)
+    ? e.errors.map((x) => x?.code || x?.message || String(x)).filter(Boolean)
+    : []
+  const base = String(e?.message || e || 'unknown')
+  const detail = inner.length ? `${base}: ${[...new Set(inner)].join('; ')}` : base
+  return detail.slice(0, 200)
+}
+
 let _running = false
+let _retryTimer = null
+let _retriedSinceSuccess = false
 export const sweepPageNumberAudit = async () => {
   if (_running) return _diag
   _running = true
@@ -91,6 +105,7 @@ export const sweepPageNumberAudit = async () => {
       FROM classified
     `)
     const r = rows[0] || {}
+    _retriedSinceSuccess = false
     _diag = {
       at: new Date().toISOString(),
       multiImageTasks: r.multi_image_tasks ?? null,
@@ -116,7 +131,17 @@ export const sweepPageNumberAudit = async () => {
       partialEmptyPages: r.partial_empty_pages ?? null,
     }
   } catch (e) {
-    _diag = { at: new Date().toISOString(), error: String(e?.message || e).slice(0, 200) }
+    _diag = { at: new Date().toISOString(), error: formatAuditError(e) }
+    // 开机时数据库连接偶发失败不该让计数空缺 6 小时（下一周期才重试）：
+    // 失败后 90 秒补跑一次，只读清扫无副作用；补跑再失败就等正常周期。
+    if (!_retryTimer && !_retriedSinceSuccess) {
+      _retriedSinceSuccess = true
+      _retryTimer = setTimeout(() => {
+        _retryTimer = null
+        sweepPageNumberAudit().catch(() => {})
+      }, 90 * 1000)
+      _retryTimer.unref?.()
+    }
   } finally {
     _running = false
   }
