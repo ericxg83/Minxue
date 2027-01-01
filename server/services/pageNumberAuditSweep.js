@@ -18,6 +18,10 @@
  * 逐卷点验连着几轮只能写「待点验」。与 orphanSamples 同口径带卷号
  * 前缀样本（left(id,8)+页数+题数，最多12条，不带学生/卷名/完整id，
  * 前缀打不开卷、health 免登录也不泄内容），点验有着落。
+ * 同日逐卷点验9卷全为已确认旧卷、原图在已放弃的旧阿里存储（aliyuncs）
+ * 打不开，框无从量、页面已明示占位。审计再拆一档 unboxedImageUnavailable
+ * （全部页图都是旧阿里址），unboxedSamples 只给还能点验的卷，
+ * 免得每轮巡检对着同一批死图重复点验、把「未出框9」当新故障。
  */
 import { query, TABLES } from '../config/neon.js'
 import { sweepIntervalMs } from '../utils/sweepInterval.js'
@@ -59,7 +63,15 @@ export const sweepPageNumberAudit = async () => {
       WITH task_pages AS (
         SELECT t.id, t.result,
                CASE WHEN jsonb_typeof(t.images) = 'array'
-                    THEN jsonb_array_length(t.images) ELSE 0 END AS image_count
+                    THEN jsonb_array_length(t.images) ELSE 0 END AS image_count,
+               -- 全部页图都是已放弃的旧阿里址 = 原图不可用、框无从量
+               (jsonb_typeof(t.images) = 'array' AND jsonb_array_length(t.images) > 0
+                AND NOT EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(t.images) e
+                  WHERE COALESCE(CASE WHEN jsonb_typeof(e) = 'object'
+                                      THEN e ->> 'image_url' ELSE e #>> '{}' END, '')
+                        NOT LIKE '%.aliyuncs.com/%'
+                )) AS image_unavailable
         FROM ${TABLES.TASKS} t
       ),
       task_qs AS (
@@ -91,7 +103,7 @@ export const sweepPageNumberAudit = async () => {
         GROUP BY tp.id
       ),
       classified AS (
-        SELECT tp.id, tp.image_count, tq.q_count, tq.max_page, tq.distinct_pages,
+        SELECT tp.id, tp.image_count, tp.image_unavailable, tq.q_count, tq.max_page, tq.distinct_pages,
                COALESCE(sb.boxed_questions, 0) AS boxed_questions,
                (tp.image_count >= 2 AND tq.q_count >= 4 AND tq.max_page <= 1) AS is_all_first,
                (tp.image_count >= 2 AND tq.q_count >= 4 AND tq.distinct_pages < tp.image_count
@@ -116,12 +128,13 @@ export const sweepPageNumberAudit = async () => {
         COUNT(*) FILTER (WHERE is_all_first AND boxed_questions >= q_count)::int AS subset_fully_boxed_tasks,
         COUNT(*) FILTER (WHERE is_all_first AND boxed_questions > 0 AND boxed_questions < q_count)::int AS subset_partly_boxed_tasks,
         COUNT(*) FILTER (WHERE is_all_first AND boxed_questions = 0)::int AS subset_unboxed_tasks,
+        COUNT(*) FILTER (WHERE is_all_first AND boxed_questions = 0 AND image_unavailable)::int AS subset_unboxed_image_unavailable_tasks,
         COALESCE(SUM(GREATEST(image_count - distinct_pages, 0)) FILTER (WHERE is_partial), 0)::int AS partial_empty_pages,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'task', left(c.id::text, 8), 'images', c.image_count, 'questions', c.q_count)
                    ORDER BY c.q_count DESC), '[]'::jsonb)
            FROM (SELECT * FROM classified
-                  WHERE is_all_first AND boxed_questions = 0
+                  WHERE is_all_first AND boxed_questions = 0 AND NOT image_unavailable
                   ORDER BY q_count DESC LIMIT 12) c) AS subset_unboxed_samples,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'task', left(c.id::text, 8), 'images', c.image_count, 'questions', c.q_count)
@@ -154,6 +167,9 @@ export const sweepPageNumberAudit = async () => {
         fullyBoxed: r.subset_fully_boxed_tasks ?? null,
         partlyBoxed: r.subset_partly_boxed_tasks ?? null,
         unboxed: r.subset_unboxed_tasks ?? null,
+        // 其中原图已失效（旧阿里存储已放弃）、框无从量的卷数；
+        // unboxed - 此数 = 还能逐卷点验的卷，样本只给后者。
+        unboxedImageUnavailable: r.subset_unboxed_image_unavailable_tasks ?? null,
         unboxedSamples: shapeAuditSamples(r.subset_unboxed_samples),
       },
       partialEmptyPages: r.partial_empty_pages ?? null,
