@@ -16,12 +16,13 @@ import { sweepIntervalMs } from '../utils/sweepInterval.js'
 import { signOwnOssUrl } from '../utils/ossSignedUrl.js'
 
 let _running = false
+let _scheduled = false
 let _startedAt = null
 let _lastRun = null
 export const getPaperImageAuditDiagnostics = () => (
   _lastRun
-    ? { running: _running, startedAt: _startedAt, ..._lastRun }
-    : { running: _running, startedAt: _startedAt, lastRun: null }
+    ? { running: _running, scheduled: _scheduled, startedAt: _startedAt, ..._lastRun }
+    : { running: _running, scheduled: _scheduled, startedAt: _startedAt, lastRun: null }
 )
 
 export function classifyUrlShape(url) {
@@ -239,9 +240,11 @@ export function schedulePaperImageAuditSweep(env = process.env) {
   // Render 带宽与 Neon 传输，不再产生新结论。默认停排程；再遇同类
   // 事故设 PAPER_IMAGE_AUDIT=1 重启即可恢复探活，代码与 health 计数保留。
   if (env.PAPER_IMAGE_AUDIT !== '1') {
+    _scheduled = false
     console.log('🖼️ 试卷图探活诊断：已停排程（事故已结案，需要时设 PAPER_IMAGE_AUDIT=1）')
     return false
   }
+  _scheduled = true
   const run = async (trigger) => {
     try { await sweepPaperImageAudit() }
     catch (e) { console.error(`[paper_image_audit] (${trigger}) 异常:`, e.message) }
