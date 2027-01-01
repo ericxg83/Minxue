@@ -28,14 +28,14 @@ test('visibleTasks 与 sourceTabs 共用 matchesStatusFilter 口径', () => {
   // 列表过滤必须走共享口径
   assert.match(
     source,
-    /return sourceMatches && matchesStatusFilter\(item\)/,
-    'visibleTasks 必须使用 matchesStatusFilter，不得内联状态判断'
+    /return sourceMatches && matchesStatusOrSearch\(item\)/,
+    'visibleTasks 必须使用 matchesStatusOrSearch（无关键词时即 matchesStatusFilter），不得内联状态判断'
   )
   // 徽标计数的作用域必须先过同一个状态口径
   assert.match(
     source,
-    /allTasks\.value\.filter\(matchesStatusFilter\)/,
-    'sourceTabs 计数必须先按 matchesStatusFilter 圈定范围，再按 source 分组'
+    /allTasks\.value\.filter\(item => matchesStatusOrSearch\(item\) && matchesTaskSearch\(item, searchKeyword\.value\)\)/,
+    'sourceTabs 计数必须先按 matchesStatusOrSearch+搜索圈定范围，再按 source 分组（2027-01-02 加卷号搜索后口径同步）'
   )
 })
 

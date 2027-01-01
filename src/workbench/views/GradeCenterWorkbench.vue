@@ -37,6 +37,13 @@
         <template #leading>
           <span class="queue-title">任务列表</span>
         </template>
+        <input
+          v-model="searchKeyword"
+          class="task-search"
+          type="search"
+          placeholder="搜卷号 / 学生 / 卷名…"
+          aria-label="按卷号、学生或卷名搜索"
+        />
         <WorkbenchSelect
           v-model="studentId"
           :options="students.map(s => ({ label: s.name, value: s.id }))"
@@ -382,6 +389,7 @@ import { useNotificationStore } from '../stores/notificationStore'
 import RetryPaperPreview from '../components/review/RetryPaperPreview.vue'
 import { exportWrongBookPDF } from '../../utils/wrongBookPdfExporter'
 import { buildRetryTaskUrl } from '../../utils/retryTaskUrl'
+import { matchesTaskSearch } from '../../utils/taskSearch'
 
 const route = useRoute()
 const router = useRouter()
@@ -412,6 +420,9 @@ const allowedStatus = ['active', 'issued', 'failed', 'all', 'completed', 'unjudg
 const studentId = ref(route.query.studentId || '')
 const sourceFilter = ref(allowedSource.includes(route.query.source) ? route.query.source : 'all')
 const statusFilter = ref(allowedStatus.includes(route.query.status) ? route.query.status : 'active')
+// 卷号/学生/卷名搜索（2027-01-02）：审计样本只有卷号前缀，列表不显示卷号也无搜索，
+// 巡检定位不到目标卷。纯本地过滤，不打后端。
+const searchKeyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
 
 // 「待人工复核」/「等学生」排除 / tasks.status 归一 —— 三条判据全部来自
 // utils/pendingReviewCaliber.js（唯一实现，服务端算 pendingReviewPapers 也用同一份）。
@@ -465,9 +476,14 @@ const matchesStatusFilter = item => {
   return true
 }
 
+// 搜索是定位工具：有关键词时跨全部状态找（审计前缀卷多半已完成，
+// 还要先切「全部」才搜得到等于没搜到）；来源筛选仍生效，计数同口径。
+const matchesStatusOrSearch = item =>
+  searchKeyword.value.trim() ? true : matchesStatusFilter(item)
+
 const visibleTasks = computed(() => allTasks.value.filter(item => {
   const sourceMatches = sourceFilter.value === 'all' || item.source === sourceFilter.value
-  return sourceMatches && matchesStatusFilter(item)
+  return sourceMatches && matchesStatusOrSearch(item) && matchesTaskSearch(item, searchKeyword.value)
 }))
 
 // ── 分批渲染 ──
@@ -478,7 +494,7 @@ const taskRenderLimit = ref(TASK_PAGE_SIZE)
 const displayedTasks = computed(() => visibleTasks.value.slice(0, taskRenderLimit.value))
 const showMoreTasks = () => { taskRenderLimit.value += TASK_PAGE_SIZE }
 // 换筛选 / 换学生时回到第一屏，避免「切到别的学生还停在 500 条」。
-watch([sourceFilter, statusFilter, studentId], () => { taskRenderLimit.value = TASK_PAGE_SIZE })
+watch([sourceFilter, statusFilter, studentId, searchKeyword], () => { taskRenderLimit.value = TASK_PAGE_SIZE })
 // loading 结束时把列表滚回顶部：之前翻到底再刷新/切筛选，会停在空白区。
 watch(loading, (isLoading, wasLoading) => {
   if (wasLoading && !isLoading) {
@@ -489,7 +505,7 @@ watch(loading, (isLoading, wasLoading) => {
 // 计数口径：在当前「状态」筛选下统计各来源的任务数，与下方列表完全一致；
 // 「全部」tab 的数字 = 两个来源之和 = 当前状态下列表总行数。
 const sourceTabs = computed(() => {
-  const scope = allTasks.value.filter(matchesStatusFilter)
+  const scope = allTasks.value.filter(item => matchesStatusOrSearch(item) && matchesTaskSearch(item, searchKeyword.value))
   return [
     { key: 'all', label: '全部', count: syncing.value ? '—' : scope.length },
     { key: 'homework', label: '学生作业', count: syncing.value ? '—' : scope.filter(item => item.source === 'homework').length },
@@ -561,7 +577,7 @@ const taskDistribution = computed(() => [
 ])
 
 const hasNonDefaultFilter = computed(() =>
-  !!studentId.value || sourceFilter.value !== 'all' || statusFilter.value !== 'active'
+  !!studentId.value || sourceFilter.value !== 'all' || statusFilter.value !== 'active' || !!searchKeyword.value.trim()
 )
 
 const emptyDescription = computed(() =>
@@ -574,6 +590,7 @@ function clearFilters() {
   studentId.value = ''
   sourceFilter.value = 'all'
   statusFilter.value = 'active'
+  searchKeyword.value = ''
   syncQuery()
 }
 
@@ -675,6 +692,8 @@ const retry = (exam, student, pages = []) => {
   return {
     key: `retry-${student.id}-${exam.id}`,
     id: exam.id,
+    // 答卷 task id 供卷号搜索命中（审计样本是 tasks 表 id，不是 exam id）
+    taskIds: pages.map(page => page.id),
     studentId: student.id,
     studentName: student.name,
     studentAvatar: student.avatar || '',
@@ -1245,6 +1264,16 @@ onMounted(loadData)
   white-space: nowrap;
 }
 .student-filter { width: 160px; }
+.task-search {
+  width: 200px;
+  min-height: 32px;
+  padding: 0 var(--wb-space-2);
+  color: var(--wb-text);
+  font-size: var(--wb-fs-meta);
+  background: var(--wb-bg-elevated);
+  border: 1px solid var(--wb-border, transparent);
+  border-radius: var(--wb-radius-sm);
+}
 .filter-group { display: flex; align-items: center; gap: var(--wb-space-2); }
 .filter-group__label {
   color: var(--wb-text-secondary);
