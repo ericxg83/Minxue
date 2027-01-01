@@ -2566,6 +2566,14 @@ test('08:06点验续修：Q8顶不切题干带/页眉框与右半框成品闸', 
   assert.ok(out.q8.y+out.q8.height>=959,'Q8含自身选项')
   const m = [{id:'a',question_number:7},{id:'b',question_number:22}]
   assert.equal(validateFinalBoxes({a:{x:60,y:30,width:900,height:40,left:60,right:960}}, m).ok,false,'页眉框拦')
+  // 2027-01-01勾股卷第2页：首题真贴页顶（段顶28/锚点40/框高212）不许整批作废；
+  // 无锚点、锚点远在下方（真页眉框）、非首题贴顶仍拦。
+  const topList = [6,7].map(n=>({id:'q'+n,question_number:n}))
+  const topBoxes = { q6:{x:60,y:28,width:900,height:212,left:60,right:960}, q7:{x:60,y:240,width:900,height:70,left:60,right:960} }
+  assert.equal(validateFinalBoxes(topBoxes, topList, { anchorYs:{ q6:40, q7:260 } }).ok,true,'首题贴页顶+锚点证据豁免')
+  assert.equal(validateFinalBoxes(topBoxes, topList).ok,false,'无锚点证据仍拦')
+  assert.equal(validateFinalBoxes(topBoxes, topList, { anchorYs:{ q6:300, q7:260 } }).ok,false,'锚点远在下方=真页眉框仍拦')
+  assert.equal(validateFinalBoxes({ q6:{x:60,y:100,width:900,height:140,left:60,right:960}, q7:{x:60,y:28,width:900,height:212,left:60,right:960} }, topList, { anchorYs:{ q6:150, q7:40 } }).ok,false,'非首题贴顶仍拦')
   assert.equal(validateFinalBoxes({b:{x:500,y:300,width:460,height:60,left:500,right:960}}, m).ok,false,'无伙伴右半框拦')
   const pair=[{id:'a',question_number:7},{id:'b',question_number:8}]
   assert.equal(validateFinalBoxes({a:{x:60,y:300,width:440,height:26,left:60,right:500},b:{x:515,y:300,width:445,height:26,left:515,right:960}}, pair).ok,true,'真并排右栏不误伤')

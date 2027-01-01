@@ -1536,7 +1536,17 @@ export function validateFinalBoxes (boxes, list, opts = {}) {
     }
     // 页眉框（2026-12-28周末卷15第2页Q7/Q8框落页眉未框题干）：框顶进
     // 页眉区（<45）整批作废重测，正常首题题干带都在页眉下方。
-    if (b.y < 45 && !opts.allowHeaderRightHalf) return { ok: false, error: `成品框落页眉：题${q.question_number} y=${b.y}` } // 降级历史框展示层就地修，不许每开重测回退循环（期中复习7 Q10 y=38）
+    // 例外（2027-01-01陈昊煜勾股卷第2页实锤）：本页首题题干真贴页顶
+    // （四测段顶25..30一致、答案锚点40就在框顶附近、框高212），旧闸
+    // 把对框整批作废、每开重测四轮整页无框。锚点证据齐才豁免：首题+
+    // 框顶≥15+框高≥60+锚点落在框顶-10..+80；无锚点/锚点远在下方
+    // （真页眉框形态）照拦。
+    if (b.y < 45 && !opts.allowHeaderRightHalf) {
+      const ay = opts.anchorYs?.[q.id]
+      const topAnchored = q === (list || [])[0] && b.y >= 15 && b.height >= 60
+        && Number.isFinite(ay) && ay >= b.y - 10 && ay <= b.y + 80
+      if (!topAnchored) return { ok: false, error: `成品框落页眉：题${q.question_number} y=${b.y}` } // 降级历史框展示层就地修，不许每开重测回退循环（期中复习7 Q10 y=38）
+    }
     // 无并排伙伴的右半框（同日周末卷15第3页Q22框仅右半漏「22.计算」）：
     // 左沿≥430且宽≤520、又无同顶左栏伙伴=整宽题被切右半，作废重测；
     // 真并排右栏有同顶伙伴，不误伤。
@@ -2720,7 +2730,7 @@ export function scoreMeasureBoxes (boxesIn, list, anchorBoxes = null, bands = []
     completeness: Math.round(20 * Math.max(0, 1 - new Set(rawIssues).size * 0.35)),
   }
   const score = parts.coverage + parts.anchor + parts.monotonic + parts.heights + parts.sideBySide + parts.completeness
-  const gates = [validateBoxOrder(boxes, list), validateFinalBoxes(boxes, list),
+  const gates = [validateBoxOrder(boxes, list), validateFinalBoxes(boxes, list, { anchorYs }),
     ...(trustSegments ? [] : [validateAnchorBoxes(boxes, anchorYs)]), validateSideBySideBoxes(boxes, anchorBoxes)]
   const failed = gates.find(g => !g.ok)
   // 零墨迹只扣完整性分、不进残留拒绝计数：行带检出对浅色印刷题干可能
