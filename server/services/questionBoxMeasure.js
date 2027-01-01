@@ -2906,7 +2906,7 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
         weakPartialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual })
       }
       if (!scored.gateFailed && scored.coverage >= 0.5 && scored.gatingResidual?.length) {
-        partialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, residual: scored.gatingResidual, stemVerified: r.stemVerified === true, stemStrong, blankShifts: r.blankShifts || {} })
+        partialRuns.push({ run: i + 1, boxes: scored.boxes, score: scored.score, parts: scored.parts, residual: scored.gatingResidual, stemVerified: r.stemVerified === true, stemStrong, blankShifts: r.blankShifts || {} })
       }
     }
   }
@@ -3074,7 +3074,13 @@ export async function measureBestOf ({ measureFn, list, anchorBoxes = null, maxR
     // 只因墨迹/留白等非弱残留被拒且测间框位互差>20无同意对，旧判据整页
     // 无框、前端30秒后重测同一失败循环。非弱残留多测互证已量到本页，
     // 降级采用最佳测入缓存出框；全弱残留仍不放行（防真错位靠自报）。
-    || (partialRuns.length >= 2 && r.residual.some(x => !isWeakPartialIssue(x))))
+    || (partialRuns.length >= 2 && r.residual.some(x => !isWeakPartialIssue(x)))
+    // 数学解答页（2027-01-01勾股卷第2页实锤）：单测硬闸全过、残留全是
+    // 弱检出（作答区大片空白墨迹覆盖低）、题干强命中5/6、锚点分≥20
+    // （答案行大多罩住，独立于模型自报的证据），另一测被锚点闸拒、
+    // 无同意对，旧判据整页无框每开重测。证据齐降级采用，不靠自报放行。
+    || (attempts.length >= 2 && r.stemStrong === true && r.score >= 70 && (r.parts?.anchor ?? 0) >= 20
+      && r.residual.every(isWeakPartialIssue)))
   if (!candidates.length && degradedTries.length) {
     const pick = [...degradedTries].sort((a, b) => b.score - a.score)[0]
     attempts.push({ run: 'degraded-partial', score: pick.score, ok: true, error: `全测部分框残留（${pick.residual.join('；')}），硬闸全过，降级采用run${pick.run}出框不整页无框` })

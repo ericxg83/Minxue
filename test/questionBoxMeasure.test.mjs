@@ -2590,6 +2590,17 @@ test('08:06点验续修：Q8顶不切题干带/页眉框与右半框成品闸', 
   assert.equal(scored.boxes.m5.y, 750, 'Q10顶保留750不落页脚')
   assert.equal(scored.boxes.m2.y, 310, 'Q8顶保留310不被吸附下移')
   assert.ok(scored.boxes.m3.height >= 80 && scored.boxes.m4.height >= 150, 'Q9两问框不被吸附收窄')
+  // 单测部分框（残留全弱检出）+后续测失败：降级采用出框，不整页无框
+  const { measureBestOf } = await import('../server/services/questionBoxMeasure.js')
+  let calls = 0
+  const best = await measureBestOf({
+    list: mList, anchorBoxes, maxRuns: 4,
+    measureFn: async () => (++calls === 1
+      ? { boxes: structuredClone(mBoxes), bands: mBands, stemHits: 5, stemReported: 6 }
+      : { boxes: {}, error: '通道失败' }),
+  })
+  assert.equal(best.degradedPartialAccepted, true, `单测弱残留应降级出框，实得${best.error}`)
+  assert.equal(best.boxes.m5.y, 750)
   assert.equal(validateFinalBoxes({b:{x:500,y:300,width:460,height:60,left:500,right:960}}, m).ok,false,'无伙伴右半框拦')
   const pair=[{id:'a',question_number:7},{id:'b',question_number:8}]
   assert.equal(validateFinalBoxes({a:{x:60,y:300,width:440,height:26,left:60,right:500},b:{x:515,y:300,width:445,height:26,left:515,right:960}}, pair).ok,true,'真并排右栏不误伤')
