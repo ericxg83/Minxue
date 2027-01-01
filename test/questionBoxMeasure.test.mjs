@@ -2549,8 +2549,11 @@ test('分类诊断计数：审计清扫含主类/形态/子集覆盖/部分空�
   for (const k of ['classCounts', 'subsetBoxCoverage', 'partialEmptyPages', 'tightOptions', 'passageCloze', 'fullyBoxed', 'partlyBoxed', 'unboxed']) {
     assert.ok(src.includes(k), k)
   }
-  // health 免登录：诊断不得带学生/卷名/任务id
-  assert.ok(!/student|task_name|task_id AS|t\.id AS/.test(src.replace(/q\.task_id|sb\.id|tp\.id/g, '')), '只给计数')
+  // health 免登录：诊断不得带学生/卷名/完整任务id；卷号只许 left(id,8)
+  // 前缀样本（2027-01-02 与 orphanSamples 同口径，供逐卷点验定位）
+  assert.ok(!/student|task_name|task_id AS|t\.id AS/.test(src.replace(/q\.task_id|sb\.id|tp\.id/g, '')), '只给计数+前缀')
+  assert.ok(src.includes("left(c.id::text, 8)"), '样本只带卷号前缀')
+  assert.ok(!/'task',\s*c\.id::text/.test(src), '不得下发完整卷号')
   const idx = await (await import('node:fs/promises')).readFile(new URL('../server/index.js', import.meta.url), 'utf8')
   assert.ok(idx.includes('shouldSubsetMeasure'), '量框入口须用子集判定（含部分缺失无题页）')
 })

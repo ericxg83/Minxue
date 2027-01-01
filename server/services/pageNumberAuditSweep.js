@@ -14,6 +14,10 @@
  * 子集卷（全挂第1页）已出框覆盖（subsetV=7 缓存框题数 vs 整卷题数：
  * 全覆盖/部分覆盖/未出框），部分缺失卷无题挂的空页数——剩余旧卷
  * 逐卷点验与部分缺失处理都以此为据，不靠个案记忆。
+ * 2027-01-02：未出框9卷/部分缺失2卷只有总数、巡检无从定位是哪几卷，
+ * 逐卷点验连着几轮只能写「待点验」。与 orphanSamples 同口径带卷号
+ * 前缀样本（left(id,8)+页数+题数，最多12条，不带学生/卷名/完整id，
+ * 前缀打不开卷、health 免登录也不泄内容），点验有着落。
  */
 import { query, TABLES } from '../config/neon.js'
 import { sweepIntervalMs } from '../utils/sweepInterval.js'
@@ -32,6 +36,17 @@ export const formatAuditError = (e) => {
   const detail = inner.length ? `${base}: ${[...new Set(inner)].join('; ')}` : base
   return detail.slice(0, 200)
 }
+
+// 样本整形：只留卷号前缀+页数+题数，截断12条；非数组/坏行丢弃，
+// 防 health 膨胀与意外字段透传。
+export const shapeAuditSamples = (rows) => (Array.isArray(rows) ? rows : [])
+  .filter((x) => x && typeof x.task === 'string' && x.task.length === 8)
+  .slice(0, 12)
+  .map((x) => ({
+    task: x.task,
+    images: Number(x.images) || 0,
+    questions: Number(x.questions) || 0,
+  }))
 
 let _running = false
 let _retryTimer = null
@@ -76,7 +91,7 @@ export const sweepPageNumberAudit = async () => {
         GROUP BY tp.id
       ),
       classified AS (
-        SELECT tp.image_count, tq.q_count, tq.max_page, tq.distinct_pages,
+        SELECT tp.id, tp.image_count, tq.q_count, tq.max_page, tq.distinct_pages,
                COALESCE(sb.boxed_questions, 0) AS boxed_questions,
                (tp.image_count >= 2 AND tq.q_count >= 4 AND tq.max_page <= 1) AS is_all_first,
                (tp.image_count >= 2 AND tq.q_count >= 4 AND tq.distinct_pages < tp.image_count
@@ -101,7 +116,19 @@ export const sweepPageNumberAudit = async () => {
         COUNT(*) FILTER (WHERE is_all_first AND boxed_questions >= q_count)::int AS subset_fully_boxed_tasks,
         COUNT(*) FILTER (WHERE is_all_first AND boxed_questions > 0 AND boxed_questions < q_count)::int AS subset_partly_boxed_tasks,
         COUNT(*) FILTER (WHERE is_all_first AND boxed_questions = 0)::int AS subset_unboxed_tasks,
-        COALESCE(SUM(GREATEST(image_count - distinct_pages, 0)) FILTER (WHERE is_partial), 0)::int AS partial_empty_pages
+        COALESCE(SUM(GREATEST(image_count - distinct_pages, 0)) FILTER (WHERE is_partial), 0)::int AS partial_empty_pages,
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                   'task', left(c.id::text, 8), 'images', c.image_count, 'questions', c.q_count)
+                   ORDER BY c.q_count DESC), '[]'::jsonb)
+           FROM (SELECT * FROM classified
+                  WHERE is_all_first AND boxed_questions = 0
+                  ORDER BY q_count DESC LIMIT 12) c) AS subset_unboxed_samples,
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                   'task', left(c.id::text, 8), 'images', c.image_count, 'questions', c.q_count)
+                   ORDER BY c.q_count DESC), '[]'::jsonb)
+           FROM (SELECT * FROM classified
+                  WHERE is_partial
+                  ORDER BY q_count DESC LIMIT 12) c) AS partial_samples
       FROM classified
     `)
     const r = rows[0] || {}
@@ -127,8 +154,10 @@ export const sweepPageNumberAudit = async () => {
         fullyBoxed: r.subset_fully_boxed_tasks ?? null,
         partlyBoxed: r.subset_partly_boxed_tasks ?? null,
         unboxed: r.subset_unboxed_tasks ?? null,
+        unboxedSamples: shapeAuditSamples(r.subset_unboxed_samples),
       },
       partialEmptyPages: r.partial_empty_pages ?? null,
+      partialSamples: shapeAuditSamples(r.partial_samples),
     }
   } catch (e) {
     _diag = { at: new Date().toISOString(), error: formatAuditError(e) }
