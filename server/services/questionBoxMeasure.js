@@ -912,7 +912,21 @@ export function snapBoxesToLineBands (boxes, list, bands = [], opts = {}) {
         // 首带与上题选项续行合并成一带（单选Q8含Q7 C/D实锤）：带丢不掉，
         // 上沿钳到上一题吸附下沿之下，视觉上排除上题选项行。
         if (idx > 0 && Number.isFinite(prevBottom) && top < prevBottom) top = Math.round(prevBottom)
-        b.y = top; b.height = Math.round(use[use.length - 1].bottom + 3) - b.y
+        // 吸附不许把框顶下移>60（2027-01-01勾股卷第2页实锤）：数学填空+
+        // 解答混合页被误判单选页，高框内只有页脚/邻题墨迹带，吸附把
+        // Q8顶310→423、Q10顶750→935落页脚整批作废。真单选吸附只微调
+        // 题干/选项带（顶移小），下移过头=选错带，保留平铺原框。
+        // 同理高框（>100，解答题作答区）不许被吸附收窄到原高60%以下
+        // （Q9框110→38、180→90，答案锚点全落框外整批作废）。
+        const origH = origBottom - origTops[q.id]
+        const newH = Math.round(use[use.length - 1].bottom + 3) - top
+        // 守卫只认中文题干：真英语单选框顶下移排除上题CD行、收窄含
+        // 本题题干+选项是正确吸附（陆单选s8顶237→307），不得误伤。
+        const qt = String(q?.content || '')
+        const cjk = (qt.match(/[\u4e00-\u9fff]/g) || []).length
+        const latin = (qt.match(/[A-Za-z]{2,}/g) || []).length
+        const chineseStem = cjk >= 2 && cjk >= latin
+        if (!chineseStem || (top - origTops[q.id] <= 60 && !(origH > 100 && newH < origH * 0.6))) { b.y = top; b.height = newH }
       }
       prevBottom = b.y + b.height; prevOrigBottom = origBottom; prevOrigHeight = origBottom - origTops[q.id]
       return

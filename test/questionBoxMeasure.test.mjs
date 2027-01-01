@@ -2574,6 +2574,22 @@ test('08:06点验续修：Q8顶不切题干带/页眉框与右半框成品闸', 
   assert.equal(validateFinalBoxes(topBoxes, topList).ok,false,'无锚点证据仍拦')
   assert.equal(validateFinalBoxes(topBoxes, topList, { anchorYs:{ q6:300, q7:260 } }).ok,false,'锚点远在下方=真页眉框仍拦')
   assert.equal(validateFinalBoxes({ q6:{x:60,y:100,width:900,height:140,left:60,right:960}, q7:{x:60,y:28,width:900,height:212,left:60,right:960} }, topList, { anchorYs:{ q6:150, q7:40 } }).ok,false,'非首题贴顶仍拦')
+  // 2027-01-01勾股卷第2页全形态回放：数学填空+解答混合页误判单选页，
+  // 吸附曾把Q8顶310→423、Q9框110→38、Q10顶750→935落页脚整批作废；
+  // 修后框位保留平铺形态，只剩空白作答区墨迹覆盖残留（可降级共识出框）。
+  const { scoreMeasureBoxes } = await import('../server/services/questionBoxMeasure.js')
+  const contents = ['在△ABC中，∠C=90°，AC=3，BC=4，则AB=____','若直角三角形两直角边为6、8，则斜边为____','在△DEF中，DE=5，EF=12，DF=13，则∠E=____度','如图，AC=8，求BN的长','求证：△ABN≌△CBN','如图，在△ABC中，AB=AC，D为BC中点，求证AD⊥BC']
+  const mList = [6,7,8,9,9,10].map((n,i)=>({id:'m'+i,question_number:n,content:contents[i]}))
+  const segs = [[30,240],[240,310],[310,420],[460,570],[570,750],[750,980]]
+  const mBoxes = Object.fromEntries(mList.map((q,i)=>[q.id,{x:60,y:segs[i][0],width:900,height:segs[i][1]-segs[i][0],left:60,right:960}]))
+  const anchorsY = [40,260,470,680,760,900], ah = [100,120,130,null,null,100]
+  const anchorBoxes = Object.fromEntries(mList.map((q,i)=>[q.id,{y:anchorsY[i],left:80,right:980,center:530,height:ah[i]}]))
+  const mBands = [[0,79],[244,266],[426,441],[467,484],[486,503],[505,522],[531,602],[606,619],[630,677],[687,690],[938,981],[983,1000]].map(([top,bottom])=>({top,bottom}))
+  const scored = scoreMeasureBoxes(structuredClone(mBoxes), mList, anchorBoxes, mBands, {})
+  assert.ok(!/落页脚|落页眉/.test(scored.error || ''), `不得再被页眉/页脚闸整批作废，实得${scored.error}`)
+  assert.equal(scored.boxes.m5.y, 750, 'Q10顶保留750不落页脚')
+  assert.equal(scored.boxes.m2.y, 310, 'Q8顶保留310不被吸附下移')
+  assert.ok(scored.boxes.m3.height >= 80 && scored.boxes.m4.height >= 150, 'Q9两问框不被吸附收窄')
   assert.equal(validateFinalBoxes({b:{x:500,y:300,width:460,height:60,left:500,right:960}}, m).ok,false,'无伙伴右半框拦')
   const pair=[{id:'a',question_number:7},{id:'b',question_number:8}]
   assert.equal(validateFinalBoxes({a:{x:60,y:300,width:440,height:26,left:60,right:500},b:{x:515,y:300,width:445,height:26,left:515,right:960}}, pair).ok,true,'真并排右栏不误伤')
