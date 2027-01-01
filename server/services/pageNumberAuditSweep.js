@@ -22,6 +22,8 @@
  * 打不开，框无从量、页面已明示占位。审计再拆一档 unboxedImageUnavailable
  * （全部页图都是旧阿里址），unboxedSamples 只给还能点验的卷，
  * 免得每轮巡检对着同一批死图重复点验、把「未出框9」当新故障。
+ * 同日部分缺失2卷（5f28cff7/23de7403）点验同为死图旧卷：partial 同拆
+ * partialImageUnavailable，partialSamples 只给还能点验的卷。
  */
 import { query, TABLES } from '../config/neon.js'
 import { sweepIntervalMs } from '../utils/sweepInterval.js'
@@ -121,6 +123,7 @@ export const sweepPageNumberAudit = async () => {
         COUNT(*) FILTER (WHERE is_all_first)::int AS all_on_page1_tasks,
         COALESCE(SUM(q_count) FILTER (WHERE is_all_first), 0)::int AS all_on_page1_questions,
         COUNT(*) FILTER (WHERE is_partial)::int AS partial_page_tasks,
+        COUNT(*) FILTER (WHERE is_partial AND image_unavailable)::int AS partial_image_unavailable_tasks,
         COUNT(*) FILTER (WHERE image_count >= 2 AND q_count >= 4
                            AND NOT is_all_first AND NOT is_partial)::int AS regular_tasks,
         COUNT(*) FILTER (WHERE image_count >= 2 AND tight_options)::int AS tight_options_tasks,
@@ -140,7 +143,7 @@ export const sweepPageNumberAudit = async () => {
                    'task', left(c.id::text, 8), 'images', c.image_count, 'questions', c.q_count)
                    ORDER BY c.q_count DESC), '[]'::jsonb)
            FROM (SELECT * FROM classified
-                  WHERE is_partial
+                  WHERE is_partial AND NOT image_unavailable
                   ORDER BY q_count DESC LIMIT 12) c) AS partial_samples
       FROM classified
     `)
@@ -173,6 +176,9 @@ export const sweepPageNumberAudit = async () => {
         unboxedSamples: shapeAuditSamples(r.subset_unboxed_samples),
       },
       partialEmptyPages: r.partial_empty_pages ?? null,
+      // 部分缺失里原图已失效的卷数；partialPageTasks - 此数 = 还能点验
+      // 的卷，partialSamples 只给后者（与 unboxed 同口径）。
+      partialImageUnavailable: r.partial_image_unavailable_tasks ?? null,
       partialSamples: shapeAuditSamples(r.partial_samples),
     }
   } catch (e) {
