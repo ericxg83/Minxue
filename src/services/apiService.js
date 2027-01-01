@@ -910,15 +910,19 @@ export const peekGradeCenterQueue = (studentId) => {
     : null
 }
 
-export const getGradeCenterQueue = async (studentId) => {
-  const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : ''
+export const getGradeCenterQueue = async (studentId, search = '') => {
+  const params = new URLSearchParams()
+  if (studentId) params.set('studentId', studentId)
+  // 搜索定位走服务端（停课生/每人50份之外的旧卷本地列表里没有）
+  if (search) params.set('q', search)
+  const query = params.toString() ? `?${params.toString()}` : ''
   const data = await apiRequest(`/grade-center/queue${query}`)
   const payload = {
     students: data.students || [],
     tasks: data.tasks || [],
     generatedExams: (data.generatedExams || []).map(mapGeneratedExam),
   }
-  writeCache(gradeCenterQueueCacheKey(studentId), payload)
+  if (!search) writeCache(gradeCenterQueueCacheKey(studentId), payload)
   return payload
 }
 

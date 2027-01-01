@@ -430,31 +430,34 @@ const searchKeyword = ref(typeof route.query.q === 'string' ? route.query.q : ''
 const failedStatuses = new Set(['failed'])
 const completedStatuses = new Set(['completed'])
 
-const pendingCount = computed(() => allTasks.value.filter(isPendingReviewItem).length)
+// 搜索定位会把停课生旧卷也带进列表（见 loadData 的 q），但顶部计数口径
+// 仍是停课收口后的在读学生，不许搜一下数字就变。
+const countedTasks = computed(() => allTasks.value.filter(item => !item.studentPaused))
+const pendingCount = computed(() => countedTasks.value.filter(isPendingReviewItem).length)
 // 待确认分布（26道/21卷）是全体学生口径；选了单个学生时队列行只讲这个学生，
 // 不再把全体数字并置在该学生计数旁（2026-12-24 自检发现口径不一致易误读）。
 const manualPending = computed(() => studentId.value
   ? { questions: 0, papers: 0 }
   : (noti.summary.manualPending || { questions: 0, papers: 0 }))
 const queuePendingQuestions = computed(() =>
-  allTasks.value.filter(isPendingReviewItem).reduce((s, i) => s + Number(i.pendingCount || 0), 0))
-const failedCount = computed(() => allTasks.value.filter(item => failedStatuses.has(item.workflowStatus)).length)
+  countedTasks.value.filter(isPendingReviewItem).reduce((s, i) => s + Number(i.pendingCount || 0), 0))
+const failedCount = computed(() => countedTasks.value.filter(item => failedStatuses.has(item.workflowStatus)).length)
 const retryPendingCount = computed(() =>
-  allTasks.value.filter(item => item.source === 'retry' && isPendingReviewItem(item)).length
+  countedTasks.value.filter(item => item.source === 'retry' && isPendingReviewItem(item)).length
 )
 // 已布置但学生未交卷的重练卷数。
 // 单列一格是为了让「数量守恒」对老师可见：修复后「重练待验证」会从 24 掉到 1，
 // 如果不把另外 23 份显式表达出来，老师会以为待办丢了（已与产品确认保留此计数）。
-const retryIssuedCount = computed(() => allTasks.value.filter(isAwaitingStudent).length)
+const retryIssuedCount = computed(() => countedTasks.value.filter(isAwaitingStudent).length)
 const completedUnjudgedCount = computed(() =>
-  allTasks.value.filter(item => completedStatuses.has(item.workflowStatus) && Number(item.unjudgedCount || 0) > 0).length
+  countedTasks.value.filter(item => completedStatuses.has(item.workflowStatus) && Number(item.unjudgedCount || 0) > 0).length
 )
 const weekCompletedCount = computed(() => {
   const now = new Date()
   const weekStart = new Date(now)
   weekStart.setDate(now.getDate() - now.getDay())
   weekStart.setHours(0, 0, 0, 0)
-  return allTasks.value.filter(item => completedStatuses.has(item.workflowStatus) && new Date(item.createdAt || 0) >= weekStart).length
+  return countedTasks.value.filter(item => completedStatuses.has(item.workflowStatus) && new Date(item.createdAt || 0) >= weekStart).length
 })
 
 // 状态维度的唯一匹配口径：visibleTasks 列表与 sourceTabs 计数徽标必须共用，
@@ -495,6 +498,13 @@ const displayedTasks = computed(() => visibleTasks.value.slice(0, taskRenderLimi
 const showMoreTasks = () => { taskRenderLimit.value += TASK_PAGE_SIZE }
 // 换筛选 / 换学生时回到第一屏，避免「切到别的学生还停在 500 条」。
 watch([sourceFilter, statusFilter, studentId, searchKeyword], () => { taskRenderLimit.value = TASK_PAGE_SIZE })
+// 关键词变化后防抖重拉：本地列表只有在读学生最近50份，停课生/旧卷要靠
+// 服务端 q 定位；清空关键词同样重拉，恢复默认收口列表与计数。
+let searchReloadTimer = null
+watch(searchKeyword, () => {
+  clearTimeout(searchReloadTimer)
+  searchReloadTimer = setTimeout(() => loadData(), 400)
+})
 // loading 结束时把列表滚回顶部：之前翻到底再刷新/切筛选，会停在空白区。
 watch(loading, (isLoading, wasLoading) => {
   if (wasLoading && !isLoading) {
@@ -812,7 +822,9 @@ function applyQueuePayload(payload, scope = studentId.value || '') {
   students.value = payload.students || []
   const targets = studentId.value
     ? students.value.filter(student => String(student.id) === String(studentId.value))
-    : students.value.filter(student => student.enrollment_status !== 'paused')
+    : searchKeyword.value.trim()
+      ? students.value
+      : students.value.filter(student => student.enrollment_status !== 'paused')
   const tasksByStudent = new Map()
   for (const task of payload.tasks || []) {
     const key = String(task.student_id)
@@ -829,7 +841,7 @@ function applyQueuePayload(payload, scope = studentId.value || '') {
     tasksByStudent.get(String(student.id)) || [],
     examsByStudent.get(String(student.id)) || [],
     student
-  ))
+  ).map(card => ({ ...card, studentPaused: student.enrollment_status === 'paused' })))
   allTasks.value = lists.flat().sort((left, right) => {
     const statusOrder = priority[left.workflowStatus] - priority[right.workflowStatus]
     if (statusOrder) return statusOrder
@@ -863,8 +875,9 @@ async function loadQueueLegacy(force) {
 async function loadData({ force = false } = {}) {
   // 同一时刻只跑一份全量加载；并发进入直接复用在途 Promise，避免 N 倍压库。
   // 但加载中切了学生：在途那份是旧范围，不能吞掉新范围——排队等它结束再按新范围拉。
+  const searchKw = searchKeyword.value.trim()
   if (gradeLoadInFlight) {
-    if (gradeLoadInFlightScope === (studentId.value || '')) return gradeLoadInFlight
+    if (gradeLoadInFlightScope === `${studentId.value || ''}|${searchKw}`) return gradeLoadInFlight
     return gradeLoadInFlight.then(() => loadData({ force }))
   }
   const generation = ++gradeLoadGeneration
@@ -890,13 +903,13 @@ async function loadData({ force = false } = {}) {
       appliedQueueScope = scope
     }
   }
-  gradeLoadInFlightScope = scope
+  gradeLoadInFlightScope = `${scope}|${searchKw}`
   gradeLoadInFlight = (async () => {
     try {
       let payload
       try {
         // 一次拿全：1 个请求替代旧链路三十多个逐学生请求（2026-12-24 提速）。
-        payload = await getGradeCenterQueue(studentId.value)
+        payload = await getGradeCenterQueue(studentId.value, searchKw)
       } catch (queueError) {
         payload = await loadQueueLegacy(force)
       }

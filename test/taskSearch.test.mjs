@@ -36,3 +36,20 @@ test('批改中心接线：搜索框+列表与来源计数共用同一匹配口�
   assert.match(src, /visibleTasks[\s\S]{0,300}matchesTaskSearch\(item, searchKeyword\.value\)/)
   assert.match(src, /sourceTabs[\s\S]{0,300}matchesTaskSearch\(item, searchKeyword\.value\)/)
 })
+
+test('搜索定位走服务端：停课生与每人50份之外的旧卷也能搜到，默认口径不变', () => {
+  const server = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
+  const view = readFileSync(resolve(ROOT, 'src/workbench/views/GradeCenterWorkbench.vue'), 'utf8')
+  const api = readFileSync(resolve(ROOT, 'src/services/apiService.js'), 'utf8')
+  // 服务端：带 q 才放开全部学生，卷号/卷名命中不受50份上限；无 q 仍停课收口
+  assert.match(server, /loadGradeCenterQueue\(studentId, search\)/)
+  assert.match(server, /id::text ILIKE \$2 OR original_name ILIKE \$2/)
+  assert.match(server, /id::text ILIKE \$2 OR name ILIKE \$2/)
+  assert.match(server, /stu\.enrollment_status !== 'paused'/)
+  // 前端：防抖重拉带 q；搜索带入的停课卡不进顶部计数
+  assert.match(view, /getGradeCenterQueue\(studentId\.value, searchKw\)/)
+  assert.match(view, /studentPaused/)
+  assert.match(view, /countedTasks/)
+  // 搜索结果不写秒开缓存，免得默认列表垫屏混入停课生旧卷
+  assert.match(api, /if \(!search\) writeCache\(gradeCenterQueueCacheKey/)
+})

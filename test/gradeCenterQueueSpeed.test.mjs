@@ -44,7 +44,7 @@ test('重练卷统计抽一份共用、三查询并行，单学生接口复用',
 
 test('前端1请求+秒开垫屏+刷新不整屏转圈+失败不清空+旧链路兜底', () => {
   const view = read('src/workbench/views/GradeCenterWorkbench.vue')
-  assert.match(view, /payload = await getGradeCenterQueue\(studentId\.value\)/)
+  assert.match(view, /payload = await getGradeCenterQueue\(studentId\.value, searchKw\)/)
   assert.match(view, /peekGradeCenterQueue\(studentId\.value\)/)
   assert.match(view, /payload = await loadQueueLegacy\(force\)/)
   // 转圈只在首次无数据；已有列表刷新保留列表、队列行提示正在刷新

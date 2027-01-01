@@ -1361,14 +1361,22 @@ const backfillPendingCount = async (tasks) => {
 // 纯只读派生，不改任何判定与状态。
 const gradeQueueInFlight = new Map()
 
-async function loadGradeCenterQueue(studentId) {
+async function loadGradeCenterQueue(studentId, search = '') {
+  // 搜索定位（2027-01-02）：默认列表只含在读学生每人最近50份，审计样本
+  // 卷号前缀若落在停课生或更旧的卷上，本地搜索永远搜不到（orphan 卷
+  // 69e81966 实测）。带 search 时放开到全部学生，且卷号/卷名命中的卷
+  // 不受每人50份上限；无 search 时口径与此前完全一致。
+  const kw = String(search || '').trim().slice(0, 64)
+  const like = kw ? `%${kw.replace(/[%_\\]/g, '\\$&')}%` : ''
   const { rows: students } = await query(
     `SELECT id, name, grade, avatar, enrollment_status, paused_at, created_at
        FROM ${TABLES.STUDENTS} ORDER BY created_at DESC`
   )
   const targets = studentId
     ? students.filter(stu => String(stu.id) === String(studentId))
-    : students.filter(stu => stu.enrollment_status !== 'paused')
+    : kw
+      ? students
+      : students.filter(stu => stu.enrollment_status !== 'paused')
   const targetIds = targets.map(stu => stu.id)
   if (targetIds.length === 0) return { students, tasks: [], generatedExams: [] }
 
@@ -1381,7 +1389,7 @@ async function loadGradeCenterQueue(studentId) {
                 ROW_NUMBER() OVER (PARTITION BY t.student_id ORDER BY t.created_at DESC) AS rn
            FROM ${TABLES.TASKS} t
           WHERE t.student_id = ANY($1::uuid[]) AND t.deleted_at IS NULL
-       ), picked AS (SELECT * FROM ranked WHERE rn <= 50)
+       ), picked AS (SELECT * FROM ranked WHERE rn <= 50 OR ($2 <> '' AND (id::text ILIKE $2 OR original_name ILIKE $2)))
        SELECT p.id, p.student_id, p.status, p.original_name, p.image_url,
               p.created_at, p.updated_at, p.task_type, p.worksheet_id, p.subject,
               p.generated_exam_id, p.started_at, p.last_error, p.retry_count,
@@ -1424,7 +1432,7 @@ async function loadGradeCenterQueue(studentId) {
             GROUP BY q.task_id
          ) qc ON qc.task_id = p.id
         ORDER BY p.created_at DESC`,
-      [targetIds]
+      [targetIds, like]
     ),
     query(
       `WITH ranked AS (
@@ -1435,9 +1443,9 @@ async function loadGradeCenterQueue(studentId) {
           WHERE e.student_id = ANY($1::uuid[])
        )
        SELECT id, student_id, name, question_ids, status, retry_task_id, created_at, updated_at
-         FROM ranked WHERE rn <= 50
+         FROM ranked WHERE rn <= 50 OR ($2 <> '' AND (id::text ILIKE $2 OR name ILIKE $2))
         ORDER BY created_at DESC`,
-      [targetIds]
+      [targetIds, like]
     ),
   ])
 
@@ -1456,16 +1464,18 @@ async function loadGradeCenterQueue(studentId) {
 
 app.get('/api/grade-center/queue', async (req, res) => {
   const studentId = req.query.studentId ? String(req.query.studentId) : ''
+  const search = req.query.q ? String(req.query.q).slice(0, 64) : ''
   const startedAt = Date.now()
   try {
     // 同一时刻同一范围只跑一份：双开页面/连点刷新不再 N 倍压库。
     // 不做 TTL 缓存——老师处理完回列表必须立刻看到新数字，宁可每次真查
     // （一次拿全后真查本身已经便宜），也不拿旧数字糊弄。
-    let inFlight = gradeQueueInFlight.get(studentId)
+    const flightKey = `${studentId}|${search}`
+    let inFlight = gradeQueueInFlight.get(flightKey)
     if (!inFlight) {
-      inFlight = loadGradeCenterQueue(studentId)
-      gradeQueueInFlight.set(studentId, inFlight)
-      const clear = () => { if (gradeQueueInFlight.get(studentId) === inFlight) gradeQueueInFlight.delete(studentId) }
+      inFlight = loadGradeCenterQueue(studentId, search)
+      gradeQueueInFlight.set(flightKey, inFlight)
+      const clear = () => { if (gradeQueueInFlight.get(flightKey) === inFlight) gradeQueueInFlight.delete(flightKey) }
       inFlight.then(clear, clear)
     }
     const data = await inFlight
