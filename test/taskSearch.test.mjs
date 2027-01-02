@@ -70,3 +70,16 @@ test('姓名搜旧卷+搜索不改顶部计数：50份外标记下发、计数�
   // 顶部计数只算默认窗口；显式选中单个停课生时计数讲这个人、不清零
   assert.match(view, /item\.inDefaultWindow !== false && \(!item\.studentPaused \|\| studentId\.value\)/)
 })
+
+test('搜索关键词回写 URL：刷新不丢、切筛选不抹 q、防抖不重复重拉', () => {
+  const view = readFileSync(resolve(ROOT, 'src/workbench/views/GradeCenterWorkbench.vue'), 'utf8')
+  // 入口读 q，syncQuery 必须把当前关键词写回 q 且比对包含 q，
+  // 否则刷新丢搜索、切一次筛选就把地址里的 q 抹掉
+  assert.match(view, /route\.query\.q/)
+  assert.match(view, /if \(searchKeyword\.value\.trim\(\)\) query\.q = searchKeyword\.value\.trim\(\)/)
+  assert.match(view, /String\(current\.q \|\| ''\) === String\(query\.q \|\| ''\)/)
+  // 防抖走 syncQuery（带回写），syncQuery 作废待触发防抖，
+  // 清筛选/切筛选不再同范围全量拉两遍
+  assert.match(view, /setTimeout\(\(\) => syncQuery\(\), 400\)/)
+  assert.match(view, /function syncQuery[\s\S]{0,400}clearTimeout\(searchReloadTimer\)/)
+})

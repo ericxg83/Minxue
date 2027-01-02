@@ -508,10 +508,12 @@ const showMoreTasks = () => { taskRenderLimit.value += TASK_PAGE_SIZE }
 watch([sourceFilter, statusFilter, studentId, searchKeyword], () => { taskRenderLimit.value = TASK_PAGE_SIZE })
 // 关键词变化后防抖重拉：本地列表只有在读学生最近50份，停课生/旧卷要靠
 // 服务端 q 定位；清空关键词同样重拉，恢复默认收口列表与计数。
+// 走 syncQuery 而非裸 loadData：关键词须回写 URL 的 q（刷新/分享链接
+// 不丢搜索；此前只读 route.query.q 不回写，切筛选还会把 q 抹掉）。
 let searchReloadTimer = null
 watch(searchKeyword, () => {
   clearTimeout(searchReloadTimer)
-  searchReloadTimer = setTimeout(() => loadData(), 400)
+  searchReloadTimer = setTimeout(() => syncQuery(), 400)
 })
 // loading 结束时把列表滚回顶部：之前翻到底再刷新/切筛选，会停在空白区。
 watch(loading, (isLoading, wasLoading) => {
@@ -956,16 +958,21 @@ async function loadData({ force = false } = {}) {
 }
 
 function syncQuery({ reload = true } = {}) {
+  // 本次同步已带上当前关键词，待触发的搜索防抖重拉作废，免得同范围拉两遍
+  // （清筛选/切筛选时关键词刚变、防抖还没到点，旧口径会重复全量加载）。
+  clearTimeout(searchReloadTimer)
   const query = {}
   if (studentId.value) query.studentId = studentId.value
   if (sourceFilter.value !== 'all') query.source = sourceFilter.value
   if (statusFilter.value !== 'active') query.status = statusFilter.value
+  if (searchKeyword.value.trim()) query.q = searchKeyword.value.trim()
   // 路由回写本身会再次触发筛选 watch；先比对避免“一次点击、两次全量加载”。
   const current = route.query || {}
   const same =
     String(current.studentId || '') === String(query.studentId || '') &&
     String(current.source || 'all') === String(query.source || 'all') &&
-    String(current.status || 'active') === String(query.status || 'active')
+    String(current.status || 'active') === String(query.status || 'active') &&
+    String(current.q || '') === String(query.q || '')
   if (!same) {
     router.replace({ path: '/grade', query })
   }
