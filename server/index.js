@@ -5353,7 +5353,7 @@ async function attachGeneratedExamStats(rows) {
         : Promise.resolve([]),
       allQIds.length > 0
         ? query(
-            `SELECT id, is_correct, answer_source, review_status FROM ${TABLES.QUESTIONS} WHERE id = ANY($1::uuid[])`,
+            `SELECT id, is_correct, answer_source, review_status, confidence, ai_answer_risk_reason, student_answer, deleted_at FROM ${TABLES.QUESTIONS} WHERE id = ANY($1::uuid[])`,
             [allQIds]
           ).then(r => r.rows)
         : Promise.resolve([]),
@@ -5374,7 +5374,7 @@ async function attachGeneratedExamStats(rows) {
     }
     const qCorrectMap = new Map()
     for (const q of qRows) {
-      qCorrectMap.set(q.id, { is_correct: q.is_correct, answer_source: q.answer_source, review_status: q.review_status })
+      qCorrectMap.set(q.id, q)
     }
     const settleByExam = new Map()
     for (const r of settleRows) {
@@ -5404,9 +5404,25 @@ async function attachGeneratedExamStats(rows) {
       // not_answered_count 沿用旧字段名（前端 apiService 已透传），语义 = 「未判定」：
       // AI 给不出结论（is_correct IS NULL）或老师标了排除。未作答按既定口径并入 wrong。
       const { correct: correct_count, wrong: wrong_count, unjudged: not_answered_count, excluded: excluded_count } = summary
+      // 2027-01-02「已完成有待定点进去无事可做」：not_answered_count 是结算快照
+      // （历史成绩口径，题目后来在原作业/别卷被判掉也不改写），而复核页读题目
+      // 现值判待处理。快照待定>0、现值已全确认的卷会挂在「已完成有待定」里，
+      // 点进去只有完成态。另给活数 actionable_unjudged_count：与复核页
+      // needsHumanAttention 同口径（未判定/低置信判对/判错且参考存疑，人工已定
+      // 与空题终态不计），批改中心「已完成有待定」只认活数，成绩快照不动。
+      const actionable_unjudged_count = !hasSheet ? 0 : qIds.reduce((n, qid) => {
+        const q = qCorrectMap.get(qid)
+        if (!q || q.deleted_at || q.review_status) return n
+        const stu = String(q.student_answer || '').trim()
+        if (q.answer_source === 'blank' && (stu === '' || stu === '未作答')) return n
+        if (q.is_correct == null) return n + 1
+        if (q.is_correct === true && (q.confidence == null || q.confidence < 0.5)) return n + 1
+        if (q.is_correct === false && String(q.ai_answer_risk_reason || '').trim()) return n + 1
+        return n
+      }, 0)
       return {
         ...exam,
-        correct_count, wrong_count, not_answered_count, excluded_count, total_count: qIds.length,
+        correct_count, wrong_count, not_answered_count, excluded_count, actionable_unjudged_count, total_count: qIds.length,
         // 该卷的答卷行（学生每交一次一条，按 created_at 升序）。空数组 = 学生还没交卷。
         answer_sheets: sheetsByExam.get(exam.id) || []
       }

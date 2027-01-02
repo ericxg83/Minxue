@@ -684,6 +684,11 @@ const retry = (exam, student, pages = []) => {
   // not_answered_count 语义=未判定且含老师排除题（questionResultCaliber）；
   // 排除题老师已拍板不用再定，待定数须扣掉，否则「已完成有待定」混入假待办。
   const unjudgedCount = Math.max(0, Number(exam.not_answered_count || 0) - Number(exam.excluded_count || 0))
+  // 「已完成有待定」只认活数：结算快照待定但题目现值已全确认的卷，点进去
+  // 只有完成态、无事可做（2027-01-02 截图 3 份）。后端未下发活数时退回快照。
+  const actionableUnjudgedCount = exam.actionable_unjudged_count != null
+    ? Number(exam.actionable_unjudged_count)
+    : unjudgedCount
   // 结果可见的条件：学生已交卷、AI 不在处理中/没失败。
   // [2026-09-17 产品口径] 出结果**不等老师确认**（结算已提前到 AI 批完时）。
   const resultVisible = hasAnswerSheet(reviewState)
@@ -721,13 +726,13 @@ const retry = (exam, student, pages = []) => {
     // 卷面预览（只读抽屉 / 批改页空态）需要题单自行拉取题目，不污染批改用的 allQuestions
     questionIds: Array.isArray(exam.question_ids) ? exam.question_ids : [],
     // 未交卷的卷没有「待处理题」（那批题的正误属于原始作业，不是这次重练的结果）
-    pendingCount: pendingConfirm && meta.canEnterReview ? unjudgedCount : 0,
+    pendingCount: pendingConfirm && meta.canEnterReview ? actionableUnjudgedCount : 0,
     correctCount,
     // 未交卷 / AI 处理中的卷：对/错/未判定都还是**原作业的旧判定**（本卷 question_ids 复用原题行，
     // 题目的 is_correct 是当初那次作业批出来的），不是这次重练的结果 —— 一律不给数字，
     // 免得老师把「错题 18 题」当成这次重练的成绩（2026-10-09 负责人截图发现的假数字）。
     wrongCount: resultVisible ? wrongCount : null,
-    unjudgedCount,
+    unjudgedCount: actionableUnjudgedCount,
     retryStats,
     // retryState 是本卡片的权威判据；workflowStatus 只是沿用既有筛选/优先级体系
     retryState: reviewState,
@@ -735,7 +740,7 @@ const retry = (exam, student, pages = []) => {
     statusLabel: meta.statusLabel,
     tone: meta.tone,
     aiStatusLabel: meta.aiStatusLabel,
-    actionLabel: meta.actionLabel,
+    actionLabel: actionableUnjudgedCount > 0 && reviewState === RETRY_PAPER_STATE.REVIEWED ? '处理待定题' : meta.actionLabel,
     canEnterReview: meta.canEnterReview,
   }
 }
@@ -977,7 +982,7 @@ function openTask(task) {
   showToast(`已${task.actionLabel}`)
   // 待复核入口默认对准「待处理」页签（2026-10-15 修复「PC 后台待复核引导到的批改页默认对准全部」）：
   // 只给真正待复核的卷带 focus=todo，已复核完/失败的卷不带，避免落到空列表。
-  const focusTodo = (isPendingReviewItem(task) || Number(task.pendingCount || 0) > 0) ? 'todo' : undefined
+  const focusTodo = (isPendingReviewItem(task) || Number(task.pendingCount || 0) > 0 || Number(task.unjudgedCount || 0) > 0) ? 'todo' : undefined
   router.push({ path: '/grade/task', query: { studentId: task.studentId, taskId: task.id, source: task.source, focus: focusTodo } })
 }
 
