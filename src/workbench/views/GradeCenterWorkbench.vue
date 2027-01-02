@@ -411,6 +411,9 @@ const showingCachedQueue = ref(false)
 // 本地列表按新词过滤多半是假 0（停课生/旧卷不在本地），计数不许露
 // 这个假 0、空态不许报「没有匹配」（2027-01-02 云浏览器实测闪 0 份）。
 const appliedSearchKeyword = ref('')
+// 防抖窗口（打字后400ms、还没开始加载）同样是「新词未落屏」：
+// 只认 loading 会在这400ms里露本地过滤的假计数/假0（2027-01-02 14:00 复查）。
+const searchDebouncePending = ref(false)
 const loadError = ref('')
 const selectedTask = ref(null)
 const confirmToast = ref('')
@@ -433,7 +436,8 @@ const statusFilter = ref(allowedStatus.includes(route.query.status) ? route.quer
 // 巡检定位不到目标卷。纯本地过滤，不打后端。
 const searchKeyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const searchPending = computed(() =>
-  loading.value && searchKeyword.value.trim() !== appliedSearchKeyword.value)
+  (loading.value || searchDebouncePending.value) &&
+  searchKeyword.value.trim() !== appliedSearchKeyword.value)
 const countsSyncing = computed(() => syncing.value || showingCachedQueue.value || searchPending.value)
 
 // 「待人工复核」/「等学生」排除 / tasks.status 归一 —— 三条判据全部来自
@@ -519,6 +523,11 @@ watch([sourceFilter, statusFilter, studentId, searchKeyword], () => { taskRender
 let searchReloadTimer = null
 watch(searchKeyword, () => {
   clearTimeout(searchReloadTimer)
+  // 清筛选等程序改词时 syncQuery 已同步发起同范围加载，watch 随后才触发：
+  // 在途范围正是当前学生+关键词就别再排防抖，免得400ms后同范围重复全量拉。
+  if (gradeLoadInFlight &&
+      gradeLoadInFlightScope === `${studentId.value || ''}|${searchKeyword.value.trim()}`) return
+  searchDebouncePending.value = true
   searchReloadTimer = setTimeout(() => syncQuery(), 400)
 })
 // loading 结束时把列表滚回顶部：之前翻到底再刷新/切筛选，会停在空白区。
@@ -970,6 +979,7 @@ function syncQuery({ reload = true } = {}) {
   // 本次同步已带上当前关键词，待触发的搜索防抖重拉作废，免得同范围拉两遍
   // （清筛选/切筛选时关键词刚变、防抖还没到点，旧口径会重复全量加载）。
   clearTimeout(searchReloadTimer)
+  searchDebouncePending.value = false
   const query = {}
   if (studentId.value) query.studentId = studentId.value
   if (sourceFilter.value !== 'all') query.source = sourceFilter.value

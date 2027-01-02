@@ -86,8 +86,13 @@ test('搜索关键词回写 URL：刷新不丢、切筛选不抹 q、防抖不�
 
 test('搜索结果未回不露假0：计数显—、空态写正在查找', () => {
   const view = readFileSync(resolve(ROOT, 'src/workbench/views/GradeCenterWorkbench.vue'), 'utf8')
-  // 新词触发服务端查找、结果未回期间（loading 且词≠已落屏词）为 pending
-  assert.match(view, /const searchPending = computed\(\(\) =>\s*loading\.value && searchKeyword\.value\.trim\(\) !== appliedSearchKeyword\.value\)/)
+  // 新词未落屏期间为 pending：含打字后400ms防抖窗口（还没 loading），
+  // 只认 loading 会在防抖期露本地过滤假计数
+  assert.match(view, /const searchPending = computed\(\(\) =>\s*\(loading\.value \|\| searchDebouncePending\.value\) &&\s*searchKeyword\.value\.trim\(\) !== appliedSearchKeyword\.value\)/)
+  assert.match(view, /watch\(searchKeyword[\s\S]{0,400}searchDebouncePending\.value = true/)
+  assert.match(view, /function syncQuery[\s\S]{0,400}searchDebouncePending\.value = false/)
+  // 程序改词（清筛选）已同步发起同范围加载时，watch 不再排防抖重复拉
+  assert.match(view, /gradeLoadInFlightScope === `\$\{studentId\.value \|\| ''\}\|\$\{searchKeyword\.value\.trim\(\)\}`/)
   assert.match(view, /const countsSyncing = computed\(\(\) => syncing\.value \|\| showingCachedQueue\.value \|\| searchPending\.value\)/)
   assert.match(view, /searchPending\.value\s*\? '正在按关键词查找…'/)
   // 真数据落屏才记已落屏词，pending 随之解除
