@@ -1,9 +1,8 @@
-﻿import { createApp } from 'vue'
+import { createApp } from 'vue'
 import 'katex/dist/katex.min.css'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import './styles/workbench-theme.css'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
 import { createPinia } from 'pinia'
 import App from './App.vue'
@@ -108,10 +107,8 @@ app.use(createPinia())
 app.use(router)
 app.use(ElementPlus, { locale: zhCn })
 
-// 注册所有图标
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-  app.component(key, component)
-}
+// 图标一律在使用处按名导入（全量注册会把约290个图标全打进首屏包，
+// 实际只用44个；字符串 icon="Star" 类写法已改为 :icon 绑定导入的组件）
 
 app.mount('#workbench-app')
 

@@ -67,7 +67,7 @@
         <div v-loading="loading" class="curated-body">
           <EmptyState
             v-if="!loading && !filteredList.length"
-            icon="Star"
+            :icon="Star"
             :title="list.length ? '没有符合筛选的题' : '还没有甄选的好题'"
             :description="list.length ? '换个标签或来源试试。' : '点右上「截图收题」把网课/视频里看到的好题截下来；在批改复核、学生详情、考法库、试卷题库或周末课件里点题目上的星标也能收藏。'"
             compact
@@ -212,7 +212,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download, MagicStick, Camera } from '@element-plus/icons-vue'
+import { Download, MagicStick, Camera, Star } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '../components/ui/PageHeader.vue'
 import ContentCard from '../components/ui/ContentCard.vue'
