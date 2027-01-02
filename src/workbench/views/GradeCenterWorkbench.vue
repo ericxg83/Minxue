@@ -29,7 +29,7 @@
         </button>
       </nav>
       <p v-if="statusFilter === 'active'" class="roster-line" role="status">
-        <template v-if="syncing || showingCachedQueue">待处理队列同步中…<template v-if="manualPending.questions && !showingCachedQueue">；待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理（那一格还含未作答等未判定卷，份数会更多）</template></template>
+        <template v-if="syncing || showingCachedQueue || searchPending">待处理队列同步中…<template v-if="manualPending.questions && !showingCachedQueue">；待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理（那一格还含未作答等未判定卷，份数会更多）</template></template>
         <template v-else><template v-if="loading">正在刷新…；</template>待处理队列 {{ pendingCount }} 份 · 共 {{ queuePendingQuestions }} 道需处理（与点进去详情「需处理」同口径）<template v-if="manualPending.questions">；另有待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理、不在本队列（「已完成有待定」{{ completedUnjudgedCount }} 份还含未作答等未判定卷，所以比待确认分布的卷数多）</template></template>。
       </p>
 
@@ -407,7 +407,10 @@ const syncing = computed(() => loading.value && !hasLoaded.value)
 // 计数与首次同步同待遇显示「—」，真数据落屏或刷新失败（列表即上次
 // 数据、已弹提示）后才显数，保证数字永远与眼前列表同源。
 const showingCachedQueue = ref(false)
-const countsSyncing = computed(() => syncing.value || showingCachedQueue.value)
+// 当前列表是哪次搜索词拉回来的：新词已触发服务端查找但结果未回时，
+// 本地列表按新词过滤多半是假 0（停课生/旧卷不在本地），计数不许露
+// 这个假 0、空态不许报「没有匹配」（2027-01-02 云浏览器实测闪 0 份）。
+const appliedSearchKeyword = ref('')
 const loadError = ref('')
 const selectedTask = ref(null)
 const confirmToast = ref('')
@@ -429,6 +432,9 @@ const statusFilter = ref(allowedStatus.includes(route.query.status) ? route.quer
 // 卷号/学生/卷名搜索（2027-01-02）：审计样本只有卷号前缀，列表不显示卷号也无搜索，
 // 巡检定位不到目标卷。纯本地过滤，不打后端。
 const searchKeyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const searchPending = computed(() =>
+  loading.value && searchKeyword.value.trim() !== appliedSearchKeyword.value)
+const countsSyncing = computed(() => syncing.value || showingCachedQueue.value || searchPending.value)
 
 // 「待人工复核」/「等学生」排除 / tasks.status 归一 —— 三条判据全部来自
 // utils/pendingReviewCaliber.js（唯一实现，服务端算 pendingReviewPapers 也用同一份）。
@@ -601,9 +607,11 @@ const hasNonDefaultFilter = computed(() =>
 )
 
 const emptyDescription = computed(() =>
-  allTasks.value.length === 0
-    ? '新上传的作业和完成的重练任务会出现在这里。'
-    : '当前筛选下没有匹配的任务，可以清除筛选查看更多。'
+  searchPending.value
+    ? '正在按关键词查找…'
+    : allTasks.value.length === 0
+      ? '新上传的作业和完成的重练任务会出现在这里。'
+      : '当前筛选下没有匹配的任务，可以清除筛选查看更多。'
 )
 
 function clearFilters() {
@@ -934,6 +942,7 @@ async function loadData({ force = false } = {}) {
       }
       if (generation !== gradeLoadGeneration) return
       applyQueuePayload(payload, scope)
+      appliedSearchKeyword.value = searchKw
       // 不 await：摘要刷慢/失败不拖列表渲染；服务端 summaryCache 10s TTL 兜住频率。
       noti.fetchSummary()
     } catch (error) {

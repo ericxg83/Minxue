@@ -83,3 +83,13 @@ test('搜索关键词回写 URL：刷新不丢、切筛选不抹 q、防抖不�
   assert.match(view, /setTimeout\(\(\) => syncQuery\(\), 400\)/)
   assert.match(view, /function syncQuery[\s\S]{0,400}clearTimeout\(searchReloadTimer\)/)
 })
+
+test('搜索结果未回不露假0：计数显—、空态写正在查找', () => {
+  const view = readFileSync(resolve(ROOT, 'src/workbench/views/GradeCenterWorkbench.vue'), 'utf8')
+  // 新词触发服务端查找、结果未回期间（loading 且词≠已落屏词）为 pending
+  assert.match(view, /const searchPending = computed\(\(\) =>\s*loading\.value && searchKeyword\.value\.trim\(\) !== appliedSearchKeyword\.value\)/)
+  assert.match(view, /const countsSyncing = computed\(\(\) => syncing\.value \|\| showingCachedQueue\.value \|\| searchPending\.value\)/)
+  assert.match(view, /searchPending\.value\s*\? '正在按关键词查找…'/)
+  // 真数据落屏才记已落屏词，pending 随之解除
+  assert.match(view, /applyQueuePayload\(payload, scope\)\s*appliedSearchKeyword\.value = searchKw/)
+})
