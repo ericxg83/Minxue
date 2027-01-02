@@ -18,7 +18,9 @@ test('批改中心一次拿全接口：每生50份、三计数同判据、单飞
   assert.match(server, /app\.get\('\/api\/grade-center\/queue'/)
   // 作业与重练卷都按学生分区取最近 50，与旧逐学生接口 limit=50 同口径
   assert.equal((server.match(/ROW_NUMBER\(\) OVER \(PARTITION BY [te]\.student_id ORDER BY [te]\.created_at DESC\)/g) || []).length, 2)
-  assert.equal((server.match(/rn <= 50/g) || []).length, 2)
+  // 50份截断两处（作业+重练卷）；另两处 rn<=50 是 in_default_window 标记
+  assert.equal((server.match(/rn <= 50 OR/g) || []).length, 2)
+  assert.equal((server.match(/AS in_default_window/g) || []).length, 2)
   // 三计数一次预聚合，判据与旧相关子查询逐项一致
   assert.match(server, /COUNT\(\*\) FILTER \(\s*WHERE q\.is_correct IS NULL AND q\.review_status IS NULL/)
   assert.match(server, /q\.confidence < 0\.5/)

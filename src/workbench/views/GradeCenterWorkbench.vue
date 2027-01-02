@@ -430,9 +430,11 @@ const searchKeyword = ref(typeof route.query.q === 'string' ? route.query.q : ''
 const failedStatuses = new Set(['failed'])
 const completedStatuses = new Set(['completed'])
 
-// 搜索定位会把停课生旧卷也带进列表（见 loadData 的 q），但顶部计数口径
-// 仍是停课收口后的在读学生，不许搜一下数字就变。
-const countedTasks = computed(() => allTasks.value.filter(item => !item.studentPaused))
+// 搜索定位会把停课生、每人50份之外的旧卷也带进列表（见 loadData 的 q），
+// 但顶部计数口径仍是默认列表（在读学生每人最近50份），不许搜一下数字就变。
+// 显式选中单个学生（含停课生深链）时计数讲的就是这个人，停课不排除。
+const countedTasks = computed(() => allTasks.value.filter(item =>
+  item.inDefaultWindow !== false && (!item.studentPaused || studentId.value)))
 const pendingCount = computed(() => countedTasks.value.filter(isPendingReviewItem).length)
 // 待确认分布（26道/21卷）是全体学生口径；选了单个学生时队列行只讲这个学生，
 // 不再把全体数字并置在该学生计数旁（2026-12-24 自检发现口径不一致易误读）。
@@ -632,6 +634,7 @@ const homework = (task, student) => {
     // 批改方式（workbook=练习册 / exam=答案库 / homework=日常作业）与所挂练习册：
     // 「改批改方式」入口据此判断当前方式；重练卷（generated_exam_id 非空）不给这个入口。
     taskType: task.task_type || 'homework',
+    inDefaultWindow: task.in_default_window !== false,
     worksheetId: task.worksheet_id || null,
     studentId: student.id,
     studentName: student.name,
@@ -704,6 +707,7 @@ const retry = (exam, student, pages = []) => {
     id: exam.id,
     // 答卷 task id 供卷号搜索命中（审计样本是 tasks 表 id，不是 exam id）
     taskIds: pages.map(page => page.id),
+    inDefaultWindow: exam.in_default_window !== false,
     studentId: student.id,
     studentName: student.name,
     studentAvatar: student.avatar || '',

@@ -1379,6 +1379,12 @@ async function loadGradeCenterQueue(studentId, search = '') {
       : students.filter(stu => stu.enrollment_status !== 'paused')
   const targetIds = targets.map(stu => stu.id)
   if (targetIds.length === 0) return { students, tasks: [], generatedExams: [] }
+  // 按学生姓名搜时，该生全部卷都要能定位（不止最近50份）：搜索框写了
+  // 「搜卷号 / 学生 / 卷名」，只按卷号/卷名放开上限的话，姓名搜旧卷
+  // 仍搜不到。姓名命中在已拉到的学生名单里算，不多查库。
+  const nameMatchedIds = kw
+    ? targets.filter(stu => String(stu.name || '').toLowerCase().includes(kw.toLowerCase())).map(stu => stu.id)
+    : []
 
   const [taskRes, examRes] = await Promise.all([
     query(
@@ -1389,7 +1395,7 @@ async function loadGradeCenterQueue(studentId, search = '') {
                 ROW_NUMBER() OVER (PARTITION BY t.student_id ORDER BY t.created_at DESC) AS rn
            FROM ${TABLES.TASKS} t
           WHERE t.student_id = ANY($1::uuid[]) AND t.deleted_at IS NULL
-       ), picked AS (SELECT * FROM ranked WHERE rn <= 50 OR ($2 <> '' AND (id::text ILIKE $2 OR original_name ILIKE $2)))
+       ), picked AS (SELECT * FROM ranked WHERE rn <= 50 OR ($2 <> '' AND (id::text ILIKE $2 OR original_name ILIKE $2)) OR student_id = ANY($3::uuid[]))
        SELECT p.id, p.student_id, p.status, p.original_name, p.image_url,
               p.created_at, p.updated_at, p.task_type, p.worksheet_id, p.subject,
               p.generated_exam_id, p.started_at, p.last_error, p.retry_count,
@@ -1410,6 +1416,7 @@ async function loadGradeCenterQueue(studentId, search = '') {
                 'autoReviewed', p.result->'autoReviewed',
                 'retryAlign', CASE WHEN p.task_type = 'wrong_retry' THEN p.result->'retryAlign' END
               )) END AS result,
+              (p.rn <= 50) AS in_default_window,
               COALESCE(qc.unjudged_count, 0) AS unjudged_count,
               COALESCE(qc.needs_attention_count, 0) AS needs_attention_count,
               COALESCE(qc.question_count_live, 0) AS question_count_live
@@ -1432,7 +1439,7 @@ async function loadGradeCenterQueue(studentId, search = '') {
             GROUP BY q.task_id
          ) qc ON qc.task_id = p.id
         ORDER BY p.created_at DESC`,
-      [targetIds, like]
+      [targetIds, like, nameMatchedIds]
     ),
     query(
       `WITH ranked AS (
@@ -1442,10 +1449,11 @@ async function loadGradeCenterQueue(studentId, search = '') {
            FROM ${TABLES.GENERATED_EXAMS} e
           WHERE e.student_id = ANY($1::uuid[])
        )
-       SELECT id, student_id, name, question_ids, status, retry_task_id, created_at, updated_at
-         FROM ranked WHERE rn <= 50 OR ($2 <> '' AND (id::text ILIKE $2 OR name ILIKE $2))
+       SELECT id, student_id, name, question_ids, status, retry_task_id, created_at, updated_at,
+              (rn <= 50) AS in_default_window
+         FROM ranked WHERE rn <= 50 OR ($2 <> '' AND (id::text ILIKE $2 OR name ILIKE $2)) OR student_id = ANY($3::uuid[])
         ORDER BY created_at DESC`,
-      [targetIds, like]
+      [targetIds, like, nameMatchedIds]
     ),
   ])
 

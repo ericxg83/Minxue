@@ -53,3 +53,20 @@ test('搜索定位走服务端：停课生与每人50份之外的旧卷也能搜
   // 搜索结果不写秒开缓存，免得默认列表垫屏混入停课生旧卷
   assert.match(api, /if \(!search\) writeCache\(gradeCenterQueueCacheKey/)
 })
+
+test('姓名搜旧卷+搜索不改顶部计数：50份外标记下发、计数只算默认窗口', () => {
+  const server = readFileSync(resolve(ROOT, 'server/index.js'), 'utf8')
+  const view = readFileSync(resolve(ROOT, 'src/workbench/views/GradeCenterWorkbench.vue'), 'utf8')
+  const api = readFileSync(resolve(ROOT, 'src/services/apiService.js'), 'utf8')
+  // 服务端：姓名命中的学生全部卷放开50份上限（作业+重练卷两条查询）
+  assert.match(server, /nameMatchedIds/)
+  assert.equal((server.match(/student_id = ANY\(\$3::uuid\[\]\)/g) || []).length, 2)
+  // 服务端下发默认窗口标记，前端两类卡都带、重练卷经 mapGeneratedExam 透传
+  assert.match(server, /\(p\.rn <= 50\) AS in_default_window/)
+  assert.match(server, /\(rn <= 50\) AS in_default_window/)
+  assert.match(api, /in_default_window: exam\.in_default_window !== false/)
+  assert.match(view, /inDefaultWindow: task\.in_default_window !== false/)
+  assert.match(view, /inDefaultWindow: exam\.in_default_window !== false/)
+  // 顶部计数只算默认窗口；显式选中单个停课生时计数讲这个人、不清零
+  assert.match(view, /item\.inDefaultWindow !== false && \(!item\.studentPaused \|\| studentId\.value\)/)
+})

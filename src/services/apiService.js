@@ -892,7 +892,9 @@ const mapGeneratedExam = (exam) => ({
   wrong_count: exam.wrong_count || 0,
   total_count: exam.total_count || 0,
   not_answered_count: exam.not_answered_count || 0,
-  excluded_count: exam.excluded_count || 0
+  excluded_count: exam.excluded_count || 0,
+  // 搜索定位带入的50份外旧卷标记，顶部计数须排除（见批改中心 countedTasks）
+  in_default_window: exam.in_default_window !== false
 })
 
 // ── 批改中心一次拿全（2026-12-24）──
