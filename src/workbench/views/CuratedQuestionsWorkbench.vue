@@ -148,7 +148,7 @@
                   </el-dropdown>
                 </div>
               </div>
-              <button type="button" class="curated-item__del" title="取消甄选" @click="unstar(item)">✕</button>
+              <button type="button" class="curated-item__del" title="取消甄选" @click="unstar(item)">×</button>
             </article>
           </div>
         </div>
