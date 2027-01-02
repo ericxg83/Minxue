@@ -29,7 +29,7 @@
         </button>
       </nav>
       <p v-if="statusFilter === 'active'" class="roster-line" role="status">
-        <template v-if="syncing">待处理队列同步中…<template v-if="manualPending.questions">；待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理（那一格还含未作答等未判定卷，份数会更多）</template></template>
+        <template v-if="syncing || showingCachedQueue">待处理队列同步中…<template v-if="manualPending.questions && !showingCachedQueue">；待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理（那一格还含未作答等未判定卷，份数会更多）</template></template>
         <template v-else><template v-if="loading">正在刷新…；</template>待处理队列 {{ pendingCount }} 份 · 共 {{ queuePendingQuestions }} 道需处理（与点进去详情「需处理」同口径）<template v-if="manualPending.questions">；另有待确认题 {{ manualPending.questions }} 道分布在 {{ manualPending.papers }} 份卷里，在「已完成有待定」里处理、不在本队列（「已完成有待定」{{ completedUnjudgedCount }} 份还含未作答等未判定卷，所以比待确认分布的卷数多）</template></template>。
       </p>
 
@@ -402,6 +402,12 @@ const allTasks = ref([])
 const loading = ref(true)
 const hasLoaded = ref(false)
 const syncing = computed(() => loading.value && !hasLoaded.value)
+// 秒开垫屏的列表是上次的数据：列表可以先垫，顶部数字不许露旧数
+// （2027-01-02 实测垫屏闪 0/0/22/0/38/2，真数回来才变）。垫屏期间
+// 计数与首次同步同待遇显示「—」，真数据落屏或刷新失败（列表即上次
+// 数据、已弹提示）后才显数，保证数字永远与眼前列表同源。
+const showingCachedQueue = ref(false)
+const countsSyncing = computed(() => syncing.value || showingCachedQueue.value)
 const loadError = ref('')
 const selectedTask = ref(null)
 const confirmToast = ref('')
@@ -519,9 +525,9 @@ watch(loading, (isLoading, wasLoading) => {
 const sourceTabs = computed(() => {
   const scope = allTasks.value.filter(item => matchesStatusOrSearch(item) && matchesTaskSearch(item, searchKeyword.value))
   return [
-    { key: 'all', label: '全部', count: syncing.value ? '—' : scope.length },
-    { key: 'homework', label: '学生作业', count: syncing.value ? '—' : scope.filter(item => item.source === 'homework').length },
-    { key: 'retry', label: '错题重练', count: syncing.value ? '—' : scope.filter(item => item.source === 'retry').length }
+    { key: 'all', label: '全部', count: countsSyncing.value ? '—' : scope.length },
+    { key: 'homework', label: '学生作业', count: countsSyncing.value ? '—' : scope.filter(item => item.source === 'homework').length },
+    { key: 'retry', label: '错题重练', count: countsSyncing.value ? '—' : scope.filter(item => item.source === 'retry').length }
   ]
 })
 const statusTabs = [
@@ -539,7 +545,7 @@ const taskDistribution = computed(() => [
   {
     key: 'pending',
     label: '待人工复核',
-    count: syncing.value ? '—' : pendingCount.value,
+    count: countsSyncing.value ? '—' : pendingCount.value,
     tone: 'default',
     active: statusFilter.value === 'active' && sourceFilter.value === 'all',
     action: () => { statusFilter.value = 'active'; if (sourceFilter.value === 'retry') sourceFilter.value = 'all' }
@@ -547,7 +553,7 @@ const taskDistribution = computed(() => [
   {
     key: 'failed',
     label: '识别异常',
-    count: syncing.value ? '—' : failedCount.value,
+    count: countsSyncing.value ? '—' : failedCount.value,
     tone: 'danger',
     active: statusFilter.value === 'failed',
     action: () => { statusFilter.value = 'failed' }
@@ -555,7 +561,7 @@ const taskDistribution = computed(() => [
   {
     key: 'unjudged',
     label: '已完成有待定',
-    count: syncing.value ? '—' : completedUnjudgedCount.value,
+    count: countsSyncing.value ? '—' : completedUnjudgedCount.value,
     tone: 'warning',
     active: statusFilter.value === 'unjudged',
     action: () => { statusFilter.value = 'unjudged'; sourceFilter.value = 'all' }
@@ -563,7 +569,7 @@ const taskDistribution = computed(() => [
   {
     key: 'retry',
     label: '重练待验证',
-    count: syncing.value ? '—' : retryPendingCount.value,
+    count: countsSyncing.value ? '—' : retryPendingCount.value,
     tone: 'warning',
     active: sourceFilter.value === 'retry' && statusFilter.value === 'active',
     action: () => { sourceFilter.value = 'retry'; statusFilter.value = 'active' }
@@ -573,7 +579,7 @@ const taskDistribution = computed(() => [
     // 但必须让老师看得见，否则「重练待验证 24 → 1」会被误读成待办丢了。
     key: 'issued',
     label: '重练已布置',
-    count: syncing.value ? '—' : retryIssuedCount.value,
+    count: countsSyncing.value ? '—' : retryIssuedCount.value,
     tone: 'default',
     active: statusFilter.value === 'issued',
     action: () => { sourceFilter.value = 'retry'; statusFilter.value = 'issued' }
@@ -581,7 +587,7 @@ const taskDistribution = computed(() => [
   {
     key: 'completed',
     label: '本周完成',
-    count: syncing.value ? '—' : weekCompletedCount.value,
+    count: countsSyncing.value ? '—' : weekCompletedCount.value,
     tone: 'success',
     active: statusFilter.value === 'completed',
     action: () => { statusFilter.value = 'completed' }
@@ -826,8 +832,9 @@ let gradeLoadInFlightScope = null
 // 停课收口（2026-10-17）：默认全量视图不再包含已停课学生，
 // 但显式选中的停课生（深链/直接定位）仍保留，不强行隐藏正在处理的人。
 let appliedQueueScope = null
-function applyQueuePayload(payload, scope = studentId.value || '') {
+function applyQueuePayload(payload, scope = studentId.value || '', cached = false) {
   appliedQueueScope = scope
+  showingCachedQueue.value = cached
   students.value = payload.students || []
   const targets = studentId.value
     ? students.value.filter(student => String(student.id) === String(studentId.value))
@@ -905,10 +912,11 @@ async function loadData({ force = false } = {}) {
       if (stu && stu.enrollment_status !== 'paused') cached = allCached
     }
     if (cached) {
-      applyQueuePayload(cached, scope)
+      applyQueuePayload(cached, scope, true)
     } else if (hasLoaded.value) {
       allTasks.value = []
       hasLoaded.value = false
+      showingCachedQueue.value = false
       appliedQueueScope = scope
     }
   }
@@ -929,6 +937,7 @@ async function loadData({ force = false } = {}) {
     } catch (error) {
       if (generation !== gradeLoadGeneration) return
       if (hasLoaded.value) {
+        showingCachedQueue.value = false
         // 已有列表（秒开垫屏或上一轮数据）：刷新失败只提示，不清空列表。
         ElMessage.warning('刷新失败，列表还是上次的数据，稍后再点刷新')
       } else {

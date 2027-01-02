@@ -74,3 +74,20 @@ test('自检修复：选学生用全部缓存垫屏、待确认全体口径不�
   assert.match(view, /stu\.enrollment_status !== 'paused'\) cached = allCached/)
   assert.match(view, /const manualPending = computed\(\(\) => studentId\.value/)
 })
+
+test('秒开垫屏只垫列表不露旧计数（2027-01-02 垫屏闪旧数）', () => {
+  const view = read('src/workbench/views/GradeCenterWorkbench.vue')
+  // 垫屏标记：缓存落屏置真、真数据落屏清掉
+  assert.match(view, /const showingCachedQueue = ref\(false\)/)
+  assert.match(view, /applyQueuePayload\(cached, scope, true\)/)
+  assert.match(view, /showingCachedQueue\.value = cached/)
+  // 顶部 chip 与来源 tab 计数在垫屏期间与首次同步同待遇显示「—」
+  assert.match(view, /const countsSyncing = computed\(\(\) => syncing\.value \|\| showingCachedQueue\.value\)/)
+  assert.equal((view.match(/countsSyncing\.value \? '—'/g) || []).length, 9)
+  assert.equal((view.match(/syncing\.value \? '—'/g) || []).length, 0)
+  // 队列行垫屏期间只说同步中，不报旧队列数与旧待确认数
+  assert.match(view, /v-if="syncing \|\| showingCachedQueue">待处理队列同步中…/)
+  assert.match(view, /manualPending\.questions && !showingCachedQueue/)
+  // 刷新失败列表保留上次数据时计数恢复显示（与眼前列表同源）
+  assert.match(view, /showingCachedQueue\.value = false\n\s*\/\/ 已有列表/)
+})

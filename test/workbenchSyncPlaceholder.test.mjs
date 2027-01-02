@@ -14,8 +14,8 @@ test('批改中心同步未完成显同步中/chip占位，不显0', () => {
   const s = read('src/workbench/views/GradeCenterWorkbench.vue')
   assert.match(s, /const syncing = computed\(\(\) => loading\.value && !hasLoaded\.value\)/)
   assert.match(s, /待处理队列同步中/)
-  assert.match(s, /count: syncing\.value \? '—' : pendingCount\.value/)
-  assert.match(s, /count: syncing\.value \? '—' : completedUnjudgedCount\.value/)
+  assert.match(s, /count: countsSyncing\.value \? '—' : pendingCount\.value/)
+  assert.match(s, /count: countsSyncing\.value \? '—' : completedUnjudgedCount\.value/)
 })
 
 test('切卷/切学生先清旧题目计数，加载中明示', () => {
